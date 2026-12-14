@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.2', build: '20261214a', date: '2026-12-14', name: '初雪内测' };
+  const APP = { version: '0.1.3', build: '20261214b', date: '2026-12-14', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -286,6 +286,7 @@
   function check(manual) {
     if (checking) return;
     checking = true;
+    lastCheckAt = Date.now();
     paintUpdateState();
     const url = VERSION_URL + '?t=' + Date.now();
 
@@ -340,6 +341,21 @@
     H.toast('正在拉取 v' + ((latest && latest.version) || '') + '…');
     setTimeout(function () { location.replace(url); }, 220);
   }
+
+  /* 使用中也会自动盯新版：页面一直开着不刷新的人也要能收到提醒。
+     每 60 秒查一次 version.json；切回标签页且距上次检查超过 30 秒也补查一次。
+     「发现新版本」toast 按构建记账每会话只弹一次，胶囊会一直亮着「新版」。 */
+  const POLL_MS = 60000;
+  let lastCheckAt = 0;
+  setInterval(function () {
+    if (beta.unlocked) check(false);
+  }, POLL_MS);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    if (!beta.unlocked) return;
+    if (Date.now() - lastCheckAt < 30000) return;
+    check(false);
+  });
 
   /* ---------------- 内测口令门 ---------------- */
   const gate = $('#beta-gate');
@@ -406,6 +422,8 @@
   }
 
   /* ---------------- 启动 ---------------- */
+  /* 已解锁的老用户开屏也立即查一次版号，别等 60 秒轮询 */
+  if (beta.unlocked) check(false);
   if (pill) {
     pill.addEventListener('click', function () {
       openNotice();
