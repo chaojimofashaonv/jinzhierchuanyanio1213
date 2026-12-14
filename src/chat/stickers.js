@@ -23,12 +23,8 @@
     { key: 'image', name: '图片', kind: 'image', path: 'import.图片' }
   ];
 
-  const BUILTIN = [
-    { cat: 'emoji', name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
-    { cat: 'emoji', name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
-    { cat: 'emoji', name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
-    { cat: 'kao', name: '常用', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
-  ];
+  /* 系统预设 emoji / 颜文字已并入字卡库 import.* 内置卡（shared/materials.js），
+     这里不再自建一份，统一走 M.pool，字卡库里关掉哪张这里就少哪张。 */
 
   function esc(s){
     return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
@@ -100,15 +96,6 @@
         });
       });
     }
-
-    BUILTIN.forEach(function(pack){
-      pack.items.forEach(function(t){
-        add(byKey[pack.cat], pack.name, {
-          kind: pack.kind === 'text' ? 'text' : 'emoji',
-          text: t
-        });
-      });
-    });
 
     return cats;
   }

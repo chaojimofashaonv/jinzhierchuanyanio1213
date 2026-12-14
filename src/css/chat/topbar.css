@@ -18,13 +18,16 @@
   -webkit-backdrop-filter:blur(16px) saturate(160%);
   backdrop-filter:blur(16px) saturate(160%);
 }
-/* 默认素白（没有壁纸）也给顶栏垫一层纸色玻璃：
+/* 默认素白（没有壁纸）也给顶栏垫一层底：
    默认 100% 实心，聊天记录完全不透出来（触屏上没有 backdrop-filter 兜底，
    半透会透出能认字的鬼影）；想在美化里调低做玻璃感也可以。
-   用伪元素而不是栏本身，避免把 pill / 名字一起染进这层底色里。 */
+   用伪元素而不是栏本身，避免把 pill / 名字一起染进这层底色里。
+   颜色必须跟 .sky 顶部同一个白（--cs-head-flat，不是壁纸那套 246 纸色）：
+   纸色比素白页面深 6~8 级，会在这条 60px 栏的下沿压出一条横向灰边，
+   三颗按钮底下那条「虚化/断层」就是它。 */
 .app:not(.has-bg) .topbar::before{
   content:"";position:absolute;inset:0;z-index:-1;
-  background:var(--cs-head-bg,rgba(248,248,247,1));
+  background:var(--cs-head-flat,rgba(253,253,253,1));
   -webkit-backdrop-filter:blur(18px) saturate(150%);
   backdrop-filter:blur(18px) saturate(150%);
 }
@@ -59,8 +62,10 @@
   background:
     linear-gradient(112deg,rgba(255,255,255,.52) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.24) 100%),
     linear-gradient(150deg,rgba(255,255,255,.78),rgba(242,239,232,.5));
-  border-color:rgba(255,255,255,.8);
-  box-shadow:0 8px 22px -10px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
+  border-color:rgba(38,36,31,.055);
+  /* 落影跟日期胶囊同一套（白玻璃 + 发丝墨边 + 极轻落影）：
+     原来是 0 8 22px -10px rgba(0,0,0,.6)，在按钮下方糊出一团灰，就是「虚化」的来源。 */
+  box-shadow:0 2px 10px -8px rgba(18,22,30,.3), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
   -webkit-backdrop-filter:blur(20px) saturate(160%);
   backdrop-filter:blur(20px) saturate(160%);
   text-shadow:none;
@@ -84,8 +89,9 @@
      这样名字再长也只自己收窄，320 窄屏不会把两侧 pill 顶到叠在一起。 */
   max-width:calc(100vw - 220px);
   background:linear-gradient(150deg,#ffffff 0%,#f6f4ef 100%);
-  border:1px solid rgba(255,255,255,.92);
-  box-shadow:0 8px 22px -12px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.4);
+  border:1px solid rgba(38,36,31,.055);
+  /* 落影收成和左右 pill / 日期胶囊同一档：原来 0 8 22px -12px 会在胶囊底下压出一团灰。 */
+  box-shadow:0 2px 10px -8px rgba(18,22,30,.28), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.4);
 }
 /* 头像收到 32：胶囊 40 高，上下各留 4px，跟两侧 pill 的 38 高对齐。
    胶囊是纯白的，而 .avatar 默认也是白玻璃（messages.css），白贴白会把方形抹掉。
@@ -103,6 +109,11 @@
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .topbar .peer .avatar svg{color:rgba(38,36,31,.58)}
+/* 遮罩关掉时，中间这颗也把落影一起去掉（纸底留着，聊天记录不许从名字后面透出来）：
+   否则左右两颗干净了，中间还浮着一团灰，看着像「开关没生效」。 */
+.app:not(.pill-mask) .peer{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.4);
+}
 /* 夜间：完全还原 messages.css 的白玻璃头像（半透明渐变 + 白描边 + 模糊），
    不垫底色、不改亮度，和原来一模一样。 */
 html.night .topbar .peer .avatar{

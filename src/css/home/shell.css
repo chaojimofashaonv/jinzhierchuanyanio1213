@@ -55,6 +55,7 @@
 }
 .app{display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:20px;padding:0 2px}
 .app-ic{
+  position:relative;
   width:58px;height:58px;border-radius:17px;
   display:grid;place-items:center;color:#2c2a24;
   background:linear-gradient(150deg,rgba(255,255,255,.82),rgba(242,238,230,.55));
@@ -74,6 +75,23 @@
 .app-name{
   font-size:10.5px;letter-spacing:.05em;color:rgba(255,255,255,.9);
   text-shadow:0 1px 5px rgba(0,0,0,.5);white-space:nowrap;
+}
+/* 桌面图标右上角未读数：参考 mochi 的纸白小胶囊（不是红点，避免把素白图标弄脏）。
+   角标由 badges.js 挂到图标 / 底栏按钮上，0 时 hidden。 */
+.app-badge{
+  position:absolute;top:-5px;right:-6px;z-index:3;
+  min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;
+  background:#fff;color:#333;
+  font:700 10px/16px -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+  text-align:center;border-radius:10px;
+  border:1px solid rgba(0,0,0,.15);
+  box-shadow:0 1px 4px rgba(0,0,0,.12);
+  pointer-events:none;
+}
+.app-badge[hidden]{display:none}
+body.night .app-badge{
+  background:#2a2c33;color:#ece9e1;border-color:rgba(255,255,255,.2);
+  box-shadow:0 1px 4px rgba(0,0,0,.45);
 }
 .home-quote{
   margin-top:6px;font-family:var(--serif);font-size:11px;letter-spacing:.1em;

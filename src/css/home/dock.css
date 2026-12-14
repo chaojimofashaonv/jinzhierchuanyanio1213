@@ -23,10 +23,16 @@
   backdrop-filter:blur(18px) saturate(1.15);
 }
 .dock-app{
+  position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:8px;padding:2px 0 1px;border-radius:16px;
   color:var(--decor-ic-fg,#26241f);
   transition:transform .14s ease,background .16s ease;
+}
+/* 底栏角标对齐方块右上角：方块居中、宽 = --dock-tile，所以右偏移从 50% 往回退 */
+.dock-app .app-badge{
+  top:calc(2px * var(--dock-scale,1));
+  right:calc(50% - var(--dock-tile) / 2 - 5px);
 }
 /* 图标＝方块本体：内容盒是图标大小，padding 把它撑成 58px 的白方块（同宫格 .app-ic） */
 .dock-app svg{

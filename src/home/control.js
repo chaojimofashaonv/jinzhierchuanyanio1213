@@ -63,13 +63,17 @@
     { host: 'https://api.minimaxi.chat', legacy: true },
     { host: 'https://api.minimax.io', legacy: false }
   ];
-  const MM_MODELS = ['speech-2.8-turbo', 'speech-2.8-hd', 'speech-2.6-turbo', 'speech-2.6-hd',
-    'speech-02-turbo', 'speech-02-hd', 'speech-01-turbo', 'speech-01-hd'];
-  const MM_TRY = ['speech-02-turbo', 'speech-2.8-turbo'];
-  const MM_VOICES = [
-    ['female-shaonv', '少女'], ['male-qn-qingse', '青年'], ['female-yujie', '御姐'],
-    ['male-qn-jingying', '精英'], ['female-chengshu', '成熟'], ['presenter_male', '主持']
-  ];
+  /* 音色不再给预设清单：只填 Key 就走官方默认，模型也不摆一排，
+     留空时按下面的顺序自动试（新旧平台的模型名不通用，硬写死一枚会整页报错）。
+     同一枚 voice_id 在 HD 模型里保留的共鸣与齿音细节明显多于 turbo，
+     所以贴合音色优先排 HD，账号没有这代模型再往下轮。 */
+  const MM_DEF_VOICE = 'female-shaonv';
+  const MM_TRY = ['speech-2.8-hd', 'speech-2.8-turbo', 'speech-2.6-hd', 'speech-2.6-turbo',
+    'speech-02-hd', 'speech-02-turbo', 'speech-01-hd', 'speech-01-turbo'];
+  /* 省流档：只走 turbo + 32kHz/128k，快、省额度，细节少一些 */
+  const MM_LITE = ['speech-2.8-turbo', 'speech-2.6-turbo', 'speech-02-turbo', 'speech-01-turbo'];
+  /* 情绪方式：auto 按句子猜，其余固定；neutral 最稳、最接近原声 */
+  const MM_EMOS = [['auto', '自动'], ['neutral', '中性'], ['happy', '开心'], ['sad', '难过']];
 
   /* ---------------- 默认设置 ---------------- */
   function defSoundEv() {
@@ -86,12 +90,16 @@
     sound: { on: true, vol: 55, ev: defSoundEv() },
     /* 保活：on 是意图；at 是这次开启的时刻（用于显示已保活多久）；custom 可换成自己的音频 */
     keep: { on: false, at: 0, custom: '' },
-    /* 通知：on=系统通知，banner=桌面横幅；msg/call/social 是三类事件 */
-    notify: { on: false, banner: true, msg: true, call: true, social: true, sound: true, dur: 6 },
-    /* MiniMax：group 只有老控制台 Key 才要；host 留空=自动轮询 */
+    /* 通知：banner=桌面前台横幅（默认开），on=后台系统通知（默认开）；
+       msg/call/social 是三类事件 */
+    notify: { on: true, banner: true, msg: true, call: true, social: true, sound: true, dur: 6 },
+    /* MiniMax：group 只有老控制台 Key 才要；host 留空=自动轮询；
+       model / voice 留空=自动（模型按 MM_TRY 轮，音色走官方默认） */
     voice: {
-      on: false, key: '', group: '', host: '', model: 'speech-02-turbo',
-      voice: 'female-shaonv', speed: 1, emotion: true, voices: []
+      on: false, key: '', group: '', host: '', model: '',
+      /* emotion 默认关：情绪会改写语气/顿挫，开得越猛越偏离 voice_id 原声；
+         emo 是开着时的偏好（auto/neutral/happy/sad），q 是音质档（hd/lite） */
+      voice: '', speed: 1, pitch: 0, emotion: false, emo: 'auto', q: 'hd', voices: []
     },
     /* 夜间模式：level 是额外压暗的百分比（10~70） */
     night: { on: false, level: 34 },
@@ -175,7 +183,8 @@
     out.keep.at = num(o.keep.at, 0, 0, 9e15) || 0;
     out.keep.custom = str(o.keep.custom, '');
 
-    out.notify.on = !!o.notify.on;
+    /* 老档没写 notify.on：按新默认开后台通知；明确关过的仍然尊重 */
+    out.notify.on = o.notify.on == null ? DEF.notify.on : !!o.notify.on;
     out.notify.banner = o.notify.banner == null ? DEF.notify.banner : !!o.notify.banner;
     out.notify.msg = o.notify.msg == null ? true : !!o.notify.msg;
     out.notify.call = o.notify.call == null ? true : !!o.notify.call;
@@ -190,7 +199,10 @@
     out.voice.model = str(o.voice.model, DEF.voice.model);
     out.voice.voice = str(o.voice.voice, DEF.voice.voice);
     out.voice.speed = dec(o.voice.speed, DEF.voice.speed, 0.5, 2);
-    out.voice.emotion = o.voice.emotion == null ? true : !!o.voice.emotion;
+    out.voice.pitch = num(o.voice.pitch, DEF.voice.pitch, -12, 12);
+    out.voice.emotion = o.voice.emotion == null ? DEF.voice.emotion : !!o.voice.emotion;
+    out.voice.emo = MM_EMOS.some(function (x) { return x[0] === o.voice.emo; }) ? o.voice.emo : DEF.voice.emo;
+    out.voice.q = o.voice.q === 'lite' ? 'lite' : 'hd';
     out.voice.voices = Array.isArray(o.voice.voices) ? o.voice.voices.slice(0, 30).filter(function (v) {
       return v && typeof v.id === 'string' && v.id.trim();
     }).map(function (v) { return { id: v.id.trim(), name: String(v.name || v.id).slice(0, 60) }; }) : [];
@@ -226,8 +238,15 @@
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
+    /* 定时任务 / 错误诊断安排写盘时可能处在 quiet 作用域里；真正落盘在
+       60ms 后，quiet 已经退出，所以把「这次要静音」记在闭包里带过去。 */
+    const quiet = !!(Y.util && Y.util.isQuiet && Y.util.isQuiet());
     saveTimer = setTimeout(function () {
-      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      const write = function () {
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      };
+      if (quiet && Y.util && Y.util.quiet) Y.util.quiet(write);
+      else write();
     }, 60);
   }
   function saveNow() {
@@ -267,9 +286,11 @@
     const c = evCfg('call');
     return c.custom ? '我的铃声' : presetName(c.preset);
   }
+  /* 音色只显示「默认 / 自己的 id」，不再有预设名可对 */
   function voiceShort(id) {
-    const v = MM_VOICES.filter(function (x) { return x[0] === id; })[0];
-    return v ? v[1] : (id ? '自定义' : '未选');
+    const v = String(id || '').trim();
+    if (!v) return '默认';
+    return v === MM_DEF_VOICE ? '默认' : '自定义';
   }
   function permText() {
     if (!('Notification' in window)) return '不支持';
@@ -356,6 +377,10 @@
     return '每晚问我';
   }
   function dndTick() {
+    if (Y.util && Y.util.quiet) Y.util.quiet(dndTickBody);
+    else dndTickBody();
+  }
+  function dndTickBody() {
     if (!nightWindow()) {
       if (S.dnd.nightOn && S.dnd.by !== 'manual') {
         S.dnd.nightOn = false;
@@ -618,6 +643,36 @@
     }
     return kaCtx;
   }
+  /* 系统媒体卡（安卓通知栏 / 锁屏）读的是这个页面的 MediaSession：
+     不主动写一笔，浏览器就会退回去读 <audio> 自带标签，锁屏上就挂成
+     「言字卡 后台保活 / mochi」——那是自定义保活音频从别的站导出时带的 ID3，
+     不是本站在冒充别人。这里统一改成 yanio 自己的名字与图标。 */
+  let kaActions = false;
+  function kaMeta(on) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      const ms = navigator.mediaSession;
+      if (on && window.MediaMetadata) {
+        ms.metadata = new MediaMetadata({
+          title: 'yanio · 后台保活',
+          artist: 'yanio',
+          album: 'yanio',
+          artwork: [{ src: 'assets/icons/png/yanio-square-512.png', sizes: '512x512', type: 'image/png' }]
+        });
+        ms.playbackState = 'playing';
+        if (!kaActions) {
+          kaActions = true;
+          /* 从系统卡上按暂停/继续，别把保活晾在半路 */
+          try { ms.setActionHandler('play', function () { if (S.keep.on) kaPlay(); }); } catch (e) {}
+          try { ms.setActionHandler('pause', function () { kaStop(); }); } catch (e) {}
+          try { ms.setActionHandler('stop', function () { kaStop(); }); } catch (e) {}
+        }
+      } else {
+        ms.metadata = null;
+        ms.playbackState = 'none';
+      }
+    } catch (e) {}
+  }
   function kaPlay() {
     /* 有自定义保活音频就放它（会占手机的音频通道）；没有就走近无声 buffer */
     if (S.keep.custom) {
@@ -631,6 +686,7 @@
           }
           const p = kaEl.play();
           if (p && p.catch) p.catch(function () {});
+          kaMeta(true);
           return true;
         } catch (e) { kaEl = null; }
       }
@@ -656,6 +712,8 @@
   function kaStop() {
     if (kaEl) {
       try { kaEl.pause(); } catch (e) {}
+      /* 回前台/关掉保活：连系统媒体卡一起收掉，别留一张「还在播」的假卡 */
+      kaMeta(false);
     }
     if (!kaSrc) return;
     try { kaSrc.stop(); } catch (e) {}
@@ -702,47 +760,166 @@
     if (document.hidden) kaPlay(); else kaStop();
   });
 
-  /* ================= 通知 ================= */
+  /* ================= 通知 =================
+     前台：桌面顶部横幅（showBanner，默认开）。
+     后台：页面切到后台 / 锁屏后，横幅没人看得见，改由 Service Worker 的
+     reg.showNotification 交给系统通知（默认开）。纯本地站点没有推送服务端：
+     页面被系统彻底回收后弹不出，回来自动补看消息，不丢。 */
   function requestNotify() {
     if (!('Notification' in window)) return Promise.resolve('unsupported');
     if (Notification.permission === 'granted') return Promise.resolve('granted');
     if (Notification.permission === 'denied') return Promise.resolve('denied');
     try { return Notification.requestPermission(); } catch (e) { return Promise.resolve('denied'); }
   }
-  function systemNotify(title, body, tag) {
-    if (!S.notify.on || !('Notification' in window) || Notification.permission !== 'granted') return false;
+  const NOTIFY_ICON = 'assets/icons/png/yanio-256.png';
+  const NOTIFY_BADGE = 'assets/icons/png/yanio-96.png';
+  let swReg = null, swPromise = null, swErr = '';
+  function absAsset(p) {
+    try { return new URL(p, location.href).href; } catch (e) { return p; }
+  }
+  function ensureSW() {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
+    /* 后台通知离不开 SW；本机调试也注册，但默认不带 local=1，
+       这样 sw.js 的离线缓存是关的（不会把改完的文件缓存成旧版）。
+       要看离线兜底再加 ?sw=1，注册时才会带 local=1。 */
+    const host = location.hostname;
+    const local = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/.test(host) || /\.local$/.test(host);
+    const forceLocal = /[?&]sw=1(&|$)/.test(location.search);
+    if (swReg && !swReg.active) { swReg = null; swPromise = null; }
+    if (swReg && swReg.active) return Promise.resolve(swReg);
+    if (swPromise) return swPromise;
+    const meta = document.querySelector('meta[name="yanio-build"]');
+    const qs = [];
+    if (meta && meta.content) qs.push('v=' + encodeURIComponent(meta.content));
+    if (local && forceLocal) qs.push('local=1');
+    const q = qs.length ? ('?' + qs.join('&')) : '';
+    swPromise = navigator.serviceWorker.register('sw.js' + q).then(function (reg) {
+      return navigator.serviceWorker.ready.then(function (r) { return r || reg; }, function () { return reg; });
+    }).then(function (reg) {
+      swReg = reg || null;
+      swErr = swReg ? '' : '取不到 active registration';
+      return swReg;
+    }).catch(function (e) {
+      swErr = (e && (e.message || e.name)) || '注册失败';
+      swPromise = null;   /* 下次还能再试 */
+      return null;
+    });
+    return swPromise;
+  }
+  function swChannelText() {
+    if (!('serviceWorker' in navigator)) return '浏览器不支持';
+    if (!window.isSecureContext) return '需要 HTTPS';
+    if (swReg && swReg.active) return '已就绪';
+    if (swErr) return '未就绪';
+    return '准备中';
+  }
+  function notifyFgText() { return S.notify.banner ? '已开启' : '已关闭'; }
+  function notifyBgText() {
+    if (!S.notify.on) return '已关闭';
+    if (!('Notification' in window)) return '浏览器不支持';
+    if (Notification.permission === 'denied') return '权限被拒绝';
+    if (Notification.permission !== 'granted') return '待授权';
+    return swReg && swReg.active ? '已就绪' : '准备中';
+  }
+  function pageNotify(title, body, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
-      const n = new Notification(title, { body: body, tag: tag || 'yanio-msg', icon: 'assets/icons/png/yanio-square-180.png' });
+      const n = new Notification(title, {
+        body: body, tag: tag || 'yanio-msg',
+        icon: absAsset(NOTIFY_ICON), badge: absAsset(NOTIFY_BADGE)
+      });
       n.onclick = function () {
         try { window.focus(); } catch (e) {}
+        try { n.close(); } catch (e) {}
         if (window.YanioShell) window.YanioShell.open('chat');
-        n.close();
       };
       return true;
     } catch (e) { return false; }
   }
+  /* 只在页面真在后台时发系统通知；前台交给横幅，避免同一条消息弹两次。
+     opts.force 给设置里的「后台通知测试」用。 */
+  function systemNotify(title, body, tag, opts) {
+    opts = opts || {};
+    if (!S.notify.on) return Promise.resolve(false);
+    if (!('Notification' in window) || Notification.permission !== 'granted') return Promise.resolve(false);
+    if (!document.hidden && !opts.force) return Promise.resolve(false);
+    const payload = {
+      body: String(body || '收到一条新消息').slice(0, 160),
+      tag: tag || 'yanio-msg',
+      icon: absAsset(NOTIFY_ICON),
+      badge: absAsset(NOTIFY_BADGE),
+      renotify: true,
+      silent: false,
+      timestamp: Date.now(),
+      data: { url: './#chat' }
+    };
+    if (opts.call) {
+      payload.requireInteraction = true;
+      payload.vibrate = [700, 300, 700, 300, 700, 300];
+    }
+    return ensureSW().then(function (reg) {
+      if (!reg || typeof reg.showNotification !== 'function') {
+        return pageNotify(title, payload.body, payload.tag);
+      }
+      try {
+        return Promise.resolve(reg.showNotification(title, payload)).then(function () { return true; }, function () {
+          return pageNotify(title, payload.body, payload.tag);
+        });
+      } catch (e) {
+        return pageNotify(title, payload.body, payload.tag);
+      }
+    });
+  }
+
+  /* 系统通知点进来：SW 把 tag 发回根页面，直接进聊天 */
+  if ('serviceWorker' in navigator) {
+    try {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        const d = e.data;
+        if (!d || d.type !== 'yanio:notify-click') return;
+        hideBanner();
+        if (window.YanioShell) window.YanioShell.open('chat');
+      });
+    } catch (e) {}
+  }
+  /* 进站后就把 SW 注册上：第一次收消息前通道已经热好；
+     不主动弹权限框，权限由「通知弹窗 → 申请权限」或系统提示决定。 */
+  setTimeout(function () { ensureSW(); }, 1400);
 
   /* 桌面横幅 */
-  let bannerEl = null, bannerTimer = null;
+  let bannerEl = null, bannerTimer = null, bannerAction = null;
+  const BANNER_IC = {
+    msg: '<path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/>',
+    social: '<path d="M12 3.5a6 6 0 0 0-6 6c0 6-2.2 7.5-2.2 7.5h16.4S18 15.5 18 9.5a6 6 0 0 0-6-6z"/><path d="M10.2 19a2 2 0 0 0 3.6 0"/>',
+    sms: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 5 7.5-5"/>'
+  };
   function hideBanner() {
     if (!bannerEl) return;
     bannerEl.classList.remove('on');
     const el = bannerEl;
     setTimeout(function () { if (!el.classList.contains('on')) el.hidden = true; }, 360);
   }
-  function showBanner(name, text) {
+  function showBanner(name, text, action, kind) {
+    /* 页面在后台时不画横幅：那一刻交给系统通知，回来也不会补一条旧横幅 */
+    if (document.hidden) return;
     if (!bannerEl) {
       bannerEl = document.createElement('button');
       bannerEl.type = 'button';
       bannerEl.className = 'ctrl-banner';
-      bannerEl.innerHTML = '<span class="cb-ic"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></svg></span>' +
+      bannerEl.innerHTML = '<span class="cb-ic"><svg viewBox="0 0 24 24">' + BANNER_IC.msg + '</svg></span>' +
         '<span class="cb-tx"><b></b><span></span></span><time class="cb-time"></time>';
       bannerEl.addEventListener('click', function () {
+        const act = bannerAction;
         hideBanner();
+        bannerAction = null;
+        if (typeof act === 'function') { try { act(); } catch (e) {} return; }
         if (window.YanioShell) window.YanioShell.open('chat');
       });
       HOME.appendChild(bannerEl);
     }
+    const ic = bannerEl.querySelector('.cb-ic svg');
+    if (ic) ic.innerHTML = BANNER_IC[kind] || BANNER_IC.msg;
+    bannerAction = typeof action === 'function' ? action : null;
     bannerEl.hidden = false;
     bannerEl.querySelector('.cb-tx b').textContent = name || 'TA';
     bannerEl.querySelector('.cb-tx span').textContent = text || '发来一条消息';
@@ -809,7 +986,8 @@
     let d = null;
     try { d = JSON.parse(e.newValue); } catch (er) { return; }
     const list = (d && d.messages) || [];
-    const freshTa = list.filter(function (m) { return m && m.from === 'ta' && (+m.at || 0) > lastTaAt; });
+    /* viaPhone：用 TA 手机代发的（梦角视角聊天），是自己按的，不算 TA 发来的新消息 */
+    const freshTa = list.filter(function (m) { return m && m.from === 'ta' && !m.viaPhone && (+m.at || 0) > lastTaAt; });
     const freshMe = list.filter(function (m) { return m && m.from === 'me' && (+m.at || 0) > lastMeAt; });
     freshTa.forEach(function (m) { lastTaAt = Math.max(lastTaAt, +m.at || 0); });
     freshMe.forEach(function (m) { lastMeAt = Math.max(lastMeAt, +m.at || 0); });
@@ -819,12 +997,20 @@
     playEvent('partnerMsg');
     if (dndActive()) return;   /* 免打扰：消息照收，不弹不响（声音已在 playEvent 里拦） */
     const chatView = document.getElementById('view-chat');
-    if (chatView && !chatView.hidden) return;   /* 正在聊天页里看，不重复弹 */
+    /* 正在聊天页里看且页面还亮着，才不重复弹；切到后台后照样发系统通知 */
+    if (chatView && !chatView.hidden && !document.hidden) return;
     const last = freshTa[freshTa.length - 1];
     const name = peerName();
-    if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last));
+    if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last), null, 'msg');
     if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg');
   });
+
+  /* 聊天 / 查手机的 iframe 盖在桌面上时，里面的面板虽还开着也不算「正在看」 */
+  function viewsOverlay() {
+    const vc = document.getElementById('view-chat');
+    const vp = document.getElementById('view-phone');
+    return !!((vc && !vc.hidden) || (vp && !vp.hidden));
+  }
 
   /* 短信 / 动态私信：和聊天走同一套横幅 + 系统通知
      （这两页的消息写在当前文档里，不会触发 storage 事件，过去只有聊天会弹） */
@@ -838,13 +1024,20 @@
     if (d.fwd) return;   /* 监视转发落过来的副本：不是 TA 新说的话，不弹 */
     playEvent('partnerMsg');
     if (dndActive()) return;
-    /* 正在看这条会话就不弹：短信页 / 那条私信 */
-    if (isSms && H.current === 'sms') return;
-    if (isDm && typeof H.momentsDmOpen === 'function' && H.momentsDmOpen(id)) return;
+    /* 正在看这条会话且页面还亮着就不弹；切到后台后照样发系统通知 */
+    const over = viewsOverlay();
+    if (isSms && H.current === 'sms' && !document.hidden && !over) return;
+    if (isDm && typeof H.momentsDmOpen === 'function' && H.momentsDmOpen(id) && !document.hidden && !over) return;
     if (S.notify.msg === false) return;
     const name = String(d.name || '').trim() || peerName();
     const text = String(d.text || '').slice(0, 90) || '发来一条消息';
-    if (S.notify.banner) showBanner(name, text);
+    const action = isSms
+      ? function () { if (H.current !== 'sms') H.openApp('sms'); }
+      : function () {
+          if (typeof H.openMomentsDm === 'function') H.openMomentsDm(id);
+          else if (H.current !== 'moments') H.openApp('moments');
+        };
+    if (S.notify.banner) showBanner(name, text, action, isSms ? 'sms' : 'social');
     systemNotify(name, text, 'yanio-msg');
   });
 
@@ -858,7 +1051,8 @@
     errSeen[k] = Date.now();
     S.diag.errors.unshift({ at: Date.now(), kind: kind, msg: msg });
     S.diag.errors = S.diag.errors.slice(0, 20);
-    save();
+    if (Y.util && Y.util.quiet) Y.util.quiet(save);
+    else save();
   }
   window.addEventListener('error', function (e) {
     if (!e) return;
@@ -943,6 +1137,9 @@
   }
   function mmEmotion(text) {
     if (!S.voice.emotion) return '';
+    /* 用户指定了就照办；自动档才按句子猜 */
+    const fixed = S.voice.emo;
+    if (fixed && fixed !== 'auto') return fixed;
     if (/[?？]|吗|呢|吧/.test(text)) return 'happy';
     if (/[!！]|太|好棒|喜欢/.test(text)) return 'happy';
     if (/难过|累|哭|抱歉|对不起/.test(text)) return 'sad';
@@ -954,11 +1151,16 @@
     const v = S.voice;
     if (!v.on) throw new Error('MiniMax 语音还没启用');
     if (!v.key.trim()) throw new Error('先填 MiniMax API Key');
-    if (!v.voice.trim()) throw new Error('先填一个 voice_id（可点「读取我的音色」）');
-    const cacheKey = [text, v.voice, v.model, v.speed, v.emotion ? '1' : '0'].join('|');
+    /* 音色留空＝官方默认，不需要用户先挑一枚预设 */
+    const voiceId = v.voice.trim() || MM_DEF_VOICE;
+    const lite = v.q === 'lite';
+    const cacheKey = [text, voiceId, lite ? 'lite' : 'hd', v.speed,
+      v.pitch || 0, v.emotion ? (v.emo || 'auto') : '0'].join('|');
     if (mmCache.has(cacheKey)) return mmCache.get(cacheKey);
     const hosts = mmHosts();
-    const models = v.model ? [v.model] : MM_TRY;
+    /* 旧存档里的 model 字段保留但不再参与：一律按音质档轮官方模型，
+       免得老用户被当年默认的 speech-02-turbo 钉死在低清档 */
+    const models = lite ? MM_LITE : MM_TRY;
     const emo = mmEmotion(text);
     let lastErr = null, authFail = false;
     /* 整次合成最多等 25 秒：单发 8 秒，剩下的地址没预算就不再试（和序字卡同一个口径） */
@@ -972,8 +1174,11 @@
             model: models[j],
             text: text,
             stream: false,
-            voice_setting: { voice_id: v.voice.trim(), speed: v.speed, vol: 1, pitch: 0 },
-            audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
+            voice_setting: { voice_id: voiceId, speed: v.speed, vol: 1, pitch: v.pitch || 0 },
+            /* 高清 44.1kHz/256k 保细节；省流 32kHz/128k 换速度与额度 */
+            audio_setting: lite
+              ? { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 }
+              : { sample_rate: 44100, bitrate: 256000, format: 'mp3', channel: 1 },
             language_boost: 'auto'
           };
           if (emo && /speech-2\.8/.test(models[j])) body.voice_setting.emotion = emo;
@@ -1091,7 +1296,11 @@
         const st = keepState();
         return st.audio ? ('保活中 ' + keepElapsed()) : ('待命 ' + keepElapsed());
       }
-      case 'notify': return S.notify.on ? '已开启' : (S.notify.banner ? '仅横幅' : '未开启');
+      case 'notify': {
+        if (S.notify.banner && S.notify.on) return '前台 + 后台';
+        if (S.notify.banner) return '仅前台';
+        return S.notify.on ? '仅后台' : '未开启';
+      }
       case 'voice': return (S.voice.on && S.voice.key) ? ('音色 ' + voiceShort(S.voice.voice)) : '未配置';
       case 'decor': return '长按桌面继续';
       case 'lock': return '设计我的锁屏';
@@ -1289,13 +1498,16 @@
   Y.system.isDnd = dndActive;
   Y.system.isNight = function () { return !!S.night.on; };
   Y.system.keepState = keepState;
-  /* 动态 / 通话这类「不是聊天消息」的事件也走同一套通知开关 */
-  Y.system.notify = function (kind, title, body) {
+  /* 动态 / 通话这类「不是聊天消息」的事件也走同一套通知开关。
+     前台横幅自己会判断页面在不在后台；后台那一发由 systemNotify 交给系统通知。 */
+  Y.system.notify = function (kind, title, body, opts) {
     if (dndActive()) return false;
     if (kind === 'social' && S.notify.social === false) return false;
     if (kind === 'call' && S.notify.call === false) return false;
-    if (S.notify.banner) showBanner(title, body);
-    systemNotify(title, body, 'yanio-' + (kind || 'event'));
+    const action = opts && typeof opts.action === 'function' ? opts.action : null;
+    const icon = opts && opts.icon ? opts.icon : (kind === 'social' ? 'social' : kind === 'sms' ? 'sms' : 'msg');
+    if (S.notify.banner) showBanner(title, body, action, icon);
+    systemNotify(title, body, 'yanio-' + (kind || 'event'), { call: kind === 'call' });
     return true;
   };
   Y.system.speak = mmSpeak;
@@ -1363,11 +1575,15 @@
     if (key === 'ring') return ringShort();
     if (key === 'keep') return S.keep.on ? (keepState().audio ? ('保活中 ' + keepElapsed()) : ('待命 ' + keepElapsed())) : '未开启';
     if (key === 'perm') return permText();
+    if (key === 'fg') return notifyFgText();
+    if (key === 'bg') return notifyBgText();
+    if (key === 'screen') return screenBadge;
+    if (key === 'diagck') return diagBadge;
     if (key === 'night') return nightLabel();
     if (key === 'dnd') return dndLabel();
     if (key === 'full') return isFull() ? '已全屏' : '窗口';
     if (key === 'voice') return (S.voice.on && S.voice.key) ? '已配置' : '未配置';
-    if (key === 'mm') return S.voice.key ? (S.voice.model || '自动') : '未填 Key';
+    if (key === 'mm') return S.voice.key ? '已填 Key' : '未填 Key';
     return null;
   }
   function syncSys(root) {
@@ -1410,12 +1626,15 @@
           toast(v ? '免打扰已开启' : '免打扰已关闭');
         }
         if (p === 'notify.on' && v) {
+          ensureSW();
           requestNotify().then(function (res) {
             syncSys(root);
             paintGrid();
-            if (res !== 'granted') toast('通知权限没有打开，只能显示桌面横幅');
+            if (res !== 'granted') toast('后台通知要允许通知权限才会弹');
           });
         }
+        if (p === 'notify.banner') toast(v ? '前台横幅已开启' : '前台横幅已关闭');
+        if (p === 'notify.on' && !v) toast('后台通知已关闭，前台横幅不受影响');
         saveNow();
         syncSys(root);
         paintGrid();
@@ -1695,96 +1914,118 @@
   function buildNotify(el) {
     const root = page(el);
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('NOTIFY', '通知弹窗', 'TA 发来消息时，不在聊天页就弹一条。桌面横幅与系统通知可以分开开关；免打扰期间一律不弹。') +
-      group('g-notify', '01', '弹窗',
-        card('通知弹窗', null, 'notify.on',
-          line('桌面内横幅', '在 yanio 桌面顶部显示消息', sysSw('notify.banner', S.notify.banner)) +
+      hero('NOTIFY', '通知弹窗', '前台在桌面顶部弹横幅；切到后台或锁屏后改走系统通知。两边可以分开开关，免打扰期间一律不弹。') +
+      group('g-notify-fg', '01', '前台弹窗',
+        card('桌面前台弹窗', { key: 'fg', text: notifyFgText() }, 'notify.banner',
           line('提示音', '弹窗时也响「TA 发来消息」那一声', sysSw('sound.ev.partnerMsg.on', evCfg('partnerMsg').on)) +
           line('横幅停留', '秒', sysNum('notify.dur', S.notify.dur, 2, 12) + '<em>秒</em>', true) +
-          '<p class="rp-hint">正在聊天页里看时不重复弹；免打扰期间消息照收，只是不弹不响。</p>')) +
-      group('g-notify-ev', '02', '哪些事件',
+          '<p class="rp-hint">页面亮着、人还在别处时用这一条；正在聊天页里看时不重复弹。默认开启。</p>')) +
+      group('g-notify-bg', '02', '后台通知',
+        card('后台系统通知', { key: 'bg', text: notifyBgText() }, 'notify.on',
+          line('通知权限', permText(), '<button class="id-btn ghost" type="button" data-sys-act="perm">申请权限</button>', true) +
+          line('后台通道', swChannelText(), '<span class="rp-badge">Service Worker</span>', true) +
+          '<p class="rp-hint">页面切到后台 / 锁屏后，TA 的新消息、短信、私信、动态和来电改用系统通知弹出；点通知直接回到聊天。电脑浏览器、安卓浏览器、iPhone 主屏幕应用（16.4+）可用。纯本地站点被系统彻底回收后弹不出，回来自动补看。默认开启，首次要允许通知权限；手机上消息来得慢时，把「后台保活」也打开。</p>')) +
+      group('g-notify-ev', '03', '哪些事件',
         card('事件', null, null,
           line('聊天消息', 'TA 发来的新消息', sysSw('notify.msg', S.notify.msg)) +
           line('通话', '来电 / 未接（有通话事件时）', sysSw('notify.call', S.notify.call)) +
           line('动态', 'TA 发圈 / 点赞 / 评论', sysSw('notify.social', S.notify.social)))) +
-      group('g-notify-perm', '03', '系统权限',
-        card('系统权限', { key: 'perm', text: permText() }, null,
-          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="perm">申请权限</button>' +
-          '<button class="id-btn ghost" type="button" data-sys-act="notify-test">发送测试通知</button></div>' +
-          '<p class="rp-hint">权限由浏览器决定；被拒绝后要去地址栏左侧的网站设置里改回来。</p>')) +
+      group('g-notify-test', '04', '测试',
+        card('通知测试', null, null,
+          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="notify-test">前台横幅测试</button>' +
+          '<button class="id-btn ghost" type="button" data-sys-act="notify-test-bg">后台通知测试</button></div>' +
+          '<p class="rp-hint">后台测试会在 3 秒后发一条系统通知；点完立刻切到后台或锁屏，看屏幕上方有没有弹出。只看通知栏里多一枚小图标不算，要看横幅本身。</p>')) +
     '</div>';
     mount(root, function (act) {
       if (act === 'perm') {
         requestNotify().then(function () {
+          ensureSW();
           syncSys(root);
           paintGrid();
           toast('系统通知权限：' + permText());
         });
       }
       if (act === 'notify-test') {
+        requestNotify().then(function () {
+          syncSys(root);
+          paintGrid();
+          if (S.notify.banner) showBanner('yanio', '通知测试 · 桌面前台横幅也能看到。');
+          else toast('前台弹窗是关的，先打开「桌面前台弹窗」');
+        });
+      }
+      if (act === 'notify-test-bg') {
         requestNotify().then(function (res) {
           syncSys(root);
-          if (res !== 'granted' && S.notify.banner) {
-            S.notify.on = false;
-            saveNow();
-            syncSys(root);
-            paintGrid();
-            showBanner('yanio', '通知权限没开，桌面横幅也能看到。');
-            toast('系统通知没权限，先看桌面横幅');
-            return;
-          }
-          if (res === 'granted') {
-            S.notify.on = true;
-            saveNow();
-            syncSys(root);
-            paintGrid();
-            systemNotify('yanio · 通知测试', '通知通道是通的。TA 的消息会弹在这里。', 'yanio-test');
-          }
-          if (S.notify.banner) showBanner('yanio', '通知测试 · 桌面横幅也能看到。');
+          paintGrid();
+          if (res !== 'granted') { toast('系统通知权限没开，先在浏览器里允许通知'); return; }
+          ensureSW().then(function (reg) {
+            if (!reg) { toast('后台通知通道没就绪，刷新后再试'); return; }
+            toast('3 秒后发一条后台通知，请现在切到后台或锁屏');
+            setTimeout(function () {
+              systemNotify('yanio · 后台通知测试', '看到这条就说明后台通知通了。', 'yanio-test-bg', { force: true }).then(function (ok) {
+                if (!ok) toast('后台通知没发出去，检查系统通知权限');
+              });
+              syncSys(root);
+              paintGrid();
+            }, 3000);
+          });
         });
       }
     });
+    /* 进页时再确认一次通道：SW 刚注册完也能把「准备中」刷成「已就绪」 */
+    ensureSW().then(function () { syncSys(root); paintGrid(); });
   }
 
-  /* ---------------- 05 MiniMax 语音 ---------------- */
+  /* ---------------- 05 MiniMax 语音 ----------------
+     只留「填 Key」这条主路：音色、模型都不再摆一排预设按钮。
+     音色留空走官方默认；要用自己克隆的音色才填 voice_id / 点「读取我的音色」。 */
   function buildVoice(el) {
     const root = page(el);
-    const models = MM_MODELS.map(function (m) {
-      return '<button type="button" data-sys-act="model:' + m + '"' +
-        (S.voice.model === m ? ' class="on"' : '') + '>' + m.replace('speech-', '') + '</button>';
-    }).join('');
-    const voices = MM_VOICES.map(function (v) {
-      return '<button type="button" data-sys-act="voice:' + v[0] + '"' +
-        (S.voice.voice === v[0] ? ' class="on"' : '') + '>' + v[1] + '</button>';
-    }).join('');
     const speeds = [['0.8', '慢'], ['1', '常速'], ['1.2', '稍快'], ['1.5', '快']].map(function (x) {
       return '<button type="button" data-v="' + x[0] + '"' + (String(S.voice.speed) === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
     }).join('');
+    const owned = (S.voice.voices && S.voice.voices.length)
+      ? '<div class="rp-syms" style="margin-top:8px">' + S.voice.voices.map(function (v) {
+          return '<button type="button" data-sys-act="pickvoice:' + esc(v.id) + '">' + esc(v.name || v.id) + '</button>';
+        }).join('') + '</div>'
+      : '';
+    const qSeg = [['hd', '高清'], ['lite', '省流']].map(function (x) {
+      return '<button type="button" data-v="' + x[0] + '"' + (S.voice.q === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
+    }).join('');
+    const emoSeg = MM_EMOS.map(function (x) {
+      return '<button type="button" data-v="' + x[0] + '"' + (S.voice.emo === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
+    }).join('');
+    const pitch = Number(S.voice.pitch) || 0;
+    const pitchTxt = (pitch > 0 ? '+' : '') + pitch;
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('VOICE', 'MiniMax 语音', '浏览器直连 MiniMax 官方 t2a_v2。Key、GroupId、模型与 voice_id 只存在本机；聊天里长按 TA 的消息就能朗读。') +
+      hero('VOICE', 'MiniMax 语音', '填一个 Key 就能用：浏览器直连 MiniMax 官方 t2a_v2，音色走官方默认，想换再填 voice_id。Key 只存在本机；聊天里长按 TA 的消息就能朗读。') +
       group('g-voice', '01', '账号',
         card('MiniMax 语音', { key: 'mm', text: badgeText('mm') }, 'voice.on',
           '<label class="id-field"><span>API Key<small>只存在本机 localStorage，不上传</small></span>' +
           '<input class="id-input" type="password" autocomplete="off" data-sys-text="voice.key" value="' +
           esc(S.voice.key) + '" placeholder="粘贴 Key"></label>' +
-          '<label class="id-field" style="margin-top:11px"><span>GroupId<small>老控制台 Key 才要；新版平台留空</small></span>' +
-          '<input class="id-input" autocomplete="off" data-sys-text="voice.group" value="' +
-          esc(S.voice.group) + '" placeholder="留空即可"></label>' +
-          '<label class="id-field" style="margin-top:11px"><span>接口地址<small>留空=自动轮询官方地址</small></span>' +
-          '<input class="id-input" autocomplete="off" data-sys-text="voice.host" value="' +
-          esc(S.voice.host) + '" placeholder="https://api.minimaxi.com"></label>')) +
-      group('g-voice-model', '02', '模型与音色',
-        card('语音参数', null, null,
-          '<div class="id-field"><span>模型<small>8 枚官方在售语音模型</small></span><div class="rp-syms">' + models + '</div></div>' +
-          '<label class="id-field" style="margin-top:12px"><span>voice_id<small>点下面「读取我的音色」从名单里挑</small></span>' +
-          '<input class="id-input" autocomplete="off" data-sys-text="voice.voice" value="' +
-          esc(S.voice.voice) + '" placeholder="例如 female-shaonv"></label>' +
-          '<div class="rp-syms" style="margin-top:8px">' + voices + '</div>' +
-          '<div class="id-field" style="margin-top:12px"><span>语速</span><div class="rp-seg" data-sys-seg="voice.speed">' + speeds + '</div></div>' +
-          '<div class="id-field" style="margin-top:12px"><span>情绪<small>2.8 模型会按句子自动挑</small></span>' +
-          '<div style="display:flex;justify-content:flex-end">' + sysSw('voice.emotion', S.voice.emotion) + '</div></div>' +
-          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="mm-voices">读取我的音色</button>' +
+          '<p class="rp-hint">只填 Key 就能朗读，音色不用挑。</p>' +
+          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="voice-play">念一句听听</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="voice-clear">清空 Key</button></div>')) +
+      group('g-voice-model', '02', '音色与微调',
+        card('音色', null, null,
+          '<label class="id-field"><span>voice_id<small>留空＝官方默认 ' + MM_DEF_VOICE + '；只有自己克隆 / 购买的音色才要填</small></span>' +
+          '<input class="id-input" autocomplete="off" data-sys-text="voice.voice" value="' +
+          esc(S.voice.voice) + '" placeholder="留空即可"></label>' +
+          owned +
+          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="mm-voices">读取我的音色</button></div>' +
+          '<div class="id-field" style="margin-top:12px"><span>音质<small>高清多留共鸣与齿音；省流更快、更省额度</small></span>' +
+          '<div class="rp-seg" data-sys-seg="voice.q">' + qSeg + '</div></div>' +
+          '<div class="id-field" style="margin-top:12px"><span>语速</span><div class="rp-seg" data-sys-seg="voice.speed">' + speeds + '</div></div>' +
+          '<div class="id-field" style="margin-top:12px"><span>音高<small>−12 ~ +12 半音；比原声沉就往上调，点中间数字归零</small></span>' +
+          '<div class="rp-seg"><button type="button" data-sys-act="mmpitch:-1" aria-label="降半音">−</button>' +
+          '<button type="button" data-sys-act="mmpitch:0" data-mm-pitch>' + pitchTxt + '</button>' +
+          '<button type="button" data-sys-act="mmpitch:+1" aria-label="升半音">+</button></div></div>' +
+          '<div class="id-field" style="margin-top:12px"><span>情绪<small>关掉最贴原音色；开着会改写语气</small></span>' +
+          '<div style="display:flex;justify-content:flex-end">' + sysSw('voice.emotion', S.voice.emotion) + '</div></div>' +
+          '<div class="id-field" style="margin-top:12px"><span>情绪方式<small>开关打开、且模型是 2.8 才生效</small></span>' +
+          '<div class="rp-seg" data-sys-seg="voice.emo">' + emoSeg + '</div></div>' +
+          '<p class="rp-hint">想更像 voice_id：音质高清、音高 0、语速 1、情绪关掉。</p>')) +
       group('g-voice-test', '03', '试听',
         card('念一句', null, null,
           '<textarea class="id-input" rows="3" data-sys-text="voice.test" placeholder="我在。今天也想和你说一会儿话。">' +
@@ -1792,12 +2033,15 @@
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="voice-play">朗读这句</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="voice-stop">停止</button></div>' +
           '<p class="rp-hint" data-mm-note>Key 只在本机；合成失败时会显示官方返回的原因。</p>')) +
-      (S.voice.voices && S.voice.voices.length
-        ? '<div class="rp-group"><h4 class="rp-gt"><span>04</span>读到的音色</h4>' +
-          '<div class="rp-card"><div class="rp-syms">' + S.voice.voices.map(function (v) {
-            return '<button type="button" data-sys-act="pickvoice:' + esc(v.id) + '">' + esc(v.name || v.id) + '</button>';
-          }).join('') + '</div></div></div>'
-        : '') +
+      group('g-voice-adv', '04', '高级',
+        card('老控制台 / 自建地址', null, null,
+          '<label class="id-field"><span>GroupId<small>只有老控制台 Key 才要，新版平台留空</small></span>' +
+          '<input class="id-input" autocomplete="off" data-sys-text="voice.group" value="' +
+          esc(S.voice.group) + '" placeholder="留空即可"></label>' +
+          '<label class="id-field" style="margin-top:11px"><span>接口地址<small>留空＝自动轮询官方地址</small></span>' +
+          '<input class="id-input" autocomplete="off" data-sys-text="voice.host" value="' +
+          esc(S.voice.host) + '" placeholder="https://api.minimaxi.com"></label>' +
+          '<p class="rp-hint">这几项留空就是最省事的用法；填错反而会连不上。</p>')) +
     '</div>';
 
     root.querySelectorAll('[data-sys-text]').forEach(function (inp) {
@@ -1817,24 +2061,14 @@
     }
 
     mount(root, function (act) {
-      if (act.indexOf('model:') === 0) {
-        S.voice.model = act.slice(6);
+      if (act.indexOf('mmpitch:') === 0) {
+        const d = act.slice(8);
+        const cur = Number(S.voice.pitch) || 0;
+        const next = d === '0' ? 0 : Math.max(-12, Math.min(12, cur + (d === '+1' ? 1 : -1)));
+        S.voice.pitch = next;
         saveNow();
-        root.querySelectorAll('[data-sys-act^="model:"]').forEach(function (b) {
-          b.classList.toggle('on', b.dataset.sysAct === 'model:' + S.voice.model);
-        });
-        paintGrid();
-        return;
-      }
-      if (act.indexOf('voice:') === 0) {
-        S.voice.voice = act.slice(6);
-        saveNow();
-        root.querySelectorAll('[data-sys-act^="voice:"]').forEach(function (b) {
-          b.classList.toggle('on', b.dataset.sysAct === 'voice:' + S.voice.voice);
-        });
-        const inp = root.querySelector('[data-sys-text="voice.voice"]');
-        if (inp) inp.value = S.voice.voice;
-        paintGrid();
+        const val = root.querySelector('[data-mm-pitch]');
+        if (val) val.textContent = (next > 0 ? '+' : '') + next;
         return;
       }
       if (act.indexOf('pickvoice:') === 0) {
@@ -1876,7 +2110,265 @@
     });
   }
 
-  /* ---------------- 06 信息诊断 ---------------- */
+  /* ---------------- 06 信息诊断 ----------------
+     屏幕诊断只读现成读数：屏幕 / 视口 / 安全区 / 视口单位 / 横向溢出 /
+     键盘让位 / 页面模式。报修时复制这一份就能分清是「页面画歪了」
+     还是「浏览器 / 系统把窗口压小了」。 */
+  let screenBadge = '读取中';
+  let diagBadge = '读取中';
+  let screenRefresh = null;
+  let kbTrack = { max: 0, at: 0, typing: false, open: false, height: 0, gap: 0 };
+
+  function screenSafeArea() {
+    const out = { top: '0px', right: '0px', bottom: '0px', left: '0px' };
+    try {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:-9999px;top:0;width:0;height:0;visibility:hidden;' +
+        'padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);' +
+        'padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)';
+      document.body.appendChild(d);
+      const cs = getComputedStyle(d);
+      out.top = cs.paddingTop; out.right = cs.paddingRight;
+      out.bottom = cs.paddingBottom; out.left = cs.paddingLeft;
+      d.remove();
+    } catch (e) {}
+    return out;
+  }
+  function screenUnit(unit) {
+    try {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:-9999px;top:0;width:0;height:' + unit + ';visibility:hidden';
+      document.body.appendChild(d);
+      const h = Math.round(parseFloat(getComputedStyle(d).height) || 0);
+      d.remove();
+      return h;
+    } catch (e) { return 0; }
+  }
+  function screenPageMode() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return 'PWA 主屏应用';
+      if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return '全屏应用';
+      if (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) return 'minimal-ui';
+    } catch (e) {}
+    if (window.navigator.standalone === true) return 'iOS 主屏应用';
+    return '普通网页';
+  }
+  function screenOverflow() {
+    const vw = Math.round(window.innerWidth || 0);
+    const out = { docW: 0, over: 0, list: [] };
+    try { out.docW = Math.max(document.documentElement.scrollWidth || 0, (document.body && document.body.scrollWidth) || 0); } catch (e) {}
+    out.over = Math.max(0, out.docW - vw);
+    try {
+      const all = document.body ? document.body.querySelectorAll('*') : [];
+      for (let i = 0; i < all.length && out.list.length < 5; i++) {
+        const el = all[i];
+        if (!el || (el.closest && el.closest('.screen-test'))) continue;
+        if (el.getClientRects().length === 0) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
+        if (r.bottom < 0 || r.top > window.innerHeight) continue;
+        if (r.right > vw + 1.5 || r.left < -1.5) {
+          const tag = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') +
+            (el.className && typeof el.className === 'string'
+              ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+          out.list.push({ tag: tag, left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width) });
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+  function kbProbe() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const h = Math.round(vv.height || 0);
+    const full = Math.round(window.innerHeight || 0);
+    const ae = document.activeElement;
+    const typing = !!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable));
+    if (!typing && !kbTrack.typing) kbTrack.max = Math.max(kbTrack.max || 0, h, full);
+    const max = Math.max(kbTrack.max || 0, full, h);
+    const height = Math.max(0, max - h);
+    const open = typing && height > 60;
+    let gap = 0;
+    if (typing && ae && ae.getBoundingClientRect) {
+      const r = ae.getBoundingClientRect();
+      gap = Math.round(r.bottom - (Math.round(vv.offsetTop || 0) + h));
+    }
+    kbTrack = { max: max, at: Date.now(), typing: typing, open: open, height: height, gap: gap };
+  }
+  function kbSnap() {
+    return { typing: kbTrack.typing, open: kbTrack.open, height: kbTrack.height, gap: kbTrack.gap, at: kbTrack.at };
+  }
+  function screenRead() {
+    const vv = window.visualViewport;
+    const safe = screenSafeArea();
+    const overflow = screenOverflow();
+    return {
+      at: Date.now(),
+      sw: screen.width, sh: screen.height,
+      avw: screen.availWidth, avh: screen.availHeight,
+      ow: window.outerWidth, oh: window.outerHeight,
+      depth: screen.colorDepth,
+      dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
+      iw: window.innerWidth, ih: window.innerHeight,
+      vw: vv ? Math.round(vv.width) : 0,
+      vh: vv ? Math.round(vv.height) : 0,
+      vtop: vv ? Math.round(vv.offsetTop || 0) : 0,
+      vleft: vv ? Math.round(vv.offsetLeft || 0) : 0,
+      vscale: vv ? Math.round((vv.scale || 1) * 100) / 100 : 1,
+      vvok: !!vv,
+      safe: safe,
+      units: { vh: screenUnit('100vh'), dvh: screenUnit('100dvh'), svh: screenUnit('100svh'), lvh: screenUnit('100lvh') },
+      mode: screenPageMode(),
+      ios: /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+      standalone: (function () {
+        if (window.navigator.standalone === true) return true;
+        try { return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); } catch (e) { return false; }
+      })(),
+      orientation: (function () {
+        try { return (screen.orientation && screen.orientation.type) || (window.innerWidth > window.innerHeight ? 'landscape' : 'portrait'); }
+        catch (e) { return '未知'; }
+      })(),
+      angle: (function () { try { return (screen.orientation && screen.orientation.angle) || 0; } catch (e) { return 0; } })(),
+      touch: navigator.maxTouchPoints || 0,
+      pointer: (function () {
+        try { return matchMedia('(pointer: coarse)').matches ? 'coarse' : (matchMedia('(pointer: fine)').matches ? 'fine' : 'none'); }
+        catch (e) { return '未知'; }
+      })(),
+      hover: (function () { try { return matchMedia('(hover: hover)').matches ? 'hover' : 'none'; } catch (e) { return '未知'; } })(),
+      docW: overflow.docW,
+      docH: (function () { try { return document.documentElement.scrollHeight || 0; } catch (e) { return 0; } })(),
+      overflow: overflow,
+      scrollX: Math.round(window.scrollX || 0),
+      scrollY: Math.round(window.scrollY || 0),
+      focus: (function () {
+        try {
+          const a = document.activeElement;
+          if (!a || a === document.body) return '（无）';
+          return a.tagName.toLowerCase() + (a.id ? '#' + a.id : '');
+        } catch (e) { return '读不到'; }
+      })(),
+      kb: kbSnap()
+    };
+  }
+  function screenChecksOf(r) {
+    const out = [];
+    function add(name, state, detail) {
+      out.push({ name: name, state: state, ok: state === 'ok', detail: String(detail == null ? '' : detail) });
+    }
+    add('屏幕', 'ok', r.sw + ' × ' + r.sh + ' @' + r.dpr + 'x');
+    add('布局视口', r.iw <= r.sw + 2 ? 'ok' : 'warn', r.iw + ' × ' + r.ih);
+    add('视觉视口', r.vvok ? 'ok' : 'bad', r.vvok
+      ? (r.vw + ' × ' + r.vh + ' · 偏移 ' + r.vleft + ',' + r.vtop)
+      : '浏览器不支持 visualViewport');
+    add('横向溢出', r.overflow.over <= 1 ? 'ok' : 'bad', r.overflow.over <= 1
+      ? ('没有横向溢出（文档 ' + r.overflow.docW + 'px）')
+      : ('文档比屏幕宽 ' + r.overflow.over + 'px'));
+    add('安全区', 'ok', '上 ' + r.safe.top + ' · 右 ' + r.safe.right + ' · 下 ' + r.safe.bottom + ' · 左 ' + r.safe.left);
+    add('视口单位', r.units.dvh > 0 && r.units.svh > 0 ? 'ok' : 'bad',
+      '100vh ' + r.units.vh + ' · dvh ' + r.units.dvh + ' · svh ' + r.units.svh + ' · lvh ' + r.units.lvh);
+    const iosTab = r.ios && !r.standalone;
+    add('页面模式', iosTab ? 'warn' : 'ok', r.mode + (iosTab ? ' · iPhone 需「添加到主屏幕」才能后台通知' : ''));
+    add('屏幕方向', 'ok', r.orientation + ' · ' + r.angle + '°');
+    add('页面缩放', r.vscale > 1.05 ? 'warn' : 'ok', r.vscale + '×' + (r.vscale > 1.05 ? ' · 页面被放大' : ''));
+    add('触摸', 'ok', r.touch ? (r.touch + ' 点 · ' + r.pointer) : '鼠标设备（无触摸）');
+    add('键盘让位', r.kb.open ? (r.kb.gap <= 12 ? 'ok' : 'bad') : 'ok',
+      r.kb.open
+        ? ('键盘 ' + r.kb.height + 'px · ' + (r.kb.gap <= 12 ? '输入框在可视区内' : '输入框被盖住 ' + r.kb.gap + 'px'))
+        : (r.kb.typing ? '有输入焦点，未检测到软键盘' : '未检测（点下方输入框试试）'));
+    return out;
+  }
+  function screenReport(r) {
+    const L = [];
+    function add(k, v) { L.push(k + '：' + v); }
+    L.push('=== yanio · 屏幕诊断 ===');
+    add('生成时间', new Date(r.at).toLocaleString('zh-CN'));
+    add('页面', location.href);
+    add('UA', navigator.userAgent);
+    L.push('');
+    L.push('--- 屏幕与视口 ---');
+    add('屏幕分辨率', r.sw + ' × ' + r.sh);
+    add('可用屏幕', r.avw + ' × ' + r.avh);
+    add('outer 尺寸', r.ow + ' × ' + r.oh);
+    add('屏幕色深', r.depth + 'bit');
+    add('设备像素比', r.dpr);
+    add('布局视口', r.iw + ' × ' + r.ih);
+    add('视觉视口', r.vvok
+      ? (r.vw + ' × ' + r.vh + ' · offset ' + r.vleft + ',' + r.vtop + ' · scale ' + r.vscale)
+      : '不支持');
+    add('根字号', (function () { try { return getComputedStyle(document.documentElement).fontSize; } catch (e) { return '-'; } })());
+    add('安全区(env)', '上 ' + r.safe.top + ' / 右 ' + r.safe.right + ' / 下 ' + r.safe.bottom + ' / 左 ' + r.safe.left);
+    add('视口单位', '100vh ' + r.units.vh + ' · 100dvh ' + r.units.dvh + ' · 100svh ' + r.units.svh + ' · 100lvh ' + r.units.lvh);
+    add('页面模式', r.mode + (r.ios ? ' · iOS' : '') + (r.standalone ? ' · standalone' : ''));
+    add('屏幕方向', r.orientation + ' (' + r.angle + '°)');
+    add('页面缩放', r.vscale);
+    add('滚动位置', 'x=' + r.scrollX + ' y=' + r.scrollY);
+    L.push('');
+    L.push('--- 布局体检 ---');
+    add('文档宽 / 高', r.docW + 'px / ' + r.docH + 'px');
+    add('横向溢出', r.overflow.over <= 1 ? '无' : ('+' + r.overflow.over + 'px'));
+    if (r.overflow.list.length) {
+      L.push('· 超出屏幕的元素：');
+      r.overflow.list.forEach(function (x) {
+        L.push('  ' + x.tag + ' · left ' + x.left + ' / right ' + x.right + ' / 宽 ' + x.w);
+      });
+    }
+    L.push('');
+    L.push('--- 键盘与触控 ---');
+    add('触摸点数', r.touch);
+    add('pointer / hover', r.pointer + ' / ' + r.hover);
+    add('当前焦点', r.focus);
+    add('键盘', r.kb.open ? ('已弹出 ' + r.kb.height + 'px') : (r.kb.typing ? '有焦点但未检测到' : '未检测'));
+    add('输入框到可视带底', r.kb.open ? (r.kb.gap + 'px（>12px 表示被挡住）') : '-');
+    L.push('');
+    L.push('--- 结论 ---');
+    screenChecksOf(r).forEach(function (c) {
+      L.push((c.state === 'ok' ? '✓ ' : c.state === 'warn' ? '! ' : '✗ ') + c.name + '：' + c.detail);
+    });
+    return L.join('\n');
+  }
+  /* 屏幕测试图：四边贴红框 + 网格 + 色带，专门看裁切 / 坏点 / 色偏。
+     点任意处退出，不写存档、不挡后续操作。 */
+  let screenTestEl = null;
+  function showScreenTest() {
+    if (screenTestEl) { screenTestEl.remove(); screenTestEl = null; return; }
+    const el = document.createElement('div');
+    el.className = 'screen-test';
+    el.innerHTML =
+      '<span class="st-corner tl">左上</span><span class="st-corner tr">右上</span>' +
+      '<span class="st-corner bl">左下</span><span class="st-corner br">右下</span>' +
+      '<div class="st-center"><b>屏幕测试图</b><span>看四边是否被裁切、有没有坏点 / 色带</span></div>' +
+      '<div class="st-bars">' + ['#e5484d', '#f2a93b', '#f7e15a', '#3ddc84', '#3aa0f5', '#8b5cf6', '#ffffff', '#000000']
+        .map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</div>' +
+      '<span class="st-close">点任意处退出</span>';
+    el.addEventListener('click', function () { el.remove(); screenTestEl = null; });
+    document.body.appendChild(el);
+    screenTestEl = el;
+  }
+  /* 键盘 / 旋转 / 缩放一有变化就重读，屏幕诊断页开着时直接刷那一块 */
+  (function watchScreen() {
+    kbTrack.max = Math.round(window.innerHeight || 0);
+    const vv = window.visualViewport;
+    let t = null;
+    const ping = function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        kbProbe();
+        if (screenRefresh) screenRefresh();
+      }, 140);
+    };
+    try {
+      if (vv) {
+        vv.addEventListener('resize', ping);
+        vv.addEventListener('scroll', ping);
+      }
+    } catch (e) {}
+    document.addEventListener('focusin', ping, true);
+    document.addEventListener('focusout', ping, true);
+    window.addEventListener('resize', ping);
+  })();
+
   async function diagChecks() {
     const out = [];
     function add(name, ok, detail) { out.push({ name: name, ok: !!ok, detail: String(detail == null ? '' : detail) }); }
@@ -1891,7 +2383,11 @@
       const st = M && M.stats ? await M.stats() : null;
       add('IndexedDB 媒体', st && st.ok, st && st.ok ? (st.count + ' 个 / ' + fmtBytes(st.bytes)) : '不可用');
     } catch (e) { add('IndexedDB 媒体', false, '读取失败'); }
-    add('通知权限', ('Notification' in window) && Notification.permission === 'granted', permText());
+    const granted = ('Notification' in window) && Notification.permission === 'granted';
+    add('通知权限', granted, granted ? '已允许' : (permText() + '（通知弹窗 → 申请权限）'));
+    let reg = null;
+    try { reg = await ensureSW(); } catch (e) {}
+    add('后台通知通道', !!(reg && reg.active), swChannelText() + (swErr ? ' · ' + swErr : ''));
     add('音频上下文', !!acGet(), acGet() ? '可用' : '不可用');
     add('本机语音', 'speechSynthesis' in window, ('speechSynthesis' in window) ? '可用（MiniMax 之外的兜底）' : '不可用');
     add('全屏', !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen), '可由点击触发');
@@ -1949,25 +2445,43 @@
       (HS.moments || []).length + ' 动态'].join(' / '));
     add('控制中心', '音效' + (S.sound.on ? '开' : '关') + ' · 音量' + S.sound.vol +
       ' · 铃声' + ringShort() + ' · 保活' + (S.keep.on ? '开' : '关') +
-      ' · 弹窗' + (S.notify.on ? '开' : '关') + ' · MiniMax' + (S.voice.on ? '开' : '关'));
+      ' · 前台弹窗' + (S.notify.banner ? '开' : '关') +
+      ' · 后台通知' + (S.notify.on ? '开' : '关') + '/' + permText() +
+      ' · MiniMax' + (S.voice.on ? '开' : '关'));
     add('错误记录', (S.diag.errors || []).length + ' 条');
     (S.diag.errors || []).slice(0, 5).forEach(function (e) {
       L.push('  · ' + new Date(e.at).toLocaleTimeString('zh-CN') + ' [' + e.kind + '] ' + e.msg);
     });
+    try {
+      const sr = screenRead();
+      L.push('');
+      L.push(screenReport(sr).split('\n').slice(5).join('\n'));
+    } catch (e) { add('屏幕诊断', '生成失败：' + (e && e.message ? e.message : e)); }
     return L.join('\n');
   }
 
   let diagCache = '';
+  let screenCache = '';
   function buildDiag(el) {
     const root = page(el);
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('DIAG', '信息诊断', '本机的环境、存储、能力自检与最近错误。整段可以复制或导出留档。') +
+      hero('DIAG', '信息诊断', '本机的环境、存储、能力自检、屏幕诊断与最近错误。整段可以复制或导出留档。') +
       group('g-diag-check', '01', '自检',
-        card('能力检查', { text: '读取中' }, null,
+        card('能力检查', { key: 'diagck', text: '读取中' }, null,
           '<div class="diag-checks" data-diag-checks>正在检查…</div>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="diag-run">重新自检</button></div>')) +
-      group('g-diag', '02', '现场报告',
-        card('现场报告', { text: '读取中' }, null,
+      group('g-screen', '02', '屏幕诊断',
+        card('屏幕诊断', { key: 'screen', text: '读取中' }, null,
+          '<div class="diag-checks" data-screen-checks>正在检测…</div>' +
+          '<label class="id-field st-kb"><span>键盘测试<small>点输入框弹出键盘，看「键盘让位」是否 ✓</small></span>' +
+          '<input class="id-input" data-kb-test autocomplete="off" placeholder="点这里，再切到键盘"></label>' +
+          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="screen-run">重新检测</button>' +
+          '<button class="id-btn" type="button" data-sys-act="screen-copy">复制屏幕报告</button>' +
+          '<button class="id-btn ghost" type="button" data-sys-act="screen-save">导出 .txt</button>' +
+          '<button class="id-btn ghost" type="button" data-sys-act="screen-test">屏幕测试图</button></div>' +
+          '<p class="rp-hint">报修屏幕问题时把这一份复制给对方：屏幕 / 视口 / 安全区 / 横向溢出 / 键盘让位一次带全。屏幕测试图会铺满四边与色带，用来看裁切和坏点。</p>')) +
+      group('g-diag', '03', '现场报告',
+        card('现场报告', { text: '本机生成' }, null,
           '<pre class="yg-report" data-diag-out>正在读取…</pre>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="diag-copy">复制报告</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="diag-save">导出 .txt</button>' +
@@ -1977,28 +2491,70 @@
 
     const out = root.querySelector('[data-diag-out]');
     const checksEl = root.querySelector('[data-diag-checks]');
-    const badge = root.querySelector('.rp-badge');
+    const screenEl = root.querySelector('[data-screen-checks]');
+
+    function renderChecks(list) {
+      return list.map(function (c) {
+        const cls = c.state === 'warn' ? ' warn' : (c.state === 'bad' || !c.ok ? ' bad' : ' ok');
+        return '<div class="diag-row"><span class="diag-dot' + cls + '"></span>' +
+          '<b>' + esc(c.name) + '</b><em>' + esc(c.detail) + '</em></div>';
+      }).join('') || '<p class="rp-hint">没有可检查的项目。</p>';
+    }
+    function refreshScreen() {
+      if (!document.contains(root)) { screenRefresh = null; return; }
+      kbProbe();   /* 先把焦点 / 键盘那一拍现读一次，别等事件 */
+      let r = null;
+      try { r = screenRead(); } catch (e) { return; }
+      const list = screenChecksOf(r);
+      screenCache = screenReport(r);
+      if (screenEl) screenEl.innerHTML = renderChecks(list);
+      const bad = list.filter(function (c) { return c.state !== 'ok'; }).length;
+      screenBadge = bad ? (bad + ' 项留意') : '全部正常';
+      const sb = root.querySelector('[data-sys-badge="screen"]');
+      if (sb) sb.textContent = screenBadge;
+    }
+    screenRefresh = refreshScreen;
+
     async function refresh() {
       let checks = [];
       try { checks = await diagChecks(); } catch (e) {}
-      if (checksEl) {
-        checksEl.innerHTML = checks.map(function (c) {
-          return '<div class="diag-row"><span class="diag-dot' + (c.ok ? ' ok' : ' bad') + '"></span>' +
-            '<b>' + esc(c.name) + '</b><em>' + esc(c.detail) + '</em></div>';
-        }).join('') || '<p class="rp-hint">没有可检查的项目。</p>';
-      }
+      if (checksEl) checksEl.innerHTML = renderChecks(checks);
+      diagBadge = (S.diag.errors || []).length ? ((S.diag.errors || []).length + ' 条错误') : '全部正常';
+      const cb = root.querySelector('[data-sys-badge="diagck"]');
+      if (cb) cb.textContent = diagBadge;
+      refreshScreen();
       try {
         diagCache = await diagText(checks);
       } catch (e) {
         diagCache = '报告生成失败：' + (e && e.message ? e.message : e);
       }
       if (out) out.textContent = diagCache;
-      if (badge) badge.textContent = (S.diag.errors || []).length ? ((S.diag.errors || []).length + ' 条错误') : '全部正常';
     }
     refresh();
 
+    const kbInput = root.querySelector('[data-kb-test]');
+    if (kbInput) {
+      kbInput.addEventListener('focus', function () {
+        setTimeout(function () { kbProbe(); refreshScreen(); }, 500);
+      });
+      kbInput.addEventListener('blur', function () {
+        setTimeout(function () { kbProbe(); refreshScreen(); }, 220);
+      });
+    }
+
     mount(root, function (act) {
       if (act === 'diag-run') { refresh(); toast('已重新自检'); }
+      if (act === 'screen-run') { refreshScreen(); toast('屏幕诊断已刷新'); }
+      if (act === 'screen-copy') {
+        if (!screenCache) refreshScreen();
+        copyText(screenCache).then(function () { toast('屏幕报告已复制'); }, function () { toast('复制失败，可以导出 .txt'); });
+      }
+      if (act === 'screen-save') {
+        if (!screenCache) refreshScreen();
+        downloadText('yanio-屏幕诊断-' + new Date().toISOString().slice(0, 10) + '.txt', screenCache);
+        toast('屏幕报告已导出');
+      }
+      if (act === 'screen-test') showScreenTest();
       if (act === 'diag-copy') {
         copyText(diagCache).then(function () { toast('报告已复制'); }, function () { toast('复制失败，可以导出 .txt'); });
       }

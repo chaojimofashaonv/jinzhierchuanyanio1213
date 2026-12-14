@@ -23,12 +23,7 @@
     { key: 'sticker', name: '表情包', kind: 'sticker', path: 'import.表情包' },
     { key: 'image', name: '图片', kind: 'image', path: 'import.图片' }
   ];
-  const EMOJI_BUILTIN = [
-    { cat: 'emoji', name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
-    { cat: 'emoji', name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
-    { cat: 'emoji', name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
-    { cat: 'kao', name: '常用', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
-  ];
+  /* 系统预设 emoji / 颜文字统一走字卡库 import.* 内置卡（shared/materials.js） */
 
   /* ---------------- 会话 ---------------- */
   /* 动态私信自 2026-12-14 起独立成 dm-<id>，短信这边只碰 sms-<id> */
@@ -77,6 +72,8 @@
     paths.forEach(function (path) {
       M.pool(c.id, path).forEach(function (x) {
         if (!x) return;
+        /* 系统预设表情/拍一拍不参与短信回话，短信仍优先用户自行添加的字卡 */
+        if (x.system) return;
         const t = String(x.text || x.title || '').replace(/\s+/g, ' ').trim();
         if (!t) return;
         out.push({ text: t, src: x.src ? String(x.src) : '' });
@@ -463,14 +460,6 @@
           });
         });
       }
-      EMOJI_BUILTIN.forEach(function (pack) {
-        pack.items.forEach(function (t) {
-          add(byKey[pack.cat], pack.name, {
-            kind: pack.kind === 'text' ? 'text' : 'emoji',
-            text: t
-          });
-        });
-      });
       return cats;
     }
 

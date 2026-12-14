@@ -621,6 +621,14 @@ button.x-tool:hover{background:rgba(29,155,240,.1)}
 .x-search-clear .x-ic{width:12px;height:12px;stroke-width:2.4}
 
 .x-found{padding:12px 16px 2px;font-size:13px;color:var(--x-dim)}
+/* 时间线「显示更多」：一页一页补，不把整条时间线一次塞进 DOM。
+   按钮本身不参与帖子分组，所以只用底部一条发丝线接住。 */
+.x-more-list{
+  display:block;width:100%;padding:16px;
+  font-size:14px;font-weight:600;color:var(--x-blue);
+  text-align:center;border-bottom:1px solid var(--x-line);
+}
+.x-more-list:hover{background:var(--x-hover)}
 .x-sec-head{
   display:flex;align-items:center;justify-content:space-between;
   padding:14px 16px 8px;

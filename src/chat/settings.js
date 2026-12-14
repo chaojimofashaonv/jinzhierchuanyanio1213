@@ -506,6 +506,9 @@
     var input = full ? 0 : num(st.inputOp, 0, 0, 100) / 100;
     /* 整条颜色都拼好再交给 CSS：部分 WebView 不认 color 里的 var() 透明通道 */
     setVar('--cs-head-bg', 'rgba(246,246,245,' + head + ')');
+    /* 素白（没壁纸）那条顶栏底色：跟 .sky 顶部的白对齐，别用 246 纸色，
+       否则栏下沿会在三颗按钮底下压出一条横向灰边（见 topbar.css）。 */
+    setVar('--cs-head-flat', 'rgba(253,253,253,' + head + ')');
     setVar('--cs-head-bg-n', 'rgba(16,17,21,' + head + ')');
     setVar('--cs-input-bg', 'rgba(246,246,245,' + input + ')');
     setVar('--cs-input-bg-mid', 'rgba(246,246,245,' + (input * 0.42).toFixed(3) + ')');

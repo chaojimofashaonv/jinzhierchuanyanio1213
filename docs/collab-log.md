@@ -1,8 +1,34 @@
 # yanio 协作日志
 
+- 2026-12-14 桌面补未读角标（聊天/动态/短信图标右上角数字，参考 mochi 纸白胶囊；动态含通知+私信+联系人新动态）；动态/短信/私信横幅可点进对应页，发圈文案带预览；修「私信读过一次后新消息不再算未读」。改 `home/{badges,moments,social,control,notice}.js`、`css/home/{shell,dock}.css`、`index.html`、`FILEMAP.md`，build 20261214x；check-site 全绿，Chrome 实测三类角标出现/打开清零与横幅跳转，0 报错。
+
+- 2026-12-14 通知弹窗拆成前台横幅 / 后台系统通知（均默认开启；后台走 `sw.js` 的 `reg.showNotification`，点通知回聊天并支持 `#chat` 深链）；信息诊断新增屏幕诊断（屏幕/视口/安全区/横向溢出/键盘让位）与全屏屏幕测试图；清掉字卡库 / 气泡 CSS 提示里的其它站名。改 `home/control.js`、`sw.js`、`index.html`、`css/home/control.css`、`home/cards.js`、`views/chat/index.html`、`FILEMAP.md`。本机默认也注册 SW 但不带 `local=1`（离线缓存仍只在 `?sw=1` 时开）；check-site 全绿；本地实测 SW 就绪、后台通知调用、点击回聊天、390×844 无溢出、夜间档正常。
+
+- 2026-12-14 修「手机走流量时 GitHub 连不上、旧版也进不去」：`sw.js` 补离线壳层（首页先网络 4 秒、超时/断网回落上次能用的文档；同源静态资源缓存优先；页面 load 后把首屏资源回填缓存；因 ?v= 带构建号，不会新旧混用），`index.html` 一进站就注册 SW、开屏层不再等 window load（文档解析完 + `window.Home` 在就放人）、2G/3G/省流量/断网不再自动整站重载，`control.js` 注册口径同步（本机 localhost 默认不注册，`?sw=1` 才开）。改 `sw.js`、`index.html`、`src/home/control.js`、`FILEMAP.md`。check-site 全绿；无头 Chrome + CDP 断网 12 项全过：首次进站缓存 61 件、断网刷新仍进站且开屏放人、时钟正常、0 报错、带 `?v=&fresh=` 也回落、断网能打开聊天；不带 `?sw=1` 时本机不注册。
+
+- 2026-12-14 字卡库：开关改 44×40 真实命中区（内层药丸不变），解决关掉分类/组/单卡后开启难按；聊天页签并入 reply.* 系统预设，代码里兜底字卡（回复短句/emoji/颜文字/表情包/拍一拍/动态/草稿/搜索）全部写入 shared/materials 预设，表情/拍一拍面板共用同一池；改 `home/{cards,sms,moments}.js`、`chat/{poke,stickers}.js`、`shared/materials.js`、`css/home/cards.css`。check-site 全绿；390/1440 验证开关关开、整组联动与无横向溢出。
+
+- 2026-12-14 动态时间线分页：首屏 30 条 +「显示更多」（首页/搜索/书签/我/联系人主页各自记进度，换页换标签回 30）；回复、看图、表情面板不再把滚动位置弹回顶部。600 条实测：打开 663→57ms、社交刷新 803→42ms、回复面板 820→48ms、DOM 6.5 万→3.3 千节点。另修「已保存」把定时轮换 / 错误诊断写盘误报（quiet 标志带进 60ms 防抖闭包），字卡缩略图与动态媒体补 lazy。改 `home/{moments,control,settings}.js`、`css/home/moments.css`、`shared/util.js`。构建号随并行会话统一到 20261214t；check-site 全绿；无头 Chrome 分页/滚动保留/静音 3 组断言全过，0 报错。
+
+- 2026-12-14 MiniMax 语音补可调按钮：音质「高清/省流」（高清 44.1kHz/256k+HD 模型链，省流 32kHz/128k+turbo）、音高 −12~+12 半音步进（点数字归零）、情绪方式 自动/中性/开心/难过（仅 2.8 模型生效）。`voice.pitch/emo/q` 写入 `yanio.system.v1` 并登记 AGENTS 数据键；旧存档 `model` 字段保留但不再参与，免得被当年默认的 speech-02-turbo 钉死。改 `home/control.js`、`AGENTS.md`，build 20261214s。check-site 全绿；无头 Chrome：旧 model 也被忽略、默认 hd/44100/256000/pitch0 无 emotion，点省流后发 2.8-turbo/32000/128000、音高 +2 与 neutral 进请求体、归零生效，0 报错。
+
+- 2026-12-14 MiniMax 更贴 voice_id：自动模型改高清优先（2.8-hd→2.6-hd→02-hd…，账号没有 HD 再回落 turbo），音频升 44.1kHz/256k，情绪默认关；「04 高级」补模型输入。改 `home/control.js`，build 20261214r。check-site 全绿；无头 Chrome 拦截请求体：默认发 speech-2.8-hd / 44100 / 256000 且无 emotion、HD 报错能回落 2.8-turbo、情绪开关生效、新输入框可见，0 报错。
+
+- 2026-12-14 相册新增批量管理：顶栏「批量管理」进入勾选，支持全选/取消全选、批量移到分类（含未分类）、批量删除（同步清理 IndexedDB 大图，带确认与张数提示）；工具条吸顶、空相册不显示入口、勾选圈亮图可见、移动选择框不误标。切换分类/分类管理/链接导入自动清空选择。改 `home/album.js`、`css/home/{album,night}.css`。check-site 全绿；无头 Chrome 全流程通过（勾选/全选/移动/删除/退出/进入大图/持久化/吸顶/390×844 无横向溢出），控制台 0 报错。
+
+- 2026-12-14 MiniMax 语音去掉预设音色/模型按钮（只填 Key 就能用：voice_id 留空走官方默认 female-shaonv，模型留空按 MM_TRY 轮），GroupId/接口地址收进「04 高级」；朗读入口不再要求填 voice_id。改 `home/control.js`、`chat/actions.js`。另新增全站「已保存」轻提示：挂 `Storage.prototype.setItem` 只认 8 个设置键（system/reply/style/social.cfg/relay/decor/prefs/status.cfg），且只有 2.5s 内真有人操作过才响，定时任务写盘不冒泡；桌面回落 `#toast`，聊天/手机走 `#toast-root`。改 `shared/util.js`。build 20261214q；check-site 全绿；无头 Chrome：MiniMax 页预设词 0、点开关出「已保存」、静置 3.2s 写盘不弹（反向对照）、连改 5 次只 1 枚、聊天视图同样出提示，控制台 0 报错。
+
 - 2026-12-14 触屏取图补「文件管理」通道（对齐言字卡 img-source）：新增 `src/shared/img-source.js`（三入口均引，放 mobile.js 后），触屏拦下所有 `accept=image/*` 文件框（含 label 包着的）弹来源菜单「系统相册 / 文件管理 / 取消」；系统相册放行原 input，文件管理起不写 `accept` 的 input 并保留原 `multiple`，选完只留图片用 DataTransfer 写回原 input 派发 change。改 `shared/img-source.js`、三入口、`home/cards.js` 提示文案、FILEMAP，build 20261214p；check-site 全绿；CDP 触屏 390×844 26 项全过（反向对照：桌面端不弹菜单直接开 accept=image/* 的 input；字卡库从文件管理选 2 张一次入库；相册单选入口不带 multiple；聊天/查手机同接管），明暗档截图目检。
 
 - 2026-12-14 修「言字卡 JSON 6287 张显示已导入却 0 张、刷新清空」：小图字卡 dataURL 内联进 localStorage 顶满配额→整次 setItem 失败且提示被吞；导入图片一律强制进 IndexedDB（media.put force），addTextBatch 返回 saved 并在失败时回滚/明说「没有保存」，toast 支持时长。改 shared/{store,materials}.js、home/{cards,toast}.js，build 20261214o；check-site 全绿，无头 Chrome 6287 张（5000 主字卡+1287 小图表情包）导入→5000/1287→刷新仍在（反向对照旧写法 saved:false/0 张），配额写满时弹真实失败提示。
+
+- 2026-12-14 后台保活补 MediaSession：自定义保活音频播放时声明 yanio 标题/图标并接管系统播放/暂停，停了就清空，免得通知栏媒体条串成别的站名。改 src/home/control.js；check-site 全绿。
+
+- 2026-12-14 聊天顶栏三颗按钮下方的「虚化」：① 按钮落影 0 8 22px 大雾→改成日期胶囊同档的 0 2 10px -8px + 发丝墨边；中间联系人胶囊落影跟「顶栏按钮遮罩」开关联动（关掉三颗都不再有落影，纸底保留不许透字）；② 素白无壁纸时栏底色不再用 246 纸色，改 `--cs-head-flat`（#fdfdfd，跟 .sky 顶部同白），去掉栏下沿那条横向灰边。改 `css/chat/{topbar,night}.css`、`chat/settings.js`；check-site 全绿，无头 Chrome 390×844 明/暗/遮罩开关三态截图核对。
+
+- 2026-12-14 清掉设置「动态」页里用户可见的「言字卡」字样（恢复言字卡默认值等 5 处）：改成中性的「恢复默认值 / 恢复默认」，主项目与 yanio内测部署同步；check-site 全绿。
+
+- 2026-12-14 修「在 TA 手机里用梦角视角聊天，桌面却弹 TA 发来消息」：`viaPhone` 代发消息（from:ta）也会进聊天 storage 通知；聊天通知过滤 `!m.viaPhone`，自己按的不算新消息。改 `home/control.js`；check-site 全绿，无头 Chrome 2 项通过（viaPhone 不弹、TA 正常发来仍弹），修前同脚本可复现误弹。
 
 - 2026-12-14 修「iOS 难打开 / 弱网一直转圈」：开屏层放人条件从「等聊天+手机两个 iframe 69 个文件」改成「顶层 load + window.Home 可用」，内部视图改 load 后 700ms 后台预热；口令过关不再 `hold` 重新挡屏；口令门 localStorage 读不到回落 sessionStorage；开机自动拉新版推迟到 load+2.5s 且 URL 带 `fresh=` 就不再查（断环，iOS 私密模式 sessionStorage 抛错也挡不住）。改 `index.html`、`src/home/notice.js`，build 20261214m→n（并行会话已接手 n）。check-site 全绿；Chrome/iPhone13 视口 A/B：新版放人比内部视图下完早 481ms、旧版晚 529ms；旧版口令后重新挡屏 5 次采样、新版 0；聊天/查手机/口令门/防环 12 项断言全过。
 

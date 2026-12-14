@@ -90,6 +90,27 @@
     return null;
   }
 
+  /* 横幅点进来直接落到动态；已经开着就不重开面板，保留滚动位置 */
+  function openMomentsFromBanner() {
+    const H = window.Home;
+    if (!H) return;
+    if (H.current === 'moments') return;
+    try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
+    if (H.openApp) H.openApp('moments');
+  }
+
+  /* 发圈 / 评论通知：control.js 比本文件后加载，慢网下开机第一波 flush
+     可能赶在 Y.system.notify 挂上之前，不能吞掉（用户看到的就是「没弹窗」）。
+     没有接口就每 300ms 再试，最多约 9 秒。 */
+  function notifySocial(by, body, tries) {
+    const sys = window.Y && window.Y.system;
+    if (sys && typeof sys.notify === 'function') {
+      try { sys.notify('social', String(by || '联系人'), body, { action: openMomentsFromBanner }); } catch (e) {}
+      return;
+    }
+    if ((tries || 0) < 30) setTimeout(function () { notifySocial(by, body, (tries || 0) + 1); }, 300);
+  }
+
   /* ---------------- 待触发队列 + 下一条动态的时间 ---------------- */
   function load() {
     try {
@@ -239,10 +260,12 @@
       try {
         if (apply(ev)) {
           changed = true;
+          const text = String(ev.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
           if (ev.kind === 'post') {
-            try { window.Y && window.Y.system && window.Y.system.notify && window.Y.system.notify('social', '新动态', ev.by + ' 发了一条动态'); } catch (e) {}
-          } else if (ev.kind === 'comment' && ev.to) {
-            try { window.Y && window.Y.system && window.Y.system.notify && window.Y.system.notify('social', '动态回复', ev.by + ' 回了你一句'); } catch (e) {}
+            notifySocial(ev.by, text ? '发了新动态：' + text : '发了一条新动态');
+          } else if (ev.kind === 'comment') {
+            /* 回我的评论、以及在我的动态下面评论，都走桌面前台横幅 */
+            notifySocial(ev.by, (ev.to ? '回复了你：' : '评论了你的动态：') + (text || '刚刚留了一句'));
           }
         }
       } catch (e) {}

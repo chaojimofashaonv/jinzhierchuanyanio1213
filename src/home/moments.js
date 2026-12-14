@@ -236,12 +236,7 @@
     { key: 'sticker', name: '表情包', kind: 'sticker', path: 'import.表情包' },
     { key: 'image', name: '图片', kind: 'image', path: 'import.图片' }
   ];
-  const STK_BUILTIN = [
-    { cat: 'emoji', name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
-    { cat: 'emoji', name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
-    { cat: 'emoji', name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
-    { cat: 'kao', name: '常用', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
-  ];
+  /* 系统预设 emoji / 颜文字统一走字卡库 import.* 内置卡（shared/materials.js） */
 
   /* ---------------- 会话状态 ---------------- */
   let page = 'home', homeTab = 'foryou', meTab = 'posts';
@@ -260,9 +255,29 @@
   /* 私信分页：一次只铺最近 DM_PAGE 条，滚到顶再往前补 */
   const DM_PAGE = 40;
   let dmShown = DM_PAGE, renderedDmId = null, dmRenderedAt = 0;
+  /* 时间线分页：一次只铺最近 LIST_PAGE 条，按上下文分别记已经铺到哪。
+     老数据几百条时整块 innerHTML 会生成 6 万+ 节点、6MB HTML，联系人每发
+     一条动态又整页重画一次（600 条实测 800ms）；分页后首屏只画 30 条，
+     点「显示更多」一页一页补。换页 / 换标签回到首屏。 */
+  const LIST_PAGE = 30;
+  const listShown = Object.create(null);
+  function shownOf(key) { return listShown[key] || LIST_PAGE; }
+  function resetLists() { Object.keys(listShown).forEach(k => { delete listShown[k]; }); }
+  function moreListHtml(key, total) {
+    const shown = shownOf(key);
+    if (total <= shown) return '';
+    return '<button class="x-more-list" type="button" data-xmorelist="' + esc(key) + '">' +
+      '显示更多（还有 ' + (total - shown) + ' 条）</button>';
+  }
+  function pagedPosts(list, key) {
+    const shown = shownOf(key);
+    return list.slice(0, shown).map(postHtml).join('') + moreListHtml(key, list.length);
+  }
   const dmRead = Object.create(null);
   const liked = new Set(), reposted = new Set(), saved = new Set();
   const readThreads = new Set(), seenNotif = new Set(), following = new Set();
+  /* 联系人发的新动态看到哪儿了：桌面角标用它算「动态」未读 */
+  let postsReadAt = 0;
   const EMOJI = ['🌙', '❄️', '☕️', '🐈', '✨', '🫧'];
   let emojiAt = 0;
   let bodyEl = null;
@@ -291,8 +306,11 @@
           if (isFinite(v)) dmRead[k] = v;
         });
       }
+      /* 第一次没有已读位置时按「现在」起算：老动态不补成未读 */
+      const pr = Number(ui.postsReadAt);
+      postsReadAt = isFinite(pr) && pr > 0 ? pr : Date.now();
       /* 旧版「消息请求」：删掉陌生人会话与残留状态，只留聊天联系人 */
-      let dirty = false;
+      let dirty = !(isFinite(pr) && pr > 0);
       if (Array.isArray(H.S.sms)) {
         const keep = H.S.sms.filter(t => !(t && String(t.id || '').indexOf('xreq-') === 0));
         if (keep.length !== H.S.sms.length) { H.S.sms = keep; H.save(); dirty = true; }
@@ -323,7 +341,9 @@
       out.readThreads = Array.from(readThreads).slice(-100);
       out.following = Array.from(following).slice(-100);
       out.dmRead = dmRead;
+      out.postsReadAt = postsReadAt || Date.now();
       localStorage.setItem(UI_KEY, JSON.stringify(out));
+      try { window.dispatchEvent(new CustomEvent('yanio:badges')); } catch (e) {}
     } catch (e) {}
   }
 
@@ -432,6 +452,31 @@
       const l = lastOf(t);
       return l && l.from === 'them' && !l.viaPhone && !readThreads.has(t.id);
     }).length;
+  }
+  /* 联系人发的新动态：只看 by 的（我自己发的不算），按最后看到的时间起算 */
+  function unreadPosts() {
+    const since = Number(postsReadAt) || 0;
+    return momentsSorted().filter(m => m && m.by && (Number(m.at) || 0) > since).length;
+  }
+  /* 打开时间线 / 通知页时把对应未读收掉；没有未读就不写盘 */
+  function markPostsReadIfNeeded() {
+    if (!unreadPosts()) return;
+    postsReadAt = Date.now();
+    saveUI();
+  }
+  function markAllNotifsSeen() {
+    let changed = false;
+    notifList().forEach(n => {
+      if (!seenNotif.has(n.id)) { seenNotif.add(n.id); changed = true; }
+    });
+    if (changed) saveUI();
+  }
+  /* 动态面板真的在眼前（聊天 / 查手机盖上来时不算） */
+  function momentsOnScreen() {
+    if (H.current !== 'moments' || document.hidden) return false;
+    const vc = document.getElementById('view-chat');
+    const vp = document.getElementById('view-phone');
+    return !(vc && !vc.hidden) && !(vp && !vp.hidden);
   }
 
   /* ---------------- 复制 / 菜单 ---------------- */
@@ -826,7 +871,7 @@
         ? emptyHtml('关注的人还没有新动态', '切换到「为你推荐」看看。', false)
         : emptyHtml('这里还没有动态', '发布第一条，让时间线活起来。', true);
     }
-    return list.map(postHtml).join('');
+    return pagedPosts(list, 'home');
   }
 
   function searchHtml() {
@@ -834,7 +879,7 @@
       const q = searchQ.toLowerCase();
       const list = H.S.moments.filter(m => String(m.text || '').toLowerCase().indexOf(q) >= 0).sort((a, b) => (b.at || 0) - (a.at || 0));
       return '<div class="x-found">' + (list.length ? '找到 ' + list.length + ' 条帖子' : '') + '</div>' +
-        (list.length ? list.map(postHtml).join('') : emptyHtml('没有找到相关帖子', '换个词试试，或者发一条。', false));
+        (list.length ? pagedPosts(list, 'search') : emptyHtml('没有找到相关帖子', '换个词试试，或者发一条。', false));
     }
     const recent = (H.S.searches || []).slice(0, 6);
     const tr = trends();
@@ -1165,14 +1210,14 @@
             '<button type="button" data-xphoto="' + esc(p.id) + '" aria-label="查看照片">' +
             (p.kind === 'video'
               ? '<video src="' + esc(H.photoSrc(p)) + '" muted playsinline preload="metadata"></video>'
-              : '<img src="' + esc(H.photoSrc(p)) + '" alt="">') +
+              : '<img src="' + esc(H.photoSrc(p)) + '" alt="" loading="lazy" decoding="async">') +
             '</button>').join('') + '</div>'
         : emptyHtml('还没有照片', '相册里的照片会出现在这里。', false);
     } else if (meTab === 'likes') {
       const list = momentsSorted().filter(m => liked.has(m.id));
-      body = list.length ? list.map(postHtml).join('') : emptyHtml('还没有喜欢的帖子', '在时间线上点心，喜欢的帖子会留在这里。', false);
+      body = list.length ? pagedPosts(list, 'likes') : emptyHtml('还没有喜欢的帖子', '在时间线上点心，喜欢的帖子会留在这里。', false);
     } else {
-      body = mine.length ? mine.map(postHtml).join('') : emptyHtml('还没有帖子', '你的动态会出现在这里。', true);
+      body = mine.length ? pagedPosts(mine, 'me') : emptyHtml('还没有帖子', '你的动态会出现在这里。', true);
     }
     return '<div class="x-prof-banner">' +
         (meBanner() ? '<img src="' + esc(meBanner()) + '" alt="">' : '') +
@@ -1230,6 +1275,7 @@
       dmId = null;
       sheetOpen = false;
       lightbox = null;
+      resetLists();
       render();
       return;
     }
@@ -1240,6 +1286,7 @@
     dmId = null;
     sheetOpen = false;
     lightbox = null;
+    resetLists();
     render();
   }
   function userHtml() {
@@ -1272,7 +1319,7 @@
         '<div class="x-prof-meta"><span>' + IC.cal + '加入于 2026年12月</span></div>' +
         '<div class="x-prof-stats"><span><b>' + posts + '</b> 帖子</span><span><b>' + follows + '</b> 正在关注</span><span><b>' + followers + '</b> 关注者</span></div>' +
       '</div>' +
-      (list.length ? list.map(postHtml).join('') : emptyHtml('还没有帖子', '对方发过的动态会出现在这里。', false));
+      (list.length ? pagedPosts(list, 'user') : emptyHtml('还没有帖子', '对方发过的动态会出现在这里。', false));
   }
 
   /* ---------------- 编辑资料 ----------------
@@ -1530,7 +1577,7 @@
   function bookmarksHtml() {
     const list = momentsSorted().filter(m => saved.has(m.id));
     if (!list.length) return emptyHtml('还没有书签', '在帖子下面点书签，想再看的内容会留在这里。', false);
-    return list.map(postHtml).join('');
+    return pagedPosts(list, 'bookmarks');
   }
 
   /* ---------------- 头栏 / 底栏 ---------------- */
@@ -1645,14 +1692,6 @@
         });
       });
     }
-    STK_BUILTIN.forEach(function (pack) {
-      pack.items.forEach(function (t) {
-        add(byKey[pack.cat], pack.name, {
-          kind: pack.kind === 'text' ? 'text' : 'emoji',
-          text: t
-        });
-      });
-    });
     return cats;
   }
   function stkEmpty(key) {
@@ -1993,6 +2032,7 @@
     sheetOpen = false;
     page = 'home';
     homeTab = 'foryou';
+    resetLists();
     render();
     H.toast('已发布');
     const sc = $('#x-scroll', bodyEl);
@@ -2006,6 +2046,17 @@
   /* ---------------- 渲染 ---------------- */
   function render() {
     if (!bodyEl) return;
+    /* 正看着时间线 / 通知页 / 私信：把对应未读就地收掉（桌面角标随即归零） */
+    if (momentsOnScreen()) {
+      if (page === 'home') markPostsReadIfNeeded();
+      else if (page === 'notif') markAllNotifsSeen();
+      else if (page === 'dm' && dmId) {
+        if (!readThreads.has(dmId)) { readThreads.add(dmId); saveUI(); }
+        const t = threadOf(dmId);
+        const lm = lastOf(t);
+        if (lm) markDmRead(dmId, lm.at || Date.now());
+      }
+    }
     applyTheme();
     if (page === 'dm' && dmId && !threadOf(dmId)) dmId = null;
     /* 换了一个会话就回到最后一页；同一会话里打字/已读刷新不丢已翻出来的旧消息 */
@@ -2037,6 +2088,15 @@
     }
   }
 
+  /* 只是开关弹层 / 看图 / 展开列表时用：保留原页面滚动位置，别把人送回顶部 */
+  function renderKeepScroll() {
+    const sc = bodyEl && $('#x-scroll', bodyEl);
+    const top = sc ? sc.scrollTop : 0;
+    render();
+    const next = bodyEl && $('#x-scroll', bodyEl);
+    if (next) next.scrollTop = top;
+  }
+
   function pageHtml() {
     if (page === 'search') return searchHtml();
     if (page === 'notif') return notifHtml();
@@ -2059,6 +2119,7 @@
     lightbox = null;
     confirmClear = false;
     meBack = '';
+    resetLists();
     render();
   }
 
@@ -2072,6 +2133,7 @@
   }
 
   function commitSearch(q) {
+    listShown.search = LIST_PAGE;
     const arr = (H.S.searches || []).filter(x => x !== q);
     arr.unshift(q);
     H.S.searches = arr.slice(0, 12);
@@ -2100,7 +2162,7 @@
       btn.classList.toggle('on', on);
       if (nEl) nEl.textContent = fmt(base + (on ? 1 : 0));
       saveUI();
-      if (page === 'me' && meTab === 'likes') { render(); return; }
+      if (page === 'me' && meTab === 'likes') { renderKeepScroll(); return; }
     } else if (kind === 'repost') {
       const on = !reposted.has(id);
       on ? reposted.add(id) : reposted.delete(id);
@@ -2113,11 +2175,11 @@
       btn.classList.toggle('on', on);
       saveUI();
       H.toast(on ? '已加入书签' : '已移除书签');
-      if (page === 'bookmarks') { render(); return; }
+      if (page === 'bookmarks') { renderKeepScroll(); return; }
     } else if (kind === 'reply') {
       replyCtx = { postId: id };
       sheetOpen = true;
-      render();
+      renderKeepScroll();
       const ta = $('#x-sheet-ta', bodyEl);
       if (ta) ta.focus();
     } else if (kind === 'share') {
@@ -2136,7 +2198,7 @@
       quote: String(c.text || '').slice(0, 48)
     };
     sheetOpen = true;
-    render();
+    renderKeepScroll();
     const ta = $('#x-sheet-ta', bodyEl);
     if (ta) ta.focus();
   }
@@ -2157,6 +2219,14 @@
 
   function onClick(e) {
     if (e.target.closest('[data-xexit]')) { H.closePanel(); return; }
+    /* 时间线「显示更多」：只加一页，位置留在原地，不整页跳回顶部 */
+    const moreList = e.target.closest('[data-xmorelist]');
+    if (moreList) {
+      const key = moreList.dataset.xmorelist;
+      listShown[key] = shownOf(key) + LIST_PAGE;
+      renderKeepScroll();
+      return;
+    }
     /* 头像 / 昵称 → 某人主页（自己的进「我」） */
     const u = e.target.closest('[data-xuser]');
     if (u) { openUser(u.dataset.xuser, u.dataset.xuid, page); return; }
@@ -2227,9 +2297,9 @@
     const nav = e.target.closest('[data-xnav]');
     if (nav) { go(nav.dataset.xnav); return; }
     const homeBtn = e.target.closest('[data-xhome]');
-    if (homeBtn) { homeTab = homeBtn.dataset.xhome; render(); return; }
+    if (homeBtn) { homeTab = homeBtn.dataset.xhome; resetLists(); render(); return; }
     const meBtn = e.target.closest('[data-xme]');
-    if (meBtn) { meTab = meBtn.dataset.xme; render(); return; }
+    if (meBtn) { meTab = meBtn.dataset.xme; resetLists(); render(); return; }
     if (e.target.closest('[data-xtheme]')) { setTheme(theme === 'dark' ? 'light' : 'dark'); return; }
     if (e.target.closest('[data-xsettings]')) {
       if (page !== 'settings') { settingsFrom = page; confirmClear = false; }
@@ -2303,9 +2373,9 @@
       return;
     }
     const photo = e.target.closest('[data-xphoto]');
-    if (photo) { lightbox = photo.dataset.xphoto; render(); return; }
-    if (e.target.closest('[data-xlb-close]')) { lightbox = null; render(); return; }
-    if (e.target.classList && e.target.classList.contains('x-lightbox')) { lightbox = null; render(); return; }
+    if (photo) { lightbox = photo.dataset.xphoto; renderKeepScroll(); return; }
+    if (e.target.closest('[data-xlb-close]')) { lightbox = null; renderKeepScroll(); return; }
+    if (e.target.classList && e.target.classList.contains('x-lightbox')) { lightbox = null; renderKeepScroll(); return; }
     const hist = e.target.closest('[data-xhist]');
     if (hist) { searchQ = hist.dataset.xhist; commitSearch(searchQ); render(); return; }
     const histDel = e.target.closest('[data-xhist-del]');
@@ -2591,6 +2661,7 @@
     dmTypingId = null;
     settingsFrom = 'home';
     confirmClear = false;
+    resetLists();
     closeMenu();
     bindDmBubbles();
     bindStkOutside();
@@ -2611,12 +2682,12 @@
       e.stopImmediatePropagation();
       sheetOpen = false;
       replyCtx = null;
-      render();
+      renderKeepScroll();
     } else if (lightbox) {
       e.preventDefault();
       e.stopImmediatePropagation();
       lightbox = null;
-      render();
+      renderKeepScroll();
     } else if (stkOpen) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -2639,20 +2710,24 @@
     }
   }, true);
 
-  /* 联系人账号 / 新消息：动态开着就实时更新 */
+  /* 联系人账号 / 新消息：动态开着就实时更新；没在看这条会话就重新标成未读 */
   window.addEventListener('yanio:contact-message', function (e) {
-    if (H.current !== 'moments' || !bodyEl) return;
     const id = e.detail && e.detail.id;
     if (!id) return;
     const t = threadOf(id);
     /* 短信的消息不再惊动私信页（两条会话已独立） */
     if (!t) return;
+    const looking = momentsOnScreen() && page === 'dm' && dmId === id;
+    /* 私信「已读」是打开会话这件事；新消息进来时只要没盯着它，就重新挂回未读 */
+    if (!looking && readThreads.has(id)) {
+      readThreads.delete(id);
+      saveUI();
+    }
+    if (H.current !== 'moments' || !bodyEl) return;
     const lm = t.msgs && t.msgs.length ? t.msgs[t.msgs.length - 1] : null;
-    if (lm) markDmRead(id, lm.at || Date.now());
+    if (looking && lm) markDmRead(id, lm.at || Date.now());
     if (dmTypingId === id) dmTypingId = null;
     if (page === 'dm' && dmId === id) {
-      readThreads.add(id);
-      saveUI();
       refreshDmBody(t);
     } else if (page === 'dm' && !dmId) {
       render();
@@ -2698,6 +2773,30 @@
   /* 通知层用：你是不是正盯着这条私信（是就不弹横幅） */
   H.momentsDmOpen = function (id) {
     return H.current === 'moments' && page === 'dm' && !!dmId && String(dmId) === String(id);
+  };
+
+  /* 桌面角标用：动态的总未读 = 新动态 + 通知 + 私信 */
+  H.momentsUnreadCount = function () {
+    return unreadPosts() + unreadNotifs() + unreadDms();
+  };
+  H.momentsUnreadPosts = unreadPosts;
+  H.momentsMarkPostsRead = function () {
+    postsReadAt = Date.now();
+    saveUI();
+  };
+  H.momentsView = function () { return { page: page, dmId: dmId }; };
+  /* 横幅点进来：直接落到这条私信（没开过动态面板也能开） */
+  H.openMomentsDm = function (id) {
+    if (!id) return;
+    if (H.current !== 'moments') H.openApp('moments');
+    const t = threadOf(id);
+    if (!t) return;
+    page = 'dm';
+    dmId = t.id;
+    readThreads.add(t.id);
+    closeMenu();
+    saveUI();
+    render();
   };
 
   H.register('moments', { title: '动态', theme: 'x', build: buildMoments });

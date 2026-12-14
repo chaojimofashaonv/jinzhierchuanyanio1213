@@ -568,9 +568,13 @@
     writeJSON(STYLE_KEY, s);
   }
   function tickSwap() {
-    ['peer', 'me'].forEach(function (w) {
-      try { maybeSwap(w); } catch (e) {}
-    });
+    /* 自动轮换是定时任务，不是用户刚点过设置：写盘时静音「已保存」 */
+    const run = function () {
+      ['peer', 'me'].forEach(function (w) {
+        try { maybeSwap(w); } catch (e) {}
+      });
+    };
+    if (Y.util && Y.util.quiet) Y.util.quiet(run); else run();
   }
 
   /* 通知聊天 / 动态 / 桌面照片墙：身份变了 */
@@ -1195,7 +1199,7 @@
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">MOMENTS</span>' +
         '<h3 class="rp-hero-t">TA 怎么发动态</h3>' +
-        '<p class="rp-hero-p">口径同言字卡【朋友圈设置】：TA 主动发圈，以及你发动态后 TA 的点赞与评论。只列 yanio 动态页真的会用到的格子（贴纸 / 图片 / 多卡暂未做）。改完立即生效。</p>' +
+        '<p class="rp-hero-p">TA 主动发圈，以及你发动态后 TA 的点赞与评论。只列动态页真的会用到的格子（贴纸 / 图片 / 多卡暂未做）。改完立即生效。</p>' +
       '</div>' +
       '<div class="rp-jump">' +
         '<button type="button" data-mm-jump="mm-g-post">发圈节奏</button>' +
@@ -1231,7 +1235,7 @@
             tile('间隔', mnum('commentMinSec', o.commentMinSec, 1, 3600) + '<em>–</em>' +
               mnum('commentMaxSec', o.commentMaxSec, 1, 3600) + '<em>秒</em>') +
           '</div>' +
-          '<p class="rp-hint">言字卡「来评论」出厂是 0（关闭）；这里默认 70，让 TA 会回你的动态。改回 0 就安静。</p>') +
+          '<p class="rp-hint">「来评论」默认 70，让 TA 会回你的动态。改回 0 就安静。</p>') +
         mcard('reply', '回你的评论', s.reply, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('taReplyToMyCommentProbability', o.taReplyToMyCommentProbability, 0, 100) + '<em>%</em>') +
@@ -1272,7 +1276,7 @@
           '</div>' +
           '<p class="rp-hint">截图发动态的同时，有概率把同一张截图再存进 TA 手机的「截图」相册；填 0 就只发动态。</p>')
       ) +
-      '<button class="rp-reset" type="button" id="mm-reset">恢复言字卡默认值</button>' +
+      '<button class="rp-reset" type="button" id="mm-reset">恢复默认值</button>' +
     '</div>';
   }
 
@@ -1324,12 +1328,12 @@
         return;
       }
       if (e.target.closest('#mm-reset')) {
-        H.confirm('恢复默认', '把动态设置恢复成言字卡默认值？不会动已有动态和聊天记录。', '恢复').then(function (ok) {
+        H.confirm('恢复默认', '把动态设置恢复成默认值？不会动已有动态和聊天记录。', '恢复').then(function (ok) {
           if (!ok) return;
           Y.momentsConfig.reset();
           syncMoments(el);
           if (H.social && H.social.kick) H.social.kick();
-          H.toast('动态设置已恢复言字卡默认');
+          H.toast('动态设置已恢复默认');
         });
       }
     });

@@ -367,6 +367,68 @@
     }, 1800);
   };
 
+  /* ---------------- 已保存提示（全站设置共用） ----------------
+     口径同言字卡 / 序字卡：设置改完就在底部给一枚「已保存」。
+     不往十几个设置页里挨个插 toast —— 直接挂在存储写入上：只有设置类
+     键落盘才响，聊天记录、动态、手机数据这些不响。
+     定时任务写盘（自动轮换形象、主动消息记上次时间）也不响：只认
+     「刚刚真的有人在动界面」，不然会自动冒出提示。 */
+  let savedTimer = null;
+  /* 定时任务 / 错误诊断这类不是「用户刚改了设置」的写盘，用 U.quiet 包住，
+     别把「已保存」误报成用户操作的结果。 */
+  let quietDepth = 0;
+  U.quiet = function (fn) {
+    quietDepth++;
+    try { return fn(); } finally { quietDepth--; }
+  };
+  /* 防抖写盘要把「这次写是不是静音」带到 setTimeout 里：
+     回调执行时 quiet 的作用域已经退出，需要先在安排时记下来 */
+  U.isQuiet = function () { return quietDepth > 0; };
+  U.saved = function (text) {
+    const msg = text || '已保存';
+    clearTimeout(savedTimer);
+    /* 打字时 input 一秒几十次：合并成一次，改了停手后 320ms 才出 */
+    savedTimer = setTimeout(function () {
+      const root = document.getElementById('toast-root');
+      if (root) {
+        const old = root.querySelector('.toast[data-saved]');
+        if (old) old.remove();
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.setAttribute('data-saved', '1');
+        el.textContent = msg;
+        root.appendChild(el);
+        setTimeout(function () {
+          el.classList.add('out');
+          setTimeout(function () { el.remove(); }, 240);
+        }, 1000);
+        return;
+      }
+      /* 桌面没有 #toast-root，回落桌面那枚 #toast */
+      if (window.Home && typeof window.Home.toast === 'function') window.Home.toast(msg, 1200);
+    }, 320);
+  };
+  (function hookSaves() {
+    const KEYS = {};
+    ['yanio.system.v1', 'yanio.reply.v1', 'yanio.chat.style.v1', 'yanio.x.social.cfg.v1',
+      'yanio.relay.v1', 'yanio.decor.v1', 'yanio.prefs.v1', 'yanio.status.cfg.v1'
+    ].forEach(function (k) { KEYS[k] = 1; });
+    let lastAct = 0;
+    ['pointerdown', 'keydown', 'input', 'change', 'click'].forEach(function (t) {
+      document.addEventListener(t, function () { lastAct = Date.now(); }, true);
+    });
+    const proto = window.Storage && window.Storage.prototype;
+    if (!proto || typeof proto.setItem !== 'function') return;
+    const raw = proto.setItem;
+    proto.setItem = function (k, v) {
+      raw.call(this, k, v);
+      if (!KEYS[k]) return;
+      if (quietDepth) return;
+      if (Date.now() - lastAct > 2500) return;
+      U.saved();
+    };
+  })();
+
   U.avatarText = function (name) {
     const s = String(name || '').trim();
     return s ? s.slice(-1) : '·';

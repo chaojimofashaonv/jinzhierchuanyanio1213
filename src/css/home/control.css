@@ -285,6 +285,60 @@ body.night{background:#141413}
   background:rgba(38,36,31,.22);
 }
 .diag-dot.ok{background:#5f8a6b;box-shadow:0 0 0 3px rgba(95,138,107,.12)}
+.diag-dot.warn{background:#b8863b;box-shadow:0 0 0 3px rgba(184,134,59,.14)}
 .diag-dot.bad{background:#b3574d;box-shadow:0 0 0 3px rgba(179,87,77,.12)}
 .diag-row b{flex:none;min-width:76px;font-weight:600;color:var(--ink)}
 .diag-row em{flex:1;min-width:0;font-style:normal;color:var(--ink-3);text-align:right}
+.st-kb{margin-top:10px}
+
+/* ---------------- 屏幕测试图（全屏铺满，点任意处退出） ---------------- */
+.screen-test{
+  position:fixed;inset:0;z-index:100000;
+  background:#0a0a0a;color:#fff;
+  font-family:var(--sans);
+  cursor:pointer;overflow:hidden;
+  -webkit-tap-highlight-color:transparent;
+}
+.screen-test::before{
+  content:"";position:absolute;inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.18) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.18) 1px,transparent 1px);
+  background-size:calc(100% / 8) calc(100% / 12);
+}
+.screen-test::after{
+  content:"";position:absolute;inset:0;
+  border:2px solid #ff3b30;pointer-events:none;
+}
+.st-corner{
+  position:absolute;z-index:1;
+  padding:3px 7px;border-radius:6px;
+  background:rgba(0,0,0,.55);
+  font-size:10px;letter-spacing:.12em;
+}
+.st-corner.tl{left:10px;top:calc(10px + env(safe-area-inset-top,0px))}
+.st-corner.tr{right:10px;top:calc(10px + env(safe-area-inset-top,0px))}
+.st-corner.bl{left:10px;bottom:calc(15% + 10px)}
+.st-corner.br{right:10px;bottom:calc(15% + 10px)}
+.st-center{
+  position:absolute;left:50%;top:44%;z-index:1;
+  transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:14px 18px;border-radius:14px;
+  background:rgba(0,0,0,.58);
+  text-align:center;
+}
+.st-center b{font-family:var(--serif);font-size:15px;letter-spacing:.16em}
+.st-center span{font-size:10px;line-height:1.6;color:rgba(255,255,255,.7)}
+.st-bars{
+  position:absolute;left:0;right:0;bottom:0;z-index:1;
+  display:flex;height:14%;
+}
+.st-bars i{display:block;flex:1;height:100%}
+.st-close{
+  position:absolute;left:50%;bottom:calc(14% + 20px);z-index:1;
+  transform:translateX(-50%);
+  padding:5px 12px;border-radius:999px;
+  background:rgba(0,0,0,.6);
+  font-size:10px;letter-spacing:.06em;color:rgba(255,255,255,.82);
+}

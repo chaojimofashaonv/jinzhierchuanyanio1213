@@ -49,9 +49,22 @@
   }
 
   /* ---------------- 相册 ---------------- */
+  /* 删照片时一起清掉存在 IndexedDB 的大图 */
+  function dropMedia(list){
+    try {
+      const M = window.Y && window.Y.store && window.Y.store.media;
+      if(!M || !M.remove) return;
+      list.forEach(function(p){
+        if(p && M.isRef && M.isRef(p.src) && M.nameFrom) M.remove(M.nameFrom(p.src));
+      });
+    } catch(e){}
+  }
+
   function buildAlbum(el){
     let filter = ALL;
     let mode = '';
+    let batch = false;
+    let sel = {};
 
     function listFor(key){
       const all = H.S.photos;
@@ -74,6 +87,9 @@
             '<button class="id-btn" type="button" id="a-cats">分类</button>' +
             '<button class="id-btn" type="button" id="a-links">链接导入</button>' +
             '<label class="id-btn">添加照片<input type="file" accept="image/*" id="a-file" hidden></label>' +
+            (batch || H.S.photos.length
+              ? '<button class="id-btn' + (batch ? ' dark' : '') + '" type="button" id="a-batch">' + (batch ? '退出批量' : '批量管理') + '</button>'
+              : '') +
           '</div></div>' +
         '</div>' +
         '<div class="album-cats">' + chipList + '</div>';
@@ -117,7 +133,10 @@
           : '这个分类还没有照片。') + '</div>';
       }
       return '<div class="album-grid">' + list.map(function(p){
-        return '<button class="photo" data-photo="' + esc(p.id) + '">' +
+        const on = batch && !!sel[p.id];
+        return '<button class="photo' + (on ? ' on' : '') + '" data-photo="' + esc(p.id) + '"' +
+          (batch ? ' aria-pressed="' + (on ? 'true' : 'false') + '"' : '') + '>' +
+          (batch ? '<i class="photo-check" aria-hidden="true"></i>' : '') +
           (p.kind === 'video'
             ? '<video src="' + esc(H.photoSrc(p)) + '" muted playsinline preload="metadata"></video><em class="photo-play">▶</em>'
             : photoImg(p, 'loading="lazy"')) +
@@ -126,25 +145,47 @@
       }).join('') + '</div>';
     }
 
+    function batchBarHtml(){
+      const vis = listFor(filter);
+      const n = Object.keys(sel).length;
+      const allOn = vis.length > 0 && vis.every(function(p){ return sel[p.id]; });
+      return '<div class="album-batch">' +
+        '<b>已选 ' + n + ' 张</b>' +
+        '<span class="album-batch-acts">' +
+          '<button class="id-btn" type="button" data-batch-all' + (vis.length ? '' : ' disabled') + '>' + (allOn ? '取消全选' : '全选') + '</button>' +
+          '<button class="id-btn" type="button" data-batch-move' + (n ? '' : ' disabled') + '>移到分类…</button>' +
+          '<button class="id-btn danger" type="button" data-batch-del' + (n ? '' : ' disabled') + '>删除所选</button>' +
+        '</span>' +
+      '</div>';
+    }
+
     function draw(){
       el.innerHTML = '<div class="rp-sec rp-page pg-album">' +
         H.hero('ALBUM', '照片都在这',
           '拍下的、导入的照片都收在这里；点一张可以看大图、加滤镜或换分类。') +
-        headHtml() + extraHtml() + gridHtml() + '</div>';
+        headHtml() + extraHtml() + (batch ? batchBarHtml() : '') + gridHtml() + '</div>';
       bindHead();
       bindExtra();
+      bindBatch();
       bindGrid();
       hydratePhotos(el);
     }
 
     function bindHead(){
       el.querySelectorAll('[data-acat]').forEach(function(b){
-        b.addEventListener('click', function(){ filter = b.dataset.acat; mode = ''; draw(); });
+        b.addEventListener('click', function(){ filter = b.dataset.acat; mode = ''; sel = {}; draw(); });
       });
       const c = $('#a-cats', el);
-      if(c) c.addEventListener('click', function(){ mode = mode === 'cats' ? '' : 'cats'; draw(); });
+      if(c) c.addEventListener('click', function(){ mode = mode === 'cats' ? '' : 'cats'; batch = false; sel = {}; draw(); });
       const l = $('#a-links', el);
-      if(l) l.addEventListener('click', function(){ mode = mode === 'links' ? '' : 'links'; draw(); });
+      if(l) l.addEventListener('click', function(){ mode = mode === 'links' ? '' : 'links'; batch = false; sel = {}; draw(); });
+      const bt = $('#a-batch', el);
+      if(bt) bt.addEventListener('click', function(){
+        batch = !batch;
+        sel = {};
+        if(batch) mode = '';
+        draw();
+      });
       const f = $('#a-file', el);
       if(f) f.addEventListener('change', function(e){
         const file = e.target.files && e.target.files[0];
@@ -238,9 +279,92 @@
       });
     }
 
+    function syncBatchBar(){
+      const bar = el.querySelector('.album-batch');
+      if(!bar) return;
+      const n = Object.keys(sel).length;
+      const vis = listFor(filter);
+      const allOn = vis.length > 0 && vis.every(function(p){ return sel[p.id]; });
+      const b = bar.querySelector('b');
+      if(b) b.textContent = '已选 ' + n + ' 张';
+      const all = bar.querySelector('[data-batch-all]');
+      if(all){ all.textContent = allOn ? '取消全选' : '全选'; all.disabled = !vis.length; }
+      const mv = bar.querySelector('[data-batch-move]');
+      if(mv) mv.disabled = !n;
+      const del = bar.querySelector('[data-batch-del]');
+      if(del) del.disabled = !n;
+    }
+
+    function toggleSel(id, btn){
+      if(sel[id]) delete sel[id]; else sel[id] = 1;
+      if(btn){
+        btn.classList.toggle('on', !!sel[id]);
+        btn.setAttribute('aria-pressed', sel[id] ? 'true' : 'false');
+      }
+      syncBatchBar();
+    }
+
+    function bindBatch(){
+      const bar = el.querySelector('.album-batch');
+      if(!bar) return;
+      const all = bar.querySelector('[data-batch-all]');
+      if(all) all.addEventListener('click', function(){
+        const vis = listFor(filter);
+        const allOn = vis.length > 0 && vis.every(function(p){ return sel[p.id]; });
+        if(allOn) sel = {};
+        else vis.forEach(function(p){ sel[p.id] = 1; });
+        el.querySelectorAll('.photo').forEach(function(b){
+          const on = !!sel[b.dataset.photo];
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        syncBatchBar();
+      });
+      const mv = bar.querySelector('[data-batch-move]');
+      if(mv) mv.addEventListener('click', function(){
+        const ids = Object.keys(sel);
+        if(!ids.length){ H.toast('先选照片'); return; }
+        const items = [{ value: '', label: '未分类' }].concat(cats().map(function(c){
+          return { value: c, label: c };
+        }));
+        H.dropPick({ anchor: mv, items: items, current: null }).then(function(v){
+          if(v === null) return;
+          let moved = 0;
+          H.S.photos.forEach(function(p){
+            if(!sel[p.id]) return;
+            if(v) p.cat = v; else delete p.cat;
+            moved++;
+          });
+          save();
+          sel = {};
+          draw();
+          H.toast('已移动 ' + moved + ' 张照片' + (v ? '到「' + v + '」' : '到未分类'));
+        });
+      });
+      const del = bar.querySelector('[data-batch-del]');
+      if(del) del.addEventListener('click', function(){
+        const ids = Object.keys(sel);
+        if(!ids.length){ H.toast('先选照片'); return; }
+        H.confirm('批量删除', '删除选中的 ' + ids.length + ' 张照片？删除后不可恢复。').then(function(ok){
+          if(!ok) return;
+          const gone = H.S.photos.filter(function(p){ return sel[p.id]; });
+          H.S.photos = H.S.photos.filter(function(p){ return !sel[p.id]; });
+          dropMedia(gone);
+          sel = {};
+          save();
+          if(!H.S.photos.length) batch = false;
+          draw();
+          H.toast('已删除 ' + gone.length + ' 张照片');
+        });
+      });
+    }
+
     function bindGrid(){
       el.querySelectorAll('[data-photo]').forEach(function(b){
-        b.addEventListener('click', function(){ openPhoto(b.dataset.photo); });
+        b.addEventListener('click', function(){
+          if(batch){ toggleSel(b.dataset.photo, b); return; }
+          openPhoto(b.dataset.photo);
+        });
       });
     }
 
@@ -342,11 +466,7 @@
           if(!ok) return;
           H.S.photos = H.S.photos.filter(function(x){ return x.id !== p.id; });
           save();
-          /* 相机大图存在 IndexedDB，删照片时一起清掉 */
-          try {
-            const M = window.Y && window.Y.store && window.Y.store.media;
-            if(M && M.isRef(p.src) && M.remove) M.remove(M.nameFrom(p.src));
-          } catch(e){}
+          dropMedia([p]);
           draw();
           H.toast('已删除照片');
         });

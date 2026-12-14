@@ -13,10 +13,8 @@
   if(/(?:^|[?&])pov=ta(?:&|$)/.test(location.search)) return;
   if(window.YANIO_PREVIEW) return;
 
-  /* ---------- 系统预设拍一拍（后缀） ---------- */
-  var PRESETS = ['肩膀', '脑袋', '脸颊', '耳朵', '头顶', '手背', '鼻尖', '下巴', '后背', '手心']
-    .map(function(t, i){ return { id: 'sys-poke-' + i, text: t, system: true }; });
-
+  /* 系统预设拍一拍已写入字卡库 import.拍一拍 的内置卡（shared/materials.js），
+     和自定义卡共用同一份池子，字卡库里关掉哪张这里就少哪张。 */
   var sheet = null;
 
   function readChatDoc(){
@@ -34,7 +32,7 @@
     return (d && d.profile && d.profile.id) || 'ta';
   }
   /* 字卡库「拍一拍」分类：桌面刚加的卡，聊天页（iframe 常驻）也能立刻读到 */
-  function matPokes(){
+  function pokeItems(){
     var M = window.Y && window.Y.materials;
     if(!M || !M.pool) return [];
     var out = [];
@@ -44,7 +42,9 @@
       M.pool(id, 'import.拍一拍').forEach(function(x){
         var t = x && (x.text || x.title || x.name);
         t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
-        if(t) out.push(t);
+        if(!t) return;
+        var custom = !(x && typeof x === 'object' && x.system);
+        out.push({ id: (x && x.id) || ('mat-' + t), text: t, custom: custom });
       });
     } catch(e) { out = []; }
     return out;
@@ -52,14 +52,10 @@
   /* 预设在前，自定义在后，按文字去重 */
   function pokeCards(){
     var seen = {}, out = [];
-    PRESETS.forEach(function(c){
+    pokeItems().forEach(function(c){
+      if(seen[c.text]) return;
       seen[c.text] = 1;
       out.push(c);
-    });
-    matPokes().forEach(function(t){
-      if(seen[t]) return;
-      seen[t] = 1;
-      out.push({ id: 'mat-' + t, text: t, custom: true });
     });
     return out;
   }
@@ -159,10 +155,12 @@
           '<span>' + escHtml(c.text) + '</span></button>';
       }).join('');
     }
-    var custom = matPokes().length;
+    var all = pokeItems();
+    var custom = all.filter(function(c){ return c.custom; }).length;
+    var preset = all.length - custom;
     var note = sheet.querySelector('#poke-note');
     if(note){
-      note.textContent = '预设 ' + PRESETS.length + ' 条' + (custom ? '，字卡库自定义 ' + custom + ' 条' : '') +
+      note.textContent = '预设 ' + preset + ' 条' + (custom ? '，字卡库自定义 ' + custom + ' 条' : '') +
         '。点字卡直接拍；想要自己的拍一拍，去桌面「字卡库 → 自行添加字卡 → 聊天 → 拍一拍」加。';
     }
   }

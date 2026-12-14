@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <!-- 这份文档自称的构建号：与 version.json 的 build、三份入口的 ?v= 同源，由 check-site 强制一致。
      发版只改这三处；页面据此自证「我是不是一份旧缓存」，见下面的自检脚本。 -->
-<meta name="yanio-build" content="20261214p">
+<meta name="yanio-build" content="20261214x">
 <!-- 真机：加到主屏幕后全屏运行；号码不做自动识别（消息里的数字别变蓝链） -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,31 +21,31 @@
 <link rel="apple-touch-icon" href="assets/icons/png/yanio-square-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 
-<link rel="stylesheet" href="src/css/home/tokens.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/shell.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/dock.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/panel.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/moments.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/cards.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/album.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/favorites.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/data.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/settings.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/calls.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/sms.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/browser.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/camera.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/toast.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/widgets.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/decor.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/control.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/notice.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/views.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/mobile.css?v=20261214p">
-<link rel="stylesheet" href="src/css/home/night.css?v=20261214p">
+<link rel="stylesheet" href="src/css/home/tokens.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/dock.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/panel.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/moments.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/cards.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/album.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/favorites.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/data.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/settings.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/calls.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/sms.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/browser.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/camera.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/toast.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/widgets.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/decor.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/control.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/views.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/mobile.css?v=20261214x">
+<link rel="stylesheet" href="src/css/home/night.css?v=20261214x">
 <style>
 /* 开屏加载层：内联样式不依赖任何外部资源，HTML 一到就先画；
    收起逻辑在 body 开头的内联脚本里，资源就绪 + 最短停留后淡出 */
@@ -91,9 +91,10 @@
 <script>
 /* 开屏层（口径参考言字卡 BOOT_FILES）：
    资源进度 = 页面声明的资源（link/script/img）里已下载完（含失败）的件数 / 总件数，真实不虚报；
-   放人条件＝顶层 load + 桌面核心（window.Home）可用。**不再等两个内部视图**：
-   2026-12-14 实测（iOS / 弱网）那 69 个 iframe 资源能把人按在开屏层到 60 秒兜底，
-   内部视图改为进站后后台预热，点进去时若还没下完由 openFrame 的 load 回调补掀开；
+   放人条件＝文档解析完（同步脚本执行完）+ 桌面核心（window.Home）可用，**不等顶层 load**、
+   也不等两个内部视图：2026-12-14 实测（iOS / 弱网）那 69 个 iframe 资源能把人按在开屏层到
+   60 秒兜底，尾部再有一两个请求（图标 / manifest）挂住，load 也一直不来。内部视图改为进站后
+   后台预热，点进去时若还没下完由 openFrame 的 load 回调补掀开；
    25 秒内只说「正在载入」，超过才说「网络有点慢」；连续 20 秒一件都没下完（真卡死）才给「重新加载」；
    数据就绪 + 最短停留 700ms 淡出；60 秒兜底放人，绝不把用户永久挡在门外。
    例外（2026-12-14）：桌面核心层（src/home/core.js）没起来时**不许放人**——那会放出一张
@@ -227,17 +228,73 @@
   /* 60 秒兜底放人（言字卡同款思路）：再慢也不把人永久挡在门外 */
   armCeil();
 
-  /* 放人只认这一条：顶层 load（同步脚本全部执行完）+ 桌面核心可用。
+  /* 放人只认这一条：文档解析完（同步脚本全部执行完）+ 桌面核心可用。
      2026-12-14 改：原来看的是「聊天 / 手机两个内部视图都 load 完」——那要再多下 69 个文件，
      慢网上一个请求挂住就把用户按在开屏层到 60 秒兜底；WebKit 对 display:none 里的 iframe
-     加载时机还不保证。内部视图的进度现在只用于显示，不再决定能不能进站。 */
+     加载时机还不保证。内部视图的进度现在只用于显示，不再决定能不能进站。
+     2026-12-14 再改：也不等顶层 load。手机上（流量）常有一两个尾部请求（图标 / manifest）
+     挂到超时，load 一直不来，桌面其实早就好了。文档 interactive (= 同步脚本跑完) 且
+     window.Home 在就先放人；样式表在 head 阻塞解析，所以这一刻不会闪出没穿衣服的桌面。 */
   function releaseTop(){
     if (gone || blocked) return;
     if (!appOK()) return;   // 核心没起来：交给下面的看门狗给一条可点的重试
     hide();
   }
+  var earlyPoll = setInterval(function(){
+    if (gone || blocked){ clearInterval(earlyPoll); return; }
+    if (document.readyState !== 'loading' && appOK()){ clearInterval(earlyPoll); releaseTop(); }
+  }, 150);
+  setTimeout(function(){ clearInterval(earlyPoll); }, CEIL_MS + 1000);
   if (document.readyState === 'complete') setTimeout(releaseTop, 0);
   else window.addEventListener('load', function(){ setTimeout(releaseTop, 0); }, { once: true });
+})();
+</script>
+
+<script>
+/* 离线壳层（2026-12-14）：手机上走流量时 GitHub Pages 经常直接「响应时间过长」，
+   连 HTML 都回不来，前端做多少优化都白搭。这里一进站就把 sw.js 注册上，
+   由它把首页与同源静态资源存一份：之后哪怕连不上 GitHub，也能从本地打开、照常用
+   （旧版本也因此不会被线上改名 / 删掉的资源卡死）。
+   - 注册得早，聊天 / 手机两个内部视图预热时下载的文件才会被 SW 顺手存下来；
+   - 本机调试（localhost / 127.0.0.1）默认不注册，网址带 ?sw=1 才开，免得刷新看到旧文件；
+   - 注册失败（Safari 无痕 / 不支持 / 非 HTTPS）就算了，不影响正常进站。 */
+(function(){
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  var host = location.hostname;
+  var local = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/.test(host) || /\.local$/.test(host);
+  if (local && !/[?&]sw=1(&|$)/.test(location.search)) return;
+  var meta = document.querySelector('meta[name="yanio-build"]');
+  var qs = [];
+  if (meta && meta.content) qs.push('v=' + encodeURIComponent(meta.content));
+  if (local) qs.push('local=1');
+  try {
+    navigator.serviceWorker.register('sw.js' + (qs.length ? '?' + qs.join('&') : '')).catch(function(){});
+  } catch (e) {}
+  /* 首次进站时 SW 是半路接管的：首屏那几十个文件已经开始下载，它一个都没碰到，
+     于是「好不容易进来一次、下次断网还是打不开」。load 后把本次真正用到的同源资源
+     报给 SW 补存一份（这些文件都还在浏览器 HTTP 缓存里，不额外吃多少流量）。 */
+  function feed(){
+    if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.getRegistration().then(function(reg){
+      var w = reg && (reg.active || reg.waiting || reg.installing);
+      if (!w) return;
+      var urls = [];
+      try {
+        var list = performance.getEntriesByType('resource') || [];
+        for (var i = 0; i < list.length; i++){
+          var u = list[i].name || '';
+          if (u.indexOf(location.origin + '/') !== 0) continue;   // 只存同源
+          if (u.indexOf('version.json') !== -1) continue;         // 版号不存
+          urls.push(u);
+        }
+      } catch (e) {}
+      if (!urls.length) return;
+      try { w.postMessage({ type: 'yanio:cache', urls: urls }); } catch (e) {}
+    }).catch(function(){});
+  }
+  if (document.readyState === 'complete') feed();
+  else window.addEventListener('load', feed, { once: true });
+  setTimeout(feed, 3000);   // 晚到的图片 / 字体再补一轮
 })();
 </script>
 
@@ -261,6 +318,16 @@
   if (/[?&]fresh=/.test(location.search)) return;
   var KEY = 'yanio.beta.autopull', last = null;
   try { last = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
+  /* 弱网 / 省流量 / 断网时不做整站自动重载：一次重载就是重下 57 个文件，
+     流量网（2G / 3G / 系统省流量模式）上等于把已经进来的人又踢出去。
+     这种情况只认顶栏胶囊：用户看到「新版」自己点，什么时候拉由他定。 */
+  function weakNet(){
+    if (navigator.onLine === false) return true;
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!c) return false;
+    if (c.saveData) return true;
+    return /^(slow-2g|2g|3g)$/.test(String(c.effectiveType || ''));
+  }
   function go(build){
     try { sessionStorage.setItem(KEY, JSON.stringify({ build: build, at: Date.now() })); } catch (e) {}
     location.replace(location.pathname + '?v=' + encodeURIComponent(build) + '&fresh=' + Date.now());
@@ -271,6 +338,7 @@
     if (remote === mine) return;                                   // 已经是最新
     if (last && String(last.build) === remote) return;             // 这个版本已自动拉过
     if (last && Date.now() - (Number(last.at) || 0) < 60000) return; // 一分钟内不再跳
+    if (weakNet()) return;                                         // 弱网：只提示，不自动重载
     go(remote);
   }
   /* 检查推迟到进站之后（load + 2.5 秒）：原来在 head 里立刻查，慢网下用户连桌面都没看见，
@@ -450,39 +518,40 @@
 
 <!-- 字卡数据层：与聊天 / 查手机共用同一份素材与关闭状态 -->
 
-<script src="src/shared/config.js?v=20261214p"></script>
-<script src="src/shared/util.js?v=20261214p"></script>
-<script src="src/shared/linkcard.js?v=20261214p"></script>
-<script src="src/shared/store.js?v=20261214p"></script>
-<script src="src/shared/materials.js?v=20261214p"></script>
-<script src="src/shared/reply.js?v=20261214p"></script>
-<script src="src/shared/moments-config.js?v=20261214p"></script>
-<script src="src/shared/status-config.js?v=20261214p"></script>
-<script src="src/home/core.js?v=20261214p"></script>
-<script src="src/home/contacts.js?v=20261214p"></script>
-<script src="src/home/social.js?v=20261214p"></script>
-<script src="src/home/relay.js?v=20261214p"></script>
-<script src="src/home/clock.js?v=20261214p"></script>
-<script src="src/home/widgets.js?v=20261214p"></script>
-<script src="src/home/decor.js?v=20261214p"></script>
-<script src="src/home/control.js?v=20261214p"></script>
-<script src="src/home/lockscreen.js?v=20261214p"></script>
-<script src="src/home/moments.js?v=20261214p"></script>
-<script src="src/home/cards.js?v=20261214p"></script>
-<script src="src/home/favorites.js?v=20261214p"></script>
-<script src="src/home/album.js?v=20261214p"></script>
-<script src="src/home/data.js?v=20261214p"></script>
-<script src="src/home/storage.js?v=20261214p"></script>
-<script src="src/home/settings.js?v=20261214p"></script>
-<script src="src/home/calls.js?v=20261214p"></script>
-<script src="src/home/sms.js?v=20261214p"></script>
-<script src="src/home/browser.js?v=20261214p"></script>
-<script src="src/home/camera.js?v=20261214p"></script>
-<script src="src/home/toast.js?v=20261214p"></script>
-<script src="src/home/notice.js?v=20261214p"></script>
-<script src="src/home/back.js?v=20261214p"></script>
-<script src="src/shared/mobile.js?v=20261214p"></script>
-<script src="src/shared/img-source.js?v=20261214p"></script>
+<script src="src/shared/config.js?v=20261214x"></script>
+<script src="src/shared/util.js?v=20261214x"></script>
+<script src="src/shared/linkcard.js?v=20261214x"></script>
+<script src="src/shared/store.js?v=20261214x"></script>
+<script src="src/shared/materials.js?v=20261214x"></script>
+<script src="src/shared/reply.js?v=20261214x"></script>
+<script src="src/shared/moments-config.js?v=20261214x"></script>
+<script src="src/shared/status-config.js?v=20261214x"></script>
+<script src="src/home/core.js?v=20261214x"></script>
+<script src="src/home/contacts.js?v=20261214x"></script>
+<script src="src/home/social.js?v=20261214x"></script>
+<script src="src/home/relay.js?v=20261214x"></script>
+<script src="src/home/clock.js?v=20261214x"></script>
+<script src="src/home/widgets.js?v=20261214x"></script>
+<script src="src/home/decor.js?v=20261214x"></script>
+<script src="src/home/control.js?v=20261214x"></script>
+<script src="src/home/lockscreen.js?v=20261214x"></script>
+<script src="src/home/moments.js?v=20261214x"></script>
+<script src="src/home/cards.js?v=20261214x"></script>
+<script src="src/home/favorites.js?v=20261214x"></script>
+<script src="src/home/album.js?v=20261214x"></script>
+<script src="src/home/data.js?v=20261214x"></script>
+<script src="src/home/storage.js?v=20261214x"></script>
+<script src="src/home/settings.js?v=20261214x"></script>
+<script src="src/home/calls.js?v=20261214x"></script>
+<script src="src/home/sms.js?v=20261214x"></script>
+<script src="src/home/browser.js?v=20261214x"></script>
+<script src="src/home/camera.js?v=20261214x"></script>
+<script src="src/home/badges.js?v=20261214x"></script>
+<script src="src/home/toast.js?v=20261214x"></script>
+<script src="src/home/notice.js?v=20261214x"></script>
+<script src="src/home/back.js?v=20261214x"></script>
+<script src="src/shared/mobile.js?v=20261214x"></script>
+<script src="src/shared/img-source.js?v=20261214x"></script>
 
 <script>
 /* 桌面核心层看门狗（2026-12-14 刷新全黑/数据全空的根因兜底）：
@@ -529,8 +598,8 @@
   var vp = document.getElementById('view-phone');
   var cf = document.getElementById('chat-frame');
   var pf = document.getElementById('phone-frame');
-  var CHAT_SRC = 'views/chat/index.html?v=20261214p';
-  var PHONE_SRC = 'views/phone/index.html?v=20261214p';
+  var CHAT_SRC = 'views/chat/index.html?v=20261214x';
+  var PHONE_SRC = 'views/phone/index.html?v=20261214x';
   var loaded = {};   // src 是否已经设置过
   var ready = {};    // iframe 是否已经加载完成
   var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开
@@ -627,6 +696,18 @@
       if(window.Home && typeof window.Home.openUrl === 'function') window.Home.openUrl(url);
     }
   };
+
+  /* 后台通知点进来：sw.js 打不开站内窗口时会新开 ./#chat。
+     这里认一次 hash，进站直接落到聊天，并把 hash 清掉，刷新不会再强制进聊天。 */
+  try {
+    var deep = location.hash === '#chat' || location.hash === '#phone' ? location.hash.slice(1) : '';
+    if (deep) {
+      setTimeout(function(){
+        window.YanioShell.open(deep);
+        try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
+      }, 0);
+    }
+  } catch(e) {}
 
   window.addEventListener('message', function(e){
     if(e.data === 'yanio:home') home();

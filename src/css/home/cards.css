@@ -39,7 +39,7 @@
 /* 分组：跟设置页一样，编号 + 衬线小标题 + 细线 */
 .lib-cat{margin-top:18px}
 .lib-cat:first-of-type{margin-top:12px}
-.pg-cards .lib-gt{margin:0;cursor:pointer;user-select:none;align-items:center}
+.pg-cards .lib-gt{margin:0;padding-top:10px;padding-bottom:10px;cursor:pointer;user-select:none;align-items:center}
 .lib-gt::after{display:none}
 .lib-gt span{flex:none}
 .lib-gt b{flex:none;font-weight:600;color:var(--ink-3);letter-spacing:.18em}
@@ -52,7 +52,17 @@
   flex:1;height:1px;margin:0 2px 0 4px;
   background:linear-gradient(90deg,rgba(38,36,31,.1),rgba(38,36,31,0));
 }
-.lib-gt .rp-switch{margin-left:2px}
+.lib-gt .lib-switch{margin-left:2px}
+/* 字卡库开关：外层是真正的 44×40 按钮（触屏好按），内层旧药丸只负责外观；
+   负边距抵掉多出来的命中区，版式与原来 34×20 药丸完全对齐 */
+.lib-switch{
+  flex:none;position:relative;z-index:2;display:inline-flex;align-items:center;justify-content:center;
+  width:44px;height:40px;margin:-10px -5px;
+  border-radius:12px;background:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.lib-switch .rp-switch{pointer-events:none}
+.lib-switch .rp-switch::after{display:none}
 .lib-chev{
   width:0;height:0;flex:none;border-left:4px solid transparent;border-right:4px solid transparent;
   border-top:5px solid var(--ink-3);opacity:.6;transition:transform .16s ease;

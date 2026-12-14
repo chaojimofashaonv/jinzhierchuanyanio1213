@@ -9,6 +9,7 @@
 | `index.html` | 桌面 + 站内路由（薄壳） | AI-A |
 | `views/chat/index.html` | 聊天视图（iframe 内部页） | AI-B |
 | `views/phone/index.html` | TA 的手机视图（iframe 内部页） | AI-C |
+| `sw.js` | 根级 Service Worker：后台系统通知点击回站 + 弱网离线兜底（不接管天气 / MiniMax 等第三方） | 主线 |
 | `version.json` | 版号清单（`version/build/name/date/notes`）；内测公告与更新检查读取，发版时同步改 `notice.js` 里的 APP | 主线 |
 
 ## 桌面（AI-A）
@@ -19,7 +20,7 @@
 | 时钟（顶栏时刻 + 面板状态栏时间） | `src/home/clock.js` | `shell.css` |
 | 情侣留言卡（双头像 / @动态昵称 / TA 留言）+ 天气（Open-Meteo 实时 / 城市搜索）+ 纪念日小组件 | `src/home/widgets.js` | `widgets.css` |
 | 桌面装修（长按桌面 / 图标 / 小组件：壁纸、组件图片、自定义图标、透明度与颜色） | `src/home/decor.js` | `decor.css` |
-| 控制中心（顶栏下拉 / 点横条，12 格：音效 · 来电铃声 · 后台保活 · 通知弹窗 · MiniMax 语音 · 桌面美化 · 手机锁屏 · 信息诊断 · 夜间模式 · 全屏模式 · 免打扰 · 数据；音效/铃声按事件分开并支持自定义音频，保活走切后台的静音 WebAudio，MiniMax 直连 t2a_v2，免打扰按 23:00–07:00 三档，诊断含能力自检，写 `yanio.system.v1`） | `src/home/control.js` | `control.css` |
+| 控制中心（顶栏下拉 / 点横条，12 格：音效 · 来电铃声 · 后台保活 · 通知弹窗 · MiniMax 语音 · 桌面美化 · 手机锁屏 · 信息诊断 · 夜间模式 · 全屏模式 · 免打扰 · 数据；音效/铃声按事件分开并支持自定义音频，保活走切后台的静音 WebAudio，通知分「桌面前台横幅 / 后台系统通知（Service Worker）」且默认都开，MiniMax 直连 t2a_v2，免打扰按 23:00–07:00 三档，诊断含能力自检 + 屏幕诊断（视口 / 安全区 / 横向溢出 / 键盘 / 屏幕测试图），写 `yanio.system.v1`） | `src/home/control.js` | `control.css` |
 | 夜间模式深色档（桌面纸卡 / 小组件 / 面板 / 控制中心；开关写 `yanio.system.v1`） | `control.js` | `night.css` |
 | 我的锁屏（自己的锁屏：壁纸 / 时钟字体与大小 / 一句话 / 通知与快捷键；全屏预览上滑回桌面，写 `yanio.system.v1` 的 `lock`） | `src/home/lockscreen.js` | `lockscreen.css` |
 | 动态（含私密账号、发帖「仅联系人可见」、TA 截图卡片＝按来源画原生 UI（聊天 / 短信 iMessage / 私信黑X）+ 我的美化与在线状态快照，可再存进 TA 相册；私信表情按钮打开与聊天同源的四类表情包页，点选真发送；头像/昵称可点进主页，联系人主页与「编辑资料」写 `yanio.x.ui.v1` 的 `handle/banner/bio`） | `src/home/moments.js` | `moments.css` |
@@ -36,6 +37,7 @@
 | 跨页转发 / 监视（聊天 ↔ 短信 · 私信） | `src/home/relay.js` | 设置「监视」页 |
 | 浏览器（站内搜索 · B 站官方播放器/一起看弹幕聊天 · 可发给 TA） | `src/home/browser.js` | `browser.css` |
 | 相机 | `src/home/camera.js` | `camera.css` |
+| 桌面未读角标（聊天 / 动态 / 短信图标右上角数字；已读位置只写 `yanio.x.ui.v1`，动态的已读由 `moments.js` 提供） | `src/home/badges.js` | `shell.css` `dock.css` |
 | toast / 返回键 | `src/home/toast.js` `back.js` | `toast.css` |
 | 内测公告（桌面纸卡公告 / 顶栏「公告·新版」胶囊 / 版号 / 检查与拉取更新 / 内测口令门；读同源 `version.json`，写 `yanio.beta.v1`） | `src/home/notice.js` | `notice.css` |
 | 站内视图 | `index.html` 末尾路由段 | `views.css` |
@@ -105,6 +107,7 @@
 | `src/css/chat/mobile.css` | 聊天：输入栏抬到键盘上方、消息区同步留高、触屏手感 |
 | `src/css/phone/mobile.css` | TA 的手机：键盘让位、横屏铺满且让开左右安全区、锁屏 / 桌面可滚 |
 | `manifest.webmanifest` | 加到主屏幕全屏（standalone / 竖屏 / 图标），配 `index.html` 的 apple-* meta |
+| `sw.js` | Service Worker：后台通知点击回站内 + 弱网离线壳层（首页先网络后缓存、同源静态资源缓存优先、页面 load 后回填首屏资源）。`index.html` 一进站就注册，`home/control.js` 发通知前再确保一次；本机（localhost / 127.0.0.1）默认不接管，`?sw=1` 才开 |
 
 - `--kb` 只由 `mobile.js` 写；各视图的壳高只吃这一枚变量，别再另写 `env(safe-area-inset-bottom)` 补丁。
 - 三份 `mobile.css` 必须各自排在对应入口 CSS 的**最后**；`mobile.js` 三处入口都要引（聊天 / 手机的输入栏在 iframe 里，靠顶层广播键盘高）。
@@ -112,7 +115,7 @@
 
 ## 加载顺序（不要随意动）
 
-- `index.html`：`shared`（含 `reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → `shared/img-source` → 路由脚本。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`night.css` 与 `home/mobile.css` 最后。
+- `index.html`：`shared`（含 `reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → `shared/img-source` → 路由脚本。`badges.js` 排在五个功能之后、`toast.js` 之前（要能读到 `moments.js` 的未读接口）。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`night.css` 与 `home/mobile.css` 最后。
 - `views/chat/index.html`：`shared/config` → `shared/util` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/status-config` → `shared/materials` → `core` → `status` → `poke` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile` → `shared/img-source`；CSS 顺序 `base → shell → topbar → poke → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile → night`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
 - `views/phone/index.html`：`shared`（含 `linkcard.js`）→ `chat-data` → `phone/data` → `apps/registry` → `apps/shared` → 9 个应用（`chat → sms → moments → calls → album → camera → browser → weather → favs`）→ `ui` → `boot` → `shared/mobile` → `shared/img-source`；CSS `base → shell → 各应用 → shell-tail → mobile → night`。手机内不显示状态栏，原生页面直接铺满；关闭 × 在手机屏右上角内侧。
 

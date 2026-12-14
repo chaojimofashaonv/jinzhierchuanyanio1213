@@ -24,12 +24,13 @@
   var form = document.getElementById('composer');
   var input = document.getElementById('input');
 
-  /* 朗读只在「MiniMax 已启用 + 填了 Key 和 voice_id + 嵌在桌面里」时出现 */
+  /* 朗读只在「MiniMax 已启用 + 填了 Key + 嵌在桌面里」时出现。
+     voice_id 可以留空（走官方默认音色），不再要求先挑一枚预设。 */
   function canSpeak(){
     try {
       var s = JSON.parse(localStorage.getItem(SYSTEM_KEY) || 'null');
       var v = s && s.voice;
-      if(!v || !v.on || !String(v.key || '').trim() || !String(v.voice || '').trim()) return false;
+      if(!v || !v.on || !String(v.key || '').trim()) return false;
     } catch(e) { return false; }
     try {
       return !!(window.parent && window.parent !== window &&

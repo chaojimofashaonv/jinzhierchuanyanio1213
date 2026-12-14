@@ -265,9 +265,12 @@
       draw();
       H.toast(added ? '已导入 ' + added + ' 张图片' : '这些链接已经在分类里了');
     }
+    /* 触屏命中区：外层用真实 44×40 按钮，视觉药丸放内层。
+       只靠伪元素扩边在部分手机浏览器上不生效，点开关边角会落空。 */
     function switchHtml(on, attrs, label){
-      return '<button class="rp-switch small' + (on ? ' on' : '') + '" type="button" ' + attrs +
-        ' role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '"><i></i></button>';
+      return '<button class="lib-switch" type="button" ' + attrs +
+        ' role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '">' +
+        '<span class="rp-switch small' + (on ? ' on' : '') + '"><i></i></span></button>';
     }
     /* 分组头：跟「设置」的分组标题同一套（编号 + 衬线小标题 + 细线 + 开关） */
     let secNo = 0;
@@ -402,7 +405,7 @@
       const text = cardText(it);
       const off = MAT.isCardDisabled(mid, path, it);
       const group = it && typeof it === 'object' && it.group ? it.group : '';
-      const thumb = it && typeof it === 'object' && it.src ? '<img class="lib-thumb" src="' + esc(imgSrc(it.src)) + '" alt="">' : '';
+      const thumb = it && typeof it === 'object' && it.src ? '<img class="lib-thumb" src="' + esc(imgSrc(it.src)) + '" alt="" loading="lazy" decoding="async">' : '';
       const bkey = path + '::' + MAT.batchKey(it);
       const chk = (batchOn && added)
         ? '<input type="checkbox" class="lib-check" data-bkey="' + esc(bkey) + '"' + (batchSel[bkey] ? ' checked' : '') + ' aria-label="选中这张字卡">'
@@ -483,8 +486,21 @@
     }
 
     /* ---------------- 聊天字卡 ---------------- */
+    /* 聊天页签 = 聊天回复分类（reply.*，含全部系统预设兜底卡）+ 聊天字卡容器（import.*） */
     function cardCats(){
-      return MAT ? MAT.categories('cards') : [];
+      if(!MAT) return [];
+      const out = [];
+      const seen = {};
+      const add = function(list){
+        (list || []).forEach(function(c){
+          if(!c || !c.path || seen[c.path]) return;
+          seen[c.path] = 1;
+          out.push(c);
+        });
+      };
+      add(MAT.categories('chat'));
+      add(MAT.categories('cards'));
+      return out;
     }
 
     /* 下拉的值是「分类路径|分组」：空分组名＝加进分类不分组，__manage__ 打开分组管理 */
@@ -632,7 +648,15 @@
         catFilter = 'all';
         return;
       }
-      if(!query && (catFilter === 'all' || !chips.some(function(c){ return c.id === catFilter; }))) catFilter = chips[0].id;
+      if(!query && (catFilter === 'all' || !chips.some(function(c){ return c.id === catFilter; }))){
+        /* 系统预设默认落在第一类有卡片的分类上，别一进来就是空分类 */
+        let pick = chips[0];
+        if(src === 'preset'){
+          const hit = chips.find(function(c){ return catHits(c.id) > 0; });
+          if(hit) pick = hit;
+        }
+        catFilter = pick ? pick.id : 'all';
+      }
       catBar.hidden = false;
       catBar.innerHTML = chips.map(function(c){
         const n = query ? catHits(c.id) : catCounts(c.id);
@@ -698,7 +722,7 @@
           '<button class="id-btn' + (batchOn ? ' dark' : '') + '" type="button" data-batch-toggle>' + (batchOn ? '退出批量' : '批量管理') + '</button>' +
           '<button class="id-btn" type="button" data-import-json>导入 JSON</button>' +
           '<button class="id-btn danger" type="button" data-clear-custom>清空全部</button>' +
-          '<span class="rp-hint lib-tiny">支持 mochi / 言字卡 / 序字卡，导入前可预览分组</span>';
+          '<span class="rp-hint lib-tiny">支持常见字卡 JSON，导入前可预览分组</span>';
       } else {
         tools.innerHTML = '<span class="rp-hint lib-tiny">' + (grp === 'top'
           ? '关闭的预设字卡不会出现在聊天顶部栏。'

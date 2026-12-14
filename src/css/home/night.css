@@ -210,6 +210,8 @@ body.night .lib-search .id-input{background:#20222a}
 body.night .lib-thumb,body.night .lib-empty{background:#21232a;border-color:rgba(255,255,255,.07)}
 body.night .album-chip{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);color:var(--ink-3)}
 body.night .album-chip.on{background:#ece9e1;color:#17181d;border-color:#ece9e1}
+body.night .album-batch{background:rgba(27,29,35,.92);border-color:rgba(255,255,255,.08)}
+body.night .photo-check{background:rgba(30,32,38,.68);border-color:rgba(255,255,255,.75)}
 body.night .ph,body.night .ph-empty,body.night .photo{background:#1b1d23;border-color:rgba(255,255,255,.07)}
 body.night .store-item{border-bottom-color:rgba(236,233,225,.08)}
 body.night .favc{background:#1b1d23;border-color:rgba(255,255,255,.07)}
