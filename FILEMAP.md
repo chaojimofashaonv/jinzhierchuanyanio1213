@@ -94,6 +94,7 @@
 | `src/shared/moments-config.js` | 动态设置默认值（言字卡朋友圈设置口径）、归一化与读写（`yanio.x.social.cfg.v1`） |
 | `src/shared/linkcard.js` | 链接卡：聊天/短信/私信/手机聊天里识别网址 → 原生卡片（标题/来源/缩略块），点开走站内浏览器；`Y.links` |
 | `src/shared/mobile.js` | 真机适配：量软键盘高度写 `--kb` / `data-kb`，逐帧跟手、聚焦框补滚、键盘开着时守住根滚动；iframe 里收顶层广播（`yanio:kb`）；触屏标记 `.touch`，禁手势/双击缩放；`YanioViewport.keyboard()` |
+| `src/shared/img-source.js` | 触屏取图来源菜单：拦下所有图片文件框（含 label 包着的），弹「系统相册 / 文件管理 / 取消」；文件管理起一枚不写 `accept` 的 input，选完只留图片用 DataTransfer 写回原入口，保留原 `multiple`；`YanioImgSource` |
 
 ## 真机适配（主线）
 
@@ -111,9 +112,9 @@
 
 ## 加载顺序（不要随意动）
 
-- `index.html`：`shared`（含 `reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → 路由脚本。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`night.css` 与 `home/mobile.css` 最后。
-- `views/chat/index.html`：`shared/config` → `shared/util` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/status-config` → `shared/materials` → `core` → `status` → `poke` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile`；CSS 顺序 `base → shell → topbar → poke → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile → night`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
-- `views/phone/index.html`：`shared`（含 `linkcard.js`）→ `chat-data` → `phone/data` → `apps/registry` → `apps/shared` → 9 个应用（`chat → sms → moments → calls → album → camera → browser → weather → favs`）→ `ui` → `boot` → `shared/mobile`；CSS `base → shell → 各应用 → shell-tail → mobile → night`。手机内不显示状态栏，原生页面直接铺满；关闭 × 在手机屏右上角内侧。
+- `index.html`：`shared`（含 `reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → `shared/img-source` → 路由脚本。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`night.css` 与 `home/mobile.css` 最后。
+- `views/chat/index.html`：`shared/config` → `shared/util` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/status-config` → `shared/materials` → `core` → `status` → `poke` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile` → `shared/img-source`；CSS 顺序 `base → shell → topbar → poke → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile → night`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
+- `views/phone/index.html`：`shared`（含 `linkcard.js`）→ `chat-data` → `phone/data` → `apps/registry` → `apps/shared` → 9 个应用（`chat → sms → moments → calls → album → camera → browser → weather → favs`）→ `ui` → `boot` → `shared/mobile` → `shared/img-source`；CSS `base → shell → 各应用 → shell-tail → mobile → night`。手机内不显示状态栏，原生页面直接铺满；关闭 × 在手机屏右上角内侧。
 
 ## 不要改
 

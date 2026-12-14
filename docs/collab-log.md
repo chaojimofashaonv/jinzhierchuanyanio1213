@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-14 触屏取图补「文件管理」通道（对齐言字卡 img-source）：新增 `src/shared/img-source.js`（三入口均引，放 mobile.js 后），触屏拦下所有 `accept=image/*` 文件框（含 label 包着的）弹来源菜单「系统相册 / 文件管理 / 取消」；系统相册放行原 input，文件管理起不写 `accept` 的 input 并保留原 `multiple`，选完只留图片用 DataTransfer 写回原 input 派发 change。改 `shared/img-source.js`、三入口、`home/cards.js` 提示文案、FILEMAP，build 20261214p；check-site 全绿；CDP 触屏 390×844 26 项全过（反向对照：桌面端不弹菜单直接开 accept=image/* 的 input；字卡库从文件管理选 2 张一次入库；相册单选入口不带 multiple；聊天/查手机同接管），明暗档截图目检。
+
 - 2026-12-14 修「言字卡 JSON 6287 张显示已导入却 0 张、刷新清空」：小图字卡 dataURL 内联进 localStorage 顶满配额→整次 setItem 失败且提示被吞；导入图片一律强制进 IndexedDB（media.put force），addTextBatch 返回 saved 并在失败时回滚/明说「没有保存」，toast 支持时长。改 shared/{store,materials}.js、home/{cards,toast}.js，build 20261214o；check-site 全绿，无头 Chrome 6287 张（5000 主字卡+1287 小图表情包）导入→5000/1287→刷新仍在（反向对照旧写法 saved:false/0 张），配额写满时弹真实失败提示。
 
 - 2026-12-14 修「iOS 难打开 / 弱网一直转圈」：开屏层放人条件从「等聊天+手机两个 iframe 69 个文件」改成「顶层 load + window.Home 可用」，内部视图改 load 后 700ms 后台预热；口令过关不再 `hold` 重新挡屏；口令门 localStorage 读不到回落 sessionStorage；开机自动拉新版推迟到 load+2.5s 且 URL 带 `fresh=` 就不再查（断环，iOS 私密模式 sessionStorage 抛错也挡不住）。改 `index.html`、`src/home/notice.js`，build 20261214m→n（并行会话已接手 n）。check-site 全绿；Chrome/iPhone13 视口 A/B：新版放人比内部视图下完早 481ms、旧版晚 529ms；旧版口令后重新挡屏 5 次采样、新版 0；聊天/查手机/口令门/防环 12 项断言全过。

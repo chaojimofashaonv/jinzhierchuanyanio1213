@@ -541,7 +541,7 @@
         '</div>' +
         '<div class="add-row img-tools" data-img-tools hidden>' +
           '<label class="id-btn">上传图片<input type="file" id="add-card-file" accept="image/*" multiple hidden></label>' +
-          '<span class="rp-hint add-note">可多选，图片会压缩后存在本机。</span>' +
+          '<span class="rp-hint add-note">可多选，图片会压缩后存在本机；手机上可点「文件管理」按文件夹批量选。</span>' +
         '</div>' +
         linkBoxHtml('cards') + '</div>';
     }
