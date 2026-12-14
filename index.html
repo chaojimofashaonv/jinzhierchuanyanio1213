@@ -67,8 +67,9 @@
 .boot-tip{margin-top:4px;font:400 10.5px/1 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
   letter-spacing:.3em;text-indent:.3em;color:#9a968e;pointer-events:none;transition:color .3s ease}
 .boot-layer.night .boot-tip{color:#6f6d68}
-.boot-layer.slow .boot-tip{color:#b0703c;pointer-events:auto;cursor:pointer}
-.boot-layer.night.slow .boot-tip{color:#c9955e}
+/* 卡死提示与整体同色系：墨色 + 下划线示意可点 */
+.boot-layer.slow .boot-tip{color:#2b2925;pointer-events:auto;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.boot-layer.night.slow .boot-tip{color:#e8e6e0}
 </style>
 </head>
 <body>
