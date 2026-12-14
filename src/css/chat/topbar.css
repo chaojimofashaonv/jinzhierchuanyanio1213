@@ -1,6 +1,8 @@
 /* ---------------- 顶栏 ---------------- */
 .topbar{
   position:absolute;top:0;left:0;right:0;z-index:20;
+  /* 两侧给 1fr、中间吃内容宽：中间是页面正中（联系人必须居中），
+     所以宽度上限用 vw 卡死（见 .peer 的 max-width），不靠挤压两侧。 */
   display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
   align-items:center;gap:10px;
   padding:calc(12px + env(safe-area-inset-top)) 16px 10px;
@@ -32,36 +34,90 @@
   border-bottom-color:transparent;
 }
 .app.bars-clear .topbar::before{content:none}
-/* 栏位全透明时给名字与状态一圈纸色柔光，深色壁纸也不糊 */
+/* 栏位全透明时原本靠纸色柔光提字，现在中间那块自带实心纸底（见 .peer），
+   柔光反而把墨字糊成灰影，所以撤掉。 */
 .app.bars-clear .peer-name,
-.app.bars-clear .peer-status{text-shadow:0 0 7px rgba(255,255,255,.9),0 0 2px rgba(255,255,255,.95)}
+.app.bars-clear .peer-status{text-shadow:none}
 .back{justify-self:start}
 .more{justify-self:end}
 
+/* 顶栏按钮（yanio / ⋯）默认不带遮罩：没有白玻璃药丸，聊天记录可以从按钮底下直接滚过去。
+   字和图标靠一圈纸色柔光保住可读性；想要原来的白玻璃，在美化里开「顶栏按钮遮罩」。 */
 .pill{
   height:38px;border-radius:19px;
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
   color:rgba(32,31,27,.8);text-decoration:none;
+  background:none;
+  border:1px solid transparent;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  text-shadow:0 0 7px rgba(255,255,255,.92),0 0 2px rgba(255,255,255,.96);
+  transition:transform .18s ease, background .2s ease, color .2s ease;
+}
+.pill svg{filter:drop-shadow(0 0 3px rgba(255,255,255,.9))}
+.app.pill-mask .pill{
   background:
     linear-gradient(112deg,rgba(255,255,255,.52) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.24) 100%),
     linear-gradient(150deg,rgba(255,255,255,.78),rgba(242,239,232,.5));
-  border:1px solid rgba(255,255,255,.8);
+  border-color:rgba(255,255,255,.8);
   box-shadow:0 8px 22px -10px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
   -webkit-backdrop-filter:blur(20px) saturate(160%);
   backdrop-filter:blur(20px) saturate(160%);
-  transition:transform .18s ease, background .2s ease;
+  text-shadow:none;
 }
+.app.pill-mask .pill svg{filter:none}
 .pill:active{transform:scale(.965)}
 .back{padding:0 14px 0 11px;font-size:12.5px;letter-spacing:.08em}
 .back svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
 .more{width:46px;padding:0;gap:3px}
 .more i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.8}
 
-.peer{justify-self:center;display:flex;align-items:center;gap:9px;min-width:0;position:relative}
-.peer .avatar{width:31px;height:31px;border-radius:9px;font-size:13px}
-.peer-meta{min-width:0;text-align:left}
+/* 中间联系人块：一颗和左右 pill 同形的实心纸胶囊。
+   顶栏本身可以被「顶栏不透明度」调成玻璃甚至全透明，但这一块后面永远不许透出聊天记录
+   （半透明时上面的「15:16 已读」会直接透在名字背后）。左「yanio」右「⋯」本来就是实心的，
+   补上中间这颗，顶栏正好三颗同形。 */
+.peer{
+  justify-self:center;display:flex;align-items:center;gap:9px;min-width:0;position:relative;
+  height:40px;padding:0 13px 0 7px;border-radius:20px;
+  /* 两侧 84(yanio) + 46(⋯) + 20(间距) + 32(内距) ≈ 182。
+     胶囊是页面正中，所以上限按「正中两边各留 110」算：100vw - 220。
+     这样名字再长也只自己收窄，320 窄屏不会把两侧 pill 顶到叠在一起。 */
+  max-width:calc(100vw - 220px);
+  background:linear-gradient(150deg,#ffffff 0%,#f6f4ef 100%);
+  border:1px solid rgba(255,255,255,.92);
+  box-shadow:0 8px 22px -12px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.4);
+}
+/* 头像收到 32：胶囊 40 高，上下各留 4px，跟两侧 pill 的 38 高对齐。
+   胶囊是纯白的，而 .avatar 默认也是白玻璃（messages.css），白贴白会把方形抹掉。
+   这里不动它的白底色（灰底显脏，用户否过），只把「光影」做足：
+   下方一层柔投影 + 贴脸薄影 + 内高光，方块就浮在胶囊上了。 */
+.topbar .peer .avatar{
+  width:32px;height:32px;border-radius:10px;font-size:13px;
+  border-color:rgba(255,255,255,.95);
+  background-color:transparent;
+  background-image:linear-gradient(150deg,#ffffff 0%,#fbfaf7 100%);
+  box-shadow:
+    0 5px 11px -3px rgba(20,24,28,.28),
+    0 1px 2px rgba(20,24,28,.12),
+    inset 0 1px 0 #fff;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+.topbar .peer .avatar svg{color:rgba(38,36,31,.58)}
+/* 夜间：完全还原 messages.css 的白玻璃头像（半透明渐变 + 白描边 + 模糊），
+   不垫底色、不改亮度，和原来一模一样。 */
+html.night .topbar .peer .avatar{
+  border-color:rgba(255,255,255,.9);
+  background-color:transparent;
+  background-image:linear-gradient(150deg,rgba(255,255,255,.94),rgba(243,243,241,.72));
+  box-shadow:0 6px 16px -12px rgba(20,24,28,.45), inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(14px) saturate(1.1);
+  backdrop-filter:blur(14px) saturate(1.1);
+}
+html.night .topbar .peer .avatar svg{color:rgba(38,36,31,.5)}
+.peer-meta{min-width:0;overflow:hidden;text-align:left}
 .peer-name{
   width:max-content;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-family:var(--serif);
   font-size:15px;line-height:1.15;letter-spacing:.14em;
   color:rgba(252,250,244,.96);
@@ -89,7 +145,7 @@
   background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9);
   transition:background .3s ease, box-shadow .3s ease;
 }
-.peer-status.typing{color:#ffc3d4}
+.peer-status.typing .st-chat{color:#ffc3d4}
 .peer-status.typing i{background:var(--pink);box-shadow:0 0 9px rgba(243,154,181,.9);animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
 
@@ -109,7 +165,8 @@ i.st-dot.tone-later{background:transparent;box-shadow:inset 0 0 0 1.5px #e8c766}
 i.st-dot.tone-invisible,i.st-dot.tone-offline{background:#9aa0a1;box-shadow:0 0 6px rgba(154,160,161,.5)}
 i.st-dot.tone-dnd{background:transparent;box-shadow:inset -2px -1px 0 0 #e08f8f}
 i.st-dot.tone-rest{background:transparent;box-shadow:inset -2px -1px 0 0 #d8dcd0}
-.peer-status.typing .st-dot{display:none}
+/* typing：圆点原地变粉脉冲，心情不跟着变粉；只换文案，不拆整行 */
+.peer-status.typing i.st-dot{display:inline-block;background:var(--pink);box-shadow:0 0 9px rgba(243,154,181,.9);animation:pulse 1s ease-in-out infinite}
 
 /* 状态详情面板 —— 默认浅色纸面（与聊天设置同一套语言），夜间深色在 night.css */
 .st-sheet{position:absolute;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:0 14px calc(18px + env(safe-area-inset-bottom));border-radius:inherit;overflow:hidden}

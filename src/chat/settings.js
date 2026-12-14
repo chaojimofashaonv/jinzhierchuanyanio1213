@@ -20,6 +20,9 @@
     fontFile: '',
     bgX: 50, bgY: 50, bgScale: 100,
     barsFull: false, headOp: 100, inputOp: 0,
+    /* 顶栏按钮（yanio / ⋯）的白玻璃遮罩：默认跟原来一样带着；
+       关掉后按钮没有底，聊天记录可以直接从按钮底下滚过去（美化里可切）。 */
+    pillMask: true,
     receipts: true,
     bubbleOn: false,
     inBg: 'rgba(255,255,255,.9)', inInk: '#26241f',
@@ -98,6 +101,7 @@
     if(num(o.headOp, -1, 0, 100) === 92) out.headOp = 100;
     if(num(o.inputOp, -1, 0, 100) === 92) out.inputOp = 0;
     out.barsFull = !!out.barsFull;
+    out.pillMask = !!out.pillMask;
     /* 消息回执默认开；只有明确写过 false 才关闭 */
     out.receipts = out.receipts !== false;
     out.fontSize = num(out.fontSize, 15, 12, 22);
@@ -458,6 +462,10 @@
     setVar('--cs-input-bg-mid-n', 'rgba(11,13,16,' + (input * 0.42).toFixed(3) + ')');
     var app = $('app');
     if(app) app.classList.toggle('bars-clear', full || head === 0);
+    if(app) app.classList.toggle('pill-mask', !!st.pillMask);
+    var pm = $('csPillMask'), pms = $('csPillMaskSw');
+    if(pm) { pm.classList.toggle('on', !!st.pillMask); pm.setAttribute('aria-checked', st.pillMask ? 'true' : 'false'); }
+    if(pms) pms.classList.toggle('on', !!st.pillMask);
     var h = $('csHeadOp'), i = $('csInputOp');
     if(h && document.activeElement !== h) h.value = num(st.headOp, 100, 0, 100);
     if(i && document.activeElement !== i) i.value = num(st.inputOp, 0, 0, 100);
@@ -1299,6 +1307,10 @@
 
     if($('csBarsFull')) $('csBarsFull').addEventListener('click', function(){
       st.barsFull = !st.barsFull;
+      save(); applyBars();
+    });
+    if($('csPillMask')) $('csPillMask').addEventListener('click', function(){
+      st.pillMask = !st.pillMask;
       save(); applyBars();
     });
     if($('csReceipts')) $('csReceipts').addEventListener('click', function(){

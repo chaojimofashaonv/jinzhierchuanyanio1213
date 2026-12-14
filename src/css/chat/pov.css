@@ -83,11 +83,13 @@ body.pov-ta .pov-status{color:rgba(38,36,31,.56)}
 body.pov-ta .pov-status .st-chat{color:rgba(38,36,31,.56)}
 body.pov-ta .pov-status .st-mood-text{color:rgba(38,36,31,.56)}
 
-/* 顶栏头像固定用聊天页的矢量人形，不吃自定义图片 */
+/* 顶栏头像固定用聊天页的矢量人形，不吃自定义图片。
+   白玻璃底照旧，方形边界交给 topbar.css 的描边 + 薄影。 */
 body.pov-ta .topbar .peer .avatar{
   background-image:none !important;
-  background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(243,243,241,.72)) !important;
+  background-color:#fff !important;
 }
+html.night body.pov-ta .topbar .peer .avatar{background-color:rgba(255,255,255,.82) !important}
 body.pov-ta .topbar .peer .avatar svg,
 body.pov-ta .topbar .peer .avatar i{display:block !important}
 body.pov-ta .topbar .peer .avatar svg{color:rgba(38,36,31,.5)}
