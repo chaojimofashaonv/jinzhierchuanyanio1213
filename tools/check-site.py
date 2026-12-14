@@ -239,6 +239,27 @@ def documented_match(token, documented):
     return False
 
 
+def check_typing_scope():
+    """顶栏状态行与消息里的输入气泡都叫过 .typing：
+    messages.css 里一条 `.typing{display:none}` 会把「正在输入…」整行打没。
+    哨兵：气泡的 .typing 规则必须限定在 .chat 下；顶栏状态只允许用 st-typing。"""
+    css = read('src/css/chat/messages.css')
+    for no, line in enumerate(css.splitlines(), 1):
+        s = line.strip()
+        if '.typing' not in s or s.startswith('/*') or s.startswith('*'):
+            continue
+        selector = s.split('{')[0]
+        for part in selector.split(','):
+            part = part.strip()
+            if '.typing' in part and not part.startswith('.chat .typing'):
+                problems.append('%s:%d: .typing 规则没限定在 .chat 下（会连顶栏状态行一起 display:none）' % ('src/css/chat/messages.css', no))
+    for name in ('src/chat/core.js', 'src/chat/status.js'):
+        text = read(name)
+        for bad in ("classList.add('typing')", "classList.remove('typing')", "classList.contains('typing')"):
+            if bad in text:
+                problems.append('%s: 顶栏状态不得复用 .typing 类，用 st-typing（会被气泡样式打中）' % name)
+
+
 def main():
     check_refs()
     check_manifest()
@@ -246,6 +267,7 @@ def main():
     check_js_syntax()
     check_legacy()
     check_data_keys()
+    check_typing_scope()
 
     if problems:
         print('检查失败：%d 个问题' % len(problems))
