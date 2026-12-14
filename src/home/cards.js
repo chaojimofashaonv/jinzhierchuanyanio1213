@@ -822,10 +822,14 @@
         batch.push({ path: pick.path, item: item });
       });
       if(!batch.length){ H.toast('这些字卡都已经在分类里了'); return; }
-      MAT.addTextBatch(mid, batch);
+      const wr = MAT.addTextBatch(mid, batch);
       catFilter = pick.path;
       hidePreview();
       draw();
+      if(!wr || !wr.saved){
+        H.toast('本地存储空间不足，这次没有保存。请先清理其他数据或减少字卡后再试', 4200);
+        return;
+      }
       H.toast('已添加 ' + batch.length + ' 张字卡');
     }
 
@@ -871,7 +875,7 @@
           let src = data;
           if(store && store.media && store.media.put){
             const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-            src = await store.media.put(name, data) || data;
+            src = await store.media.put(name, data, true) || data;
           }
           const title = String(f.name || '图片').replace(/\.[^.]+$/, '').slice(0, 60) ||
             (path === 'import.表情包' ? '表情包' : '图片');
@@ -1152,11 +1156,13 @@
             if(!text || addedKeys[key] || existsIn(x.path, text)){
               skipped++;
             } else {
-              /* 备份里的 data: 图片转存 IndexedDB，字卡只留 mref，不撑爆 localStorage */
+              /* 备份里的 data: 图片一律转存 IndexedDB，字卡只留 mref，不撑爆 localStorage。
+                 必须 force：小图以前会内联 dataURL 留在字卡 JSON 里，几千张就把配额顶满，
+                 整次 save 失败 → 显示「已导入 N 张」但列表 0 张、刷新即空。 */
               if(hadImg && store && store.media && store.media.put){
                 try {
                   const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-                  item.src = await store.media.put(name, item.src) || item.src;
+                  item.src = await store.media.put(name, item.src, true) || item.src;
                 } catch(e){}
               }
               addedKeys[key] = 1;
@@ -1176,12 +1182,16 @@
       }
       if(pendingStatus.chat.length) statusWrite(STATUS_CHAT_KEY, statusRead(STATUS_CHAT_KEY).concat(pendingStatus.chat));
       if(pendingStatus.mood.length) statusWrite(STATUS_MOOD_KEY, statusRead(STATUS_MOOD_KEY).concat(pendingStatus.mood));
-      if(batch.length) MAT.addTextBatch(mid, batch);
-      if(added && MAT){
+      let saved = true;
+      if(batch.length){
+        const wr = MAT.addTextBatch(mid, batch);
+        saved = !!(wr && wr.saved);
+      }
+      if(saved && added && MAT){
         const d = MAT.load(mid);
         d.imports.push({ name: '字卡 JSON 导入', count: added, at: Date.now() });
         d.imports = d.imports.slice(-40);
-        MAT.save(mid);
+        if(!MAT.save(mid)) MAT.invalidate();
       }
       notifyStatus();
       src = 'added';
@@ -1189,6 +1199,10 @@
       else if(parsed.some(function(p){ return p.items.some(function(x){ return x.path.indexOf('import.') === 0; }); })) grp = 'cards';
       else grp = 'phone';
       draw();
+      if(!saved){
+        H.toast('本地存储空间不足，这次导入没有保存（刷新后会丢）。请先清理其他数据或减少字卡后再试', 4200);
+        return;
+      }
       H.toast(added ? '已导入 ' + added + ' 张字卡' : '没有新的字卡');
       } catch(e) {
         H.toast('导入出错了，请重试');

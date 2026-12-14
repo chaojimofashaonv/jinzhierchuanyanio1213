@@ -1206,7 +1206,9 @@
     return 'added';
   };
 
-  /* 批量导入：整个列表只 save / invalidate 一次，避免逐条全量序列化卡住 */
+  /* 批量导入：整个列表只 save / invalidate 一次，避免逐条全量序列化卡住。
+     返回 { added, saved }：saved=false 表示配额/存储写失败，内存已经回滚到落盘那份，
+     调用方不能再说「已导入」（否则刷新后整本消失＝用户看到的「莫名其妙清空」）。 */
   M.addTextBatch = function (id, items) {
     const d = M.load(id);
     let n = 0;
@@ -1216,8 +1218,10 @@
       d.text[x.path].push(Object.assign({ id: U.uid('m'), at: Date.now() }, x.item));
       n++;
     });
-    if (n) { M.save(id); M.invalidate(); }
-    return n;
+    if (!n) return { added: 0, saved: true };
+    const saved = !!M.save(id);
+    M.invalidate();
+    return { added: n, saved: saved };
   };
 
   /* ---------- 分组管理 ----------

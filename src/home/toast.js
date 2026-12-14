@@ -5,12 +5,12 @@
   const esc = H.esc;
   /* ---------------- toast ---------------- */
   let toastTimer = null;
-  function toast(msg){
+  function toast(msg, ms){
     const t = $('#toast');
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 1700);
+    toastTimer = setTimeout(() => t.classList.remove('show'), Number(ms) || 1700);
   }
   H.toast = toast;
 

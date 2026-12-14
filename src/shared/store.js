@@ -191,11 +191,14 @@
       return p;
     },
 
-    async put(name, dataUrl) {
+    /* force=true：不管多小都进 IndexedDB（字卡库批量导入用）。
+       以前 <16000 字符的小图直接内联 dataURL 留在 localStorage，
+       几千张表情包/图片字卡会把配额顶满，整次导入 setItem 失败＝「已导入 N 张」却一张不剩。 */
+    async put(name, dataUrl, force) {
       if (!dataUrl) return '';
       if (!/^data:/.test(dataUrl)) return dataUrl;
       // 小图直接内联，避免为几 KB 的图建一条记录
-      if (dataUrl.length < 16000) return dataUrl;
+      if (!force && dataUrl.length < 16000) return dataUrl;
       memRaw.set(name, dataUrl);
       memUrl.set(name, dataUrl);
       const db = await openDB();

@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-14 修「言字卡 JSON 6287 张显示已导入却 0 张、刷新清空」：小图字卡 dataURL 内联进 localStorage 顶满配额→整次 setItem 失败且提示被吞；导入图片一律强制进 IndexedDB（media.put force），addTextBatch 返回 saved 并在失败时回滚/明说「没有保存」，toast 支持时长。改 shared/{store,materials}.js、home/{cards,toast}.js，build 20261214o；check-site 全绿，无头 Chrome 6287 张（5000 主字卡+1287 小图表情包）导入→5000/1287→刷新仍在（反向对照旧写法 saved:false/0 张），配额写满时弹真实失败提示。
+
 - 2026-12-14 修「iOS 难打开 / 弱网一直转圈」：开屏层放人条件从「等聊天+手机两个 iframe 69 个文件」改成「顶层 load + window.Home 可用」，内部视图改 load 后 700ms 后台预热；口令过关不再 `hold` 重新挡屏；口令门 localStorage 读不到回落 sessionStorage；开机自动拉新版推迟到 load+2.5s 且 URL 带 `fresh=` 就不再查（断环，iOS 私密模式 sessionStorage 抛错也挡不住）。改 `index.html`、`src/home/notice.js`，build 20261214m→n（并行会话已接手 n）。check-site 全绿；Chrome/iPhone13 视口 A/B：新版放人比内部视图下完早 481ms、旧版晚 529ms；旧版口令后重新挡屏 5 次采样、新版 0；聊天/查手机/口令门/防环 12 项断言全过。
 
 - 2026-12-14 修「短信/私信时有时无通知弹窗」：控制中心的通知只监听了 `yanio.chat.v1` 的 storage 事件（聊天在 iframe 写、顶层收得到），短信/私信写在当前文档不触发 storage，所以从来不会弹；聊天页正在看时按设计不弹，看起来就像随机。现在 `yanio:contact-message` 也走同一套横幅+系统通知（短信页/该私信会话内不弹、免打扰不弹、监视转发副本 `fwd:true` 不弹）。改 `home/{control,moments,relay}.js`；check-site 全绿，无头 Chrome 7 项通过，旧版副本反向对照 2 项必红（短信/私信无横幅）。
