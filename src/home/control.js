@@ -826,6 +826,28 @@
     if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg');
   });
 
+  /* 短信 / 动态私信：和聊天走同一套横幅 + 系统通知
+     （这两页的消息写在当前文档里，不会触发 storage 事件，过去只有聊天会弹） */
+  window.addEventListener('yanio:contact-message', function (e) {
+    const d = e.detail || {};
+    const id = String(d.id || '');
+    if (!id) return;
+    const isSms = id.indexOf('sms-') === 0;
+    const isDm = id.indexOf('dm-') === 0;
+    if (!isSms && !isDm) return;
+    if (d.fwd) return;   /* 监视转发落过来的副本：不是 TA 新说的话，不弹 */
+    playEvent('partnerMsg');
+    if (dndActive()) return;
+    /* 正在看这条会话就不弹：短信页 / 那条私信 */
+    if (isSms && H.current === 'sms') return;
+    if (isDm && typeof H.momentsDmOpen === 'function' && H.momentsDmOpen(id)) return;
+    if (S.notify.msg === false) return;
+    const name = String(d.name || '').trim() || peerName();
+    const text = String(d.text || '').slice(0, 90) || '发来一条消息';
+    if (S.notify.banner) showBanner(name, text);
+    systemNotify(name, text, 'yanio-msg');
+  });
+
   /* ================= 信息诊断 ================= */
   const errSeen = {};
   function logErr(kind, msg) {

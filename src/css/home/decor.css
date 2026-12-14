@@ -132,6 +132,17 @@
   background-size:cover;
   background-position:center;
 }
+/* 情侣头像 / 留言卡：同一套「图 + 白纱」，但多一档只管图片本身的浓度。
+   --dc-post-op 是 0~1 的比例（decor.js 写）：1＝原图，0＝全白看不见；
+   白纱用它的补数铺在图上，卡片上的字在背景之上，永远不跟着淡。 */
+.home-wall.has-img{
+  background-image:
+    linear-gradient(180deg,rgba(255,255,255,calc(var(--dc-scrim,.44) * var(--dc-op,1))),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55 * var(--dc-op,1)))),
+    linear-gradient(rgba(255,255,255,calc(1 - var(--dc-post-op,1))),rgba(255,255,255,calc(1 - var(--dc-post-op,1)))),
+    var(--dc-img);
+  background-size:cover;
+  background-position:center;
+}
 
 /* ---------------- 装修模式：顶部工具条 ---------------- */
 /* 长按后桌面仍然完整可见；工具条走桌面同款白玻璃，不再压一条深墨（用户 2026-12-15 点名太黑） */

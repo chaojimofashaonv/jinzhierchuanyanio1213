@@ -334,6 +334,11 @@
   const CHAT_KEY = 'yanio.chat.v1';
   const LIB_MAX = 12;
   const NICK_MAX = 12;
+  /* 单张头像在 localStorage 里的字符预算。
+     一张 320px 的 PNG 头像能吃掉 200KB，12 张就够把配额顶满；
+     顶满之后所有写 style 键的动作都会「静默失败」——开关点了弹回去、
+     上传头像报「处理后还是太大 / 本地空间不够」，都是这一件事的两种表现。 */
+  const AVA_CHARS = 24000;
   /* 只认本机压缩出来的 base64 位图 / SVG：拼进 style 属性时不会带引号或括号 */
   const IMG_RE = /^data:image\/(?:png|jpe?g|webp|gif|svg\+xml);base64,[a-z0-9+/=]+$/i;
   /* 自动换形象：到点先掷概率，中了才从库里挑一张 / 一个。
@@ -359,6 +364,15 @@
   function writeJSON(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
   }
+  /* 写外观键的统一出口：存不下别装没事。
+     以前 writeJSON 失败是静默的，开关刚点亮就被 syncIdentity 从存储里读回旧值弹回去，
+     用户看到的就是「这个按钮要开好几次」。现在改成：说清楚 + 立刻开始压缩头像。 */
+  function commitStyle(st, failMsg) {
+    if (writeJSON(STYLE_KEY, st)) return true;
+    H.toast(failMsg || '本地存储空间不足，这次没保存上；正在压缩头像库，稍等再点一次');
+    slimAvatars(true);
+    return false;
+  }
   function styleDoc() {
     const o = readJSON(STYLE_KEY);
     return o && typeof o === 'object' ? o : {};
@@ -370,11 +384,13 @@
   function identName(which) {
     const st = styleDoc(), d = chatDoc(), p = (d && d.profile) || {};
     if (which === 'me') {
-      /* chat.profile 里可能还留着默认的「用户」，这时优先用形象页 / 通讯录里改过的名字 */
+      /* chat.profile 里可能还留着默认的「用户」，这时优先用形象页 / 通讯录里改过的名字；
+         旧版把默认昵称写死成「序」，按默认值处理，不当作改过的名字显示 */
+      const legacy = function (v) { return !v || v === '用户' || v === '我' || v === '序'; };
       const a = String(p.me || '').trim(), b = String(st.me || '').trim();
-      if (a && a !== '用户' && a !== '我' && a !== '序') return a;
-      if (b && b !== '用户' && b !== '我' && b !== '序') return b;
-      return a || b || '用户';
+      if (a && !legacy(a)) return a;
+      if (b && !legacy(b)) return b;
+      return '用户';
     }
     if (which === 'sms') {
       return String(st.smsName || '').trim() || String(p.name || st.peer || '联系人').trim() || '联系人';
@@ -482,7 +498,9 @@
     c.on = !c.on;
     c.next = c.on ? Date.now() + rndInt(c.min, c.max) * 60000 : 0;
     putSwap(st, owner, c);
-    writeJSON(STYLE_KEY, st);
+    return commitStyle(st, c.on
+      ? '本地存储满了，这个开关没打开；已在压缩头像库，稍等再点一次'
+      : '本地存储满了，这个开关没关掉；已在压缩头像库，稍等再点一次');
   }
   function setSwapFlag(path) {
     const parts = path.split('.');
@@ -493,7 +511,7 @@
     const c = sw[owner];
     c[flag] = !c[flag];
     putSwap(st, owner, c);
-    writeJSON(STYLE_KEY, st);
+    commitStyle(st, '本地存储满了，这项没保存上；已在压缩头像库，稍等再点一次');
     return c;
   }
   function setSwapNum(path, raw) {
@@ -506,7 +524,7 @@
     c[key] = intVal(raw, c[key], key === 'pct' ? 0 : 1, key === 'pct' ? 100 : 10080);
     if (c.max < c.min) { if (key === 'min') c.max = c.min; else c.min = c.max; }
     putSwap(st, owner, c);
-    writeJSON(STYLE_KEY, st);
+    commitStyle(st, '本地存储满了，这个数值没保存上');
     return c;
   }
 
@@ -591,7 +609,7 @@
         writeJSON(CHAT_KEY, d);
       }
     }
-    writeJSON(STYLE_KEY, st);
+    commitStyle(st, '本地存储满了，昵称这次没保存上；已在压缩头像库，稍等再试');
     afterIdentity();
   }
 
@@ -619,7 +637,10 @@
         st.avaLib = lib.slice(0, LIB_MAX);
       }
     }
-    if (!writeJSON(STYLE_KEY, st)) return false;
+    if (!commitStyle(st, '本地存储满了，头像这次没换上；已在压缩头像库，稍等再试')) {
+      slimAvatars(true);
+      return false;
+    }
     afterIdentity();
     return true;
   }
@@ -634,7 +655,9 @@
     } catch (e) { webpOK = false; }
     return webpOK;
   }
-  /* 头像按正方形居中裁切：聊天里是 cover，先裁好就不会在圆角里变形 */
+  /* 头像按正方形居中裁切：聊天里是 cover，先裁好就不会在圆角里变形。
+     一律走有损编码（webp，不支持就 jpeg）：头像最大只显示 56px，
+     留 320px 的 PNG 纯属浪费配额——那是「头像库把本地存满」的元凶。 */
   function encodeSquare(img, maxSide, quality) {
     const iw = img.naturalWidth || img.width || 1;
     const ih = img.naturalHeight || img.height || 1;
@@ -646,14 +669,19 @@
     if (!ctx) return '';
     ctx.imageSmoothingEnabled = true;
     if (ctx.imageSmoothingQuality !== undefined) ctx.imageSmoothingQuality = 'high';
+    let url = '';
     try {
       ctx.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, 0, 0, w, w);
-      let url = canWebp() ? c.toDataURL('image/webp', quality) : c.toDataURL('image/png');
-      if (url.indexOf('data:image/webp') !== 0 && url.length > 420000 && canWebp()) {
-        url = c.toDataURL('image/webp', quality * .9);
+      url = canWebp() ? c.toDataURL('image/webp', quality) : '';
+      if (url.indexOf('data:image/webp') !== 0) {
+        /* 透明 PNG 转 jpeg 会把空白变黑，先铺纸白 */
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#f2f2f2';
+        ctx.fillRect(0, 0, w, w);
+        url = c.toDataURL('image/jpeg', quality);
       }
-      return url;
-    } catch (e) { return ''; }
+    } catch (e) { url = ''; }
+    return url;
   }
   function readAvatarFile(file, which) {
     if (!file) return;
@@ -663,10 +691,11 @@
     reader.onload = function () {
       const img = new Image();
       img.onload = function () {
-        const sizes = [320, 256, 192, 144, 96];
+        /* 从大到小试，第一张进预算的就用；都在预算内，正常一张 8~16KB */
+        const sizes = [160, 128, 112, 96, 72];
         for (let i = 0; i < sizes.length; i++) {
-          const data = encodeSquare(img, sizes[i], .9);
-          if (data && data.length < 420000 && setIdentAvatar(which, data)) {
+          const data = encodeSquare(img, sizes[i], .84);
+          if (data && data.length <= AVA_CHARS && setIdentAvatar(which, data)) {
             H.toast(which === 'me' ? '我的头像已更新' : '联系人头像已更新');
             if (identityEl) syncIdentity(identityEl);
             return;
@@ -686,6 +715,83 @@
   let pendingName = null;
   let numTimer = null;
   let numPending = null;
+
+  /* ---------------- 头像瘦身（老数据的自救） ----------------
+     旧版头像走 320px PNG，一张 150~250KB，12 张就能把 5MB 的 localStorage 顶满；
+     顶满以后开关存不上、新头像也传不进来 —— 只把「以后的新图」压小救不了已经开始报警的机器，
+     所以这里把库里现存的大图重编码一遍（128px 有损，一张 8~16KB）。
+     只动 avaLib / meAvatar / peerAvatar 三个字段，写之前重新读一遍，
+     免得把聊天页 / 动态页同时改的外观顺手冲掉。 */
+  const SLIM_OVER = 40000;   // 超过这个字符数就算「胖图」
+  let slimRunning = false;
+  let slimDone = false;
+  let slimWait = [];
+
+  function slimAvatars(force, done) {
+    if (done) slimWait.push(done);
+    if (slimRunning) return;
+    if (slimDone && !force) { flushSlim(false); return; }
+    const st0 = styleDoc();
+    const big = [];
+    ['meAvatar', 'peerAvatar'].forEach(function (k) {
+      const v = st0[k];
+      if (typeof v === 'string' && v.length > SLIM_OVER) big.push(v);
+    });
+    libEntries(st0).forEach(function (e) { if (e.src.length > SLIM_OVER) big.push(e.src); });
+    const uniq = [];
+    big.forEach(function (s) { if (uniq.indexOf(s) < 0) uniq.push(s); });
+    if (!uniq.length) { slimDone = true; flushSlim(false); return; }
+    slimRunning = true;
+    const map = {};
+    let i = 0;
+    let changed = false;
+    function finish() {
+      slimRunning = false;
+      slimDone = true;
+      if (!changed) { flushSlim(false); return; }
+      const st = styleDoc();
+      const seen = [];
+      const lib = [];
+      libEntries(st).forEach(function (e) {
+        const src = map[e.src] || e.src;
+        if (seen.indexOf(src) >= 0) return;
+        seen.push(src);
+        lib.push({ src: src, who: e.who });
+      });
+      st.avaLib = lib.slice(0, LIB_MAX);
+      ['meAvatar', 'peerAvatar'].forEach(function (k) {
+        const v = st[k];
+        if (typeof v === 'string' && map[v]) st[k] = map[v];
+      });
+      if (writeJSON(STYLE_KEY, st)) {
+        try { afterIdentity(); } catch (e) {}
+        if (identityEl) syncIdentity(identityEl);
+        flushSlim(true);
+      } else {
+        flushSlim(false);
+      }
+    }
+    function next() {
+      if (i >= uniq.length) return finish();
+      const src = uniq[i++];
+      const img = new Image();
+      img.onload = function () {
+        const small = encodeSquare(img, 128, .8);
+        /* 解不出来就保留原图（宁可占地方，也别把用户的图弄丢） */
+        map[src] = small && small.length <= SLIM_OVER ? small : '';
+        if (map[src]) changed = true;
+        next();
+      };
+      img.onerror = function () { map[src] = ''; next(); };
+      img.src = src;
+    }
+    next();
+  }
+  function flushSlim(ok) {
+    const list = slimWait;
+    slimWait = [];
+    list.forEach(function (fn) { try { fn(ok); } catch (e) {} });
+  }
 
   function identCard(which, title, hint, placeholder, withUpload) {
     return '<div class="rp-card id-card" data-id-card="' + which + '">' +
@@ -940,7 +1046,7 @@
         const list = nickList(st, which).filter(function (n) { return n !== name; });
         if (!st.nickLib || typeof st.nickLib !== 'object') st.nickLib = {};
         st.nickLib[which] = list;
-        writeJSON(STYLE_KEY, st);
+        commitStyle(st, '本地存储满了，这个昵称没删掉');
         syncIdentity(el);
         return;
       }
@@ -955,7 +1061,7 @@
         if (libDel) {
           const st = styleDoc();
           st.avaLib = lib.filter(function (x) { return x.src !== src; });
-          writeJSON(STYLE_KEY, st);
+          commitStyle(st, '本地存储满了，这张还没从库里删掉');
           syncIdentity(el);
           H.toast('已从头像库移除');
           return;
@@ -977,7 +1083,7 @@
           st.smsName = '';
           st.peerAvatar = '';
           st.meAvatar = '';
-          writeJSON(STYLE_KEY, st);
+          commitStyle(st, '本地存储满了，头像没恢复成默认值');
           const d = chatDoc();
           if (d && d.profile) {
             d.profile.name = '联系人';
@@ -1654,6 +1760,9 @@
   /* 自动换形象：每 30 秒看一次有没有到点；回到页面时也补一次 */
   setInterval(tickSwap, 30000);
   setTimeout(tickSwap, 1500);
+  /* 开机把库里遗留的大头像压一遍：老版本用 320px PNG 存头像，
+     攒满十几张就能把 localStorage 顶到写不进去。 */
+  setTimeout(function () { try { slimAvatars(false); } catch (e) {} }, 3000);
   window.addEventListener('focus', tickSwap);
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) tickSwap();

@@ -84,12 +84,22 @@
     return d;
   }
 
+  /* 默认昵称就是「用户」。旧版把「我」的默认昵称写死成「序」并存进了档案，
+     导致不同设备读到的旧值不一样（有的显示「用户」、有的还显示「序」）。
+     这里在唯一入口统一归位，所有读档案的地方拿到的都是「用户」。 */
+  function fixMeName(d) {
+    if (!d || !d.profile) return d;
+    const me = String(d.profile.me == null ? '' : d.profile.me).trim();
+    if (!me || me === '我' || me === '序') d.profile.me = '用户';
+    return d;
+  }
+
   S.chat = function () {
-    const d = S.load(K.chat, null);
-    return chatSeedChecked ? d : purgeSeedChat(d);
+    const d = chatSeedChecked ? S.load(K.chat, null) : purgeSeedChat(S.load(K.chat, null));
+    return fixMeName(d);
   };
   S.saveChat = function (data) {
-    return S.save(K.chat, data);
+    return S.save(K.chat, fixMeName(data));
   };
 
   /* ---------- 手机 ---------- */

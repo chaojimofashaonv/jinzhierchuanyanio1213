@@ -23,7 +23,11 @@
     const chat = chatStore();
     const msgs = chat && Array.isArray(chat.messages) ? chat.messages : [];
     const taName = chat && chat.profile ? (chat.profile.name || 'TA') : 'TA';
-    const meName = chat && chat.profile ? (chat.profile.me || '我') : '我';
+    const meName = (function () {
+      const me = chat && chat.profile ? String(chat.profile.me || '').trim() : '';
+      /* 默认昵称就是「用户」：旧档里的「序 / 我」不显示成名字 */
+      return (!me || me === '我' || me === '序') ? '用户' : me;
+    })();
     const mine = msgs.filter(m => m.fav).sort((a, b) => b.at - a.at);
 
     let body;

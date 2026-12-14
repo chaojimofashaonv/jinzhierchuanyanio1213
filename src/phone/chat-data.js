@@ -14,7 +14,7 @@
   C.seed = function () {
     return {
       v: 1,
-      profile: { id: 'ta', name: '联系人', me: '序', status: 'yanio · 在线', avatarImg: '', signature: '今天风有点大。' },
+      profile: { id: 'ta', name: '联系人', me: '用户', status: 'yanio · 在线', avatarImg: '', signature: '今天风有点大。' },
       messages: seedMessages(),
       meta: { seededAt: Date.now(), cardSeeded: true, taFavSeeded: true, used: {}, lastReplyAt: 0, statusAt: Date.now() }
     };
@@ -27,9 +27,12 @@
     if (!raw.meta) raw.meta = { used: {}, lastReplyAt: 0, statusAt: Date.now() };
     if (!raw.meta.used) raw.meta.used = {};
     if (raw.profile && raw.profile.id === 'ta') {
-      if (!raw.profile.name || raw.profile.name === '梦角' || raw.profile.name === '言') raw.profile.name = '联系人';
-      if (!raw.profile.me || raw.profile.me === '我') raw.profile.me = '序';
-      if (!raw.profile.status || raw.profile.status === '在专心 · 心情不错') raw.profile.status = 'yanio · 在线';
+      let repaired = false;
+      if (!raw.profile.name || raw.profile.name === '梦角' || raw.profile.name === '言') { raw.profile.name = '联系人'; repaired = true; }
+      /* 默认昵称是「用户」；旧版写死的「序」属于默认值，不是用户改过的名字 */
+      if (!raw.profile.me || raw.profile.me === '我' || raw.profile.me === '序') { raw.profile.me = '用户'; repaired = true; }
+      if (!raw.profile.status || raw.profile.status === '在专心 · 心情不错') { raw.profile.status = 'yanio · 在线'; repaired = true; }
+      if (repaired) S.saveChat(raw);
     }
     /* 迁移标记只翻旗子，不再往会话里注入任何预置消息 */
     if (!raw.meta.cardSeeded) { raw.meta.cardSeeded = true; S.saveChat(raw); }

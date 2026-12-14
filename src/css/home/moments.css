@@ -728,6 +728,8 @@ button.x-tool:hover{background:rgba(29,155,240,.1)}
 /* ---- 私信会话 ---- */
 .x-dm-body{display:flex;flex-direction:column;gap:5px;padding:10px 14px 18px}
 .x-dm-note{padding:16px 18px 8px;text-align:center;font-size:12px;line-height:1.7;color:var(--x-dim)}
+/* 刚拆出来的私信是空会话：给一句起步提示 */
+.x-dm-empty{padding:28px 18px;text-align:center;font-size:13px;color:var(--x-dim)}
 /* 私信分页：更早的消息按页补 */
 .x-dm-more{
   align-self:center;margin:6px 0 2px;padding:5px 13px;border-radius:999px;

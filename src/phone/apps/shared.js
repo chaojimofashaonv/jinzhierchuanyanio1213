@@ -127,7 +127,7 @@
   function meName() {
     const p = chatProfile();
     const n = String((p && p.me) || '');
-    return n && n !== '我' && n !== '用户' ? n : '你';
+    return n && n !== '我' && n !== '用户' && n !== '序' ? n : '你';
   }
   /* TA 手机里的短信：只和用户这一条线，内容来自桌面的短信 */
   function smsThread() {
@@ -135,7 +135,8 @@
     const p = chatProfile();
     const id = 'sms-' + (p.id || 'ta');
     let t = d.sms.find((x) => x && x.id === id);
-    if (!t) t = d.sms.find((x) => x && String(x.name || '').trim() === taName());
+    /* 动态私信是独立的 dm- 会话，不能被短信按昵称收编 */
+    if (!t) t = d.sms.find((x) => x && x.id !== id && !(x.ch === 'dm' || String(x.id || '').indexOf('dm-') === 0) && String(x.name || '').trim() === taName());
     return t || null;
   }
   /* 桌面的通话记录：用户拨给 TA 的那几通，在 TA 这边是呼入 */

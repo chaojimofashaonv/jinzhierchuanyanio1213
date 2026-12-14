@@ -137,7 +137,7 @@
     if (!d || typeof d !== 'object') d = {};
     if (!Array.isArray(d.messages)) d.messages = [];
     if (!d.profile) {
-      d.profile = { id: 'ta', name: '联系人', me: '序', status: 'yanio · 在线', avatarImg: '', signature: '' };
+      d.profile = { id: 'ta', name: '联系人', me: '用户', status: 'yanio · 在线', avatarImg: '', signature: '' };
     }
     if (!d.meta) d.meta = { used: {}, lastReplyAt: 0, statusAt: Date.now() };
     if (!d.v) d.v = 1;

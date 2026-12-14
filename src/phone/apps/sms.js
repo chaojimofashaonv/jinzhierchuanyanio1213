@@ -69,9 +69,9 @@
     const p = H.chatProfile();
     const id = 'sms-' + (p.id || 'ta');
     let t = d.sms.find((x) => x && x.id === id) ||
-      d.sms.find((x) => x && String(x.name || '').trim() === H.taName());
+      d.sms.find((x) => x && !(x.ch === 'dm' || String(x.id || '').indexOf('dm-') === 0) && String(x.name || '').trim() === H.taName());
     if (!t) {
-      t = { id: id, name: H.taName(), msgs: [] };
+      t = { id: id, ch: 'sms', name: H.taName(), msgs: [] };
       d.sms.unshift(t);
     }
     if (!Array.isArray(t.msgs)) t.msgs = [];

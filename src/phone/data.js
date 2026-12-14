@@ -36,7 +36,7 @@
   function meName(profile) {
     const p = profile || curProfile || (Y.chat && Y.chat.profile ? Y.chat.profile() : null);
     const n = p && p.me;
-    return n && n !== '我' && n !== '用户' ? String(n) : '你';
+    return n && n !== '我' && n !== '用户' && n !== '序' ? String(n) : '你';
   }
 
   function take(path) {
@@ -87,20 +87,8 @@
     };
   }
 
-  /* 通话只记 TA 和用户之间的：呼入 / 呼出 / 未接，时长按秒存 */
-  function takeCall(at, type) {
-    const t = type || U.pick(['in', 'in', 'in', 'out', 'missed']);
-    const sec = t === 'missed' ? 0 : U.randInt(25, 1100);
-    let when = at || Date.now() - U.randInt(1, 20) * 3600e3;
-    if (when > Date.now() - 5 * 60000) when = Date.now() - U.randInt(8, 180) * 60000;
-    return {
-      id: U.uid('cl'),
-      name: meName(),
-      type: t,
-      at: when,
-      sec
-    };
-  }
+  /* 通话记录不在这里编：TA 手机里的「通话」只读桌面「通话」打过的那些
+     （apps/calls.js 读时用 homeCalls() 合并，不落 phone 数据）。 */
 
   /* ---------------- 通知 ---------------- */
   function addNotif(app, title, text, at) {
@@ -227,6 +215,7 @@
       flags: { discover: {}, caughtNotice: '' },
       unlockedOnce: false,
       draftVer: 2,
+      callsSeedVer: 2,
       favorites: []
     };
 
@@ -242,8 +231,8 @@
       if (s) D.search.push(s);
     });
 
-    /* 通话：全和用户有关 */
-    for (let i = 0; i < 7; i++) D.calls.push(takeCall(atAgo(U.randInt(0, 9), U.randInt(8, 22), U.randInt(0, 59))));
+    /* 通话：这里不编记录。真实通话只有桌面「通话」里打过的，
+       读数时由 homeCalls() 当「呼入」合并进来（见 apps/calls.js）。 */
 
     D.photos.sort((a, b) => a.at - b.at);
     D.search.sort((a, b) => a.at - b.at);
@@ -306,12 +295,6 @@
         D.search.push(s);
         fresh.push({ app: 'browser', title: '浏览器', text: '搜索了「' + s.q + '」', at: s.at });
       }
-    }
-
-    if (Math.random() < 0.45) {
-      const c = takeCall(Date.now() - U.randInt(10, 240) * 60000);
-      D.calls.unshift(c);
-      fresh.push({ app: 'calls', title: '电话', text: (c.type === 'missed' ? '错过' : '和 ') + c.name + (c.type === 'missed' ? ' 的电话' : ' 通话 ' + Math.max(1, Math.round(c.sec / 60)) + ' 分钟'), at: c.at });
     }
 
     if (Math.random() < 0.34) {
@@ -473,6 +456,16 @@
         if (c.sec == null) c.sec = c.type === 'missed' ? 0 : parseDur(c.dur);
         if (!c.name) c.name = meName(profile);
       });
+      /* 旧版在 TA 手机里编造「和用户通话」的记录（首次 7 条 + 每天随机再补一条），
+         用户明明没打过也会看到；一次性清掉。真实通话来自桌面「通话」，
+         由 homeCalls() 在读数时合并，不存这里。 */
+      if (D.callsSeedVer !== 2) {
+        D.calls = [];
+        /* 连同「错过 X 的电话」一类由编造记录带出来的通知一起清掉 */
+        D.notifications = (D.notifications || []).filter((n) => n && n.app !== 'calls');
+        D.callsSeedVer = 2;
+        save();
+      }
       if (!D.used) D.used = {};
       /* 旧草稿没有 app 字段，默认算聊天；一条都没有时补一批 */
       D.whispers.forEach((w) => { if (w && !w.app) w.app = 'chat'; });

@@ -46,6 +46,15 @@ body.night .home-wall{
   box-shadow:0 18px 40px -28px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
 }
 body.night .post-handle,body.night .post-quote{color:var(--ink)}
+/* 带背景图的留言卡：白纱换黑纱，图片浓度仍走 --dc-post-op（1＝原图，0＝全黑看不见） */
+body.night .home-wall.has-img{
+  background-image:
+    linear-gradient(180deg,rgba(8,9,12,calc(var(--dc-scrim,.5) * var(--dc-op,1))),rgba(8,9,12,calc(var(--dc-scrim,.5) * .55 * var(--dc-op,1)))),
+    linear-gradient(rgba(8,9,12,calc(1 - var(--dc-post-op,1))),rgba(8,9,12,calc(1 - var(--dc-post-op,1)))),
+    var(--dc-img);
+  background-size:cover;
+  background-position:center;
+}
 /* 每日留言落款：夜里转浅灰，悬停提亮提示可点重抽 */
 body.night .post-from{color:rgba(236,233,225,.45)}
 body.night .post-from:hover{color:rgba(236,233,225,.8)}

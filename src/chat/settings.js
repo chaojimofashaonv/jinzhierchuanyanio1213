@@ -33,6 +33,44 @@
     layout: 'inline', groupMin: 5, timeline: true, tlStyle: 'pill', timeFmt: 'hm', msgGap: 19
   };
   var fontCache = {};
+  /* 上传字体是十几 MB 的 base64。整串塞进 @font-face 的 url("data:…")，
+     改一次字号 / 气泡都要重新拼这么长的字符串，两个预览 iframe 还各存一份，
+     手机上是实打实的卡。超过 200 万字符先转 blob: URL（长度几十字节），
+     转完把 fontCache 换成 blob 地址，base64 那串就能被回收。 */
+  var FONT_INLINE_MAX = 2000000;
+  var fontUrls = {};   // ref -> blob: URL
+  var fontWait = {};   // ref -> 等着首帧的 applyCustomCss 回调
+  var fontDead = {};   // ref -> true，转失败过，别再试
+  function fontSrc(ref, data, cb){
+    if(!data) return '';
+    if(data.indexOf('data:') !== 0) return data;
+    if(data.length <= FONT_INLINE_MAX) return data;
+    if(fontUrls[ref]) return fontUrls[ref];
+    if(fontDead[ref]) return data;
+    if(fontWait[ref]){ if(cb) fontWait[ref].push(cb); return ''; }
+    if(!(window.fetch && window.Blob && window.URL && window.URL.createObjectURL)){ fontDead[ref] = true; return data; }
+    fontWait[ref] = cb ? [cb] : [];
+    var finish = function(url){
+      var q = fontWait[ref] || [];
+      delete fontWait[ref];
+      if(url) fontUrls[ref] = url; else fontDead[ref] = true;
+      q.forEach(function(fn){ try { fn(url || ''); } catch(e) {} });
+    };
+    fetch(data).then(function(r){ return r.blob(); }).then(function(b){
+      try { finish(URL.createObjectURL(b)); } catch(e) { finish(''); }
+    }, function(){ finish(''); });
+    return '';
+  }
+  function dropFontUrl(ref){
+    if(!ref) return;
+    if(fontUrls[ref]){ try { URL.revokeObjectURL(fontUrls[ref]); } catch(e) {} delete fontUrls[ref]; }
+    delete fontWait[ref];
+    delete fontDead[ref];
+  }
+  /* 头像只在「本页真的换过」时才回写。聊天 iframe 常年挂在后台预热，
+     它内存里的 st 可能是进站那一刻的旧值；不设闸门的话，随便保存一次外观
+     就会把桌面「形象」刚换上的头像覆盖回空 —— 看着就像「头像传不上去」。 */
+  var avaTouched = { meAvatar: false, peerAvatar: false };
   /* 气泡 CSS 的类名映射表：必须在顶部先初始化，
      因为下面 var st = load() 后立刻会 applyCustomCss()。 */
   var BC_OUT = [
@@ -146,6 +184,8 @@
         localStorage.setItem(NAMES_KEY, '1');
       }
     } catch(e) {}
+    /* 默认昵称就是「用户」：外观键里残留的旧默认「序 / 我」在这里统一归位 */
+    if(!out.me || out.me === '序' || out.me === '我') out.me = '用户';
     return out;
   }
   function save(){
@@ -153,7 +193,10 @@
       /* 合并写：只覆盖本页管的外观字段，保留桌面「形象」写的头像库 / 昵称库 / 轮换配置 */
       var cur = {};
       try { cur = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e) { cur = {}; }
-      for(var k in st) cur[k] = st[k];
+      for(var k in st){
+        if((k === 'meAvatar' || k === 'peerAvatar') && !avaTouched[k]) continue;
+        cur[k] = st[k];
+      }
       localStorage.setItem(KEY, JSON.stringify(cur));
       if(!PREVIEW) setTimeout(refreshLive, 0);
       return true;
@@ -175,7 +218,10 @@
   }
   function meName(){
     var d = chatData();
-    return (d && d.profile && d.profile.me) || st.me || '用户';
+    var v = String((d && d.profile && d.profile.me) || st.me || '').trim();
+    /* 默认昵称就是「用户」；旧版写死的「序」属于默认值，不显示成名字 */
+    if(!v || v === '我' || v === '序') v = '用户';
+    return v;
   }
   function initial(name, fallback){
     var s = String(name || '').trim();
@@ -265,12 +311,15 @@
   function commitAvatar(which, data){
     var k = avaKey(which), old = st[k];
     st[k] = data;
+    avaTouched[k] = true;
     if(save()){ applyAvatars(); return true; }
     st[k] = old;
+    avaTouched[k] = false;
     return false;
   }
   function resetAvatar(which){
     st[avaKey(which)] = '';
+    avaTouched[avaKey(which)] = true;
     save();
     applyAvatars();
   }
@@ -281,10 +330,12 @@
     reader.onload = function(){
       var img = new Image();
       img.onload = function(){
-        var tries = [[320, .92], [240, .9], [160, .86], [96, .82]];
+        /* 头像一律有损小图：以前第一档是 320px PNG，一张 200KB 上下，
+           十几张就把 localStorage 顶满，之后开关和上传都会「莫名失败」。 */
+        var tries = [[160, .82], [144, .8], [128, .76], [112, .74], [96, .72], [72, .7]];
         for(var i = 0; i < tries.length; i++){
-          var data = encodeImg(img, tries[i][0], tries[i][1], true);
-          if(data && commitAvatar(which, data)) return;
+          var data = encodeImg(img, tries[i][0], tries[i][1], false);
+          if(data && data.length <= 24000 && commitAvatar(which, data)) return;
         }
         window.Y.util.toast('这张图处理后还是太大，本地放不下，换一张小一点的吧');
       };
@@ -866,8 +917,12 @@
     }
     var css = '';
     var sel = 'body #chat .msg,body #chat .msg .bubble,body #chat .meta,body .cs-pv-bubble,body .cs-pv-time,body #input,body .cs-pv-composer';
-    if(fontData){
-      css += '@font-face{font-family:"cs-user-font";src:url("' + String(fontData).replace(/"/g, '%22') + '");font-display:swap;}';
+    var fontLink = fontData ? fontSrc(fontRef, fontData, function(url){
+      if(url && url !== fontCache[fontRef]) fontCache[fontRef] = url;
+      applyCustomCss();
+    }) : '';
+    if(fontLink){
+      css += '@font-face{font-family:"cs-user-font";src:url("' + String(fontLink).replace(/"/g, '%22') + '");font-display:swap;}';
       css += sel + '{font-family:"cs-user-font",var(--sans);}';
     } else {
       var fam = String(st.fontFamily || '').trim().replace(/["\\<>]/g, '');
@@ -1089,7 +1144,7 @@
     st.fontFile = ref;
     if(save()){
       fontCache[ref] = dataUrl || '';
-      if(old && old !== ref) dropBgBlob(old);
+      if(old && old !== ref){ dropBgBlob(old); dropFontUrl(old); delete fontCache[old]; }
       syncCustomUI();
       return true;
     }
@@ -1102,7 +1157,12 @@
       window.Y.util.toast('请选择 ttf / otf / woff / woff2 字体文件');
       return;
     }
-    if(file.size > 15 * 1024 * 1024){ window.Y.util.toast('字体文件太大，换一个 15MB 以内的吧'); return; }
+    /* 字体文件本身就大：整套中文字库 16~30MB 是常态，15MB 的线挡掉的多是正常字体。
+       上限放到 32MB（base64 后约 43MB，IndexedDB 放得下；显示走 blob: 地址）。 */
+    if(file.size > 32 * 1024 * 1024){
+      window.Y.util.toast('这个字体 ' + (file.size / 1048576).toFixed(1) + 'MB，超过 32MB 上限了');
+      return;
+    }
     var reader = new FileReader();
     reader.onload = function(){
       var data = String(reader.result || '');
@@ -1110,7 +1170,8 @@
       var m = mediaStore();
       var name = 'chat-font-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
       var done = function(ref){
-        if(!commitFont(ref || data, data)) window.Y.util.toast('字体保存失败，本机空间可能不够');
+        if(commitFont(ref || data, data)) window.Y.util.toast('字体已换上');
+        else window.Y.util.toast('字体保存失败，本机空间可能不够');
       };
       if(m && m.put) m.put(name, data).then(done, function(){ done(data); });
       else done(data);
@@ -1122,7 +1183,7 @@
     var old = st.fontFile;
     st.fontFile = '';
     if(!save()){ st.fontFile = old; return; }
-    if(old && old.indexOf('mref:') === 0){ dropBgBlob(old); delete fontCache[old]; }
+    if(old){ dropBgBlob(old); dropFontUrl(old); delete fontCache[old]; }
     syncCustomUI();
   }
 

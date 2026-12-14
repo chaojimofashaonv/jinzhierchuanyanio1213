@@ -7,10 +7,20 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.4', build: '20261214c', date: '2026-12-14', name: '初雪内测' };
+  const APP = { version: '0.1.6', build: '20261214n', date: '2026-12-14', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
+
+  /* 开屏公告第一栏「本次更新」：和 version.json 的 notes 同一份口径，
+     直接写死在本地，离线 / 弱网也能看见这次改了什么（远程版号只用来发现更新）。 */
+  const UPDATE_ITEMS = [
+    '我的默认昵称统一为「用户」：旧版写死的「序」不再出现，旧存档读取时自动归位，换设备也不会再出现有的机型显示「用户」、有的显示「序」',
+    '查手机 → 通话不再凭空生出通话记录（旧版首次会造 7 条、每天再随机补一条），旧设备上的假记录会一次性清空',
+    '最近通话可以删了：右上角「编辑」逐条删除，底部「清空全部记录」一次清完',
+    '没接通就挂断的取消通话不再记一条「已拨 0:00」；通话记录详情按 Esc 也能关掉',
+    '设置 → 形象：头像库改存小图，开关点一次就生效；聊天页在后台时不再覆盖桌面刚换的头像，触屏开关命中区加大'
+  ];
 
   const DEFAULT_NOTES = [
     '1214 开始内测：动态仿黑 X、短信仿 iMessage',
@@ -27,6 +37,12 @@
   function readBeta() {
     let o = null;
     try { o = JSON.parse(localStorage.getItem(BETA_KEY)); } catch (e) { o = null; }
+    /* iOS 关掉 Cookie / 本地存储写满时，localStorage 会抛错或写不进去，于是「输了口令
+       → 刷新又弹门口令」，用户以为网站坏了。sessionStorage 是同一份数据的备用通道：
+       至少一次会话内不再反复问同一个口令。 */
+    if (!o || typeof o !== 'object') {
+      try { o = JSON.parse(sessionStorage.getItem(BETA_KEY)); } catch (e) { o = null; }
+    }
     if (!o || typeof o !== 'object') o = {};
     return {
       unlocked: !!o.unlocked,
@@ -36,7 +52,10 @@
     };
   }
   function saveBeta() {
-    try { localStorage.setItem(BETA_KEY, JSON.stringify(beta)); } catch (e) {}
+    const raw = JSON.stringify(beta);
+    try { localStorage.setItem(BETA_KEY, raw); } catch (e) {}
+    /* 写不进 localStorage 时别装没事：镜像一份到 sessionStorage，刷新后口令门读得到 */
+    try { sessionStorage.setItem(BETA_KEY, raw); } catch (e) {}
   }
 
   /* ---------------- 版号比较 ---------------- */
@@ -133,38 +152,48 @@
           '</div>' +
         '</header>' +
         '<div class="notice-body">' +
+          '<section class="notice-sec notice-whatsnew">' +
+            '<h3><span>01</span>本次更新</h3>' +
+            '<div class="notice-upcard">' +
+              '<div class="notice-uptop">' +
+                '<b>v' + APP.version + '</b>' +
+                '<span>' + APP.date.replace(/-/g, '.') + ' · ' + APP.name + '</span>' +
+              '</div>' +
+              '<ul class="notice-uplist">' + UPDATE_ITEMS.map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
+            '</div>' +
+          '</section>' +
           '<section class="notice-sec">' +
-            '<h3><span>01</span>本次内测</h3>' +
+            '<h3><span>02</span>本次内测</h3>' +
             '<p>UI 仿手机，动态仿黑 X，短信仿 iMessage。桌面、聊天、查手机三套视图已经打通，其余功能边用边修。</p>' +
             '<p class="notice-muted">内测期间功能与版号会频繁变化，重要记录请自己留一份备份。</p>' +
           '</section>' +
           '<section class="notice-sec">' +
-            '<h3><span>02</span>使用须知</h3>' +
+            '<h3><span>03</span>使用须知</h3>' +
             '<p class="notice-strong">禁止任何许愿功能。</p>' +
             '<p class="notice-strong">禁止二传链接。</p>' +
             '<p class="notice-strong">禁止二传内测密码。</p>' +
           '</section>' +
           '<section class="notice-sec">' +
-            '<h3><span>03</span>未成年人使用的责任</h3>' +
+            '<h3><span>04</span>未成年人使用的责任</h3>' +
             '<p class="notice-strong">未满 18 周岁，禁止使用本站。</p>' +
             '<p>本站禁止未满 18 周岁的未成年人使用；未成年人违规使用的，相关责任由其本人及监护人承担。</p>' +
           '</section>' +
           '<section class="notice-sec">' +
-            '<h3><span>04</span>灵感</h3>' +
+            '<h3><span>05</span>灵感</h3>' +
             '<p>随机回复的基础逻辑、基础框架，灵感来源为 milk 字卡 · 小红书 @milk（2777299956）。</p>' +
           '</section>' +
           '<section class="notice-sec">' +
-            '<h3><span>05</span>网络已有想法</h3>' +
+            '<h3><span>06</span>网络已有想法</h3>' +
             '<p>以下功能源于网络上已有的类似想法，但设计均由我独立完成：</p>' +
             '<p>换头像，灵感来自看到网络上有人提议小手机想要 chat 自己换头像。</p>' +
             '<p>本网站不是小手机，二次玄梦梦女网站字卡传讯。</p>' +
           '</section>' +
           '<section class="notice-sec notice-up">' +
-            '<h3><span>06</span>版号与更新</h3>' +
+            '<h3><span>07</span>版号与更新</h3>' +
             '<div class="notice-verline"><span>当前版号</span><b>v' + APP.version + ' · ' + APP.name + '</b></div>' +
             '<div class="notice-verline"><span>构建</span><b>' + APP.build + '</b></div>' +
             '<div class="notice-verline"><span>更新状态</span><b data-nt-state>尚未检查</b></div>' +
-            '<ul class="notice-notes" data-nt-notes></ul>' +
+            '<ul class="notice-notes" data-nt-notes hidden></ul>' +
             '<div class="notice-acts">' +
               '<button class="notice-btn ghost" type="button" data-nt-check>检查更新</button>' +
               '<button class="notice-btn ghost" type="button" data-nt-force>强制拉取</button>' +
@@ -210,13 +239,16 @@
       if (e.target.closest('[data-nt-apply]')) { applyUpdate(); return; }
     });
 
-    paintNotes(DEFAULT_NOTES);
+    paintNotes([], false);
     paintUpdateState();
   }
 
-  function paintNotes(list) {
+  /* 远程拉到的「新版本内容」只在确实发现新版时才列出来；
+     当前这一版的更新在上面「本次更新」里，本地直接可见 */
+  function paintNotes(list, show) {
     if (!notesEl) return;
-    const arr = (list && list.length) ? list : DEFAULT_NOTES;
+    const arr = (show && list && list.length) ? list : [];
+    notesEl.hidden = !arr.length;
     notesEl.innerHTML = arr.map(function (n) {
       return '<li>' + H.esc(n) + '</li>';
     }).join('');
@@ -257,7 +289,7 @@
     if (bodyEl) bodyEl.scrollTop = 0;
     paintUpdateState();
     paintLock();
-    paintNotes(latest ? latest.notes : DEFAULT_NOTES);
+    paintNotes(latest && hasUpdate ? latest.notes : [], !!(latest && hasUpdate));
     requestAnimationFrame(paintCue);
     if (!checked && !checking) check(false);
     /* 有新版本时把公告直接翻到「版号与更新」，提醒和更新按钮都在眼前。
@@ -349,7 +381,7 @@
         checked = true;
         paintUpdateState();
         if (hasUpdate) {
-          paintNotes(data.notes || DEFAULT_NOTES);
+          paintNotes(data.notes || [], true);
           if (manual) {
             H.toast('发现新版本 v' + data.version + '，可以立即更新');
           } else {
@@ -363,7 +395,7 @@
             }
           }
         } else {
-          paintNotes(data.notes || DEFAULT_NOTES);
+          paintNotes([], false);
           if (manual) H.toast('已是最新版本 v' + APP.version);
         }
       })
@@ -474,9 +506,9 @@
     saveBeta();
     hideGate(true);
     H.toast('欢迎进入内测');
-    /* 首次进站时未解锁、没预热内部视图。这里先把开屏层重新挡上，
-       等聊天 / 手机视图都加载完（reportBoot → YanioBoot.ready）再放人，
-       否则用户刚进桌面点功能就卡在 iframe 下载上。 */
+    /* 2026-12-14：不再用开屏层重新挡人（那要等两个内部视图 69 个文件下完，
+       慢网 / iOS 上等于「输完密码还是白屏」）。开屏层入口处的 hold 已是空实现，
+       这里只把内部视图交给后台预热。 */
     try { if (window.YanioBoot && typeof window.YanioBoot.hold === 'function') window.YanioBoot.hold(); } catch (e) {}
     try { if (window.YanioShell && typeof window.YanioShell.warm === 'function') window.YanioShell.warm(); } catch (e) {}
     setTimeout(function () {

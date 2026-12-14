@@ -35,11 +35,18 @@
   flex:1;min-height:0;overflow-y:auto;padding-bottom:20px;
   background:#f2f2f7;
 }
-.calls-head{padding:8px 18px 6px}
+.calls-head{padding:8px 18px 6px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
 .calls-title{
   margin:0;font-family:var(--sans);font-size:34px;font-weight:700;
   letter-spacing:-.01em;color:#000;line-height:1.2;
 }
+/* 最近通话右上角：编辑 / 完成（iOS 口径，只用来删记录） */
+.calls-edit{
+  flex:none;margin-bottom:5px;padding:4px 2px;
+  font-family:var(--sans);font-size:16px;color:#007aff;
+  background:none;border:0;
+}
+.calls-edit:active{opacity:.5}
 .calls-group{
   margin:2px 16px 0;background:#fff;border-radius:12px;overflow:hidden;
 }
@@ -68,8 +75,21 @@
   width:18px;height:18px;fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
 }
-.rcell-main{flex:1;min-width:0}
-.rcell-main b{
+/* 编辑态右侧的删除：红药片，替代「看消息」按钮的位置 */
+.rcell-del{
+  flex:none;margin:0 12px;padding:8px 13px;border-radius:10px;
+  font-family:var(--sans);font-size:14px;font-weight:500;
+  color:#fff;background:#ff3b30;
+  transition:background .12s ease,transform .12s ease;
+}
+.rcell-del:active{background:#e02b20;transform:scale(.96)}
+.calls-edit-foot{margin:14px 16px 0}
+.calls-edit-foot button{
+  width:100%;padding:13px;border-radius:12px;border:0;
+  font-family:var(--sans);font-size:16px;color:#ff3b30;background:#fff;
+}
+.calls-edit-foot button:active{background:#ffe9e7}
+.rcell-main{flex:1;min-width:0}.rcell-main b{
   display:block;font-size:16.5px;font-weight:500;color:#000;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }

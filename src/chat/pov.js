@@ -16,7 +16,9 @@
       if (doc && doc.profile) profile = doc.profile;
     }
   } catch (e) {}
-  var myName = (profile && profile.me) ? String(profile.me) : '你';
+  /* 默认昵称是「用户」；旧档里写死的「序 / 我」按默认值处理，不当成名字显示 */
+  var myName = String((profile && profile.me) || '').trim();
+  if (!myName || myName === '我' || myName === '序') myName = '用户';
   var phoneId = (profile && profile.id) ? String(profile.id) : 'ta';
 
   function esc(s) {

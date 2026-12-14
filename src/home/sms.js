@@ -31,20 +31,26 @@
   ];
 
   /* ---------------- 会话 ---------------- */
+  /* 动态私信自 2026-12-14 起独立成 dm-<id>，短信这边只碰 sms-<id> */
+  function isDmThread(t) {
+    return !!t && (t.ch === 'dm' || String(t.id || '').indexOf('dm-') === 0);
+  }
   function threadOf(c) {
     const id = 'sms-' + c.id;
     if (!Array.isArray(H.S.sms)) H.S.sms = [];
-    let t = H.S.sms.find(function (x) { return x && x.id === id; });
+    let t = H.S.sms.find(function (x) { return x && x.id === id && !isDmThread(x); });
     if (!t) {
-      t = H.S.sms.find(function (x) { return x && String(x.name || '').trim() === c.name; });
+      t = H.S.sms.find(function (x) { return x && !isDmThread(x) && String(x.name || '').trim() === c.name; });
     }
     if (t) {
       if (!Array.isArray(t.msgs)) t.msgs = [];
       if (t.name !== c.name) t.name = c.name;
+      if (t.ch !== 'sms') t.ch = 'sms';
       return t;
     }
     t = {
       id: id,
+      ch: 'sms',
       name: c.name,
       msgs: [{ from: 'them', text: '在的，怎么了？', at: Date.now() - 60000 }]
     };

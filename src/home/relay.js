@@ -185,7 +185,8 @@
   function toThread(item, source, who) {
     const p = payload(item);
     if (!hasContent(p)) return false;
-    const t = H.ensureContactThread ? H.ensureContactThread() : null;
+    /* 短信 / 私信已各自独立：转发落在最近说过话的那条线（都没聊过就是短信） */
+    const t = H.activeThread ? H.activeThread() : (H.ensureContactThread ? H.ensureContactThread() : null);
     if (!t) return false;
     const m = { from: who === 'me' ? 'me' : 'them', at: Date.now(), fwd: source || '消息' };
     let kind = p.kind;
@@ -219,7 +220,7 @@
     try {
       window.dispatchEvent(new CustomEvent('yanio:contact-message', {
         detail: {
-          id: t.id, name: t.name,
+          id: t.id, name: t.name, fwd: true,
           text: m.text || (m.kind === 'image' ? '[图片]' : m.kind === 'sticker' ? '[表情]' : m.kind === 'voice' ? '[语音]' : '')
         }
       }));

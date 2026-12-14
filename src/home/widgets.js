@@ -58,9 +58,11 @@
     const st = readJSON(STYLE_KEY) || {};
     const d = readJSON(CHAT_KEY);
     const p = (d && d.profile) || {};
+    /* 默认昵称就是「用户」：旧档里的「序 / 我」不显示成名字 */
+    const defMe = function (v) { v = String(v || '').trim(); return (!v || v === '我' || v === '序') ? '' : v; };
     return {
       peerName: String(p.name || st.peer || '联系人'),
-      meName: String(p.me || st.me || '我'),
+      meName: defMe(p.me) || defMe(st.me) || '用户',
       peerAva: typeof st.peerAvatar === 'string' ? st.peerAvatar : '',
       meAva: typeof st.meAvatar === 'string' ? st.meAvatar : ''
     };
@@ -572,8 +574,9 @@
       '<div class="w-sheet-acts">' +
         '<button class="w-choice" type="button" data-wclear>清除头像</button>' +
         '<label class="w-choice">上传照片<input type="file" accept="image/*" id="w-file" hidden></label>' +
+        '<button class="w-choice" type="button" data-wbg>卡片背景</button>' +
       '</div>' +
-      '<div class="w-sheet-note">桌面头像与聊天独立；清除后只显示默认人像。</div>' +
+      '<div class="w-sheet-note">桌面头像与聊天独立；清除后只显示默认人像。想给这张卡加背景图、调图片浓度，点「卡片背景」。</div>' +
       '<div class="w-sheet-sub">从相册选</div>' +
       (thumbs ? '<div class="w-album">' + thumbs + '</div>' : '<div class="w-empty">相册里还没有照片</div>')
     );
@@ -581,6 +584,14 @@
     el.querySelector('[data-wclear]').addEventListener('click', function () {
       setWall(side, '');
       H.toast('已清除头像');
+    });
+
+    /* 卡片背景图归装修模式管（图存 IndexedDB、浓度也是装修数据），直接带过去 */
+    const bgBtn = el.querySelector('[data-wbg]');
+    if (bgBtn) bgBtn.addEventListener('click', function () {
+      closeSheet();
+      if (H.decor && H.decor.open) H.decor.open('widgets');
+      else H.toast('装修面板还没准备好');
     });
 
     const file = el.querySelector('#w-file');

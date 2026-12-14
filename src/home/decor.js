@@ -28,7 +28,8 @@
     glass: { tint: '', op: '', blur: '' },
     icon: { tint: '', op: '', fg: '' },
     text: { color: '' },
-    card: { weather: '', cal: '', scrim: 44, op: '' },
+    /* post＝情侣头像 / 留言卡的背景图，postOp＝背景图本身的不透明度（1 原图、0 看不见） */
+    card: { weather: '', cal: '', post: '', postOp: 100, scrim: 44, op: '' },
     /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关；外框默认打开（长圆角玻璃条，把四枚图标框成一个导航栏）。
        size 为空＝与上方宫格同款 58px，有值＝按百分比缩放（走 --dock-scale）。 */
     dock: { label: false, frame: true, tile: true, size: '', v2: false, v3: false },
@@ -106,6 +107,8 @@
     const c = src.card || {};
     d.card.weather = typeof c.weather === 'string' ? c.weather : '';
     d.card.cal = typeof c.cal === 'string' ? c.cal : '';
+    d.card.post = typeof c.post === 'string' ? c.post : '';
+    d.card.postOp = num(c.postOp, 100, 0, 100);
     d.card.scrim = num(c.scrim, 44, 0, 90);
     d.card.op = (c.op === '' || c.op == null) ? '' : num(c.op, 100, 0, 100);
     /* 底栏：名字默认收起来；外框长条默认打开（2026-12-14 起恢复长条外框为默认）。
@@ -263,7 +266,7 @@
   }
 
   function applyCards() {
-    [['weather', '#w-weather'], ['cal', '#w-cal']].forEach(function (row) {
+    [['weather', '#w-weather'], ['cal', '#w-cal'], ['post', '#home-wall']].forEach(function (row) {
       const el = $(row[1]);
       if (!el) return;
       const ref = D.card[row[0]];
@@ -272,6 +275,9 @@
       if (src) el.style.setProperty('--dc-img', 'url("' + src.replace(/"/g, '%22') + '")');
       else el.style.removeProperty('--dc-img');
     });
+    /* 留言卡（情侣头像卡）的背景图单独一档浓度：走 --dc-post-op，与卡片玻璃的 --dc-op 互不干扰 */
+    const postEl = $('#home-wall');
+    if (postEl) postEl.style.setProperty('--dc-post-op', String(num(D.card.postOp, 100, 0, 100) / 100));
     home.style.setProperty('--dc-scrim', String(D.card.scrim / 100));
     /* 卡片不透明度：走 --dc-op 比例，玻璃渐变 / 夜间深卡的 alpha 会乘上它，
        文字不跟着淡。用户自定义过玻璃色时，applyGlass 写的是实色 rgba，
@@ -538,12 +544,14 @@
       '</div>' +
       '<div class="dc-kicker">卡片背景</div>' +
       '<div class="dc-group">' +
+        cardRow('post', '情侣头像卡') +
         cardRow('weather', '天气卡') +
         cardRow('cal', '日历卡') +
+        slider('card.postOp', '背景图不透明度', 0, 100, '%', 100) +
         slider('card.op', '卡片不透明度', 0, 100, '%', 100) +
         slider('card.scrim', '白色蒙版', 0, 90, '%', 44) +
       '</div>' +
-      '<p class="dc-note">卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。「卡片不透明度」调的是卡片玻璃本身，调低后壁纸会透出来，卡片上的文字不受影响（留言卡跟着玻璃设置走）。</p>';
+      '<p class="dc-note">卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。「背景图不透明度」只管图片本身：调到 0 图就看不见了，字一直不受影响。「卡片不透明度」调的是卡片玻璃，调低后壁纸会透出来。</p>';
   };
 
   PANES.icons = function () {
@@ -825,9 +833,10 @@
   }
   function openCardMenu(key) {
     const custom = !!D.card[key];
+    const CARD_NAME = { weather: '天气卡', cal: '日历卡', post: '情侣头像卡' };
     openMini(
       '<div class="dc-mini" role="dialog" aria-modal="true" aria-label="卡片背景">' +
-        '<div class="dc-mini-head"><b>' + (key === 'weather' ? '天气卡' : '日历卡') + '</b><em>小组件背景</em></div>' +
+        '<div class="dc-mini-head"><b>' + esc(CARD_NAME[key] || '小组件') + '</b><em>小组件背景</em></div>' +
         '<button class="dc-mini-btn" type="button" data-dc-mini-card-up="' + key + '">上传背景图</button>' +
         (custom ? '<button class="dc-mini-btn ghost" type="button" data-dc-mini-card-clear="' + key + '">清除背景</button>' : '') +
         '<button class="dc-mini-btn cancel" type="button" data-dc-mini-close>取消</button>' +
@@ -1082,6 +1091,7 @@
       if (D.wall.src) refs.push(D.wall.src);
       if (D.card.weather) refs.push(D.card.weather);
       if (D.card.cal) refs.push(D.card.cal);
+      if (D.card.post) refs.push(D.card.post);
       Object.keys(D.icons).forEach(function (k) { refs.push(D.icons[k]); });
       refs.forEach(dropMedia);
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -1138,6 +1148,9 @@
       const el = p.el;
       if (el && el.matches && el.matches('[data-wall]')) {
         if (H.widgets && H.widgets.openWallSheet) H.widgets.openWallSheet(el.dataset.wall);
+      } else if (el && el.id === 'home-wall') {
+        /* 长按留言卡本体（不是头像）：直接进这张卡的背景图菜单 */
+        openCardMenu('post');
       } else if (el && (el.id === 'w-weather' || el.id === 'w-cal')) {
         openCardMenu(el.id === 'w-weather' ? 'weather' : 'cal');
       } else {
@@ -1218,7 +1231,7 @@
   });
 
   H.decor = {
-    open: function () { enterDecor(); openSheet('wall', ''); },
+    open: function (tabKey) { enterDecor(); openSheet(tabKey === 'widgets' ? 'widgets' : 'wall', ''); },
     close: exitDecor,
     reset: resetDecor,
     apply: applyAll

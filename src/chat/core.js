@@ -1728,7 +1728,7 @@
   function recordMessage(from, item, el, at){
     const doc = readChatDoc() || {
       v: 1,
-      profile: { id: 'ta', name: '联系人', me: '序', status: 'yanio · 在线' },
+      profile: { id: 'ta', name: '联系人', me: '用户', status: 'yanio · 在线' },
       messages: [],
       meta: {}
     };

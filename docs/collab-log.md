@@ -1,5 +1,23 @@
 # yanio 协作日志
 
+- 2026-12-14 修「iOS 难打开 / 弱网一直转圈」：开屏层放人条件从「等聊天+手机两个 iframe 69 个文件」改成「顶层 load + window.Home 可用」，内部视图改 load 后 700ms 后台预热；口令过关不再 `hold` 重新挡屏；口令门 localStorage 读不到回落 sessionStorage；开机自动拉新版推迟到 load+2.5s 且 URL 带 `fresh=` 就不再查（断环，iOS 私密模式 sessionStorage 抛错也挡不住）。改 `index.html`、`src/home/notice.js`，build 20261214m→n（并行会话已接手 n）。check-site 全绿；Chrome/iPhone13 视口 A/B：新版放人比内部视图下完早 481ms、旧版晚 529ms；旧版口令后重新挡屏 5 次采样、新版 0；聊天/查手机/口令门/防环 12 项断言全过。
+
+- 2026-12-14 修「短信/私信时有时无通知弹窗」：控制中心的通知只监听了 `yanio.chat.v1` 的 storage 事件（聊天在 iframe 写、顶层收得到），短信/私信写在当前文档不触发 storage，所以从来不会弹；聊天页正在看时按设计不弹，看起来就像随机。现在 `yanio:contact-message` 也走同一套横幅+系统通知（短信页/该私信会话内不弹、免打扰不弹、监视转发副本 `fwd:true` 不弹）。改 `home/{control,moments,relay}.js`；check-site 全绿，无头 Chrome 7 项通过，旧版副本反向对照 2 项必红（短信/私信无横幅）。
+
+- 2026-12-14 开屏公告新增「01 本次更新」栏（纸白更新卡：版号 + 日期 + 条目列表，写法参考序字卡开屏），其余 6 栏顺延为 02–07；「版号与更新」里的远程 notes 只在真发现新版时才列出，平时收起不重复；顺手把 notice.js 的 APP 版号从落队的 0.1.4/20261214c 同步到 0.1.6；升版 0.1.6 / build 20261214n（version.json、三入口 ?v= 与 meta 全改）。改 `home/notice.js`、`css/home/notice.css`、`version.json`、三入口；check-site 全绿，Playwright 9 项全过（含 v0.1.6、5 条、状态「已是最新版本」、pill 不变「新版」），截图目检排版正常。
+
+- 2026-12-14 动态私信从短信里拆出来：新增独立 `dm-<id>` 线程（`ch:'dm'`），私信列表/收发/已读/截图只读这一条；旧 `sms-<id>` 原样留作短信（历史消息无法按渠道回溯，仍显示在短信里）；主动消息与聊天转发改落「最近说过话」的那条线。改 `home/{contacts,moments,sms,relay,storage}.js`、`phone/apps/{shared,sms}.js`、`css/home/moments.css`；check-site 全绿，无头 Chrome 9 项隔离全过，旧实现反向对照可复现「私信线程被按昵称收编成短信」。
+
+- 2026-12-14 通话记录不再凭空出现：TA 手机停掉每天 7 条随机通话与每日随机补录，旧数据一次性清空并清掉相关通知；桌面「最近通话」新增编辑 / 删除 / 清空，未接通就挂断的取消通话不再记账，Esc 可关记录详情。改 `phone/data.js`、`home/{calls,back}.js`、`css/home/calls.css`；check-site 全绿，Playwright 冒烟 10 项全过（含「取消通话不留记录」反向对照）。
+
+- 2026-12-14 默认昵称「我」统一为「用户」：旧版在 5 处种子与手机数据迁移里把 me 写死成「序」，各设备存档新旧不一，于是有的显示「用户」有的显示「序」。改法：种子全改「用户」；`store.chat()`/`saveChat` 唯一入口把空值·我·序归位成「用户」（此后任何保存都会顺手落盘）；聊天/短信/设置/通讯录/动态/收藏/统计/小组件/TA 手机等读昵称处同判，残留「序」按默认值处理。改 `shared/store.js`、`phone/chat-data.js`、`chat/{core,settings,pov}.js`、`home/{settings,contacts,favorites,data,widgets,moments,social,browser,camera}.js`、`phone/data.js`、`phone/apps/shared.js`；check-site 全绿。
+
+- 2026-12-14 修「形象页开关要开好几次 + 头像传不上（说太大/空间不够）」：根因是头像以 base64 存进 `yanio.chat.style.v1`，聊天页还按 320px PNG 存（照片单张 200KB+），12 张就能把配额顶满；之后所有写 style 的 `writeJSON` 静默失败——开关写不进去又被 `syncIdentity` 读回旧值（看着像没点），上传也落到「处理后还是太大/本地空间不够」。改法：①头像一律有损小图（160px webp、退 jpeg，单张 ≤24KB 字符）；②开机把库里遗留大图自动重压（12 张 2.54MB→129KB，一张不丢）；③写失败不再装没事，提示「存储满了，已开始压缩，稍等再点」；④聊天页只回写本页真改过的头像（后台 iframe 不再拿旧值覆盖）；⑤触屏给 `.rp-switch` 补 10px 透明命中区。改 `home/settings.js`、`chat/settings.js`、`css/home/settings.css`、`version.json`(0.1.5)、三入口 `?v=`。check-site 全绿；CDP 对照：修前强制写失败零提示直接回弹、单张照片头像 84KB；修后同图 13KB、库 2.54MB→129KB 12 张全留、失败有提示。
+
+- 2026-12-14 情侣头像卡补背景图＋图片浓度：装修→小组件→卡片背景新增「情侣头像卡」与「背景图不透明度」滑杆（`card.post`/`card.postOp`，图与白纱互补叠加，夜间换黑纱），长按卡片本体直接弹上传/清除，头像弹层加「卡片背景」入口。改 `home/{decor,widgets}.js`、`css/home/{decor,night}.css`；check-site 全绿，CDP 实测 100/30/0 与夜间层叠值、清除回落、长按菜单、刷新保留。构建号沿用并行会话的 20261214k（其在改 index.html / version.json）。
+
+- 2026-12-14 聊天字体上传：15MB 硬线改 32MB（整套中文字库 16~30MB 是常态，之前挡的多是正常字体，提示还只报「太大」）；大字体不再把整串 base64 拼进 `@font-face`，超 200 万字符转 `blob:` 地址，样式表从 36MB 降到 298 字符。改 `src/chat/settings.js`；check-site 全绿。CDP 实测 25.9MB：上传 0.8s、刷新 0.77s 仍生效、移除后样式表清空；1MB 仍走内联；33MB 被新线挡下且不动旧字体。
+
 - 2026-12-14 统一 emoji 字号：输入框发的走 `makeMine`（无引用时直接 `textContent=`），从不判纯表情，只有表情面板 / 联系人那种 `kind:'emoji'` 才是 27px。新增 `isEmojiOnly()`（只认 Extended_Pictographic，数字字母不放行），`makeMine` 与 `textInner` 同判；实测 😊 / 🌙🌙🌙 / 👍🏻 / 🥺 / 😭😭 全部 27px，「好的😊」「12345」仍 15px。改 `src/chat/core.js`，build j。
 
 - 2026-12-14 修表情包被裁成方图：sticker 的 img 原先 `max-width:100%` 与父宽互相依赖，部分内核会解成方框+cover；上限直接写死 150、圆角交给图片自己、解码后写 aspect-ratio，旧记录识别补 mref 名比对。改 chat/core.js、css/chat/messages.css，build h；check-site 全绿，390 宽四种比例实测全等比，反向对照（方框+cover）能复现裁切。

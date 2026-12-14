@@ -449,7 +449,9 @@
     const custom = function (v) { return v && v !== '用户' && v !== '我' && v !== '序' && v !== 'yanio'; };
     if (custom(a)) return a.slice(0, 16);
     if (custom(b)) return b.slice(0, 16);
-    return (a || b || '用户').slice(0, 16);
+    /* 默认昵称就是「用户」：旧版写死的「序 / 我」不当作名字显示 */
+    const def = function (v) { return (v === '我' || v === '序') ? '' : v; };
+    return (def(a) || def(b) || '用户').slice(0, 16);
   }
 
   /* ---------------- 截图存进 TA 手机相册 ----------------

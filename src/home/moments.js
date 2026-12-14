@@ -136,7 +136,8 @@
     if (id) {
       const raw = String(id);
       if (raw.indexOf('xreq-') !== 0) {
-        const s = raw.replace(/^sms-/, '').replace(/[^\w\u4e00-\u9fa5-]/g, '').slice(0, 20);
+        /* dm- / sms- 只是会话前缀，@用户名不跟着变 */
+        const s = raw.replace(/^(?:sms|dm)-/, '').replace(/[^\w\u4e00-\u9fa5-]/g, '').slice(0, 20);
         if (s) return '@' + s;
       }
     }
@@ -346,18 +347,21 @@
   function momentsSorted() {
     return H.S.moments.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
   }
-  function smsThreads() {
-    const all = (H.S.sms || []).filter(t => t && Array.isArray(t.msgs));
-    /* 短信和私信都只有聊天里那一位联系人 */
+  /* 私信自 2026-12-14 起独立：只读 dm-<联系人id>，不再和短信共用一条会话 */
+  function dmThreads() {
     const c = typeof H.contact === 'function' ? H.contact() : null;
-    const list = c ? all.filter(t => t.id === 'sms-' + c.id) : all;
-    return list.slice().sort((a, b) => {
+    if (!c) return [];
+    if (typeof H.ensureDmThread === 'function') {
+      try { H.ensureDmThread(); } catch (e) {}
+    }
+    const id = 'dm-' + c.id;
+    return (H.S.sms || []).filter(t => t && Array.isArray(t.msgs) && t.id === id).sort((a, b) => {
       const la = a.msgs[a.msgs.length - 1], lb = b.msgs[b.msgs.length - 1];
       return ((lb && lb.at) || 0) - ((la && la.at) || 0);
     });
   }
   function lastOf(t) { return t && t.msgs && t.msgs.length ? t.msgs[t.msgs.length - 1] : null; }
-  function threadOf(id) { return smsThreads().filter(t => t.id === id)[0] || null; }
+  function threadOf(id) { return dmThreads().filter(t => t.id === id)[0] || null; }
   function msgPreview(m) {
     if (!m) return '还没有消息';
     if (m.kind === 'image') return '[图片]';
@@ -368,7 +372,7 @@
   }
   function primaryThreadId() {
     const c = typeof H.contact === 'function' ? H.contact() : null;
-    return c ? 'sms-' + c.id : '';
+    return c ? 'dm-' + c.id : '';
   }
   function isPrimaryThread(t) { return !!t && t.id === primaryThreadId(); }
   function markDmRead(id, at) {
@@ -424,7 +428,7 @@
   }
   function unreadNotifs() { return notifList().filter(n => !seenNotif.has(n.id)).length; }
   function unreadDms() {
-    return smsThreads().filter(t => {
+    return dmThreads().filter(t => {
       const l = lastOf(t);
       return l && l.from === 'them' && !l.viaPhone && !readThreads.has(t.id);
     }).length;
@@ -546,7 +550,9 @@
     const custom = function (v) { return v && v !== '用户' && v !== '我' && v !== '序' && v !== 'yanio'; };
     if (custom(a)) return a.slice(0, 16);
     if (custom(b)) return b.slice(0, 16);
-    return (a || b || '用户').slice(0, 16);
+    /* 默认昵称就是「用户」：旧版写死的「序 / 我」不当作名字显示 */
+    const def = function (v) { return (v === '我' || v === '序') ? '' : v; };
+    return (def(a) || def(b) || '用户').slice(0, 16);
   }
   function shotNum(v, def, lo, hi) {
     const n = Number(v);
@@ -869,7 +875,7 @@
 
   function dmRowsHtml() {
     const q = dmQuery.trim().toLowerCase();
-    const ts = smsThreads().filter(t => {
+    const ts = dmThreads().filter(t => {
       if (!q) return true;
       const last = lastOf(t);
       const hay = [t.name || '', handleFor(t.name || '', t.id), last ? (last.text || '') : '', last ? msgPreview(last) : ''].join(' ').toLowerCase();
@@ -915,6 +921,7 @@
     const start = Math.max(0, total - dmShown);
     const msgs = all.slice(start);
     let html = '<div class="x-dm-note">你和 ' + esc(t.name || '联系人') + ' 的私信<br>只保存在本地设备</div>';
+    if (!total) html += '<div class="x-dm-empty">还没有消息，发一条开始吧</div>';
     if (start > 0) {
       html += '<button class="x-dm-more" type="button" data-xdm-more>上滑加载更早消息</button>';
     }
@@ -1207,7 +1214,7 @@
     });
   }
   function threadForUser(name) {
-    const hit = smsThreads().filter(t => String(t.name || '') === String(name))[0];
+    const hit = dmThreads().filter(t => String(t.name || '') === String(name))[0];
     if (hit) return hit;
     /* 通讯录昵称和联系人昵称可能不同，指向同一个人 */
     if (IDENT.peerAlias.indexOf(String(name)) >= 0) return threadOf(primaryThreadId()) || null;
@@ -2638,7 +2645,8 @@
     const id = e.detail && e.detail.id;
     if (!id) return;
     const t = threadOf(id);
-    if (!t) { render(); return; }
+    /* 短信的消息不再惊动私信页（两条会话已独立） */
+    if (!t) return;
     const lm = t.msgs && t.msgs.length ? t.msgs[t.msgs.length - 1] : null;
     if (lm) markDmRead(id, lm.at || Date.now());
     if (dmTypingId === id) dmTypingId = null;
@@ -2686,6 +2694,11 @@
   window.addEventListener('storage', function (e) {
     if (e && (e.key === 'yanio.chat.style.v1' || e.key === 'yanio.chat.v1' || e.key === UI_KEY)) identityChanged();
   });
+
+  /* 通知层用：你是不是正盯着这条私信（是就不弹横幅） */
+  H.momentsDmOpen = function (id) {
+    return H.current === 'moments' && page === 'dm' && !!dmId && String(dmId) === String(id);
+  };
 
   H.register('moments', { title: '动态', theme: 'x', build: buildMoments });
 })();

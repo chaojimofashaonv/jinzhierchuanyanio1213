@@ -84,7 +84,7 @@
           '<div class="rp-card"><div class="rp-grid stat-grid">' +
             stat(H.S.cards.length, '字卡') + stat(H.S.favs.length, '收藏') +
             stat(H.S.moments.length, '动态') + stat(H.S.photos.length, '照片') +
-            stat(H.S.sms.length, '短信会话') + stat(H.S.calls.length, '通话记录') +
+            stat(H.S.sms.length, '短信 / 私信会话') + stat(H.S.calls.length, '通话记录') +
             stat(chat.n, '聊天消息') + stat(materialCount(chat.id), '素材') +
           '</div></div>' +
         '</div>' +

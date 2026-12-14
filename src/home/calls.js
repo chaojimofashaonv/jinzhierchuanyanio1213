@@ -159,6 +159,8 @@
   let lastTab = 'recent';
   let contactView = 'list';
   let dialCache = '';
+  /* 「最近通话」编辑态：只让记录可删，不影响回拨 / 看消息 */
+  let editing = false;
 
   function buildCalls(el) {
     /* 改名后要重新取一次，所以用 let */
@@ -181,7 +183,12 @@
       const list = (H.S.calls || []).slice().sort(function (a, b) {
         return (b.at || 0) - (a.at || 0);
       });
-      let html = '<div class="calls-head"><h1 class="calls-title">最近通话</h1></div>';
+      if (!list.length) editing = false;
+      let html = '<div class="calls-head"><h1 class="calls-title">最近通话</h1>' +
+        (list.length
+          ? '<button class="calls-edit" type="button" data-cedit>' + (editing ? '完成' : '编辑') + '</button>'
+          : '') +
+        '</div>';
       if (!list.length) {
         html += '<div class="calls-empty">' +
             '<span class="calls-empty-ic">' + IC.phone + '</span>' +
@@ -209,11 +216,15 @@
               '</span>' +
               '<span class="rcell-time">' + esc(dayStamp(x.at)) + '</span>' +
             '</button>' +
-            '<button class="rcell-log" type="button" data-log="' + esc(x.id) + '" aria-label="查看通话消息" title="查看通话消息">' + IC.sms + '</button>' +
+            (editing
+              ? '<button class="rcell-del" type="button" data-cdel="' + esc(x.id || ('at-' + x.at)) + '" aria-label="删除这条通话记录">删除</button>'
+              : '<button class="rcell-log" type="button" data-log="' + esc(x.id) + '" aria-label="查看通话消息" title="查看通话消息">' + IC.sms + '</button>') +
           '</div>';
         });
         html += '</div>';
-        html += '<p class="calls-foot">轻点记录回拨 · 右侧按钮查看这通电话里的消息</p>';
+        html += editing
+          ? '<div class="calls-edit-foot"><button type="button" data-cclear>清空全部记录</button></div>'
+          : '<p class="calls-foot">轻点记录回拨 · 右侧按钮查看这通电话里的消息</p>';
       }
       pane.innerHTML = '<div class="calls-scroll">' + html + '</div>';
     }
@@ -314,6 +325,34 @@
       else drawRecent();
     }
 
+    /* 删除一条 / 清空：记录就存桌面状态里，删完立刻落盘 */
+    function removeCall(id) {
+      const list = H.S.calls || [];
+      const key = String(id);
+      const i = list.findIndex(function (x) {
+        return x && (String(x.id) === key || ('at-' + x.at) === key);
+      });
+      if (i < 0) return false;
+      list.splice(i, 1);
+      H.save();
+      if (!list.length) editing = false;
+      drawRecent();
+      H.toast('已删除这条通话记录');
+      return true;
+    }
+    function clearCalls() {
+      const list = H.S.calls || [];
+      if (!list.length) return;
+      H.confirm('清空通话记录', '删除全部 ' + list.length + ' 条通话记录？删除后不能恢复。', '清空').then(function (ok) {
+        if (!ok) return;
+        list.length = 0;
+        editing = false;
+        H.save();
+        drawRecent();
+        H.toast('已清空通话记录');
+      });
+    }
+
     function tryCall(name, mode) {
       if (!sameName(name, c.name)) {
         H.toast('只能呼叫联系人「' + c.name + '」');
@@ -326,11 +365,26 @@
       const b = e.target.closest('[data-ctab]');
       if (!b) return;
       if (b.dataset.ctab === 'contacts') contactView = 'list';
+      if (b.dataset.ctab !== 'recent') editing = false;
       lastTab = b.dataset.ctab;
       draw();
     });
 
     pane.addEventListener('click', function (e) {
+      if (e.target.closest('[data-cedit]')) {
+        editing = !editing;
+        drawRecent();
+        return;
+      }
+      const delBtn = e.target.closest('[data-cdel]');
+      if (delBtn) {
+        removeCall(delBtn.dataset.cdel);
+        return;
+      }
+      if (e.target.closest('[data-cclear]')) {
+        clearCalls();
+        return;
+      }
       const openContact = e.target.closest('[data-open-contact]');
       if (openContact) {
         contactView = 'detail';
@@ -870,6 +924,7 @@
 
   function endCall() {
     if (!call) return;
+    const connected = !!call.connected;
     const sec = call.start ? Math.max(0, Math.floor((Date.now() - call.start) / 1000)) : 0;
     const name = call.c.name;
     const mode = call.mode;
@@ -890,10 +945,18 @@
     layer.hidden = true;
     document.body.classList.remove('in-call');
     lastTab = 'recent';
+    /* 还没接通就挂掉的（点错号码、按 Esc 退出）不算一通电话，
+       不往最近通话里留「已拨 0:00」这种假记录 */
     const rec = { id: uid('k'), name: name, type: 'out', at: at, sec: sec, mode: mode, transcript: transcript };
-    H.S.calls.unshift(rec);
-    H.save();
-    H.toast(sec ? '通话结束 · ' + durText(sec) : '已取消通话');
+    if (connected || transcript.length) {
+      H.S.calls.unshift(rec);
+      H.save();
+      H.toast(sec ? '通话结束 · ' + durText(sec) : '通话结束');
+    } else {
+      H.toast('已取消通话');
+      if (H.current === 'calls' && H.panelBody) buildCalls(H.panelBody);
+      return;
+    }
     if (H.current === 'calls' && H.panelBody) buildCalls(H.panelBody);
     /* 刚打完的这一通：直接把通话里的消息摊开给用户看 */
     if (transcript.length) {
@@ -994,5 +1057,6 @@
   });
 
   H.endCall = endCall;
+  H.closeCallLog = closeCallLog;
   H.register('calls', { title: '通话', build: buildCalls });
 })();

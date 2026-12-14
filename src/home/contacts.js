@@ -4,8 +4,8 @@
    桌面通话、短信、动态私信都用这一份。
 
    聊天里建立 / 改名联系人后，这里会自动把同一个账号开进 S.sms：
-   - 短信页读这一条会话；
-   - 动态（黑X）私信也只显示这一条；
+   - 短信页读 sms-<id> 这一条会话；
+   - 动态（黑X）私信读 dm-<id>，自 2026-12-14 起完全独立，不再和短信共用；
    - 两边都能收到 TA 的回复；长时间没动静时 TA 会主动发一条。 */
 (function () {
   const H = window.Home;
@@ -29,11 +29,11 @@
     const p = (d && d.profile) || {};
     let st = {};
     try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) { st = {}; }
-    /* 我：形象页 / 通讯录里改过的名字优先于聊天档案里默认的「用户」 */
-    const a = String(p.me || '').trim(), b = String(st.me || '').trim();
-    const me = (a && a !== '用户' && a !== '我' && a !== '序') ? a
-      : (b && b !== '用户' && b !== '我' && b !== '序') ? b
-      : (a || b || '用户');
+    /* 我：形象页 / 通讯录里改过的名字优先于聊天档案里默认的「用户」；
+       旧版写死的「序」也是默认值，不当作改过的名字 */
+    const norm = function (v) { return (!v || v === '用户' || v === '我' || v === '序') ? '' : v; };
+    const a = norm(String(p.me || '').trim()), b = norm(String(st.me || '').trim());
+    const me = a || b || '用户';
     return {
       id: String(p.id || 'ta'),
       name: styleName() || String(p.name || '').trim() || '联系人',
@@ -56,6 +56,11 @@
     try { window.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {}
   }
   function threadId(c) { return 'sms-' + c.id; }
+  function dmThreadId(c) { return 'dm-' + c.id; }
+  /* 旧的短信会话没有 ch 字段（id 仍是 sms-<id>），一律当短信 */
+  function isDmThread(t) {
+    return !!t && (t.ch === 'dm' || String(t.id || '').indexOf('dm-') === 0);
+  }
 
   /* ---------------- 在短信 / 动态里开账号 ---------------- */
   function ensureThread() {
@@ -63,9 +68,9 @@
     const d = chatData();
     if (!Array.isArray(H.S.sms)) H.S.sms = [];
     const cid = threadId(c);
-    let t = H.S.sms.filter(function (x) { return x && x.id === cid; })[0];
+    let t = H.S.sms.filter(function (x) { return x && x.id === cid && !isDmThread(x); })[0];
     if (!t) {
-      t = H.S.sms.filter(function (x) { return x && String(x.name || '').trim() === c.name; })[0];
+      t = H.S.sms.filter(function (x) { return x && !isDmThread(x) && String(x.name || '').trim() === c.name; })[0];
     }
     let changed = false;
     if (!t) {
@@ -73,6 +78,7 @@
       if (!(d && d.profile && (d.profile.name || d.profile.id))) return null;
       t = {
         id: cid,
+        ch: 'sms',
         name: c.name,
         msgs: [{ from: 'them', text: '在的，怎么了？', at: Date.now() - 60000 }]
       };
@@ -81,6 +87,7 @@
     } else {
       if (!Array.isArray(t.msgs)) { t.msgs = []; changed = true; }
       if (t.name !== c.name) { t.name = c.name; changed = true; }
+      if (t.ch !== 'sms') { t.ch = 'sms'; changed = true; }
       if (t.id !== cid) {
         /* 同名旧会话收编成联系人账号，之后改名也不会丢 */
         t.id = cid;
@@ -94,6 +101,37 @@
     return t;
   }
   H.ensureContactThread = ensureThread;
+
+  /* ---------------- 动态私信：独立的一条会话 ----------------
+     和短信彻底分开：id 前缀 dm-，消息只进自己的 msgs。
+     第一次需要时开一条空会话（不塞示例消息，免得多出一个未读）。 */
+  function ensureDmThread() {
+    const c = H.contact();
+    const d = chatData();
+    if (!Array.isArray(H.S.sms)) H.S.sms = [];
+    const cid = dmThreadId(c);
+    let t = H.S.sms.filter(function (x) { return x && x.id === cid; })[0];
+    if (!t) {
+      /* 聊天资料还没建立时不抢先开一个空号 */
+      if (!(d && d.profile && (d.profile.name || d.profile.id))) return null;
+      t = { id: cid, ch: 'dm', name: c.name, msgs: [] };
+      H.S.sms.unshift(t);
+      H.save();
+      emit('yanio:contacts-changed', { id: t.id, name: t.name });
+      return t;
+    }
+    let changed = false;
+    if (!Array.isArray(t.msgs)) { t.msgs = []; changed = true; }
+    if (t.name !== c.name) { t.name = c.name; changed = true; }
+    if (t.ch !== 'dm') { t.ch = 'dm'; changed = true; }
+    if (changed) {
+      H.save();
+      emit('yanio:contacts-changed', { id: t.id, name: t.name });
+    }
+    return t;
+  }
+  H.ensureDmThread = ensureDmThread;
+  H.activeThread = activeThread;
 
   /* ---------------- 回话引擎（短信 / 动态私信共用） ---------------- */
   function cfg() {
@@ -204,11 +242,21 @@
     try { return !!(window.Y && window.Y.system && window.Y.system.isDnd && window.Y.system.isDnd()); }
     catch (e) { return false; }
   }
+  /* 主动消息落在「最近说过话」的那条线：短信或动态私信，各自独立；私信还没聊过就不硬塞 */
+  function activeThread() {
+    const s = ensureThread();
+    let d = null;
+    try { d = ensureDmThread(); } catch (e) { d = null; }
+    if (!d || !Array.isArray(d.msgs) || !d.msgs.length) return s;
+    const ls = s && s.msgs && s.msgs.length ? (Number(s.msgs[s.msgs.length - 1].at) || 0) : 0;
+    const ld = Number(d.msgs[d.msgs.length - 1].at) || 0;
+    return ld > ls ? d : s;
+  }
   function maybePoke() {
     if (dndOn()) return;
     const c = pcfg();
     if (!c.on) return;
-    const t = ensureThread();
+    const t = activeThread();
     if (!t || !Array.isArray(t.msgs)) return;
     const gap = Math.max(1, Number(c.idle) || 3) * 3600e3;
     const last = t.msgs[t.msgs.length - 1];
@@ -221,7 +269,7 @@
       if (dndOn()) return;
       const cc = pcfg();
       if (!cc.on) return;
-      const tt = ensureThread();
+      const tt = activeThread();
       if (!tt || !Array.isArray(tt.msgs)) return;
       const l = tt.msgs[tt.msgs.length - 1];
       const g = Math.max(1, Number(cc.idle) || 3) * 3600e3;
