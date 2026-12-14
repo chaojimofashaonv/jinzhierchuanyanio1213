@@ -388,15 +388,22 @@
   background:rgba(20,20,18,.05);
 }
 
-/* 图片表情包（字卡库导入的表情）：比普通照片小一号，单独一档尺寸 */
+/* 图片表情包（字卡库导入的表情）：比普通照片小一号，单独一档尺寸。
+   尺寸上限直接写死在这里（不再用 max-width:100% 依赖父级宽度）：
+   父级宽度本来又是由这张图撑出来的，两者互相依赖时部分内核会解成
+   「方形容器 + cover」的错误解，表情就被裁掉一圈。 */
 .msg .body .msg-pic.sticker{
   width:auto;max-width:min(150px,52vw);
   border:0;border-radius:14px;
   background:transparent;box-shadow:none;
+  overflow:visible;              /* 圆角交给图片自己，父层不再二次裁内容 */
   filter:drop-shadow(0 8px 16px rgba(0,0,0,.22));
 }
 .msg .body .msg-pic.sticker img{
-  width:auto;max-width:100%;max-height:150px;
+  display:block;
+  width:auto;height:auto;
+  max-width:min(150px,52vw);max-height:150px;
+  border-radius:14px;
   object-fit:contain;
 }
 .msg .body .msg-pic.sticker img:not([src]){

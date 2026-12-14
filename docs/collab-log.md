@@ -1,5 +1,9 @@
 # yanio 协作日志
 
+- 2026-12-14 修表情包被裁成方图：sticker 的 img 原先 `max-width:100%` 与父宽互相依赖，部分内核会解成方框+cover；上限直接写死 150、圆角交给图片自己、解码后写 aspect-ratio，旧记录识别补 mref 名比对。改 chat/core.js、css/chat/messages.css，build h；check-site 全绿，390 宽四种比例实测全等比，反向对照（方框+cover）能复现裁切。
+
+- 2026-12-14 修顶栏「正在输入」时状态整行消失：根因是 messages.css 无作用域 `.typing{display:none}` 打中 #status，setStatus 也重写 innerHTML 删掉心情。气泡规则收窄到 `.chat .typing`；顶栏输入期间完全保持原样（文字/颜色/心情都不动），st-typing 只作标记；补上昵称回复中途关闭时漏的 setStatus。check-site 新增 typing 作用域哨兵（反向对照必红），CDP 采样 idle 75×13、typing 全程不变、结束后仍原状态。改 chat/{core,status}.js、css/chat/{messages,night,topbar,settings}.css，build 20261214g。
+
 - 2026-12-14 顶栏：联系人改实心胶囊（滚消息不透字，用户确认保留），左右 pill 遮罩做成美化开关「顶栏按钮遮罩」（默认开=原样，关掉则记录从按钮底下透出）；顶栏头像保持白底，改由下方柔影+贴脸薄影立起方形（灰底方案被否），夜间完全还原白玻璃。改 chat/settings.js、chat/index.html、css/chat/{topbar,night,pov}.css、三入口 ?v= 与 version.json（20261214e）；check-site 全绿，390/320/夜间/pov 目检。
 
 - 2026-12-14 聊天日期胶囊改白玻璃：灰底在素白纸面是一块灰膏药（真机还被 mobile.css 压到 40% 深灰）→ 白底 82% + 发丝墨边 + 极轻落影，与系统话胶囊同族；夜间摘内高光、系统话胶囊不再白底白字；壁纸档与设置预览同步。改 css/chat/{messages,settings,night,mobile}.css、三入口 ?v= 与 version.json（build 20261214d）；check-site 全绿，无头 Chrome 目检浅色/夜间/细线三态。

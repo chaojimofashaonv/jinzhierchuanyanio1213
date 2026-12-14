@@ -94,18 +94,10 @@
 
   function setStatus(text, isTyping){
     if(isTyping){
+      /* 「正在输入…」只属于聊天里的气泡，不进顶栏。
+         顶栏状态行保持原样（圆点 / 在线状态 / 心情都不动），
+         这里只记一个标记，让状态模块在自己的重画时机里别把它冲掉 */
       status.classList.add('st-typing');
-      /* 顶栏固定的是位置，不是内容：这里只替换「在线状态」那一段文字，
-         圆点和心情（.st-mood）留在原地，不整行重写 innerHTML */
-      const chatEl = status.querySelector('.st-chat');
-      if(chatEl){
-        chatEl.textContent = text;
-        statusText = chatEl;
-      }else{
-        status.innerHTML = '<i class="st-dot"></i><span class="st-chat"></span>';
-        statusText = status.querySelector('.st-chat');
-        statusText.textContent = text;
-      }
       return;
     }
     status.classList.remove('st-typing');
@@ -679,6 +671,21 @@
     '</div>';
   }
 
+  /* 表情包：图片解码后把原始比例写进 aspect-ratio。
+     容器尺寸本来就由这张图撑出来，极端内核会把「父宽→子宽」的互相依赖
+     解成方框再 cover 裁一刀；有了确定比例，任何内核都只会等比缩放。
+     先挂 load 再判断 complete，src 稍后才补上（mref）的情况也能吃到。 */
+  function lockStickerAR(img){
+    if(!img) return;
+    const apply = function(){
+      if(img.naturalWidth && img.naturalHeight){
+        img.style.aspectRatio = img.naturalWidth + ' / ' + img.naturalHeight;
+      }
+    };
+    img.addEventListener('load', apply, { once: true });
+    if(img.complete && img.naturalWidth) apply();
+  }
+
   function makeMsg(side, item){
     const at = Number(item.at) || Date.now();
     const now = timeText(at);
@@ -726,6 +733,7 @@
       '<div class="body">' + inner + meta + '</div>';
     /* 普通文字里的网址：自动补链接卡（存进记录以后再进页面也照样出） */
     if(!item.kind || item.kind === 'text') decorateLink(article, item.text);
+    if(item.sticker) lockStickerAR(article.querySelector('.msg-pic.sticker img'));
     if(pendingImg){
       camSrc({ src: pendingImg }).then(function(src){
         if(!src) return;
@@ -1785,8 +1793,14 @@
       const doc = readChatDoc();
       const id = (doc && doc.profile && doc.profile.id) || 'ta';
       const list = M.pool(id, 'import.表情包') || [];
+      /* 字卡里可能是 mref:xxx，消息里可能被转存成 mref:yyy 或已解析的 dataURL，
+         字符串全等经常对不上，就退化成普通图片（大图 + cover 裁一圈）。这里连媒体名一起比。 */
+      const refName = /^mref:/.test(ref) ? ref.slice(5) : '';
       for(let i = 0; i < list.length; i++){
-        if(list[i] && String(list[i].src || '') === ref) return true;
+        const s = String((list[i] && list[i].src) || '');
+        if(!s) continue;
+        if(s === ref) return true;
+        if(refName && /^mref:/.test(s) && s.slice(5) === refName) return true;
       }
     } catch(e) {}
     return false;
