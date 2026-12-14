@@ -68,6 +68,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 6. **改 DOM id/class 前先 grep。** 聊天/手机/桌面之间有跨文件查询（`#chat`、`.msg`、`#phone-layer` 等）。
 7. **不引第三方依赖、不引构建；只允许两条联网：天气小组件（Open-Meteo 实时天气 / 城市搜索）与 MiniMax 语音（你自己填 Key 后，浏览器直连官方 t2a_v2 合成；不填就完全不发请求）。** 纯前端 classic script。
 8. **日志**：追加到 `docs/collab-log.md` 最上面，每条 ≤100 字：日期、改了什么、哪些文件、自测结果。本文件只放规则，不再堆日志。
+9. **发版只改三处，且必须一起改**：`version.json` 的 `build`、`index.html` 的 `<meta name="yanio-build">`、三份入口里的**全部** `?v=`（一律等于 build，不再各文件各一个串）。`check-site.py` 会卡这条，漏一处直接红。原因是 GitHub Pages 给文档和资源都 `max-age=600`：`?v=` 不同源时刷新会拿到新旧混用的一份（轻则闪回旧界面，重则 core.js 与其它模块错配、桌面半死）；同源之后 `index.html` 还能自证「我是不是一份旧缓存」，自动带新构建号重载一次。
 
 ## 数据键（冻结）
 

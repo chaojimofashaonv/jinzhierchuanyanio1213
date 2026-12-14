@@ -103,6 +103,47 @@ def check_refs():
                 problems.append('%s: 路由引用不存在 %s' % (entry, m.group(1)))
 
 
+def check_build_stamp():
+    """构建号三处必须同源：version.json 的 build = 入口 <meta name=yanio-build> = 所有 ?v=。
+
+    为什么卡这条：GitHub Pages 给文档和资源都是 max-age=600。发版时只要有一处漏改，
+    用户刷新就会拿到「新 HTML + 旧资源」或「旧 HTML + 新资源」，轻则闪回旧界面、
+    重则 core.js 与其它模块错配直接半死（2026-12-14 那次「全黑 / 版本回退」的根因之一）。
+    统一成构建号之后，index.html 还能据此自证「我是不是一份旧缓存」并自动重拉。
+    """
+    try:
+        with open(os.path.join(ROOT, 'version.json'), encoding='utf-8') as fh:
+            build = str(json.load(fh).get('build') or '').strip()
+    except Exception:  # noqa: BLE001 - check_manifest 已经报过解析错误
+        return
+    if not build:
+        problems.append('version.json: 缺少 build')
+        return
+
+    for entry in ENTRIES:
+        if not os.path.isfile(os.path.join(ROOT, entry)):
+            continue
+        text = read(entry)
+        bad = set()
+        # 只认「文件路径? v=构建号」这种真引用，避免把注释里的举例文本算进来
+        for m in re.finditer(r'[A-Za-z0-9_@./-]+\.(?:js|css|html|webmanifest)\?v=([^"\'&\s>]+)', text):
+            if m.group(1) != build:
+                bad.add(m.group(1))
+        if bad:
+            problems.append('%s: 缓存串 ?v=%s 与 version.json 的 build=%s 不一致'
+                            % (entry, '/'.join(sorted(bad)), build))
+        meta = re.search(r'<meta\s+name="yanio-build"\s+content="([^"]*)"', text)
+        if entry == 'index.html':
+            if not meta:
+                problems.append('index.html: 缺少 <meta name="yanio-build">（自动防回退靠它自证版本）')
+            elif meta.group(1).strip() != build:
+                problems.append('index.html: meta yanio-build=%s 与 version.json 的 build=%s 不一致'
+                                % (meta.group(1).strip(), build))
+        elif meta and meta.group(1).strip() != build:
+            problems.append('%s: meta yanio-build=%s 与 version.json 的 build=%s 不一致'
+                            % (entry, meta.group(1).strip(), build))
+
+
 def check_manifest():
     for name in ('manifest.webmanifest', 'version.json'):
         path = os.path.join(ROOT, name)
@@ -201,6 +242,7 @@ def documented_match(token, documented):
 def main():
     check_refs()
     check_manifest()
+    check_build_stamp()
     check_js_syntax()
     check_legacy()
     check_data_keys()
@@ -211,7 +253,7 @@ def main():
             print('  [x] %s' % p)
         return 1
 
-    print('检查通过：入口引用、路径、JSON、JS 语法、_legacy 隔离、存储键全部正常')
+    print('检查通过：入口引用、路径、JSON、JS 语法、_legacy 隔离、存储键、构建号一致全部正常')
     return 0
 
 
