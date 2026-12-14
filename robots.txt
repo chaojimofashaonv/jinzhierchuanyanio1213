@@ -1,0 +1,11 @@
+# yanio · 不收录搜索引擎
+#
+# 页面里统一用 <meta name="robots" content="noindex">。
+# 这里故意不 Disallow：爬虫要被允许抓取，才能读到页面上的 noindex；
+# 直接 Disallow 只会让 Google 变成「只收录 URL、看不到内容」，反而更糟。
+#
+# 注意：noindex 只挡搜索引擎收录，不是隐私开关 —— 知道网址的人照样能打开。
+# 公开仓库的代码页也会被索引（站点文案写在代码里）。
+
+User-agent: *
+Allow: /
