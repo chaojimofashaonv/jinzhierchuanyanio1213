@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-15 字卡库「自行添加字卡 → 聊天」只保留主字卡/颜文字/emoji/表情包/图片/拍一拍/语音七个分类（系统预设页签不变），分类顺序同步；改 `home/cards.js`、`shared/materials.js`、version.json 与三入口（build 20261215b）；check-site 全绿，无头 Chrome 验证两页签分类与下拉。
+
 - 2026-12-15 拉取更新加进度框：拉新版入口并按清单逐件下载，顶部显示「正在更新 vX」与「已到 N/M 件 %」，失败可再试，拉齐自动带构建重开。改 `home/notice.js`、`css/home/notice.css`、`version.json`、三入口（build 20261215b）；check-site 绿，Chrome 实测 7 项过。
 - 2026-12-15 字卡库分组多时改为检索式：自行添加分类的分组超过 8 组时，分组条只留「全部 + 当前组 + 选分组 · N + 管理」，点「选分组」弹可搜索的纸卡列表（按组名即时过滤，点行切组并收起）；小组照旧铺开。改 `home/cards.js`、`css/home/cards.css`；check-site 全绿，390×844 实测 14 组时条子只两枚、搜「10」命中「测试分组10」并切到该组 1 张。
 - 2026-12-15 修字卡库导 JSON 仍报空间不足：素材库超过 localStorage 配额改落 IndexedDB `yanio-materials`，小库照旧走原键，启动自动迁移旧大库与图片兜底键；备份导出/导入同步兼容。改 `shared/{store,materials}.js`、`home/{cards,widgets,storage}.js`、三入口、version.json，build 20261215a；check-site 全绿，无头 Chrome 16 项全过（localStorage 写满导入、刷新、备份恢复、旧库迁移、图片 mref）。
