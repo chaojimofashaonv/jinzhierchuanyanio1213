@@ -16,7 +16,7 @@
   select{font-size:16px !important}
   .msg img,.bubble img,.avatar img{-webkit-touch-callout:none}
   /* 滚动时不再给每颗日期胶囊实时算背景模糊（安卓上很吃帧） */
-  .date-chip,.chat-more{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(36,36,32,.4)}
+  .date-chip,.chat-more{-webkit-backdrop-filter:none;backdrop-filter:none}
   /* 顶栏玻璃同理：真机翻消息时实时模糊最贵，只关模糊，浓度仍跟「顶栏不透明度」走 */
   .app:not(.has-bg) .topbar::before{
     -webkit-backdrop-filter:none;backdrop-filter:none;

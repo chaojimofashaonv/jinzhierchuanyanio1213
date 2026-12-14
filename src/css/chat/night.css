@@ -12,8 +12,20 @@ html.night .meta{color:rgba(236,233,225,.56);text-shadow:none}
 html.night .chat-empty{color:rgba(236,233,225,.56);text-shadow:none}
 html.night .chat-empty b{color:rgba(236,233,225,.82)}
 html.night .chat-empty span{color:rgba(236,233,225,.5)}
-html.night .date-chip{background:rgba(38,40,48,.7);border-color:rgba(255,255,255,.08);color:rgba(236,233,225,.6)}
-html.night .sys-line span:not(.hr){color:rgba(236,233,225,.5)}
+html.night .date-chip,
+html.night .chat-more{
+  background:rgba(38,40,48,.7);border-color:rgba(255,255,255,.08);color:rgba(236,233,225,.6);
+  /* 白玻璃那套内高光在深色档会变成一条白边，这里摘掉 */
+  box-shadow:none;
+}
+/* 系统话胶囊的白玻璃底在深色档会变成一块浅灰膏药（白字压白底），跟着胶囊一起转深 */
+html.night .sys-line span:not(.hr){
+  color:rgba(236,233,225,.5);
+  background:rgba(255,255,255,.06);
+  border-color:rgba(255,255,255,.08);
+  box-shadow:none;
+  text-shadow:none;
+}
 html.night .sys-line .hr{background:rgba(255,255,255,.08)}
 html.night .chat-empty + *{border-color:rgba(255,255,255,.08)}
 
@@ -21,6 +33,12 @@ html.night .chat-empty + *{border-color:rgba(255,255,255,.08)}
 html.night .app.has-bg .topbar{background:var(--cs-head-bg-n,rgba(16,17,21,.9));border-bottom-color:rgba(255,255,255,.08)}
 html.night .app.has-bg.bars-clear .topbar{background:none;border-bottom-color:transparent}
 html.night .app:not(.has-bg) .topbar::before{background:var(--cs-head-bg-n,rgba(16,17,21,.92))}
+/* 中间联系人胶囊：夜间换成深纸底，和 pill 同一档，照样不透聊天记录 */
+html.night .peer{
+  background:linear-gradient(150deg,#2b2d35 0%,#1b1d23 100%);
+  border-color:rgba(255,255,255,.09);
+  box-shadow:0 8px 22px -12px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.07);
+}
 html.night .pill{
   background:
     linear-gradient(112deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.04) 100%),
@@ -187,6 +205,7 @@ html.night body.tl-line .chat .date-chip::after{background:rgba(255,255,255,.12)
 html.night .cs-pv-chip{
   color:rgba(236,233,225,.55);
   background:rgba(255,255,255,.08);
+  border-color:rgba(255,255,255,.08);
 }
 html.night body.tl-plain .cs-pv-chip,
 html.night body.tl-line .cs-pv-chip{background:none;color:rgba(236,233,225,.55)}

@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-14 聊天日期胶囊改白玻璃：灰底在素白纸面是一块灰膏药（真机还被 mobile.css 压到 40% 深灰）→ 白底 82% + 发丝墨边 + 极轻落影，与系统话胶囊同族；夜间摘内高光、系统话胶囊不再白底白字；壁纸档与设置预览同步。改 css/chat/{messages,settings,night,mobile}.css、三入口 ?v= 与 version.json（build 20261214d）；check-site 全绿，无头 Chrome 目检浅色/夜间/细线三态。
+
 - 2026-12-14 防回退：`?v=` 统一改「构建号」（= version.json build），index.html 加 `<meta name=yanio-build>`，开机 no-store 取 version.json，构建对不上就自动 `?v=新&fresh=` 重载一次（sessionStorage 记同构建一次 + 60s 冷却防环）；check-site 新增构建号一致校验（meta 与全部 `?v=` 必须等于 build）。改 index.html、views/{chat,phone}/index.html、tools/check-site.py、AGENTS 规则 9；check-site 全绿，CDP 双向：伪造旧文档自动跳 1 次、二次刷新不跳、最新文档不跳。
 
 - 2026-12-14 修「刷新后桌面半死/像回退」：core.js 没到→window.Home 缺→clock/widgets/notice 等连环 TypeError，只剩静态壳（时钟 --:--、留言与组件空、版号停在 HTML 写死的旧值）。开屏层补 script/link error 捕获与 appOK 门禁：Home 不在就不放人，给 `?fresh=` 重试；另加独立看门狗兜住开屏层已被移除的情况；hn-ver 置空（单一真相＝notice APP.version）；三入口 ?v= 统一 20261214kg（含 14 个改了文件没 bump 的旧洞）。改 index.html、views/{chat,phone}/index.html；check-site 全绿，CDP 双向对照：正常 v0.1.4 齐全 / 阻断 core.js 停在开屏层并可点重试。
