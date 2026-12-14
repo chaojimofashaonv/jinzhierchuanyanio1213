@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.1', build: '20261216c2', date: '2026-12-16', name: '初雪内测' };
+  const APP = { version: '0.1.2', build: '20261214a', date: '2026-12-14', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -77,6 +77,10 @@
   let checkBtn = null;
   let bodyEl = null;
   let cueEl = null;
+  /* 首次读这版公告（或新版号首次弹出）时强制下滑到底才能关；
+     读到底后解锁。seenVersion 在关闭时写入，所以只锁第一次。 */
+  let needRead = false;
+  let readDone = false;
 
   /* 公告比一屏长时，底部出现一枚小箭头；滚到底自动收起 */
   function paintCue() {
@@ -87,6 +91,25 @@
     const end = !more || bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 6;
     card.classList.toggle('scrollable', more);
     card.classList.toggle('scroll-end', end);
+    /* 用户滚到（或内容不足一屏）＝读完，解除关闭锁 */
+    if (end && needRead && !readDone) {
+      readDone = true;
+      paintLock();
+    }
+  }
+
+  /* 锁定态：× / 开始内测禁用，遮罩和 ESC 关不掉，底部给一行提示 */
+  function paintLock() {
+    if (!layer) return;
+    const card = layer.querySelector('.notice-card');
+    const locked = needRead && !readDone;
+    if (card) card.classList.toggle('locked', locked);
+    const enter = layer.querySelector('[data-nt-enter]');
+    if (enter) enter.disabled = locked;
+    const x = layer.querySelector('.notice-x');
+    if (x) x.disabled = locked;
+    const tip = layer.querySelector('[data-nt-locktip]');
+    if (tip) tip.hidden = !locked;
   }
 
   function noticeHtml() {
@@ -151,6 +174,7 @@
           '<svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg>' +
         '</div>' +
         '<footer class="notice-foot">' +
+          '<p class="notice-locktip" data-nt-locktip hidden>请下滑阅读全文，读完即可关闭</p>' +
           '<button class="notice-enter" type="button" data-nt-enter>开始内测</button>' +
         '</footer>' +
       '</article>';
@@ -220,14 +244,19 @@
   function openNotice() {
     ensureLayer();
     layer.hidden = false;
-    /* 每次打开都从顶部开始；只有发现新版本时才翻到底部的更新区 */
-    if (bodyEl && !hasUpdate) bodyEl.scrollTop = 0;
+    /* 这版公告第一次弹：锁住关闭，读到底才放行 */
+    needRead = beta.seenVersion !== APP.version;
+    readDone = false;
+    /* 每次打开都从顶部开始 */
+    if (bodyEl) bodyEl.scrollTop = 0;
     paintUpdateState();
+    paintLock();
     paintNotes(latest ? latest.notes : DEFAULT_NOTES);
     requestAnimationFrame(paintCue);
     if (!checked && !checking) check(false);
-    /* 有新版本时把公告直接翻到「版号与更新」，提醒和更新按钮都在眼前 */
-    if (hasUpdate) {
+    /* 有新版本时把公告直接翻到「版号与更新」，提醒和更新按钮都在眼前。
+       首次读这版不代滚：强制阅读本来就会把人带到最底部的更新区。 */
+    if (hasUpdate && !needRead) {
       const body = layer.querySelector('.notice-body');
       if (body) requestAnimationFrame(function () { body.scrollTop = body.scrollHeight; });
     }
@@ -235,6 +264,16 @@
 
   function closeNotice() {
     if (!layer || layer.hidden) return;
+    /* 强制阅读：没读完就关不掉，提示行抖一下指路 */
+    if (needRead && !readDone) {
+      const tip = layer.querySelector('[data-nt-locktip]');
+      if (tip) {
+        tip.classList.remove('nudge');
+        void tip.offsetWidth;
+        tip.classList.add('nudge');
+      }
+      return;
+    }
     layer.hidden = true;
     markSeen();
   }
@@ -338,6 +377,11 @@
     saveBeta();
     hideGate(true);
     H.toast('欢迎进入内测');
+    /* 首次进站时未解锁、没预热内部视图。这里先把开屏层重新挡上，
+       等聊天 / 手机视图都加载完（reportBoot → YanioBoot.ready）再放人，
+       否则用户刚进桌面点功能就卡在 iframe 下载上。 */
+    try { if (window.YanioBoot && typeof window.YanioBoot.hold === 'function') window.YanioBoot.hold(); } catch (e) {}
+    try { if (window.YanioShell && typeof window.YanioShell.warm === 'function') window.YanioShell.warm(); } catch (e) {}
     setTimeout(function () {
       busy = false;
       if (go) go.disabled = false;

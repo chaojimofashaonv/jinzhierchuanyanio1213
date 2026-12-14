@@ -1,8 +1,13 @@
 # yanio 协作日志
 
+- 2026-12-14 发版 v0.1.2（build 20261214a）触发更新拉取提醒：version.json 与 notice.js APP 常量同步升 0.1.2，notes 写聊天空白修复；随版提交开屏就绪门禁这一对（index.html+notice.js，前条日志已完成自测）。CDP 验证：解锁后 check 生效，模拟未来 0.1.3 胶囊变「新版/发现新版本」，恢复 0.1.2 后归位；check-site 全绿。
+
+- 2026-12-14 开屏公告首次阅读强制下滑：seenVersion≠当前版号时锁定关闭——×/「开始内测」禁用、遮罩与 ESC 拦截、底部提示行抖动指路；滚到底（或内容不足一屏）解锁；首次阅读跳过程序代滚防卡底。改 home/notice.js、css/home/notice.css；check-site 全绿，CDP 冒烟 13 项（锁定态、ESC/遮罩拦、滚动解锁、seenVersion 写入、二次进站不锁）全过。
+
 - 2026-12-14 彻底移除聊天预置「示例对话」：删 views/chat 静态示例与「恢复示例对话」入口，chat-data 种子改空、去掉假字卡/假星标注入，favorites 不再预置星标；store.js 加一次性清理（seed- id + 纯语料残留），老访客存档自动洗净。改 store/core/favorites/chat-data、三入口 HTML 版本号 20261219b-e；check-site 全绿，CDP 冒烟：首访空态 0 条、发消息正常、残留注入→刷新清空、反向对照真实消息保留。
 
 - 2026-12-14 控制中心「全屏模式」格改快捷开关：点击直接进/退全屏不再跳设置页（手势内先发起全屏再收层）；进入后弹提示窗讲清浏览器限制——切后台自动退全屏、系统顶部栏跟着回来，长期全屏需添加到主屏幕，设置页说明同步补齐。改 home/control.js、index.html 版本号（20261219c）；check-site 全绿，CDP 真实点击冒烟：进全屏+弹窗+关层、再点退出无弹窗、格子状态「已全屏/窗口」切换，全过。
+- 2026-12-14 全站文本输入改 type=search：Chrome Android 键盘上方自动填充白条（密码/卡/地址）只在非 search 输入出现；8 个 js + chat/index.html + 三入口 shell css 加 search 样式兜底、phone base .field 选择器补 search；check-site 全绿。
 - 2026-12-14 修「进站后点功能卡顿」：根因是开屏层只看顶层 load 就放人，聊天/手机两个 iframe 还没加载（线上点聊天到出内容 1195ms）。改数据就绪门禁：开屏层暴露 YanioBoot.ready/data/hold，两个内部视图真 load 完才放人，进度显示「x/2 视图」；首次输口令后 hold 二次挡屏等预热；3s 兜底只掀已点视图不计入就绪，60s 仍兜底。改 index.html、notice.js（版本 bump 20261214a），同步 yanio内测部署。check-site 全绿；慢网购内网实测放人时 2/2 就绪、点聊天 82ms、首次进入 47ms；反向对照（chat 视图挂起）开屏停在 1/2 不放人、解除即放行。
 - 2026-12-14 底栏外框恢复默认打开：非全屏桌面下四枚图标浮在壁纸上太突兀，长圆角玻璃条归来；DEF.dock.frame 改 true，v3 标记把 v2 洗成收起的旧档一次性恢复，之后用户可在桌面美化自由开关；改 home/decor.js、index.html 版本号；check-site 全绿，无头四种存档状态全过。
 - 2026-12-14 顶栏 yanio 字标补隐形触屏热区（伪元素外扩，不改排版），手机点按不易落空；改 css/home/shell.css；check-site 全绿，CDP 触屏边缘点按弹出控制中心 12 格。

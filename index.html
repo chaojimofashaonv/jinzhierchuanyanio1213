@@ -19,7 +19,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 
 <link rel="stylesheet" href="src/css/home/tokens.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/shell.css?v=20261216o">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261214kb">
 <link rel="stylesheet" href="src/css/home/dock.css?v=20261216o">
 <link rel="stylesheet" href="src/css/home/panel.css?v=20261216p">
 <link rel="stylesheet" href="src/css/home/moments.css?v=20261218c">
@@ -39,7 +39,7 @@
 <link rel="stylesheet" href="src/css/home/decor.css?v=20261216o">
 <link rel="stylesheet" href="src/css/home/control.css?v=20261219a">
 <link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/notice.css?v=20261216o">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261214kb">
 <link rel="stylesheet" href="src/css/home/views.css?v=20261216o">
 <link rel="stylesheet" href="src/css/home/mobile.css?v=20261216o">
 <link rel="stylesheet" href="src/css/home/night.css?v=20261216r">
@@ -84,9 +84,11 @@
 </div>
 <script>
 /* 开屏层（口径参考言字卡 BOOT_FILES）：
-   进度 = 页面声明的资源（link/script/img）里已下载完（含失败）的件数 / 总件数，真实不虚报；
+   资源进度 = 页面声明的资源（link/script/img）里已下载完（含失败）的件数 / 总件数，真实不虚报；
+   顶层 load 只代表资源到位，不等于能用——必须等应用侧确认「数据就绪」（两个内部视图预热完）才放人，
+   否则用户一进站点聊天 / 查手机就卡在 iframe 加载上；
    25 秒内只说「正在载入」，超过才说「网络有点慢」；连续 20 秒一件都没下完（真卡死）才给「重新加载」；
-   全部就绪（window load）+ 最短停留 700ms 淡出；60 秒兜底放人，绝不把用户永久挡在门外 */
+   数据就绪 + 最短停留 700ms 淡出；60 秒兜底放人，绝不把用户永久挡在门外 */
 (function(){
   var el = document.getElementById('boot-layer');
   var tip = document.getElementById('boot-tip');
@@ -97,18 +99,46 @@
     if (s && s.night && s.night.on) el.classList.add('night');
   } catch (e) {}
   var t0 = Date.now();
-  var gone = false;
+  var gone = false, released = false;
   var SLOW_MS = 25000, STALL_MS = 20000, CEIL_MS = 60000;
+  var phase = 'res', dataDone = 0, dataTotal = 2;   // res=顶层资源 / data=内部视图数据
+  var ceilTimer = null;
+  function armCeil(){ if (ceilTimer) clearTimeout(ceilTimer); ceilTimer = setTimeout(hide, CEIL_MS); }
   function hide(){
     if (gone) return;
-    gone = true;
+    gone = true; released = true;
+    if (ceilTimer){ clearTimeout(ceilTimer); ceilTimer = null; }
     setTimeout(function(){
+      if (!gone) return;                 // 期间被 hold 重新挡上，取消这次淡出
       el.classList.add('done');
-      setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 560);
+      setTimeout(function(){
+        if (gone && el.parentNode) el.parentNode.removeChild(el);
+      }, 560);
     }, Math.max(0, 700 - (Date.now() - t0)));
   }
-  if (document.readyState === 'complete') hide();
-  else window.addEventListener('load', hide, { once: true });
+  /* 应用侧门禁：
+     ready() 两个内部视图（聊天 / 手机）都加载完才调用，放人进桌面；
+     data()  同步数据阶段进度，让「资源下完了还在等视图」对用户可见；
+     hold()  首次输口令后重新挡屏，等视图预热好再放人（否则点功能卡）。 */
+  function hold(){
+    if (!el.parentNode) document.body.insertBefore(el, document.body.firstChild);
+    gone = false; released = true;
+    el.classList.remove('done', 'slow');
+    phase = 'data'; dataDone = 0; dataTotal = 2;
+    lastDone = -1; lastMove = Date.now(); offered = false;
+    t0 = Date.now();
+    paint();
+    armCeil();
+  }
+  window.YanioBoot = {
+    ready: hide,
+    hold: hold,
+    data: function(done, total){
+      if (gone) return;
+      phase = 'data'; dataDone = done || 0; dataTotal = total || 2;
+      paint();
+    }
+  };
 
   var lastDone = -1, lastMove = Date.now(), offered = false;
   function offerReload(text){
@@ -120,18 +150,29 @@
   }
   function paint(){
     if (gone) return;
-    var tags, entries;
-    try { tags = document.querySelectorAll('link[href],script[src],img[src]'); entries = performance.getEntriesByType('resource') || []; }
-    catch (e) { return; }
-    var total = tags.length;
-    if (!total) return;
-    var done = 0;
-    for (var i = 0; i < total; i++){
-      var h = tags[i].href || tags[i].src;
-      if (!h || h.slice(0,5) === 'data:' || h.slice(0,5) === 'blob:'){ done++; continue; }
-      var abs; try { abs = new URL(h, location.href).href; } catch (e) { done++; continue; }
-      for (var k = 0; k < entries.length; k++){
-        if (entries[k].name === abs){ done++; break; }
+    var done, total, unit;
+    if (phase === 'data'){
+      /* 数据阶段：等两个内部视图（聊天 / 手机）加载完，才算真正可用 */
+      done = dataDone; total = dataTotal; unit = '视图';
+    } else {
+      var tags, entries;
+      try { tags = document.querySelectorAll('link[href],script[src],img[src]'); entries = performance.getEntriesByType('resource') || []; }
+      catch (e) { return; }
+      total = tags.length;
+      if (!total) return;
+      done = 0; unit = '件';
+      for (var i = 0; i < total; i++){
+        var h = tags[i].href || tags[i].src;
+        if (!h || h.slice(0,5) === 'data:' || h.slice(0,5) === 'blob:'){ done++; continue; }
+        var abs; try { abs = new URL(h, location.href).href; } catch (e) { done++; continue; }
+        for (var k = 0; k < entries.length; k++){
+          if (entries[k].name === abs){ done++; break; }
+        }
+      }
+      /* 顶层资源齐了：切到数据阶段，等应用侧确认视图就绪；不再自己 hide */
+      if (done >= total && phase === 'res'){
+        phase = 'data';
+        done = dataDone; total = dataTotal; unit = '视图';
       }
     }
     if (done !== lastDone){ lastDone = done; lastMove = Date.now(); }
@@ -139,21 +180,20 @@
     if (!bar.classList.contains('det')) bar.classList.add('det');
     fill.style.width = pct + '%';
     var ms = Date.now() - t0;
-    if (done >= total) tip.textContent = '载入完成 · 共 ' + total + ' 件';
-    else if (ms > SLOW_MS) tip.textContent = '还在载入 ' + pct + '%（网络有点慢，' + done + '/' + total + ' 件）';
-    else tip.textContent = '正在载入 ' + pct + '%（' + done + '/' + total + ' 件）';
+    if (done >= total){
+      tip.textContent = (phase === 'data' ? '数据就绪' : '载入完成') + ' · 共 ' + total + ' ' + unit;
+    }
+    else if (ms > SLOW_MS) tip.textContent = '还在载入 ' + pct + '%（网络有点慢，' + done + '/' + total + ' ' + unit + '）';
+    else tip.textContent = '正在载入 ' + pct + '%（' + done + '/' + total + ' ' + unit + '）';
     /* 真卡死：连续 20 秒一件都没下完，才请用户刷新；弱网慢但在动不算 */
     if (done < total && Date.now() - lastMove >= STALL_MS){
-      offerReload('载入没完成（' + done + '/' + total + ' 件）· 网络慢或断了 · 点这里重新加载');
+      offerReload('载入没完成（' + done + '/' + total + ' ' + unit + '）· 网络慢或断了 · 点这里重新加载');
     }
   }
-  var iv = setInterval(function(){
-    if (gone){ clearInterval(iv); return; }
-    paint();
-  }, 300);
+  setInterval(paint, 300);   // 常驻：hold 后继续刷新进度，gone 时 paint 自己跳过
   paint();
   /* 60 秒兜底放人（言字卡同款思路）：再慢也不把人永久挡在门外 */
-  setTimeout(hide, CEIL_MS);
+  armCeil();
 })();
 </script>
 
@@ -182,7 +222,7 @@
   <div class="home-ui">
     <div class="home-top">
       <span class="home-left">
-        <span class="home-brand">yanio</span>
+        <button class="home-brand" id="home-brand" type="button" aria-label="打开控制中心">yanio</button>
         <button class="home-notice" id="home-notice" type="button" aria-label="查看内测公告">
           <i class="hn-dot" aria-hidden="true"></i>
           <span class="hn-label" id="hn-label">内测公告</span>
@@ -313,7 +353,7 @@
 <script src="src/shared/config.js?v=20261216o"></script>
 <script src="src/shared/util.js?v=20261216r"></script>
 <script src="src/shared/linkcard.js?v=20261216o"></script>
-<script src="src/shared/store.js?v=20261216o"></script>
+<script src="src/shared/store.js?v=20261219b"></script>
 <script src="src/shared/materials.js?v=20261216t"></script>
 <script src="src/shared/reply.js?v=20261219a"></script>
 <script src="src/shared/moments-config.js?v=20261216o"></script>
@@ -324,22 +364,22 @@
 <script src="src/home/relay.js?v=20261217b"></script>
 <script src="src/home/clock.js?v=20261216o"></script>
 <script src="src/home/widgets.js?v=20261216o"></script>
-<script src="src/home/decor.js?v=20261216o"></script>
-<script src="src/home/control.js?v=20261219b"></script>
-<script src="src/home/lockscreen.js?v=20261216o"></script>
+<script src="src/home/decor.js?v=20261214kb"></script>
+<script src="src/home/control.js?v=20261219d"></script>
+<script src="src/home/lockscreen.js?v=20261214kb"></script>
 <script src="src/home/moments.js?v=20261214w"></script>
-<script src="src/home/cards.js?v=20261216q"></script>
+<script src="src/home/cards.js?v=20261214kb"></script>
 <script src="src/home/favorites.js?v=20261217a"></script>
-<script src="src/home/album.js?v=20261216p"></script>
+<script src="src/home/album.js?v=20261214kb"></script>
 <script src="src/home/data.js?v=20261216o"></script>
 <script src="src/home/storage.js?v=20261216o"></script>
-<script src="src/home/settings.js?v=20261219b"></script>
-<script src="src/home/calls.js?v=20261218c"></script>
-<script src="src/home/sms.js?v=20261219a"></script>
-<script src="src/home/browser.js?v=20261216o"></script>
-<script src="src/home/camera.js?v=20261219b"></script>
-<script src="src/home/toast.js?v=20261217a"></script>
-<script src="src/home/notice.js?v=20261216p"></script>
+<script src="src/home/settings.js?v=20261214kb"></script>
+<script src="src/home/calls.js?v=20261214kb"></script>
+<script src="src/home/sms.js?v=20261214kb"></script>
+<script src="src/home/browser.js?v=20261214kb"></script>
+<script src="src/home/camera.js?v=20261214kb"></script>
+<script src="src/home/toast.js?v=20261214kb"></script>
+<script src="src/home/notice.js?v=20261214kb"></script>
 <script src="src/home/back.js?v=20261216o"></script>
 <script src="src/shared/mobile.js?v=20261216o"></script>
 
@@ -352,6 +392,8 @@
   var vp = document.getElementById('view-phone');
   var cf = document.getElementById('chat-frame');
   var pf = document.getElementById('phone-frame');
+  var CHAT_SRC = 'views/chat/index.html?v=20261218g';
+  var PHONE_SRC = 'views/phone/index.html?v=20261217b';
   var loaded = {};   // src 是否已经设置过
   var ready = {};    // iframe 是否已经加载完成
   var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开
@@ -365,6 +407,19 @@
     try { frame.contentWindow.postMessage('yanio:shown', '*'); } catch(e) {}
   }
 
+  /* 数据就绪门禁：聊天 / 手机两个内部视图都 load 完，才算「可用」。
+     进度回报给开屏层，全部就绪才让开屏层淡出，杜绝进站后点按钮卡在下载。 */
+  var VIEWS = ['chat', 'phone'];
+  function viewsDone(){ return (ready.chat ? 1 : 0) + (ready.phone ? 1 : 0); }
+  function reportBoot(){
+    try {
+      if (window.YanioBoot && typeof window.YanioBoot.data === 'function')
+        window.YanioBoot.data(viewsDone(), VIEWS.length);
+      if (viewsDone() >= VIEWS.length && typeof window.YanioBoot.ready === 'function')
+        window.YanioBoot.ready();
+    } catch(e) {}
+  }
+
   /* 首次打开时等 iframe 真正 load 完再显示。
      先显示会露出一块还没画内容的 iframe，看起来就像闪屏。 */
   function openFrame(kind, box, frame, src){
@@ -374,30 +429,54 @@
       frame.addEventListener('load', function(){
         ready[kind] = 1;
         if(want === kind) reveal(box, frame);
+        reportBoot();
       }, { once: true });
       frame.src = src;
-      /* 兜底：极端情况下 load 不触发，也别让用户停在桌面上没反应 */
+      /* 兜底：极端情况下 load 不触发，用户已点了这个视图就先掀开，
+         但不计入「数据就绪」——门禁只认真正的 load，宁可开屏多等也别放人后卡。
+         整体还有开屏层 60 秒兜底，不会永久挡死。 */
       setTimeout(function(){
-        if(!ready[kind] && want === kind){ ready[kind] = 1; reveal(box, frame); }
+        if(!ready[kind] && want === kind) reveal(box, frame);
       }, 3000);
     }
     /* 已经在加载中：交给上面的 load 回调，不先掀开 */
   }
+
+  /* 进站预热：后台把两个内部视图的 iframe 设上 src，让它们下载并初始化；
+     用户第一次点聊天 / 查手机时 ready 已是 1，直接秒开。
+     只在已过口令门时预热，避免给没解锁的人白送站内内容。
+     warm 由 unlock 后 / 已解锁开屏时驱动，就绪后 reportBoot 放人。 */
+  function warm(){
+    var ok = false;
+    try { ok = !!(JSON.parse(localStorage.getItem('yanio.beta.v1') || '{}').unlocked); } catch(e) {}
+    if (!ok) {
+      /* 未解锁：没有站内内容可等，别挡着开屏层显示口令门 */
+      try { if (window.YanioBoot && typeof window.YanioBoot.ready === 'function') window.YanioBoot.ready(); } catch(e) {}
+      return;
+    }
+    openFrame('chat', vc, cf, CHAT_SRC);
+    openFrame('phone', vp, pf, PHONE_SRC);
+    reportBoot();   // 可能此前已加载完
+  }
+  if (document.readyState === 'complete') setTimeout(warm, 0);
+  else window.addEventListener('load', function(){ setTimeout(warm, 0); }, { once: true });
 
   window.YanioShell = {
     open: function(kind){
       hide();
       want = kind;
       if(kind === 'chat'){
-        openFrame('chat', vc, cf, 'views/chat/index.html?v=20261218g');
+        openFrame('chat', vc, cf, CHAT_SRC);
       } else if(kind === 'phone'){
         try {
           if(pf.contentWindow && pf.contentWindow.Y && pf.contentWindow.Y.materials) pf.contentWindow.Y.materials.invalidate();
         } catch(e) {}
-        openFrame('phone', vp, pf, 'views/phone/index.html?v=20261217b');
+        openFrame('phone', vp, pf, PHONE_SRC);
       }
     },
     home: home,
+    /* 给 notice.js 解锁后调用：口令刚过、load 已经完了的话，这时才补预热 */
+    warm: warm,
     /* 聊天 / 短信 / 私信里的链接卡：回到桌面，再用站内浏览器打开这个网址 */
     openUrl: function(url){
       home();
