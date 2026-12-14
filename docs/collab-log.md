@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-14 统一 emoji 字号：输入框发的走 `makeMine`（无引用时直接 `textContent=`），从不判纯表情，只有表情面板 / 联系人那种 `kind:'emoji'` 才是 27px。新增 `isEmojiOnly()`（只认 Extended_Pictographic，数字字母不放行），`makeMine` 与 `textInner` 同判；实测 😊 / 🌙🌙🌙 / 👍🏻 / 🥺 / 😭😭 全部 27px，「好的😊」「12345」仍 15px。改 `src/chat/core.js`，build j。
+
 - 2026-12-14 修表情包被裁成方图：sticker 的 img 原先 `max-width:100%` 与父宽互相依赖，部分内核会解成方框+cover；上限直接写死 150、圆角交给图片自己、解码后写 aspect-ratio，旧记录识别补 mref 名比对。改 chat/core.js、css/chat/messages.css，build h；check-site 全绿，390 宽四种比例实测全等比，反向对照（方框+cover）能复现裁切。
 
 - 2026-12-14 修顶栏「正在输入」时状态整行消失：根因是 messages.css 无作用域 `.typing{display:none}` 打中 #status，setStatus 也重写 innerHTML 删掉心情。气泡规则收窄到 `.chat .typing`；顶栏输入期间完全保持原样（文字/颜色/心情都不动），st-typing 只作标记；补上昵称回复中途关闭时漏的 setStatus。check-site 新增 typing 作用域哨兵（反向对照必红），CDP 采样 idle 75×13、typing 全程不变、结束后仍原状态。改 chat/{core,status}.js、css/chat/{messages,night,topbar,settings}.css，build 20261214i。

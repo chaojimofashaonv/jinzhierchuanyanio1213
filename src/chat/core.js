@@ -609,6 +609,8 @@
       body.textContent = text;
       bubble.appendChild(body);
     }else{
+      /* 整条只有表情：和联系人那边（makeMsg → textInner）判同一套，字号才对得上 */
+      if(isEmojiOnly(text)) bubble.classList.add('emoji-only');
       bubble.textContent = text;
     }
     decorateLink(article, text);
@@ -665,10 +667,25 @@
       quote = '<div class="msg-quote"><b>' + escHtml(quoteName(item.quote)) + '</b>' +
         '<span>' + escHtml(item.quote.text) + '</span></div>';
     }
-    return '<div class="bubble">' + quote +
+    /* 整条只有表情：和表情面板发出的走同一档字号；带引用 / 带颜文字时保持普通气泡 */
+    var pureEmoji = !quote && !item.kao && isEmojiOnly(item.text);
+    return '<div class="bubble' + (pureEmoji ? ' emoji-only' : '') + '">' + quote +
       '<span class="txt">' + escHtml(item.text) + '</span>' +
       (item.kao ? '<span class="kao">' + escHtml(item.kao) + '</span>' : '') +
     '</div>';
+  }
+
+  /* 整条只有一个 / 几个表情时，和表情面板发出去的用同一档字号（27px）。
+     以前只有「表情面板」发的是 kind:'emoji'，输入框里打出来的表情是 kind:'text'，
+     走普通气泡的 15px —— 于是同一个人发的表情，两边一大一小。
+     判定只认 Extended_Pictographic（附肤色 / ZWJ / 变体符 / 键帽），
+     数字和字母不放行，「12345」这种不会被撑成大字号。 */
+  const EMOJI_ONLY_RE = /^[\p{Extended_Pictographic}\u200D\uFE0F\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]+$/u;
+  function isEmojiOnly(text){
+    const t = String(text || '').replace(/\s+/g, '');
+    if(!t || t.length > 24) return false;
+    if(!EMOJI_ONLY_RE.test(t)) return false;
+    return /\p{Extended_Pictographic}/u.test(t);
   }
 
   /* 表情包：图片解码后把原始比例写进 aspect-ratio。
