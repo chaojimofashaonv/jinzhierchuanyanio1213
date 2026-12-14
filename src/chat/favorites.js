@@ -143,15 +143,7 @@
     idx++;
   });
 
-  /* 第一次打开时给几条示例星标，之后完全按用户自己的来 */
-  var hasAny = msgs.some(function(m){ return m.taFav; });
-  if(!hasAny){
-    var mine = msgs.filter(function(m){ return m.from === 'me' && m.kind === 'text' && m.text; });
-    var own = msgs.filter(function(m){ return m.from === 'ta' && m.kind === 'text' && m.text; });
-    if(mine[0]) mine[0].taFav = mine[0].at + 2000;
-    if(mine[1]) mine[1].taFav = mine[1].at + 3000;
-    if(own[1]) own[1].taFav = own[1].at + 4000;
-  }
+  /* 星标完全由 TA 自己的行为产生，不再预置任何示例星标 */
 
   data.v = data.v || 1;
   data.profile = data.profile || {};

@@ -1634,7 +1634,7 @@
   function clearChat(){
     showChatEmpty();
     localStorage.setItem('yanio.chat.cleared.v1', '1');
-    /* 会话本身清空（含相机照片）；「恢复示例对话」重新载入时由静态示例重新长出 */
+    /* 会话本身清空（含相机照片） */
     try {
       var d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
       if(d && Array.isArray(d.messages)){
@@ -2000,8 +2000,11 @@
   }
 
   /* 进页面：存储里有记录就按记录分页渲染（含相机照片、网页卡）。
-     没有记录时才保留 HTML 里的示例对话；清空过则显示空状态。 */
+     没有记录（含首次访问和清空过）一律显示空状态。 */
   function hydrateChat(){
+    /* 触发共享层的一次性示例残留清理（readChatDoc 直读 localStorage，不走 S.chat）；
+       老访客存储里已经写进去的示例对话在这里被清掉 */
+    try { const ps = parentStore(); if(ps && ps.chat) ps.chat(); } catch(e) {}
     const doc = readChatDoc();
     chatList = doc && Array.isArray(doc.messages)
       ? doc.messages.filter(function(m){ return m && m.id; }).sort(byAt)
@@ -2013,7 +2016,8 @@
       if(t > lastTaAt) lastTaAt = t;
     });
     if(!chatList.length){
-      if(localStorage.getItem(CLEARED_KEY) === '1') showChatEmpty();
+      /* 首次访问也是空状态：不再有任何预置的示例消息 */
+      showChatEmpty();
       return;
     }
 
@@ -2061,12 +2065,9 @@
     const b = e.target.closest('[data-chat-act]');
     if(!b) return;
     if(b.dataset.chatAct === 'clear'){
-      window.Y.util.confirm('清空聊天', '清空聊天？示例对话会一起清掉。', '清空').then(function(ok){
+      window.Y.util.confirm('清空聊天', '清空聊天？聊天内容会一起清掉。', '清空').then(function(ok){
         if(ok) clearChat();
       });
-    } else {
-      localStorage.removeItem('yanio.chat.cleared.v1');
-      location.reload();
     }
   });
   document.addEventListener('click', function(e){

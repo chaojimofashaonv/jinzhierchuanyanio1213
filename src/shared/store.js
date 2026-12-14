@@ -38,9 +38,55 @@
 
   S.keys = K;
 
-  /* ---------- 聊天 ---------- */
+  /* ---------- 聊天 ----------
+     附带一次性清理：历史版本会在首次访问时预置「示例对话」并写进存储
+     （旧聊天页 DOM 采集的消息 id 以 seed- 开头；TA 手机种子是完整一段示例文本）。
+     读取时顺手清掉，保证没聊过的会话一定是空白的；只跑一次（meta.seedPurged 记账）。 */
+  let chatSeedChecked = false;
+  const SEED_CORPUS = new Set([
+    /* 旧聊天页静态示例 */
+    'ta|text|今天好忙，总算坐下来了', 'me|text|辛苦啦，晚饭吃了吗？',
+    'ta|card|把今天记下来，一天一页。', 'me|text|这句刚好配今天。',
+    'ta|text|收进收藏里了。', 'ta|text|下午出门一趟，要带什么吗？',
+    'me|text|一盒牛奶就好，谢谢～', 'ta|text|记下了，出门前叫你。',
+    'me|text|周五的电影票订好了 座位在倒数第三排', 'ta|voice|[语音] 0:23',
+    'me|text|听完了，讲得挺清楚。',
+    /* TA 手机种子对话 */
+    'ta|text|今天过得怎么样？', 'me|text|还行，就是有点累',
+    'ta|text|吃饭了吗', 'me|text|还没，随便对付一下',
+    'ta|text|那不行。楼下那家还开着吗', 'me|text|应该开着',
+    'ta|text|去吃点热的，别又只喝咖啡', 'me|text|知道啦',
+    'ta|sticker|🐈', 'ta|pic|路过一家店，看到这个', 'me|text|好看',
+    'ta|text|猜你会喜欢', 'me|text|你怎么知道', 'ta|text|你上次说过类似的话',
+    'me|text|今天有点累', 'ta|text|那就早点休息，别硬撑', 'me|text|你也是',
+    'ta|voice|晚安，明天见', 'me|sticker|🌙', 'ta|text|我把手机放远一点了',
+    'ta|text|醒了没', 'me|text|刚醒', 'ta|text|今天降温，出门加件衣服',
+    'me|text|你那边呢', 'ta|text|我这边还好，就是风有点大',
+    'ta|pic|刚看到的天', 'ta|text|发给你看看'
+  ]);
+
+  function purgeSeedChat(d) {
+    chatSeedChecked = true;
+    if (!d || !Array.isArray(d.messages) || !d.messages.length) return d;
+    if (d.meta && d.meta.seedPurged) return d;
+    const kept = d.messages.filter((m) => m && m.id && !/^seed-/.test(String(m.id)));
+    /* 剩余消息全部命中示例语料（TA 手机种子）也整段清掉；
+       只要有一条不像示例（用户真聊过 / 带图带语音）就保守保留 */
+    const corpusOnly = kept.length > 0 && kept.every((m) =>
+      SEED_CORPUS.has((m.from || 'ta') + '|' + (m.kind || 'text') + '|' + String(m.text || '')));
+    if (kept.length !== d.messages.length || corpusOnly) {
+      if (corpusOnly) kept.length = 0;
+      d.messages = kept;
+      d.meta = d.meta || {};
+      d.meta.seedPurged = true;
+      S.save(K.chat, d);
+    }
+    return d;
+  }
+
   S.chat = function () {
-    return S.load(K.chat, null);
+    const d = S.load(K.chat, null);
+    return chatSeedChecked ? d : purgeSeedChat(d);
   };
   S.saveChat = function (data) {
     return S.save(K.chat, data);
