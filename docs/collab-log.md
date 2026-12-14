@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-14 修「刷新后桌面半死/像回退」：core.js 没到→window.Home 缺→clock/widgets/notice 等连环 TypeError，只剩静态壳（时钟 --:--、留言与组件空、版号停在 HTML 写死的旧值）。开屏层补 script/link error 捕获与 appOK 门禁：Home 不在就不放人，给 `?fresh=` 重试；另加独立看门狗兜住开屏层已被移除的情况；hn-ver 置空（单一真相＝notice APP.version）；三入口 ?v= 统一 20261214kg（含 14 个改了文件没 bump 的旧洞）。改 index.html、views/{chat,phone}/index.html；check-site 全绿，CDP 双向对照：正常 v0.1.4 齐全 / 阻断 core.js 停在开屏层并可点重试。
+
 - 2026-12-14 弱网强制拉最新版：公告「版号与更新」加「强制拉取」+说明行；version.json 取版号加 AbortController 超时与重试（手动 4.5s×1 / 自动 6s×2），失败引导强拉；强制拉取 4s 内必跳 `?v=构建&fresh=时间戳` 绕缓存，回来 toast「已更新·当前构建」。改 home/notice.js、notice.css、index.html（notice ?v=…kd）、version.json v0.1.4；check-site 全绿，CDP 实测正常/500 两路跳转与按钮排版。
 
 - 2026-12-14 聊天心率去掉两侧「·」点：attachHr 只插心率节点、不再插 .sep（组内只显心率时不再剩两个孤点）。改 chat/core.js；check-site 全绿。
