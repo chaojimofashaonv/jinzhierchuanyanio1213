@@ -1,4 +1,10 @@
 # yanio 协作日志
+- 2026-12-14 聊天顶栏默认实心不透消息（92→100），输入栏默认去白雾垫层（92→0）；美化滑杆保留，旧档 92 一次性迁移。改 chat/settings.js、css/chat/{topbar,composer}.css、chat/index.html 版本 20261214ma；check-site 全绿，CDP 验旧档迁移/自调保留/夜间模式。
+
+
+- 2026-12-14 桌面今日留言可点重抽：点落款「××的今日留言」即换一批（重抽计数进种子，存 `yanio.glass.home.v1` widgets.noteReroll，跨天归零），带轻淡入与悬停提亮。改 home/widgets.js、css/home/widgets.css、night.css；check-site 全绿。
+
+- 2026-12-14 全屏提示弹窗改版：去掉红字段间两个断行逗号（改为「。手机系统……限制而非网站的问题」）；加「不再提醒」持久开关（`yanio.system.v1` 新增 `full.tipOff`，DEF+load 迁移补空），设置页说明同步改口径。改 home/control.js、index.html 版本号（20261219d）；check-site 全绿，CDP 冒烟：文案/双按钮/点击持久化/再进不弹/清标记刷新后再弹，ALL PASS。
 
 - 2026-12-14 发版 v0.1.2（build 20261214a）触发更新拉取提醒：version.json 与 notice.js APP 常量同步升 0.1.2，notes 写聊天空白修复；随版提交开屏就绪门禁这一对（index.html+notice.js，前条日志已完成自测）。CDP 验证：解锁后 check 生效，模拟未来 0.1.3 胶囊变「新版/发现新版本」，恢复 0.1.2 后归位；check-site 全绿。
 

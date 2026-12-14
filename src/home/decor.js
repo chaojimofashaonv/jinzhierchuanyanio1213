@@ -29,9 +29,9 @@
     icon: { tint: '', op: '', fg: '' },
     text: { color: '' },
     card: { weather: '', cal: '', scrim: 44, op: '' },
-    /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关；外框默认收掉（2026-12-16 起无框为默认）。
+    /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关；外框默认打开（长圆角玻璃条，把四枚图标框成一个导航栏）。
        size 为空＝与上方宫格同款 58px，有值＝按百分比缩放（走 --dock-scale）。 */
-    dock: { label: false, frame: false, tile: true, size: '', v2: false },
+    dock: { label: false, frame: true, tile: true, size: '', v2: false, v3: false },
     icons: {}
   };
 
@@ -108,17 +108,18 @@
     d.card.cal = typeof c.cal === 'string' ? c.cal : '';
     d.card.scrim = num(c.scrim, 44, 0, 90);
     d.card.op = (c.op === '' || c.op == null) ? '' : num(c.op, 100, 0, 100);
-    /* 底栏：名字默认收起来；外框长条默认收掉。旧档里 frame:true 是旧版默认
-       整档写回的，分不出是不是主动开的——用 v2 标记一次性洗成收起，
-       标记写回后以存档为准（在美化里开过就保持开）。 */
+    /* 底栏：名字默认收起来；外框长条默认打开（2026-12-14 起恢复长条外框为默认）。
+       旧档被 v2 一次性洗成收起，分不出是不是主动关的——用 v3 标记再一次性
+       洗成打开；标记写回后以存档为准（在美化里关过就保持关）。 */
     const dk = src.dock || {};
     d.dock.label = dk.label === true;
-    if (dk.v2 === true) {
+    if (dk.v3 === true) {
       d.dock.frame = dk.frame === true;
     } else {
-      d.dock.frame = false;
+      d.dock.frame = true;
     }
     d.dock.v2 = true;
+    d.dock.v3 = true;
     d.dock.tile = dk.tile !== false;
     d.dock.size = (dk.size === '' || dk.size == null) ? '' : num(dk.size, 100, 60, 150);
     if (src.icons && typeof src.icons === 'object') {
@@ -382,7 +383,7 @@
           }).join('') +
         '</div>' +
         '<div class="dc-pick-row">' +
-          '<input class="dc-pick-hex" id="dc-pick-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
+          '<input type="search" class="dc-pick-hex" id="dc-pick-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
           '<button type="button" class="dc-btn" data-dcapply>确定</button>' +
         '</div>' +
       '</div>';
@@ -562,7 +563,7 @@
       '<p class="dc-note">点一个图标换成自己的图片，会自动正方形裁切；右上角 × 恢复默认。Dock 里的四个应用也能换。</p>' +
       '<div class="dc-kicker">底栏</div>' +
       '<div class="dc-group">' +
-        toggleRow('dock.frame', '外框长条', '默认收掉，四枚图标直接浮在壁纸上；打开恢复图标底下那条长圆角') +
+        toggleRow('dock.frame', '外框长条', '默认打开，四枚图标坐在长圆角玻璃条里；关掉则直接浮在壁纸上') +
         toggleRow('dock.tile', '白方块', '关掉只留线描图标，没有方块底') +
         toggleRow('dock.label', '图标名字', '方块下面那行「通话 · 短信 …」') +
         slider('dock.size', '图标大小', 60, 150, '%', 100) +
