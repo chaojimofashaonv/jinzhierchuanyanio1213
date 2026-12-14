@@ -42,3 +42,21 @@ body{
 }
 button{font-family:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 svg{display:block}
+
+/* ---------------- 轻提示（toast-root 给共享 util 的 toast 用） ---------------- */
+#toast-root{
+  position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:170;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  pointer-events:none;width:max-content;max-width:86vw;
+}
+#toast-root .toast{
+  padding:9px 16px;border-radius:999px;
+  background:rgba(38,36,31,.92);color:#fff;
+  font-size:12.5px;letter-spacing:.02em;
+  box-shadow:0 12px 30px -16px rgba(0,0,0,.5);
+  animation:chatToastIn .24s ease both;
+}
+#toast-root .toast.out{animation:chatToastOut .22s ease both}
+@keyframes chatToastIn{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+@keyframes chatToastOut{to{transform:translateY(4px);opacity:0}}

@@ -31,13 +31,6 @@
   }
   .device-btn{display:none}
   .phone-screen{border-radius:0}
-  .island{top:9px}
-  /* 回桌面键让开状态栏，别压在「已锁定」上 */
-  .yanio-home-btn{
-    top:calc(52px + var(--safe-t));
-    right:calc(12px + env(safe-area-inset-right,0px));
-    width:34px;height:34px;
-  }
   /* 横过来只有 390 高：锁屏和桌面都允许纵向滚，底部按钮才够得着 */
   .lock,.home-wrap{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   .lock{padding:10px 18px calc(18px + var(--safe-b))}
@@ -53,4 +46,9 @@
     padding-left:env(safe-area-inset-left,0px);
     padding-right:env(safe-area-inset-right,0px);
   }
+}
+
+/* 应用内长列表：真机统一惯性滚动，内层滚到底不带着整机回弹 */
+@media (hover:none),(pointer:coarse){
+  .psms-log,.pcalls-scroll,.px-feed,.phone-body{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 }

@@ -8,8 +8,22 @@ window.Y = window.Y || {};
   const KEY = 'yanio.reply.v1';
   const SYMS = ['，', '。', '！', '？', '……', '——', ' ', '\n'];
 
+  /* 聊天 / 短信 / 动态私信可以各走各的回复节奏；默认统一。 */
+  const CHANNELS = [
+    { id: 'chat', name: '聊天', hint: '聊天视图' },
+    { id: 'sms', name: '短信', hint: '桌面短信' },
+    { id: 'dm', name: '私信', hint: '动态私信' }
+  ];
+
   const DEFAULTS = {
-    pace: { min: 2, max: 10, bubbles: 3 },
+    pace: { min: 1, max: 40, bubbles: 2 },
+    channels: {
+      mode: 'unified',
+      seeded: false,
+      chat: { min: 1, max: 40, bubbles: 2 },
+      sms: { min: 1, max: 40, bubbles: 2 },
+      dm: { min: 1, max: 40, bubbles: 2 }
+    },
     name: { on: true, mode: 'fast' },
     rn: { on: true, pct: 20, tipOn: true, tipPct: 35 },
     multi: { on: true, pct: 38, min: 2, max: 5, rand: true, syms: ['，', '。', '！', '？', '……', '——'] },
@@ -17,7 +31,9 @@ window.Y = window.Y || {};
     media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8 },
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
-    recall: { on: true, pct: 25, refixPct: 35 }
+    recall: { on: true, pct: 25, refixPct: 35 },
+    /* TA 偷偷拿我的手机发消息：字卡 / 我说过的话 / 转发现成消息 */
+    steal: { on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true }
   };
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -28,61 +44,114 @@ window.Y = window.Y || {};
   }
   function bool(v, def) { return v == null ? !!def : !!v; }
 
+  function obj(v) { return (v && typeof v === 'object') ? v : {}; }
+
+  /* ---------- 单项归一化：def 是兜底（统一值或出厂默认），src 里存过就用自己的 ---------- */
+  function normPace(src, def) {
+    const o = obj(src);
+    const out = { min: num(o.min, def.min, 1, 600) };
+    out.max = num(o.max, def.max, out.min, 600);
+    out.bubbles = num(o.bubbles, def.bubbles, 1, 5);
+    return out;
+  }
+  function normName(src, def) {
+    const o = obj(src);
+    return { on: bool(o.on, def.on), mode: o.mode === 'normal' ? 'normal' : 'fast' };
+  }
+  function normRn(src, def) {
+    const o = obj(src);
+    return {
+      on: bool(o.on, def.on),
+      pct: num(o.pct, def.pct, 0, 100),
+      tipOn: bool(o.tipOn, def.tipOn),
+      tipPct: num(o.tipPct, def.tipPct, 0, 100)
+    };
+  }
+  function normOnPct(src, def) {
+    const o = obj(src);
+    return { on: bool(o.on, def.on), pct: num(o.pct, def.pct, 0, 100) };
+  }
+  function normMulti(src, def) {
+    const o = obj(src);
+    const out = {
+      on: bool(o.on, def.on),
+      pct: num(o.pct, def.pct, 0, 100),
+      min: num(o.min, def.min, 2, 10),
+      rand: bool(o.rand, def.rand)
+    };
+    out.max = num(o.max, def.max, out.min, 10);
+    const syms = Array.isArray(o.syms)
+      ? o.syms.filter((s) => SYMS.indexOf(s) >= 0)
+      : (def.syms || []).slice();
+    out.syms = syms.length ? syms : [' '];
+    return out;
+  }
+  function normMedia(src, def) {
+    const o = obj(src);
+    return {
+      on: bool(o.on, def.on),
+      sticker: num(o.sticker, def.sticker, 0, 100),
+      image: num(o.image, def.image, 0, 100),
+      voice: num(o.voice, def.voice, 0, 100),
+      emoji: num(o.emoji, def.emoji, 0, 100)
+    };
+  }
+  function normQuote(src, def) {
+    const o = obj(src);
+    return { on: bool(o.on, def.on), pct: num(o.pct, def.pct, 0, 100), selfPct: num(o.selfPct, def.selfPct, 0, 100) };
+  }
+  function normRecall(src, def) {
+    const o = obj(src);
+    return { on: bool(o.on, def.on), pct: num(o.pct, def.pct, 0, 100), refixPct: num(o.refixPct, def.refixPct, 0, 100) };
+  }
+  function normSteal(src, def) {
+    const o = obj(src);
+    return {
+      on: bool(o.on, def.on),
+      pct: num(o.pct, def.pct, 0, 100),
+      cool: num(o.cool, def.cool, 1, 720),
+      cards: bool(o.cards, def.cards),
+      mine: bool(o.mine, def.mine),
+      fwd: bool(o.fwd, def.fwd)
+    };
+  }
+
+  /* 一套完整回复配置（节奏 + 回不回 + 怎么说话 + 余韵）；统一值和每个渠道都用这个形状 */
+  function normBody(src, def) {
+    const o = obj(src);
+    return {
+      pace: normPace(o.pace, def.pace),
+      name: normName(o.name, def.name),
+      rn: normRn(o.rn, def.rn),
+      poke: normOnPct(o.poke, def.poke),
+      multi: normMulti(o.multi, def.multi),
+      media: normMedia(o.media, def.media),
+      kao: normOnPct(o.kao, def.kao),
+      quote: normQuote(o.quote, def.quote),
+      recall: normRecall(o.recall, def.recall)
+    };
+  }
+
   function normalize(raw) {
     const d = DEFAULTS;
-    const o = (raw && typeof raw === 'object') ? raw : {};
-    const out = clone(d);
-    const p = o.pace || {};
-    out.pace.min = num(p.min, d.pace.min, 1, 600);
-    out.pace.max = num(p.max, d.pace.max, out.pace.min, 600);
-    out.pace.bubbles = num(p.bubbles, d.pace.bubbles, 1, 5);
+    const o = obj(raw);
+    const out = normBody(o, d);
 
-    const n = o.name || {};
-    out.name.on = bool(n.on, d.name.on);
-    out.name.mode = n.mode === 'normal' ? 'normal' : 'fast';
+    /* 分开模式：渠道缺的字段先跟随统一值，用户改过就各自保留（老数据自动补齐整套）。
+       老版本渠道是扁平的 {min,max,bubbles}，映射成 {pace:{...}} 再归一化。 */
+    const ch = obj(o.channels);
+    out.channels = {
+      mode: ch.mode === 'split' ? 'split' : 'unified',
+      seeded: bool(ch.seeded, d.channels.seeded)
+    };
+    CHANNELS.forEach(function (item) {
+      const src = obj(ch[item.id]);
+      const legacy = (src.min != null || src.max != null || src.bubbles != null)
+        ? { pace: src } : src;
+      out.channels[item.id] = normBody(legacy, out);
+    });
 
-    const rn = o.rn || {};
-    out.rn.on = bool(rn.on, d.rn.on);
-    out.rn.pct = num(rn.pct, d.rn.pct, 0, 100);
-    out.rn.tipOn = bool(rn.tipOn, d.rn.tipOn);
-    out.rn.tipPct = num(rn.tipPct, d.rn.tipPct, 0, 100);
-
-    const mc = o.multi || {};
-    out.multi.on = bool(mc.on, d.multi.on);
-    out.multi.pct = num(mc.pct, d.multi.pct, 0, 100);
-    out.multi.min = num(mc.min, d.multi.min, 2, 10);
-    out.multi.max = num(mc.max, d.multi.max, out.multi.min, 10);
-    out.multi.rand = bool(mc.rand, d.multi.rand);
-    const syms = Array.isArray(mc.syms)
-      ? mc.syms.filter((s) => SYMS.indexOf(s) >= 0)
-      : d.multi.syms.slice();
-    out.multi.syms = syms.length ? syms : [' '];
-
-    const pk = o.poke || {};
-    out.poke.on = bool(pk.on, d.poke.on);
-    out.poke.pct = num(pk.pct, d.poke.pct, 0, 100);
-
-    const md = o.media || {};
-    out.media.on = bool(md.on, d.media.on);
-    out.media.sticker = num(md.sticker, d.media.sticker, 0, 100);
-    out.media.image = num(md.image, d.media.image, 0, 100);
-    out.media.voice = num(md.voice, d.media.voice, 0, 100);
-    out.media.emoji = num(md.emoji, d.media.emoji, 0, 100);
-
-    const k = o.kao || {};
-    out.kao.on = bool(k.on, d.kao.on);
-    out.kao.pct = num(k.pct, d.kao.pct, 0, 100);
-
-    const q = o.quote || {};
-    out.quote.on = bool(q.on, d.quote.on);
-    out.quote.pct = num(q.pct, d.quote.pct, 0, 100);
-    out.quote.selfPct = num(q.selfPct, d.quote.selfPct, 0, 100);
-
-    const rc = o.recall || {};
-    out.recall.on = bool(rc.on, d.recall.on);
-    out.recall.pct = num(rc.pct, d.recall.pct, 0, 100);
-    out.recall.refixPct = num(rc.refixPct, d.recall.refixPct, 0, 100);
-
+    out.steal = normSteal(o.steal, d.steal);
     return out;
   }
 
@@ -106,13 +175,174 @@ window.Y = window.Y || {};
     return clone(DEFAULTS);
   }
 
+  /* 取某个渠道的整套回复配置：unified 用统一值，split 用该渠道自己的整套。
+     channel：'chat' | 'sms' | 'dm'。传 cfg 可避免重复读存储。 */
+  function cfgFor(channel, cfg) {
+    const o = cfg || load();
+    const ch = (o && o.channels) || {};
+    if (ch.mode === 'split' && ch[channel] && typeof ch[channel] === 'object') {
+      /* 偷拿手机不分渠道，跟统一值走 */
+      return Object.assign({}, ch[channel], { steal: o.steal });
+    }
+    return o;
+  }
+
+  /* 兼容旧调用：只要节奏。 */
+  function paceFor(channel, cfg) {
+    const c = cfgFor(channel, cfg);
+    return (c && c.pace) || DEFAULTS.pace;
+  }
+
+  /* 第一次切到「分开」：把当前统一值整套复制给三个渠道。 */
+  function seedFor(o) {
+    return normBody({}, o || load());
+  }
+
+  /* ============================================================
+     偷拿手机：TA 用我的口吻发一条
+     · cards：字卡库「主字卡」（没有就退回通用回复卡）
+     · mine ：我以前发过的文字 / emoji（相当于自动截字）
+     · fwd  ：聊天里现成的一条消息，原样转发
+     ============================================================ */
+  function stealOf(cfg) {
+    const o = cfg || load();
+    const s = (o && o.steal && typeof o.steal === 'object') ? o.steal : DEFAULTS.steal;
+    return s;
+  }
+
+  function stealCards(doc) {
+    const M = window.Y && window.Y.materials;
+    if (!M || !M.pool) return [];
+    const id = (doc && doc.profile && doc.profile.id) || 'ta';
+    let list = [];
+    try {
+      if (M.invalidate) M.invalidate();
+      list = M.pool(id, 'import.主字卡') || [];
+      if (!list.length) list = M.pool(id, 'reply.通用') || [];
+    } catch (e) { list = []; }
+    return list.filter(function (x) {
+      if (!x || x.kind === 'voice' || x.media === '语音') return false;
+      return !!(x.text || x.title || x.name || x.src);
+    });
+  }
+  function cardPayload(x) {
+    const text = String((x && (x.text || x.title || x.name)) || '').trim();
+    if (x && x.src) {
+      return { kind: 'image', src: String(x.src), text: text, sticker: x.media === '表情包' ? 1 : 0 };
+    }
+    return { kind: 'text', text: text };
+  }
+
+  function myLines(doc) {
+    const out = [];
+    const list = (doc && Array.isArray(doc.messages)) ? doc.messages : [];
+    list.forEach(function (m) {
+      if (!m || m.from !== 'me' || m.viaPhone) return;
+      const k = m.kind || 'text';
+      if (k !== 'text' && k !== 'emoji') return;
+      const t = String(m.text == null ? '' : m.text).trim();
+      if (!t || t.length > 180) return;
+      out.push(t);
+    });
+    return out;
+  }
+
+  function fwdList(doc) {
+    const out = [];
+    const list = (doc && Array.isArray(doc.messages)) ? doc.messages : [];
+    list.forEach(function (m) {
+      if (!m || m.viaPhone) return;
+      const k = m.kind || 'text';
+      if (k === 'text' || k === 'emoji') {
+        const t = String(m.text == null ? '' : m.text).trim();
+        if (t) out.push({ kind: k, text: t });
+        return;
+      }
+      if (k === 'sticker' && m.text) out.push({ kind: 'sticker', text: m.text });
+      else if (k === 'card') out.push({ kind: 'card', text: m.text || '', card: m.card, url: m.url });
+      else if (k === 'voice') out.push({ kind: 'voice', dur: Number(m.dur) || 4, audio: m.audio || '' });
+      else if (k === 'image' || k === 'pic') {
+        const ref = String(m.img || m.src || '');
+        if (ref) out.push({ kind: 'image', src: ref, sticker: m.sticker ? 1 : 0, text: m.text || '' });
+      }
+    });
+    return out;
+  }
+
+  function pickOf(list) {
+    return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  }
+
+  /* 返回 { source:'cards'|'mine'|'fwd', item }；调用方只负责落库和加 viaPhone */
+  function pickSteal(doc, cfg) {
+    const s = stealOf(cfg);
+    if (!s.on) return null;
+    const sources = [];
+    if (s.cards) sources.push('cards');
+    if (s.mine) sources.push('mine');
+    if (s.fwd) sources.push('fwd');
+    for (let i = sources.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = sources[i];
+      sources[i] = sources[j];
+      sources[j] = t;
+    }
+    for (let i = 0; i < sources.length; i++) {
+      const src = sources[i];
+      let item = null;
+      if (src === 'cards') {
+        const x = pickOf(stealCards(doc));
+        if (x) item = cardPayload(x);
+      } else if (src === 'mine') {
+        const t = pickOf(myLines(doc));
+        if (t) item = { kind: 'text', text: t };
+      } else {
+        item = pickOf(fwdList(doc));
+      }
+      if (item) return { source: src, item: item };
+    }
+    return null;
+  }
+
+  function makeStealRecord(item) {
+    item = item || {};
+    const at = Date.now();
+    const uid = (window.Y && Y.util && Y.util.uid)
+      ? Y.util.uid('steal-')
+      : ('steal-' + at.toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36));
+    const m = {
+      id: uid,
+      from: 'me',
+      kind: item.kind || 'text',
+      text: String(item.text == null ? '' : item.text),
+      at: at,
+      viaPhone: 1
+    };
+    if (item.dur) m.dur = Number(item.dur) || 0;
+    if (item.audio) m.audio = item.audio;
+    if (item.img) m.img = item.img;
+    if (item.src) m.img = item.src;
+    if (item.sticker) m.sticker = 1;
+    if (item.quote) m.quote = item.quote;
+    if (item.kao) m.kao = item.kao;
+    if (item.card) m.card = item.card;
+    if (item.url) m.url = item.url;
+    return m;
+  }
+
   Y.reply = {
     KEY: KEY,
     SYMS: SYMS.slice(),
+    CHANNELS: clone(CHANNELS),
     DEFAULTS: clone(DEFAULTS),
     load: load,
     save: save,
     reset: reset,
-    normalize: normalize
+    normalize: normalize,
+    paceFor: paceFor,
+    cfgFor: cfgFor,
+    seedFor: seedFor,
+    pickSteal: pickSteal,
+    makeStealRecord: makeStealRecord
   };
 })();

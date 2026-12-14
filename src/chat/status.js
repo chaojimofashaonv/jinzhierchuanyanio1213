@@ -61,8 +61,11 @@
   var meSheet = null;
   var requestSheet = null;
   var lastAutoId = '';
+  var noteShown = '';
   var POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
   var ME_ID = 'me';
+  /* 真实预览：照常渲染当前状态，但绝不改写状态存储 */
+  var PREVIEW = !!window.YANIO_PREVIEW;
 
   function readJSON(key, fallback){
     try {
@@ -71,6 +74,7 @@
     } catch(e) { return fallback; }
   }
   function writeJSON(key, value){
+    if(PREVIEW) return;
     try { localStorage.setItem(key, JSON.stringify(value)); } catch(e) {}
   }
   function customList(key){
@@ -85,43 +89,52 @@
     var d = readJSON(STATUS_DISABLED_KEY, {});
     return d && typeof d === 'object' ? d : {};
   }
+  /* 整组关闭时看例外启用白名单；预设与自定义同规则（与桌面字卡库一致） */
+  function cardOff(dis, gKey, mapKey, onKey, c){
+    if(dis[gKey]) return !(dis[onKey] && dis[onKey][c.id]);
+    return !!(dis[mapKey] && dis[mapKey][c.id]);
+  }
 
   function allChatCards(){
     var dis = statusDisabled();
-    var out = CHAT_PRESETS.filter(function(c){ return !(dis.chatGroup || (dis.chatCards && dis.chatCards[c.id])); });
+    var out = CHAT_PRESETS.filter(function(c){ return !cardOff(dis, 'chatGroup', 'chatCards', 'chatOn', c); });
     var seen = {};
     out.forEach(function(c){ seen[c.text] = 1; });
     customList(CHAT_KEY).forEach(function(c, i){
       var text = String(c.text).trim().slice(0, 12);
       if(!text || seen[text]) return;
-      seen[text] = 1;
-      out.push({
+      var card = {
         id: c.id || ('cus-chat-' + i),
         text: text,
         tone: c.tone || 'online',
         weight: typeof c.weight === 'number' ? c.weight : 5,
         custom: true
-      });
+      };
+      if(cardOff(dis, 'chatGroup', 'chatCards', 'chatOn', card)) return;
+      seen[text] = 1;
+      out.push(card);
     });
     return out;
   }
   function allMoodCards(){
     var dis = statusDisabled();
-    var out = MOOD_PRESETS.filter(function(c){ return !(dis.moodGroup || (dis.moodCards && dis.moodCards[c.id])); });
+    var out = MOOD_PRESETS.filter(function(c){ return !cardOff(dis, 'moodGroup', 'moodCards', 'moodOn', c); });
     var seen = {};
     out.forEach(function(c){ seen[c.emoji + '|' + c.text] = 1; });
     customList(MOOD_KEY).forEach(function(c, i){
       var text = String(c.text).trim().slice(0, 8);
       var emoji = String(c.emoji || '💬').trim().slice(0, 4) || '💬';
       if(!text || seen[emoji + '|' + text]) return;
-      seen[emoji + '|' + text] = 1;
-      out.push({
+      var card = {
         id: c.id || ('cus-mood-' + i),
         text: text,
         emoji: emoji,
-        group: '自定义',
+        group: c.group || '自定义',
         custom: true
-      });
+      };
+      if(cardOff(dis, 'moodGroup', 'moodCards', 'moodOn', card)) return;
+      seen[emoji + '|' + text] = 1;
+      out.push(card);
     });
     return out;
   }
@@ -264,28 +277,66 @@
     setMe(Object.assign({}, c, { by: 'ta' }), Object.assign({}, m, { by: 'ta' }));
     var chatEl = document.getElementById('chat');
     var typing = document.getElementById('typing');
+    var noteText = '梦角把你的状态改成了：' + c.text + ' · ' + m.emoji + m.text;
     if(chatEl){
       var line = document.createElement('div');
-      line.className = 'sys-line';
+      line.className = 'sys-line status-note';
       var span = document.createElement('span');
-      span.textContent = '梦角把你的状态改成了：' + c.text + ' · ' + m.emoji + m.text;
+      span.textContent = noteText;
       line.appendChild(span);
       chatEl.insertBefore(line, typing);
     }
+    try {
+      var all = readJSON(STATE_KEY, {}) || {};
+      all.statusNote = { text: noteText, at: Date.now() };
+      writeJSON(STATE_KEY, all);
+    } catch(e) {}
+  }
+  function renderStatusNote(){
+    if(POV) return;
+    var all = readJSON(STATE_KEY, {});
+    var note = all && all.statusNote;
+    if(!note || !note.text) return;
+    if(Date.now() - (Number(note.at) || 0) > 24 * 3600e3){
+      delete all.statusNote;
+      writeJSON(STATE_KEY, all);
+      return;
+    }
+    var key = String(note.at);
+    if(noteShown === key) return;
+    var chatEl = document.getElementById('chat');
+    var typing = document.getElementById('typing');
+    if(!chatEl) return;
+    var line = document.createElement('div');
+    line.className = 'sys-line status-note';
+    var span = document.createElement('span');
+    span.textContent = note.text;
+    line.appendChild(span);
+    chatEl.insertBefore(line, typing);
+    noteShown = key;
   }
   function showRequest(){
     if(!requestSheet) requestSheet = buildRequest();
     requestSheet.hidden = false;
   }
+  function chatVisible(){
+    try {
+      var fe = window.frameElement;
+      if(fe && (fe.offsetParent === null || fe.getBoundingClientRect().width === 0)) return false;
+    } catch(e) {}
+    var chatEl = document.getElementById('chat');
+    return !!(chatEl && chatEl.getBoundingClientRect().width > 0 && !document.hidden);
+  }
   function checkAuto(){
     if(POV) return;
+    if(!chatVisible()) return;
     var cfg = autoCfg();
     if(!cfg.enabled) return;
     var doc = readChatDoc();
     if(!doc) return;
     var list = doc.messages || [];
     var last = list[list.length - 1];
-    if(!last || last.from !== 'ta' || last.id === lastAutoId) return;
+    if(!last || last.from !== 'ta' || last.viaPhone || last.id === lastAutoId) return;
     lastAutoId = last.id;
     var all = readJSON(STATE_KEY, {}) || {};
     var now = Date.now();
@@ -331,6 +382,39 @@
   function hm(ts){
     var d = new Date(ts || Date.now());
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  /* 联系人昵称 / 我的昵称：以聊天档案为准，回退到外观里的昵称。
+     默认昵称（联系人 / 用户 及旧版 言 / 序 / 我）不算改过，直接显示 梦角 / 我。 */
+  function isDefaultPeerName(n){
+    return !n || n === '联系人' || n === 'TA' || n === 'ta' || n === '梦角' || n === '言';
+  }
+  function isDefaultMeName(n){
+    return !n || n === '用户' || n === '我' || n === '你' || n === '序';
+  }
+  function displayNames(){
+    var d = null, st = null;
+    try { d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null'); } catch(e) {}
+    try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || 'null'); } catch(e) {}
+    var p = (d && d.profile) || {};
+    var s = (st && typeof st === 'object') ? st : {};
+    var peer = String(p.name || s.peer || '').trim();
+    var me = String(p.me || s.me || '').trim();
+    return {
+      peer: isDefaultPeerName(peer) ? '梦角' : peer,
+      me: isDefaultMeName(me) ? '我' : me
+    };
+  }
+  /* 我的状态是谁换的：梦角换的 / 自己换的 */
+  function byLine(by, names){
+    if(by === 'ta') return names.peer + '为' + names.me + '更换的状态';
+    if(by === 'me') return names.me + '更换了状态';
+    return '';
+  }
+  function setByLine(el, text){
+    if(!el) return;
+    el.textContent = text;
+    el.style.display = text ? '' : 'none';
   }
 
   function dotFor(tone){
@@ -392,6 +476,8 @@
         '<div class="st-sec-t">我的在线状态</div>' +
         '<div class="st-row"><span class="st-k">聊天状态</span><span class="st-v" id="st-me-chat"></span></div>' +
         '<div class="st-row"><span class="st-k">心情状态</span><span class="st-v" id="st-me-mood"></span></div>' +
+        '<div class="st-row"><span class="st-k">聊天状态更新</span><span class="st-vwrap"><span class="st-v" id="st-me-chat-time"></span><span class="st-by" id="st-me-chat-by"></span></span></div>' +
+        '<div class="st-row"><span class="st-k">心情状态更新</span><span class="st-vwrap"><span class="st-v" id="st-me-mood-time"></span><span class="st-by" id="st-me-mood-by"></span></span></div>' +
         '<div class="st-note" id="st-note"></div>' +
         '<button class="st-go st-go-me" type="button" id="st-me-edit">更换我的状态</button>' +
         '<button class="st-go ghost" type="button" id="st-go">去字卡库添加 / 管理</button>' +
@@ -435,6 +521,12 @@
     vMeChat.appendChild(dotFor(me.chat.tone));
     vMeChat.appendChild(document.createTextNode(me.chat.text));
     vMeMood.textContent = me.mood.emoji + ' ' + me.mood.text;
+
+    var names = displayNames();
+    sheet.querySelector('#st-me-chat-time').textContent = hm(me.chat.at);
+    sheet.querySelector('#st-me-mood-time').textContent = hm(me.mood.at);
+    setByLine(sheet.querySelector('#st-me-chat-by'), byLine(me.chat.by, names));
+    setByLine(sheet.querySelector('#st-me-mood-by'), byLine(me.mood.by, names));
 
     var chatCustom = customList(CHAT_KEY).length;
     var moodCustom = customList(MOOD_KEY).length;
@@ -590,8 +682,8 @@
     }
   }, true);
 
-  /* 到期自动换一次；未到期不动 */
-  setInterval(function(){
+  /* 到期自动换一次；未到期不动（预览里不换，避免看到状态自己跳） */
+  if(!PREVIEW) setInterval(function(){
     if(status && status.classList.contains('typing')) return;
     var all = readJSON(STATE_KEY, {});
     var cur = all && all[CONTACT_ID];
@@ -600,13 +692,13 @@
       render();
     }
   }, 30000);
-  document.addEventListener('visibilitychange', function(){
+  if(!PREVIEW) document.addEventListener('visibilitychange', function(){
     if(!document.hidden) render();
   });
 
   /* 梦角每回一条消息后，按设置里的概率直接换我的状态 / 申请我换 */
   document.addEventListener('yanio-chat-persisted', function(){
-    setTimeout(checkAuto, 180);
+    if(!PREVIEW) setTimeout(checkAuto, 180);
   });
 
   window.YanioStatus = {
@@ -630,9 +722,11 @@
     if(e.key === STATE_KEY && sheet && !sheet.hidden) openSheet();
   });
   render();
+  renderStatusNote();
 
   /* 兼容旧的在线文案：输入状态结束后回到双状态 */
   window.addEventListener('load', function(){
     if(!status.classList.contains('typing')) render();
+    renderStatusNote();
   });
 })();

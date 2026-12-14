@@ -40,11 +40,8 @@
     profile: { name: '', status: '像一条没有发出的消息。' },
     cards: [],
     favs: [],
-    moments: [
-      { id: 'm1', text: '窗外的雪停了。', at: now - 2 * 3600e3 },
-      { id: 'm2', text: '今天把旧信翻了一遍，纸还是软的。', at: now - DAY - 3 * 3600e3 },
-      { id: 'm3', text: '小猫占了我的椅子。', at: now - 2 * DAY }
-    ],
+    /* 动态不再预置样例帖：用户没发过就是空的（旧种子走下面的迁移清理） */
+    moments: [],
     photos: [
       { id: 'p3', src: scenePhoto('#e7e4dc', '#b9b4a9', '#6d665a', '#fff8e9'), cap: '远处的山', at: now - 3 * DAY },
       { id: 'p4', src: scenePhoto('#dde4e5', '#a5b0b2', '#5f696b', '#ffffff'), cap: '一条小路', at: now - 4 * DAY }
@@ -61,7 +58,7 @@
       ]}
     ],
     calls: [],
-    searches: ['冬天的雪为什么安静', '白色猫 品种', '怎么把信写得短一点'],
+    searches: ['附近有什么好吃的', '周末电影上映时间', '简单家常菜做法'],
     /* 桌面小组件：照片墙两侧照片、纪念日；都为空时回落到聊天头像 */
     widgets: { wall: { me: '', peer: '' }, anniv: { start: '' }, weather: { name: '', lat: null, lon: null } }
   };
@@ -100,6 +97,13 @@
     const before = S.calls.length;
     S.calls = S.calls.filter(c => !(c && /^k[1-4]$/.test(String(c.id || ''))));
     if(before !== S.calls.length){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+  })();
+
+  /* 动态的预设样例帖（m1/m2/m3，新旧文案都是种子）：用户没发过，不该有内容；老数据一并清掉 */
+  (function cleanSeedMoments(){
+    const before = S.moments.length;
+    S.moments = S.moments.filter(m => !(m && !m.by && /^m[1-3]$/.test(String(m.id || ''))));
+    if(before !== S.moments.length){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
   })();
 
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
@@ -182,6 +186,64 @@
     });
   });
 
+  /* ---------------- 下拉选择浮层：代替浏览器原生 select ----------------
+     dropPick({ anchor, items:[{value,label}], current }) → Promise<value|null>
+     纸卡列表贴着 anchor 弹出，下方放不下就翻到上面；点外面 / Esc 取消。 */
+  let ddpEl = null;
+  function closeDropPick(){
+    if(ddpEl){ ddpEl.remove(); ddpEl = null; }
+  }
+  function dropPick(opts){
+    return new Promise(function(resolve){
+      closeDropPick();
+      const a = opts && opts.anchor;
+      const items = (opts && opts.items) || [];
+      if(!a || !a.parentNode || !items.length){ resolve(null); return; }
+      const el = document.createElement('div');
+      el.className = 'ddp';
+      const list = document.createElement('div');
+      list.className = 'ddp-list';
+      list.innerHTML = items.map(function(it){
+        const on = String(it.value) === String(opts.current);
+        return '<button type="button" class="ddp-item' + (on ? ' on' : '') + '" data-ddp-v="' + esc(String(it.value)) + '">' +
+          '<span>' + esc(it.label) + '</span>' + (on ? '<i class="ddp-tick">✓</i>' : '') + '</button>';
+      }).join('');
+      el.appendChild(list);
+      const done = function(v){
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('resize', place);
+        el.remove(); ddpEl = null;
+        resolve(v);
+      };
+      const onKey = function(e){
+        if(e.key === 'Escape'){ e.stopPropagation(); done(null); }
+      };
+      const place = function(){
+        const r = a.getBoundingClientRect();
+        list.style.minWidth = Math.max(Math.round(r.width), 120) + 'px';
+        list.style.visibility = 'hidden';
+        el.appendChild(list);
+        const lw = list.offsetWidth, lh = list.offsetHeight;
+        let x = Math.min(r.left, window.innerWidth - lw - 12);
+        let y = r.bottom + 6;
+        if(y + lh > window.innerHeight - 12) y = Math.max(12, r.top - lh - 6);
+        list.style.left = Math.round(Math.max(12, x)) + 'px';
+        list.style.top = Math.round(y) + 'px';
+        list.style.visibility = '';
+      };
+      el.addEventListener('click', function(e){
+        const item = e.target.closest('[data-ddp-v]');
+        if(item) done(item.dataset.ddpV);
+        else if(e.target === el) done(null);
+      });
+      document.addEventListener('keydown', onKey, true);
+      window.addEventListener('resize', place);
+      document.body.appendChild(el);
+      place();
+      ddpEl = el;
+    });
+  }
+
   window.Home = {
     $,
     get S(){ return S; },
@@ -194,6 +256,7 @@
     openApp, closePanel,
     apps,
     register(id, def){ apps[id] = def; },
+    dropPick, closeDropPick,
     endCall: null
   };
 })();

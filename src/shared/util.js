@@ -87,6 +87,122 @@
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   };
 
+  /* 拨号键盘双音（DTMF）：桌面通话与梦角手机共用。
+     开关读 yanio.system.v1 的 sound.on / sound.ev.dial.on，音量跟随总音量；
+     force 给控制中心试听用，不受开关限制。 */
+  const DTMF = {
+    '1': [697, 1209], '2': [697, 1336], '3': [697, 1477],
+    '4': [770, 1209], '5': [770, 1336], '6': [770, 1477],
+    '7': [852, 1209], '8': [852, 1336], '9': [852, 1477],
+    '*': [941, 1209], '0': [941, 1336], '#': [941, 1477]
+  };
+  let toneCtx = null;
+  U.dialTone = function (key, force) {
+    const pair = DTMF[String(key == null ? '' : key)];
+    if (!pair) return false;
+    let sys = {};
+    try { sys = JSON.parse(localStorage.getItem('yanio.system.v1') || 'null') || {}; } catch (e) {}
+    const snd = sys.sound || {};
+    if (!force) {
+      if (snd.on === false) return false;
+      if (snd.ev && snd.ev.dial && snd.ev.dial.on === false) return false;
+    }
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return false;
+      if (toneCtx && toneCtx.state === 'closed') toneCtx = null;
+      if (!toneCtx) toneCtx = new Ctx();
+      if (toneCtx.state === 'suspended') toneCtx.resume();
+      const vol = Math.max(0, Math.min(100, snd.vol == null ? 55 : Number(snd.vol) || 0)) / 100;
+      const peak = Math.max(0.02, vol) * 0.09;
+      const t0 = toneCtx.currentTime + 0.005;
+      const dur = 0.085;
+      pair.forEach(function (f) {
+        const o = toneCtx.createOscillator();
+        const g = toneCtx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+        g.gain.setValueAtTime(peak, t0 + dur - 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(toneCtx.destination);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      });
+      return true;
+    } catch (e) { return false; }
+  };
+
+  /* 通话里的「语音」气泡：没有存真实录音，回放时用一段低音量、
+     带音节起伏的合成声代替，长度取当时录下的秒数；总开关关掉就只走进度不出声。 */
+  U.voiceNote = function (dur) {
+    const secs = Math.max(0.6, Math.min(15, Number(dur) || 1));
+    let sys = {};
+    try { sys = JSON.parse(localStorage.getItem('yanio.system.v1') || 'null') || {}; } catch (e) {}
+    const snd = sys.sound || {};
+    const silent = snd.on === false;
+    let stopped = false;
+    let ctx = null, src = null, vib = null, master = null, amp = null;
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        amp.gain.cancelScheduledValues(now);
+        amp.gain.setTargetAtTime(0.0001, now, 0.02);
+        try { src.stop(now + 0.08); } catch (e) {}
+        try { vib.stop(now + 0.08); } catch (e) {}
+        setTimeout(function () { try { master.disconnect(); } catch (e) {} }, 260);
+      } catch (e) {}
+    }
+    if (silent) return { secs: secs, silent: true, stop: stop };
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return { secs: secs, silent: true, stop: stop };
+      if (toneCtx && toneCtx.state === 'closed') toneCtx = null;
+      if (!toneCtx) toneCtx = new Ctx();
+      if (toneCtx.state === 'suspended') toneCtx.resume();
+      ctx = toneCtx;
+      const vol = Math.max(0, Math.min(100, snd.vol == null ? 55 : Number(snd.vol) || 0)) / 100;
+      const t0 = ctx.currentTime + 0.01;
+      master = ctx.createGain();
+      master.gain.value = Math.max(0.02, vol) * 0.22;
+      master.connect(ctx.destination);
+      src = ctx.createOscillator();
+      src.type = 'sawtooth';
+      src.frequency.setValueAtTime(132, t0);
+      vib = ctx.createOscillator();
+      vib.type = 'sine';
+      vib.frequency.value = 5.2;
+      const vibGain = ctx.createGain();
+      vibGain.gain.value = 15;
+      vib.connect(vibGain); vibGain.connect(src.frequency);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 720; lp.Q.value = 0.8;
+      amp = ctx.createGain();
+      amp.gain.setValueAtTime(0.0001, t0);
+      src.connect(lp); lp.connect(amp); amp.connect(master);
+      /* 音节包络：短促的起伏，听起来像一段听不清内容的语音 */
+      let t = 0, i = 0;
+      while (t < secs) {
+        const len = 0.15 + ((i * 13) % 7) * 0.018;
+        const gap = 0.045 + ((i * 5) % 4) * 0.014;
+        amp.gain.setValueAtTime(0.0001, t0 + t);
+        amp.gain.exponentialRampToValueAtTime(0.55, t0 + t + 0.025);
+        amp.gain.setValueAtTime(0.44, t0 + t + len * 0.72);
+        amp.gain.exponentialRampToValueAtTime(0.0001, t0 + t + len);
+        t += len + gap;
+        i++;
+      }
+      src.start(t0); vib.start(t0);
+      src.stop(t0 + secs + 0.08); vib.stop(t0 + secs + 0.08);
+      return { secs: secs, silent: false, stop: stop };
+    } catch (e) {
+      return { secs: secs, silent: true, stop: stop };
+    }
+  };
+
   U.dateLabel = function (ts, full) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -334,5 +450,58 @@
 
   U.ui = UI;
   Y.ui = UI;
+
+  /* ---------- 确认弹层：三视图通用（桌面 / 聊天 / 手机） ----------
+     样式自己注入一次，不依赖各视图的 CSS；纸白卡 + 中性灰，返回 Promise<boolean>。 */
+  let cfStyleDone = false;
+  function cfStyle() {
+    if (cfStyleDone) return;
+    cfStyleDone = true;
+    const s = document.createElement('style');
+    s.textContent =
+      '.u-cf{position:fixed;inset:0;z-index:96;display:flex;align-items:center;justify-content:center;padding:22px;' +
+      'background:rgba(30,30,28,.34);animation:u-cf-in .18s ease both}' +
+      '@keyframes u-cf-in{from{opacity:0}to{opacity:1}}' +
+      '.u-cf-card{width:min(340px,100%);background:#fbfaf6;border:1px solid rgba(38,36,31,.08);border-radius:16px;' +
+      'box-shadow:0 26px 64px -32px rgba(20,24,30,.5);padding:16px 18px 14px;animation:u-cf-pop .18s ease both}' +
+      '@keyframes u-cf-pop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}' +
+      '.u-cf-card b{display:block;font-size:13px;font-weight:600;letter-spacing:.08em;color:#26241f}' +
+      '.u-cf-text{margin:8px 0 0;font-size:11.5px;line-height:1.8;color:#6d6a62;white-space:pre-line}' +
+      '.u-cf-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}' +
+      '.u-cf-btns button{appearance:none;border:1px solid rgba(38,36,31,.14);background:#fff;color:#26241f;' +
+      'border-radius:999px;padding:6px 16px;font-size:12px;cursor:pointer;font-family:inherit}' +
+      '.u-cf-btns button.u-cf-ok{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}';
+    document.head.appendChild(s);
+  }
+
+  U.confirm = function (title, text, okLabel) {
+    return new Promise((resolve) => {
+      cfStyle();
+      const root = document.createElement('div');
+      root.className = 'u-cf';
+      root.innerHTML =
+        '<div class="u-cf-card" role="dialog" aria-modal="true">' +
+        '<b>' + U.esc(title || '确认') + '</b>' +
+        (text ? '<p class="u-cf-text">' + U.esc(text) + '</p>' : '') +
+        '<div class="u-cf-btns"><button type="button" data-no>取消</button>' +
+        '<button type="button" class="u-cf-ok" data-yes>' + U.esc(okLabel || '确定') + '</button></div>' +
+        '</div>';
+      const done = (v) => {
+        document.removeEventListener('keydown', onKey);
+        root.remove();
+        resolve(v);
+      };
+      const onKey = (e) => { if (e.key === 'Escape') done(false); };
+      root.addEventListener('click', (e) => {
+        if (e.target.closest('[data-yes]')) done(true);
+        else if (e.target.closest('[data-no]') || e.target === root) done(false);
+      });
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(root);
+      const ok = root.querySelector('[data-yes]');
+      if (ok) ok.focus();
+    });
+  };
+
   Y.util = U;
 })();

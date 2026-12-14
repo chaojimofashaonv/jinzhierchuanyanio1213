@@ -24,12 +24,96 @@
       type: c.type || 'in',
       at: Number(c.at) || 0,
       sec: Math.max(0, Number(c.sec) || 0),
-      mode: c.mode || 'voice'
+      mode: c.mode || 'voice',
+      transcript: Array.isArray(c.transcript) ? c.transcript.slice() : []
     }));
     H.homeCalls().forEach((c) => {
       if (!list.some((x) => x.id === c.id)) list.push(c);
     });
     return list.sort((a, b) => b.at - a.at);
+  }
+
+  /* 旧记录没存通话内容时，按字卡库补一份可回看的对话（只看不写回存储） */
+  function callPool(d) {
+    const M = Y.materials;
+    const out = [];
+    ['import.主字卡', 'reply.通用', 'reply.闲聊', 'reply.晚安', 'reply.早安', 'reply.吃饭'].forEach((p) => {
+      try {
+        M.pool(d.id, p).forEach((x) => {
+          const t = String((x && (x.text || x.title)) || '').replace(/\s+/g, ' ').trim();
+          if (t && out.indexOf(t) < 0) out.push(t);
+        });
+      } catch (e) {}
+    });
+    return out.length ? out : ['嗯，我在。', '然后呢？', '你说。', '我听着。', '今天怎么样？'];
+  }
+  function generatedCount(c) {
+    if (!c || !c.sec) return 0;
+    return U.clamp(Math.round(c.sec / 36), 2, 8) * 2;
+  }
+  function recordCount(c) {
+    const n = Array.isArray(c && c.transcript) ? c.transcript.length : 0;
+    return n || generatedCount(c);
+  }
+  function transcriptOf(c, d, pool) {
+    const stored = Array.isArray(c && c.transcript) ? c.transcript : [];
+    if (stored.length) return stored;
+    if (!c || !c.sec) return [];
+    pool = pool || callPool(d);
+    const rnd = U.rand(U.hash(String(c.id || '') + '|' + (c.at || 0)));
+    const n = U.clamp(Math.round(c.sec / 36), 2, 8);
+    const out = [];
+    let last = '';
+    for (let i = 0; i < n; i++) {
+      let line = pool[Math.floor(rnd() * pool.length)] || '嗯。';
+      for (let k = 0; k < 3 && line === last && pool.length > 1; k++) {
+        line = pool[Math.floor(rnd() * pool.length)] || line;
+      }
+      last = line;
+      out.push({ from: 'ta', text: line });
+      out.push({ from: 'me', dur: 2 + Math.floor(rnd() * 5) });
+    }
+    /* 补上时间轴：按通话长度把消息摊开，精确到秒 */
+    const span = Math.max(1, c.sec) * 1000;
+    const start = Math.max(0, (c.at || Date.now()) - span);
+    out.forEach(function (m, i) {
+      m.at = start + Math.round(span * (i + 1) / (out.length + 1));
+    });
+    return out;
+  }
+
+  /* 通话记录里的语音回放：和桌面共用 U.voiceNote 的合成声与进度 */
+  let phoneVoice = null;
+  function stopPhoneVoice() {
+    if (!phoneVoice) return;
+    clearInterval(phoneVoice.timer);
+    try { if (phoneVoice.audio && phoneVoice.audio.stop) phoneVoice.audio.stop(); } catch (e) {}
+    const el = phoneVoice.el;
+    if (el) {
+      el.classList.remove('is-playing');
+      el.style.removeProperty('--p');
+      const ic = el.querySelector('i');
+      if (ic) ic.textContent = '▶';
+    }
+    phoneVoice = null;
+  }
+  function playPhoneVoice(el) {
+    if (!el) return;
+    const secs = Math.max(0.6, Number(el.dataset.pvoice) || 1);
+    if (phoneVoice && phoneVoice.el === el) { stopPhoneVoice(); return; }
+    stopPhoneVoice();
+    const ic = el.querySelector('i');
+    if (ic) ic.textContent = '❚❚';
+    el.classList.add('is-playing');
+    el.style.setProperty('--p', '0');
+    const audio = U.voiceNote ? U.voiceNote(secs) : null;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const p = Math.min(1, (Date.now() - started) / (secs * 1000));
+      el.style.setProperty('--p', String(p));
+      if (p >= 1) stopPhoneVoice();
+    }, 80);
+    phoneVoice = { el: el, timer: timer, audio: audio };
   }
 
   function draftCard(drafts) {
@@ -58,15 +142,58 @@
         const missed = x.type === 'missed' || !x.sec;
         const typ = x.type === 'out' ? '已拨' : missed ? '未接来电' : '已接';
         const icon = missed ? A.icon('phoneMiss') : x.type === 'out' ? A.icon('phoneOut') : A.icon('phoneIn');
-        return '<div class="pcalls-cell">' +
-          '<div class="pcalls-main"><b>' + esc(x.name) + '</b>' +
+        const n = recordCount(x);
+        return '<button type="button" class="pcalls-cell" data-plog="' + esc(x.id) + '">' +
+          '<span class="pcalls-main"><b>' + esc(x.name) + '</b>' +
           '<small class="' + (missed ? 'miss' : '') + '"><i class="pcalls-ic">' + icon + '</i>' + esc(typ) +
-          (x.sec ? ' · ' + esc(durText(x.sec)) : '') + (x.mode === 'video' ? ' · 视频' : '') + '</small></div>' +
-          '<span class="pcalls-time">' + esc(U.dateLabel(x.at)) + '</span></div>';
+          (x.sec ? ' · ' + esc(durText(x.sec)) : '') + (x.mode === 'video' ? ' · 视频' : '') +
+          (n ? ' · ' + n + ' 条消息' : '') + '</small></span>' +
+          '<span class="pcalls-time">' + esc(U.dateLabel(x.at)) + '</span>' +
+          '<span class="pcalls-chev" aria-hidden="true">›</span></button>';
       }).join('') + '</div>';
+      html += '<p class="pcalls-foot">轻点一条记录，回看这通电话里说过的全部内容。</p>';
     }
     html += draftCard(drafts);
     return html;
+  }
+
+  /* 通话记录详情：一条一条摊开 TA 说的文字和我发过的语音 */
+  function logView(rec, d) {
+    const pool = callPool(d);
+    const list = transcriptOf(rec, d, pool);
+    const missed = rec.type === 'missed' || !rec.sec;
+    const typ = rec.type === 'out' ? '已拨' : missed ? '未接来电' : '已接';
+    const meta = esc(typ) + (rec.sec ? ' · ' + esc(durText(rec.sec)) : '') +
+      (rec.mode === 'video' ? ' · 视频' : '') + ' · ' + esc(U.dateLabel(rec.at, true)) + ' ' + esc(U.hm(rec.at));
+    let rows = '';
+    if (!list.length) {
+      rows = '<p class="pcalls-log-empty">' +
+        (missed ? '这通电话没有接通，没有留下通话内容。' : '这通电话没有留下消息记录。') + '</p>';
+    } else {
+      rows = list.map((m) => {
+        if (m.from === 'me') {
+          const secs = Math.max(1, Math.round(Number(m.dur) || 1));
+          const dur = '0:' + String(secs).padStart(2, '0');
+          return '<div class="pcalls-log-row me">' +
+            '<button type="button" class="pcalls-log-bub voice" data-pvoice="' + secs + '" aria-label="播放语音 ' + dur + '">' +
+              '<i>▶</i><b>语音</b><em>' + dur + '</em></button>' +
+            (m.at ? '<time>' + esc(U.hms(m.at)) + '</time>' : '') +
+            '</div>';
+        }
+        return '<div class="pcalls-log-row ta">' +
+          '<div class="pcalls-log-bub">' + esc(m.text || '') + '</div>' +
+          (m.at ? '<time>' + esc(U.hms(m.at)) + '</time>' : '') +
+          '</div>';
+      }).join('');
+    }
+    return '<div class="pcalls-scroll pcalls-log">' +
+      '<div class="pcalls-log-head">' +
+        '<span class="pcalls-log-ava">' + U.personIcon() + '</span>' +
+        '<div class="pcalls-log-who"><b>' + esc(rec.name) + '</b><span>' + meta + '</span></div>' +
+      '</div>' +
+      '<div class="pcalls-log-list">' + rows + '</div>' +
+      (list.length ? '<p class="pcalls-foot">左边是 TA 说的，右边是你的语音；这通电话的内容都留在这里。</p>' : '') +
+      '</div>';
   }
 
   function contacts(c) {
@@ -104,11 +231,14 @@
       const calls = allCalls(d);
       const drafts = PD.drafts('calls');
       const tab = ctx.tab || 'recent';
+      const rec = ctx.view === 'log' && ctx.logId ? calls.find((x) => x.id === ctx.logId) : null;
+      const pane = rec ? logView(rec, d)
+        : tab === 'contacts' ? contacts(c)
+        : tab === 'dial' ? dial(ctx)
+        : '<div class="pcalls-scroll">' + recent(c, calls, drafts) + '</div>';
       const body = '<div class="pcalls-app">' +
         '<header class="pcalls-top"><button class="pcalls-back" type="button" data-app-back aria-label="返回">‹</button></header>' +
-        '<div class="pcalls-pane">' +
-        (tab === 'contacts' ? contacts(c) : tab === 'dial' ? dial(ctx) : '<div class="pcalls-scroll">' + recent(c, calls, drafts) + '</div>') +
-        '</div>' +
+        '<div class="pcalls-pane">' + pane + '</div>' +
         '<nav class="pcalls-tabbar">' +
         '<button type="button" class="pcalls-tab' + (tab === 'recent' ? ' on' : '') + '" data-pctab="recent">' + IC.clock + '<span>最近通话</span></button>' +
         '<button type="button" class="pcalls-tab' + (tab === 'contacts' ? ' on' : '') + '" data-pctab="contacts">' + IC.person + '<span>通讯录</span></button>' +
@@ -118,17 +248,35 @@
     },
 
     bind(ctx, root, rerender) {
+      stopPhoneVoice();
       root.querySelectorAll('[data-pctab]').forEach((b) => b.addEventListener('click', () => {
         ctx.tab = b.dataset.pctab;
+        ctx.view = '';
+        ctx.logId = '';
         rerender();
+      }));
+      root.querySelectorAll('[data-plog]').forEach((b) => b.addEventListener('click', () => {
+        ctx.tab = 'recent';
+        ctx.view = 'log';
+        ctx.logId = b.dataset.plog;
+        rerender();
+      }));
+      root.querySelectorAll('[data-pvoice]').forEach((b) => b.addEventListener('click', () => {
+        playPhoneVoice(b);
       }));
       root.querySelectorAll('[data-pcall]').forEach((b) => b.addEventListener('click', () => {
         U.toast('只能看，不能替梦角操作');
       }));
       root.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => {
-        ctx.dial = (ctx.dial || '') + b.dataset.key;
+        const k = b.dataset.key;
+        ctx.dial = (ctx.dial || '') + k;
+        try { U.dialTone(k); } catch (e) {}
         rerender();
       }));
+    },
+
+    stop() {
+      stopPhoneVoice();
     }
   });
 })();

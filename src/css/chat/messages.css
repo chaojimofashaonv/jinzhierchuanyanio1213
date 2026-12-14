@@ -1,10 +1,10 @@
 /* ---------------- 聊天区 ---------------- */
 .chat{
-  /* 从顶栏下沿开始：消息滚到顶栏就被裁掉，顶栏直接露出背后的纸面 / 壁纸，
-     不再用一层遮罩去盖消息（顶栏高 12 + 38 pill + 10 = 60）。 */
-  position:absolute;top:calc(60px + env(safe-area-inset-top));left:0;right:0;bottom:0;z-index:4;
+  /* 从屏幕顶开始：消息可以一直滑到顶栏下面（顶栏是纸色玻璃，见 topbar.css）。
+     顶部内边距 = 顶栏高 60 + 原来的 36 空档，没滚动时首条消息仍在顶栏下方。 */
+  position:absolute;top:0;left:0;right:0;bottom:0;z-index:4;
   overflow-y:auto;overflow-x:hidden;
-  padding:36px 18px calc(106px + env(safe-area-inset-bottom));
+  padding:calc(96px + env(safe-area-inset-top)) 18px calc(106px + env(safe-area-inset-bottom));
   overscroll-behavior:contain;
   scrollbar-width:none;
   -webkit-overflow-scrolling:touch;
@@ -37,7 +37,7 @@
 
 .msg{
   display:flex;align-items:flex-start;gap:10px;
-  margin-bottom:19px;
+  margin-bottom:var(--msg-gap,19px);
   animation:rise .62s cubic-bezier(.22,.82,.3,1) both;
 }
 .msg.right{flex-direction:row-reverse}
@@ -346,15 +346,16 @@
   color:rgba(38,36,31,.56);white-space:nowrap;
 }
 .bubble .msg-quote{
+  /* 中性浅灰：叠在白气泡上仍是白纸风格，不再带米黄 */
   display:flex;flex-direction:column;gap:2px;
-  margin:0 0 8px;padding:7px 10px;
-  border-radius:11px;
-  background:rgba(244,245,246,.92);
-  font-size:10.5px;line-height:1.55;color:rgba(38,36,31,.52);
+  margin:0 0 8px;padding:6px 10px;
+  border-radius:9px;
+  background:rgba(38,36,31,.05);
+  font-size:10.5px;line-height:1.55;color:rgba(38,36,31,.5);
 }
 .bubble .msg-quote b{
   font-size:9px;font-weight:600;letter-spacing:.08em;
-  color:rgba(38,36,31,.42);
+  color:rgba(38,36,31,.4);
 }
 .bubble .msg-quote span{
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
@@ -380,6 +381,22 @@
 /* 地址还没从媒体库取到（mref）时先占个位，消息别塌成一条线 */
 .msg .body .msg-pic img:not([src]){
   min-height:132px;
+  background:rgba(20,20,18,.05);
+}
+
+/* 图片表情包（字卡库导入的表情）：比普通照片小一号，单独一档尺寸 */
+.msg .body .msg-pic.sticker{
+  width:auto;max-width:min(150px,52vw);
+  border:0;border-radius:14px;
+  background:transparent;box-shadow:none;
+  filter:drop-shadow(0 8px 16px rgba(0,0,0,.22));
+}
+.msg .body .msg-pic.sticker img{
+  width:auto;max-width:100%;max-height:150px;
+  object-fit:contain;
+}
+.msg .body .msg-pic.sticker img:not([src]){
+  min-width:96px;min-height:96px;
   background:rgba(20,20,18,.05);
 }
 
@@ -470,6 +487,15 @@
 .rc-pop.below .rc-card{transform-origin:50% 0}
 .rc-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 0 8px}
 .rc-head b{font-family:var(--serif);font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--ink)}
+.rc-tools{display:flex;align-items:center;gap:6px}
+.rc-save{
+  height:24px;padding:0 9px;border-radius:999px;
+  background:rgba(38,36,31,.06);color:rgba(38,36,31,.62);
+  font-size:10px;line-height:1;letter-spacing:.06em;
+  outline:none;transition:transform .12s ease,background .14s ease;
+}
+.rc-save:active{transform:scale(.95)}
+@media (hover:hover){.rc-save:hover{background:rgba(38,36,31,.1)}}
 .rc-x{
   width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
   font-size:16px;line-height:1;color:rgba(38,36,31,.5);
@@ -498,6 +524,9 @@
 .rc-bubble .kao{margin-left:5px;font-size:.8em;color:rgba(38,36,31,.56);white-space:nowrap}
 .rc-pic{margin:0;border-radius:13px;overflow:hidden;border:1px solid rgba(38,36,31,.06);background:#f3f3f2}
 .rc-pic img{display:block;width:100%;max-height:220px;object-fit:cover}
+/* 撤回的图片表情包：同样比普通图片小一号 */
+.rc-pic.sticker{width:128px;max-width:100%}
+.rc-pic.sticker img{width:auto;max-width:100%;max-height:128px;object-fit:contain}
 .rc-sticker{font-size:52px;line-height:1;text-align:center;padding:8px 0 10px}
 .rc-emoji{font-size:34px;line-height:1.2;text-align:center;padding:6px 0 8px}
 .rc-voice{
@@ -527,3 +556,19 @@
   bottom:auto;top:-5px;
   border:0;border-left:1px solid rgba(255,255,255,.9);border-top:1px solid rgba(255,255,255,.9);
 }
+
+/* 从梦角手机发出的消息：标明由谁发送（视角不同，名字不同） */
+.via-mark{
+  display:inline-flex;align-items:center;gap:1px;
+  margin-right:6px;padding:1px 6px;border-radius:999px;
+  background:rgba(128,128,128,.16);
+  color:inherit;
+  font-size:8px;line-height:1.5;letter-spacing:.02em;
+  white-space:nowrap;
+  opacity:.9;
+}
+.via-mark b{font-weight:600;color:inherit}
+
+/* 夜间：发送标识跟着变亮 */
+html.night .via-mark{color:rgba(236,233,225,.56);background:rgba(255,255,255,.08)}
+html.night .via-mark b{color:rgba(236,233,225,.76)}

@@ -37,3 +37,8 @@
   .apps{margin-top:16px}
   .dock{margin-top:14px}
 }
+
+/* 面板里的长列表：真机统一惯性滚动，内层滚到底不带着整页回弹 */
+@media (hover:none),(pointer:coarse){
+  .panel-body{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+}

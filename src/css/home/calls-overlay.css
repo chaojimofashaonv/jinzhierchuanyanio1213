@@ -1,5 +1,5 @@
 /* 通话浮层：参考 iOS 通话
-   深色背景 + 圆形半透明按钮 + 底部红色挂断 */
+   白天是纸白（跟随桌面浅色），夜间走深色；圆形半透明按钮 + 底部红色挂断 */
 .call-layer{
   position:absolute;inset:0;z-index:60;overflow:hidden;
   color:#fff;background:#101114;
@@ -341,6 +341,7 @@
   background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
 }
+.cl-ava svg{width:52%;height:52%;fill:currentColor}
 .cl-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .cl-who b{
   font-size:15.5px;font-weight:500;color:#fff;
@@ -385,7 +386,19 @@
 .cl-bubble.voice{
   display:inline-flex;align-items:center;gap:8px;
   min-width:132px;padding:9px 13px;
+  position:relative;overflow:hidden;
+  transition:transform .12s ease;
 }
+.cl-bubble.voice::after{
+  content:"";position:absolute;left:0;bottom:0;height:2.5px;width:100%;
+  transform:scaleX(var(--p,0));transform-origin:left center;
+  background:currentColor;opacity:.32;
+  transition:transform .08s linear;
+  pointer-events:none;
+}
+.cl-bubble.voice.is-playing{transform:scale(.988)}
+.cl-bubble.voice.is-playing .cl-vico{animation:voicePulse .9s ease-in-out infinite}
+@keyframes voicePulse{50%{opacity:.55}}
 .cl-vico{
   width:20px;height:20px;border-radius:50%;
   display:grid;place-items:center;
@@ -404,6 +417,141 @@
   font-size:12px;line-height:1.7;color:rgba(255,255,255,.4);
 }
 
+/* ---------------- 白天：跟随桌面纸白 ----------------
+   夜间沿用上面的深色；白天把整层翻成纸面，不在白桌面上弹出黑块。 */
+body:not(.night) .call-layer{
+  color:var(--ink);
+  background:
+    radial-gradient(120% 80% at 50% -8%,#fff 0%,rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,#fafafa 0%,#f0f0f0 100%);
+}
+body:not(.night) .call-screen::before{
+  background:
+    radial-gradient(46% 38% at 50% 16%,rgba(166,187,214,.26),transparent 72%),
+    radial-gradient(56% 44% at 6% 90%,rgba(208,208,208,.3),transparent 70%),
+    radial-gradient(44% 38% at 96% 78%,rgba(190,190,195,.16),transparent 70%);
+}
+body:not(.night) .call-screen[data-mode="video"]::before{
+  background:
+    radial-gradient(50% 42% at 50% 20%,rgba(160,183,212,.3),transparent 72%),
+    radial-gradient(58% 46% at 8% 96%,rgba(206,198,184,.34),transparent 70%),
+    radial-gradient(46% 40% at 94% 82%,rgba(188,174,202,.18),transparent 70%);
+}
+body:not(.night) .call-screen::after{
+  background:linear-gradient(180deg,rgba(251,251,251,.5),transparent 24%,transparent 54%,rgba(250,250,250,.94));
+}
+body:not(.night) .remote-ava{
+  background:
+    radial-gradient(circle at 50% 28%,rgba(255,255,255,.95),rgba(255,255,255,.55) 62%),
+    rgba(255,255,255,.4);
+  border-color:rgba(0,0,0,.1);
+  box-shadow:0 26px 54px -30px rgba(0,0,0,.45),inset 0 1px 0 #fff;
+}
+body:not(.night) .remote-emoji{filter:drop-shadow(0 10px 18px rgba(0,0,0,.16))}
+body:not(.night) .speak-ring{border-color:rgba(80,110,145,.28)}
+body:not(.night) .speak-ring.r2{border-color:rgba(80,110,145,.14)}
+body:not(.night) .call-wave i{background:rgba(80,110,145,.45)}
+body:not(.night) .call-name{color:var(--ink);text-shadow:none}
+body:not(.night) .call-status{color:rgba(0,0,0,.58)}
+body:not(.night) .call-time{color:rgba(0,0,0,.72)}
+body:not(.night) .call-self{
+  background:rgba(255,255,255,.62);
+  border-color:rgba(0,0,0,.1);
+  box-shadow:0 16px 34px -24px rgba(0,0,0,.4);
+}
+body:not(.night) .call-self b{color:rgba(0,0,0,.55)}
+body:not(.night) .call-self[data-cam="off"]{background:rgba(0,0,0,.08)}
+body:not(.night) .call-live-list .cl-row .cl-bubble,
+body:not(.night) .call-live-list .cl-row.ta .cl-bubble,
+body:not(.night) .call-live-list .cl-row.me .cl-bubble{
+  color:var(--ink);
+  background:rgba(255,255,255,.82);
+  border-color:rgba(0,0,0,.1);
+}
+body:not(.night) .cl-bubble.voice .cl-vico{background:rgba(0,0,0,.1);color:var(--ink)}
+body:not(.night) .cl-bubble.voice em{color:rgba(0,0,0,.5)}
+body:not(.night) .call-live-more{
+  color:var(--ink-2);
+  background:rgba(255,255,255,.86);
+  border-color:rgba(0,0,0,.12);
+  box-shadow:0 10px 22px -16px rgba(0,0,0,.4);
+}
+body:not(.night) .call-pad{
+  background:linear-gradient(180deg,transparent,rgba(250,250,250,.55) 36%,rgba(248,248,248,.95));
+}
+body:not(.night) .cbtn{color:rgba(0,0,0,.7)}
+body:not(.night) .cbtn-ic{
+  background:rgba(255,255,255,.94);
+  border-color:rgba(0,0,0,.1);
+}
+body:not(.night) .cbtn.on .cbtn-ic{background:var(--ink);color:#fbfaf6;border-color:transparent}
+body:not(.night) .cbtn-lb{color:rgba(0,0,0,.55)}
+body:not(.night) .talk-btn{
+  background:rgba(255,255,255,.72);
+  border-color:rgba(0,0,0,.12);
+  color:var(--ink);
+}
+body:not(.night) .talk-btn:active,
+body:not(.night) .talk-btn.rec{
+  background:rgba(255,69,58,.14);
+  border-color:rgba(200,70,60,.4);
+  color:#a3342c;
+}
+body:not(.night) .talk-mode{
+  background:rgba(255,255,255,.6);
+  border-color:rgba(0,0,0,.1);
+}
+body:not(.night) .talk-mode button{color:rgba(0,0,0,.52)}
+body:not(.night) .talk-mode button.on{background:var(--ink);color:#fbfaf6}
+body:not(.night) .call-expr{
+  background:rgba(252,251,247,.96);
+  border-top-color:rgba(0,0,0,.1);
+  box-shadow:0 -20px 46px -28px rgba(0,0,0,.35);
+}
+body:not(.night) .call-expr h4{color:rgba(0,0,0,.5)}
+body:not(.night) .expr-item{background:rgba(255,255,255,.7)}
+body:not(.night) .expr-item span{color:rgba(0,0,0,.55)}
+body:not(.night) .expr-item.on{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.16)}
+
+/* 通话记录（白天纸白） */
+body:not(.night) .call-log{
+  background:
+    radial-gradient(70% 50% at 50% 0%,rgba(255,255,255,.8),transparent 72%),
+    linear-gradient(180deg,#fafafa 0%,#f0f0f0 100%);
+}
+body:not(.night) .call-log-head > b{color:var(--ink)}
+body:not(.night) .call-log-head > span{color:rgba(0,0,0,.5)}
+body:not(.night) .cl-close{color:rgba(0,0,0,.55);background:rgba(255,255,255,.7)}
+body:not(.night) .cl-close:active{background:rgba(0,0,0,.08);color:var(--ink)}
+body:not(.night) .call-log-card{
+  background:rgba(255,255,255,.94);
+  border-color:rgba(0,0,0,.1);
+  box-shadow:0 26px 56px -36px rgba(0,0,0,.45),inset 0 1px 0 #fff;
+}
+body:not(.night) .cl-person{border-bottom-color:rgba(0,0,0,.08)}
+body:not(.night) .cl-ava{
+  color:var(--ink);
+  background:linear-gradient(150deg,#fff,#e5e5e5);
+  box-shadow:inset 0 1px 0 #fff;
+}
+body:not(.night) .cl-who b{color:var(--ink)}
+body:not(.night) .cl-who span{color:rgba(0,0,0,.5)}
+body:not(.night) .cl-redial{background:var(--ink);color:#fbfaf6;box-shadow:0 10px 20px -14px rgba(0,0,0,.55)}
+body:not(.night) .cl-redial:active{background:#3b3831}
+body:not(.night) .cl-row.ta .cl-bubble{
+  color:var(--ink);
+  background:#fff;
+  border-color:rgba(0,0,0,.09);
+}
+body:not(.night) .cl-row.me .cl-bubble{
+  color:var(--ink);
+  background:rgba(0,0,0,.07);
+  border-color:rgba(0,0,0,.08);
+}
+body:not(.night) .cl-row time,
+body:not(.night) .cl-row.me time{color:rgba(0,0,0,.42)}
+body:not(.night) .cl-empty{color:rgba(0,0,0,.5)}
+
 @media (prefers-reduced-motion: reduce){
   .call-layer,.call-screen::before,.call-screen[data-speaking="true"] .remote-emoji,
   .call-screen[data-speaking="true"] .speak-ring,.talk-btn.rec{animation:none!important}
@@ -411,3 +559,5 @@
 
 /* 通话中的轻提示往上让一点，别压住挂断键 */
 .in-call .toast{bottom:calc(136px + var(--safe-b))}
+/* 通话时藏掉面板里的 iOS 状态栏：它带 backdrop-filter，会和全屏通话层抢绘制 */
+body.in-call .panel-status{display:none!important}

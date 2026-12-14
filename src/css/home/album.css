@@ -1,5 +1,5 @@
 /* 相册 · 版式与颜色跟桌面「设置」同一套 */
-.pg-album{--rp-accent:#6f8b9e}
+.pg-album{--rp-accent:var(--ink)}
 .pg-album .rp-hero{padding:0 4px 2px}
 
 /* 顶部：张数 + 分类数 + 三个操作，一张白卡 */

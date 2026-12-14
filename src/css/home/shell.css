@@ -38,8 +38,8 @@
   font-size:13px;font-weight:500;line-height:1;letter-spacing:.02em;
   font-variant-numeric:tabular-nums;color:var(--dc-ink-mid, rgba(38,36,31,.7));
 }
-.hs-sig{width:20px;height:12px;display:block;fill:var(--decor-ic-fg, #26241f)}
-.hs-batt{width:22px;height:12px;display:block;color:var(--decor-ic-fg, #26241f)}
+.hs-sig{width:20px;height:12px;display:block;fill:var(--dc-ink-mid, rgba(38,36,31,.7))}
+.hs-batt{width:22px;height:12px;display:block;color:var(--dc-ink-mid, rgba(38,36,31,.7))}
 
 .apps{
   margin-top:clamp(20px,3.8vh,36px);

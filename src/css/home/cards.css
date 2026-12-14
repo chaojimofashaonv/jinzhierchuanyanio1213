@@ -1,6 +1,6 @@
 /* 字卡库 · 版式与颜色跟桌面「设置」同一套
    卡片 / 分组标题 / 药丸开关 / 输入框都直接用设置页的 .rp-* 元件 */
-.pg-cards{--rp-accent:#b47383}
+.pg-cards{--rp-accent:var(--ink)}
 .pg-cards .rp-hero{padding:0 4px 2px}
 /* 顶部栏 / 聊天 / 查手机 三个页签也用设置页的深色药丸 */
 .pg-cards .rp-jump button.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
@@ -32,6 +32,9 @@
 .lib-app:active{transform:scale(.96)}
 .lib-app.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
 .lib-cats .lib-app{height:26px;font-size:10px;padding:0 10px}
+/* 药丸里的小计数（启用/总数、张数、搜索命中） */
+.lib-app .lib-cn{font-style:normal;margin-left:5px;font-size:9px;opacity:.6;font-variant-numeric:tabular-nums}
+.lib-app.on .lib-cn{opacity:.75}
 
 /* 分组：跟设置页一样，编号 + 衬线小标题 + 细线 */
 .lib-cat{margin-top:18px}
@@ -57,7 +60,9 @@
 .lib-cat.folded .lib-chev{transform:rotate(-90deg)}
 .lib-cat.folded > .lib-cat-list,
 .lib-cat.folded > .lib-groups{display:none}
-.lib-groups{padding:0 0 10px}
+/* 分组条：换行铺开，所有分组一眼看全，点哪个就筛到哪个 */
+.lib-groups{padding:2px 0 10px;flex-wrap:wrap;overflow:visible}
+.lib-gtag{flex:none;align-self:center;font-size:9.5px;letter-spacing:.14em;color:var(--ink-3)}
 .lib-groups .lib-app{height:26px;font-size:10px;padding:0 10px}
 
 /* 列表：白卡一行一张 */
@@ -133,12 +138,23 @@
 .add-note{flex:1;min-width:0;margin:0}
 .add-card textarea.id-input{
   width:100%;height:auto;min-height:62px;padding:9px 11px;
-  line-height:1.6;resize:vertical;
+  line-height:1.6;resize:none;
 }
-.add-card select.id-input{width:100%;height:35px;padding-right:30px}
+.add-card button.id-input{width:100%;height:35px;text-align:left;cursor:pointer}
 .add-card .rp-line.col{margin-top:10px}
 .add-card .img-tools{margin-top:9px}
 .add-card .img-tools[hidden]{display:none}
+
+/* 全屏批量添加：一行一张字卡，大 textarea 方便整段粘贴 */
+.rp-top-r{display:flex;align-items:center;gap:8px}
+.fs-btn{height:24px;padding:0 10px;font-size:10px;letter-spacing:.06em}
+.fs-add{width:min(680px,100%);height:min(720px,88vh)}
+.fs-add .fs-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px}
+.fs-add .fs-body button.id-input{flex:none;height:35px;text-align:left;cursor:pointer}
+.fs-add .fs-body textarea.id-input{
+  flex:1;min-height:0;height:auto;resize:none;
+  line-height:1.7;font-size:13px;padding:10px 12px;
+}
 
 /* 批量链接导入 */
 .link-import{margin-top:11px;padding-top:12px;border-top:1px dashed rgba(38,36,31,.09)}
@@ -147,5 +163,89 @@
   margin:0 0 8px;font-family:var(--serif);
   font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--ink-3);
 }
-.link-import textarea.id-input{width:100%;height:auto;min-height:64px;padding-top:9px;line-height:1.6;resize:vertical}
+.link-import textarea.id-input{width:100%;height:auto;min-height:64px;padding-top:9px;line-height:1.6;resize:none}
 .link-import .add-row{margin-top:8px}
+
+/* 导入预览弹层：纸白卡 + 中性灰，确认才写库 */
+.lib-modal{
+  position:fixed;inset:0;z-index:70;
+  display:flex;align-items:center;justify-content:center;padding:22px;
+  background:rgba(30,30,28,.34);animation:panelIn .2s ease both;
+}
+.pv-card{
+  width:min(430px,100%);max-height:min(580px,86vh);
+  display:flex;flex-direction:column;overflow:hidden;
+  background:#fbfaf6;border:1px solid rgba(38,36,31,.08);border-radius:18px;
+  box-shadow:0 26px 64px -32px rgba(20,24,30,.5);
+}
+.pv-card header{
+  flex:none;display:flex;align-items:baseline;gap:9px;
+  padding:15px 18px 11px;border-bottom:1px dashed rgba(38,36,31,.12);
+}
+.pv-card header b{font-family:var(--serif);font-size:14px;font-weight:600;letter-spacing:.12em;color:var(--ink)}
+.pv-card header span{font-size:9.5px;letter-spacing:.02em;color:var(--ink-3)}
+.pv-list{flex:1;min-height:0;overflow-y:auto;padding:10px 18px 14px;scrollbar-width:none}
+.pv-list::-webkit-scrollbar{display:none}
+.pv-file{margin-bottom:14px}
+.pv-file:last-child{margin-bottom:2px}
+.pv-file h5{
+  display:flex;align-items:baseline;gap:7px;margin:0 0 4px;
+  font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-3);
+}
+.pv-file h5 small{font-weight:400;font-size:9.5px;color:var(--ink-3);opacity:.8}
+.pv-row{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+  padding:7px 0;border-top:1px solid rgba(38,36,31,.06);
+}
+.pv-row b{font-family:var(--serif);font-size:12px;font-weight:600;color:var(--ink)}
+.pv-row i{font-style:normal;font-size:9.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pv-groups{width:100%;display:flex;flex-wrap:wrap;gap:4px}
+.pv-g{
+  padding:2px 8px;border-radius:999px;background:#f2f2f1;
+  font-size:9.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;
+}
+.pv-card footer{
+  flex:none;display:flex;align-items:center;gap:8px;justify-content:flex-end;
+  padding:11px 18px calc(11px + env(safe-area-inset-bottom));
+  border-top:1px dashed rgba(38,36,31,.12);
+}
+.pv-card footer .rp-hint{flex:1;min-width:0;margin:0}
+.pv-ok{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+
+/* 导入进度：与预览同款的纸白卡 + 中性灰细进度条 */
+.pv-run{width:min(320px,100%)}
+.pv-run header span{font-variant-numeric:tabular-nums}
+.pv-run-body{padding:16px 18px 18px}
+.pv-run-bar{height:4px;border-radius:999px;background:#f2f2f1;overflow:hidden}
+.pv-run-bar i{display:block;width:0;height:100%;border-radius:999px;background:#2b2a25;transition:width .18s ease}
+.pv-run-tip{margin-top:9px;font-size:9.5px;letter-spacing:.02em;color:var(--ink-3)}
+
+/* 分组管理弹层：跟导入预览同一张纸白卡，一行一个分组 */
+.gm-card{width:min(380px,100%)}
+.gm-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid rgba(38,36,31,.06)}
+.gm-row:first-of-type{border-top:0}
+.gm-row .gm-name{flex:1;min-width:0;height:32px;padding:0 10px;font-size:12px}
+.gm-row .gm-count{flex:none;font-size:9.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gm-row .id-btn{flex:none;height:30px;padding:0 10px;font-size:10.5px;white-space:nowrap}
+.gm-new{margin-top:8px;padding-top:12px;border-top:1px dashed rgba(38,36,31,.12)}
+.gm-hint{margin:12px 0 2px;font-size:9.5px;line-height:1.7}
+
+/* 批量管理：卡片前勾选框 + 列表顶部的操作条 */
+.batch-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  margin:0 0 12px;padding:10px 14px;
+  background:rgba(255,255,255,.72);border:1px solid rgba(38,36,31,.08);
+  border-radius:16px;box-shadow:0 4px 12px -12px rgba(20,24,30,.5);
+}
+.batch-bar b{flex:none;font-size:11px;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+.batch-bar .id-input{flex:1;min-width:110px;height:32px;font-size:11px}
+.batch-bar .id-btn{flex:none;height:30px;padding:0 10px;font-size:10.5px}
+.id-btn.dark{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+.lib-check{
+  appearance:none;-webkit-appearance:none;
+  flex:none;width:15px;height:15px;margin:0;cursor:pointer;
+  border:1px solid rgba(38,36,31,.28);border-radius:5px;background:#fff;
+  display:inline-grid;place-items:center;
+}
+.lib-check:checked{background:#2b2a25;border-color:#2b2a25}
+.lib-check:checked::after{content:"✓";font-size:10px;line-height:1;color:#fbfaf6}

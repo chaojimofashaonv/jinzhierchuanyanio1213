@@ -19,17 +19,18 @@
 | 时钟（顶栏时刻 + 面板状态栏时间） | `src/home/clock.js` | `shell.css` |
 | 情侣留言卡（双头像 / @动态昵称 / TA 留言）+ 天气（Open-Meteo 实时 / 城市搜索）+ 纪念日小组件 | `src/home/widgets.js` | `widgets.css` |
 | 桌面装修（长按桌面 / 图标 / 小组件：壁纸、组件图片、自定义图标、透明度与颜色） | `src/home/decor.js` | `decor.css` |
-| 控制中心（顶栏下拉 / 点横条，12 格：音效 · 来电铃声 · 后台保活 · 通知弹窗 · MiniMax 语音 · 桌面美化 · 手机锁屏 · 信息诊断 · 夜间模式 · 全屏模式 · 免打扰 · 数据；功能页沿用设置纸卡，铃声接通话，新消息桌面横幅，写 `yanio.system.v1`） | `src/home/control.js` | `control.css` |
+| 控制中心（顶栏下拉 / 点横条，12 格：音效 · 来电铃声 · 后台保活 · 通知弹窗 · MiniMax 语音 · 桌面美化 · 手机锁屏 · 信息诊断 · 夜间模式 · 全屏模式 · 免打扰 · 数据；音效/铃声按事件分开并支持自定义音频，保活走切后台的静音 WebAudio，MiniMax 直连 t2a_v2，免打扰按 23:00–07:00 三档，诊断含能力自检，写 `yanio.system.v1`） | `src/home/control.js` | `control.css` |
+| 夜间模式深色档（桌面纸卡 / 小组件 / 面板 / 控制中心；开关写 `yanio.system.v1`） | `control.js` | `night.css` |
 | 我的锁屏（自己的锁屏：壁纸 / 时钟字体与大小 / 一句话 / 通知与快捷键；全屏预览上滑回桌面，写 `yanio.system.v1` 的 `lock`） | `src/home/lockscreen.js` | `lockscreen.css` |
-| 动态（含私密账号、发帖「仅联系人可见」、TA 截图卡片＝TA 手机 POV 原生聊天 UI + 我的美化快照，可再存进 TA 相册；头像/昵称可点进主页，联系人主页与「编辑资料」写 `yanio.x.ui.v1` 的 `handle/banner/bio`） | `src/home/moments.js` | `moments.css` |
+| 动态（含私密账号、发帖「仅联系人可见」、TA 截图卡片＝按来源画原生 UI（聊天 / 短信 iMessage / 私信黑X）+ 我的美化与在线状态快照，可再存进 TA 相册；私信表情按钮打开与聊天同源的四类表情包页，点选真发送；头像/昵称可点进主页，联系人主页与「编辑资料」写 `yanio.x.ui.v1` 的 `handle/banner/bio`） | `src/home/moments.js` | `moments.css` |
 | 动态社交（联系人主动发圈 / 点赞评论 / 截图发动态，读动态设置） | `src/home/social.js` | — |
-| 字卡库 | `src/home/cards.js` | `cards.css` |
+| 字卡库（系统预设 + 自行添加；聊天字卡含主字卡 / 颜文字 / emoji / 表情包 / 拍一拍 / 图片 / 语音，「全屏批量」一行一张整段粘贴导入；消息与撤回弹层可「截字」） | `src/home/cards.js` | `cards.css` |
 | 收藏（只显示我收藏的；TA 收藏去查手机→收藏看） | `src/home/favorites.js` | `favorites.css` |
 | 相册 | `src/home/album.js` | `album.css` |
 | 统计（聊天记录：条数 / 字数 / 连续天数 / 近七天 / 时段 / 类型 / 常用字） | `src/home/data.js` | `data.css` |
 | 存储与数据（查看存储占用 / 完整备份导入导出 / 清空；控制中心「数据」入口） | `src/home/storage.js` | `data.css` |
-| 设置（形象 / 回复 / 动态 / 监视四页签；动态＝TA 发圈 / 回应 / 内容 / 截图概率；形象＝头像和昵称库 + 我/TA 自动轮换（概率 / 最短~最长分钟），写 `yanio.chat.style.v1` 并同步 `yanio.chat.v1` 档案与通讯录昵称） | `src/home/settings.js` | `settings.css` |
-| 通话 + 通话浮层（通讯录 / 拨号 / 语音视频 · 按住/点按说话 · 通话消息回看） | `src/home/calls.js` | `calls.css` `calls-overlay.css` |
+| 设置（形象 / 回复 / 主动 / 动态 / 监视五页签；回复＝节奏（聊天 / 短信 / 私信可统一或分开）+ 回不回 / 怎么说 / 余韵；主动＝TA 按概率、闲置与等待先开口；监视＝跨页转发 + 偷拿手机（字卡 / 我发过的 / 转发）+ 换我的在线状态 / 心情概率；动态＝TA 发圈 / 回应 / 内容 / 截图概率；形象＝头像和昵称库 + 我/TA 自动轮换（概率 / 最短~最长分钟），写 `yanio.chat.style.v1` 并同步 `yanio.chat.v1` 档案与通讯录昵称） | `src/home/settings.js` | `settings.css` |
+| 通话 + 通话浮层（通讯录列表：我的名片可直接改我的昵称、联系人详情可改通讯录昵称，与设置形象 / 昵称库同步 / 拨号（双音按键音）/ 语音视频 · 按住/点按说话 · 通话消息回看与语音气泡回放 · 白天纸白/夜间深色） | `src/home/calls.js` | `calls.css` `calls-overlay.css` |
 | 短信（只和联系人的单线会话） | `src/home/sms.js` | `sms.css` |
 | 联系人（聊天档案 → 通讯录唯一联系人 / 固定号码 520） | `src/home/contacts.js` | — |
 | 跨页转发 / 监视（聊天 ↔ 短信 · 私信） | `src/home/relay.js` | 设置「监视」页 |
@@ -43,13 +44,15 @@
 
 | 功能 | JS | CSS |
 |---|---|---|
-| 外壳/消息流/输入/回复引擎/键盘（含浏览器分享的网页卡 `kind:'card'` + `url`；文字里的网址自动出链接卡，点开走站内浏览器；语音按住真实录音 → `audio` 存 IndexedDB） | `src/chat/core.js` | `base.css` `shell.css` `messages.css` `composer.css` |
-| 顶栏 + 联系人和我的在线状态/心情；点头像打开状态面板，可用联系人的状态/心情字卡或手动输入换我的状态；梦角按设置概率直接换/申请换 | `src/chat/status.js` | `topbar.css` |
+| 外壳/消息流/输入/回复引擎/键盘（含浏览器分享的网页卡 `kind:'card'` + `url`；文字里的网址自动出链接卡，点开走站内浏览器；语音按住真实录音 → `audio` 存 IndexedDB；撤回＝按概率收回刚回的那条，弹层可「截字」；TA 偷用我手机发消息时落在右边并标「由 TA 发送」） | `src/chat/core.js` | `base.css` `shell.css` `messages.css` `composer.css` |
+| 顶栏 + 联系人和我的在线状态/心情；点顶栏头像/状态字打开状态面板，可用联系人的状态/心情字卡或手动输入换我的状态；梦角按设置概率直接换/申请换 | `src/chat/status.js` | `topbar.css` |
+| 拍一拍（点聊天左侧联系人消息头像开半屏浮层，聊天仍可见；系统预设 + 字卡库「拍一拍」chips 点了就拍，落系统话并走 core 回复队列让 TA 回话） | `src/chat/poke.js` | `poke.css` |
 | 消息星标（我收藏 / TA 收藏） | `src/chat/favorites.js` | `favorites.css` |
-| 聊天设置（昵称/头像/背景/气泡） | `src/chat/settings.js` | `settings.css` |
-| 消息长按：引用 / 收藏 / 图片存相册 / 多选 / 删除 | `src/chat/actions.js` | `actions.css` |
-| 表情包半屏浮层（左侧分组 / 网格 / 点选直接发送；读字卡库 `import.表情包/emoji/颜文字/图片`） | `src/chat/stickers.js` | `stickers.css` |
-| 梦角视角（`?pov=ta`：复用原生聊天页、左右换边、顶栏换成梦女；保留原生输入栏，发出去算梦角说的；右上角「草稿」抽屉，内容从字卡库抽取；发消息有概率被抓包） | `src/chat/pov.js` | `pov.css` |
+| 聊天设置（昵称/头像/背景/气泡；「美化」页顶部与气泡区各嵌一份真实聊天页预览（`?preview=1` 只读：不跑回复/定时写入/交互，外观写入靠同源 storage 与主动刷新跟随），另有全屏真实预览；预设气泡已移除，改为自选颜色 + 气泡 CSS + 「恢复默认气泡」） | `src/chat/settings.js` | `settings.css` |
+| 聊天夜间深色档（读 `yanio.system.v1` 的 night，入口脚本挂 `html.night`） | — | `night.css` |
+| 消息长按：引用 / 截字 / 收藏 / 图片存相册 / 多选 / 删除 | `src/chat/actions.js` | `actions.css` |
+| 表情半屏浮层（左侧四类：颜文字 / emoji / 表情包 / 图片；类内按字卡库分组做小标题；点选直接发送） | `src/chat/stickers.js` | `stickers.css` |
+| 梦角视角（`?pov=ta`：复用原生聊天页、左右换边、顶栏换成梦女；保留原生输入栏；右上角「草稿」抽屉，内容从字卡库抽取；发消息存 `from:ta + viaPhone`；梦女聊天里仍算联系人账号并标「由联系人发送」，梦角手机里算用户发的并标「由用户发送」；有概率被抓包） | `src/chat/pov.js` | `pov.css` |
 | 聊天菜单 / 空状态 | `core.js` | `menus.css` |
 
 ## 手机（AI-C 外壳 / AI-D 应用）
@@ -63,17 +66,19 @@
 | 应用注册表 | `src/phone/apps/registry.js` | — |
 | 应用共用小工具（桌面/短信/通话同源读取、时长格式化、媒体地址） | `src/phone/apps/shared.js` | — |
 | 聊天（嵌入原生聊天页 `views/chat?pov=ta`；可用梦角手机的原生底栏给自己发消息，消息显示为梦角发的；抓包事件写回手机通知/草稿） | `src/phone/apps/chat.js` | `app-chat.css` + `chat/pov.css` |
-| 短信（原生 iMessage 的对面视角 + 未发出短信草稿；顶栏头像用聊天同款矢量） | `src/phone/apps/sms.js` | `app-sms.css` |
+| 短信（原生 iMessage 对面视角 + 未发出短信草稿 + 原生输入栏；从梦角手机发出的短信存 `from:them + viaPhone`；桌面短信/私信里仍算联系人账号并标「由联系人发送」，梦角手机里算用户发的并标「由用户发送」） | `src/phone/apps/sms.js` | `app-sms.css` |
 | 动态（原生黑X 时间线卡片的对面视角 + 未发布草稿，跟随桌面 X 明暗主题；头像用聊天矢量） | `src/phone/apps/moments.js` | `app-moments.css` |
-| 通话（原生 iOS 电话：最近通话 / 通讯录 / 拨号键盘 + 总时长 + 通话草稿；联系人头像用聊天矢量） | `src/phone/apps/calls.js` | `app-calls.css` |
+| 通话（原生 iOS 电话：最近通话 / 通讯录 / 拨号键盘（双音按键音）+ 总时长 + 通话草稿；记录可点开回看整通电话的消息（语音可回放）；联系人头像用聊天矢量） | `src/phone/apps/calls.js` | `app-calls.css` |
 | 相册（含相机拍的照片 + TA 的聊天截图；收藏里自动收梦女发过的图片；「字卡 +1」随机加照片） | `src/phone/apps/album.js` | `app-album.css` |
 | 相机（用桌面原相机兜底；黑画面自动切模拟取景，可导入图片；照片只存梦角相册，可分享给梦女） | `src/phone/apps/camera.js` | `app-camera.css` |
 | 浏览器（只看搜索记录与当时页面摘要） | `src/phone/apps/browser.js` | `app-browser.css` |
 | 天气（每次打开完全随机，可换一个） | `src/phone/apps/weather.js` | `app-weather.css` |
 | 收藏（梦角在聊天里标星的消息） | `src/phone/apps/favs.js` | `app-favs.css` |
-| 小屏/全屏/iframe 返回键 | `boot.js` | `src/css/phone/shell-tail.css` |
+| 手机屏内的 × 关闭键（锁屏 / 桌面 / 应用右上角；聊天与看大图让位给应用自己的顶栏） | `ui.js` `boot.js` | `app-*.css` 之外的 `shell.css` |
+| 手机夜间深色档（读 `yanio.system.v1` 的 night，入口脚本挂 `html.night`） | — | `src/css/phone/night.css` |
 
 > 2026-12-14 起查手机只保留上面 9 个应用；备忘录 / 日历 / 音乐 / 购物 / 文件 / 设置（含素材管理）已停用，文件移到 `_legacy/phone-retired-20261214/`。
+> 字卡库「查手机」分组同步只留 4 类：草稿 / 浏览器 / 动态 / 相册（`src/shared/materials.js` 的 `PATHS`、`APP_ORDER`、`APP_META`）；通话、收藏、聊天、短信、相机、天气都走真实数据，不再收字卡。
 
 ## 共享层（主线）
 
@@ -84,7 +89,7 @@
 | `src/shared/store.js` | localStorage + IndexedDB 封装、导入导出 |
 | `src/shared/art.js` | 程序化照片/壁纸/封面 SVG |
 | `src/shared/materials.js` | 内置素材池、TXT/图片导入 |
-| `src/shared/reply.js` | 回复设置默认值、归一化与读写（`yanio.reply.v1`） |
+| `src/shared/reply.js` | 回复设置默认值、归一化与读写（`yanio.reply.v1`）；偷拿手机的选词（字卡 / 我发过的 / 转发） |
 | `src/shared/status-config.js` | 状态设置（梦角换我状态 / 申请我换）默认值、归一化与读写（`yanio.status.cfg.v1`） |
 | `src/shared/moments-config.js` | 动态设置默认值（言字卡朋友圈设置口径）、归一化与读写（`yanio.x.social.cfg.v1`） |
 | `src/shared/linkcard.js` | 链接卡：聊天/短信/私信/手机聊天里识别网址 → 原生卡片（标题/来源/缩略块），点开走站内浏览器；`Y.links` |
@@ -106,9 +111,9 @@
 
 ## 加载顺序（不要随意动）
 
-- `index.html`：`shared`（含 `reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → 路由脚本。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`home/mobile.css` 最后。
-- `views/chat/index.html`：`shared/config` → `shared/util` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/status-config` → `shared/materials` → `core` → `status` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile`；CSS 顺序 `base → shell → topbar → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
-- `views/phone/index.html`：`shared`（含 `linkcard.js`）→ `chat-data` → `phone/data` → `apps/registry` → `apps/shared` → 9 个应用（`chat → sms → moments → calls → album → camera → browser → weather → favs`）→ `ui` → `boot` → `shared/mobile`；CSS `base → shell → 各应用 → shell-tail → mobile`。手机内应用不显示手机状态栏/灵动岛，原生页面直接铺满。
+- `index.html`：`shared`（含 `reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → 路由脚本。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`night.css` 与 `home/mobile.css` 最后。
+- `views/chat/index.html`：`shared/config` → `shared/util` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/status-config` → `shared/materials` → `core` → `status` → `poke` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile`；CSS 顺序 `base → shell → topbar → poke → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile → night`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
+- `views/phone/index.html`：`shared`（含 `linkcard.js`）→ `chat-data` → `phone/data` → `apps/registry` → `apps/shared` → 9 个应用（`chat → sms → moments → calls → album → camera → browser → weather → favs`）→ `ui` → `boot` → `shared/mobile`；CSS `base → shell → 各应用 → shell-tail → mobile → night`。手机内不显示状态栏，原生页面直接铺满；关闭 × 在手机屏右上角内侧。
 
 ## 不要改
 

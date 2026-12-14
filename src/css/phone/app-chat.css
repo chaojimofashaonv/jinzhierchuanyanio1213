@@ -1,6 +1,6 @@
 /* ---------------- 聊天应用 ---------------- */
 .pchat-row{display:flex;align-items:center;gap:11px;width:100%;padding:11px 2px;border-bottom:1px solid var(--p-hair);text-align:left}
-.pchat-ava{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;color:rgba(48,52,54,.46);background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.96),rgba(255,255,255,0) 64%),linear-gradient(155deg,#fbfcfc,#eceeef);box-shadow:inset 0 0 0 1px rgba(30,32,34,.05)}
+.pchat-ava{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;color:rgba(44,42,37,.46);background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.96),rgba(255,255,255,0) 64%),linear-gradient(155deg,#fbfaf6,#ecebe5);box-shadow:inset 0 0 0 1px rgba(38,36,31,.05)}
 .pchat-ava svg{width:56%;height:56%;display:block;fill:currentColor;opacity:.94}
 .pchat-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .pchat-main b{font-size:13.5px;font-weight:650}
@@ -19,13 +19,13 @@
   font-size:12.5px;line-height:1.55;word-break:break-word;white-space:pre-wrap;
 }
 .phone-screen[data-theme=dark] .pbub{background:#262728;border-color:rgba(255,255,255,.08)}
-.pbrow.me .pbub{background:#4a4a4a;border-color:#4a4a4a;color:#fff;border-bottom-right-radius:5px}
+.pbrow.me .pbub{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6;border-bottom-right-radius:5px}
 .pbrow .pbub{border-bottom-left-radius:5px}
 .pbtime{margin:3px 3px 0;font-size:8px;color:var(--p-ink-3);font-variant-numeric:tabular-nums}
 .pbub.pic{padding:3px;line-height:0}
 .pbub.pic img,.pbub.pic svg{border-radius:11px;width:170px;height:auto;max-height:200px;object-fit:cover}
 .pbub.sticker{background:transparent;border:0;padding:0;font-size:30px;line-height:1.1}
-.pbub .star{color:#b59a62;font-size:9px;margin-left:4px}
+.pbub .star{color:var(--p-ink);font-size:9px;margin-left:4px}
 
 /* ---- 链接卡：文字里的网址 → 可点卡片，点开用手机自己的浏览器 ---- */
 .pbub.lcard-bub{padding:0;background:none;border:0;max-width:100%;white-space:normal}

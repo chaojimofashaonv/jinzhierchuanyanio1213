@@ -83,6 +83,15 @@
   scrollbar-width:none;
 }
 .stk-grid::-webkit-scrollbar{display:none}
+/* 分类里的小标题（字卡库的分组）：只在同一分类有多个分组时出现 */
+.stk-gtitle{
+  grid-column:1/-1;
+  display:flex;align-items:baseline;gap:6px;
+  margin:5px 2px 0;padding:2px 0 3px;
+  border-bottom:1px solid rgba(38,36,31,.07);
+}
+.stk-gtitle b{font-size:10.5px;font-weight:600;letter-spacing:.04em;color:rgba(38,36,31,.56)}
+.stk-gtitle span{font-size:9px;color:rgba(38,36,31,.32);font-variant-numeric:tabular-nums}
 .stk-item{
   position:relative;aspect-ratio:1;border-radius:14px;
   display:grid;place-items:center;padding:4px;

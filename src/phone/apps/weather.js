@@ -1,4 +1,4 @@
-/* yanio · TA 的手机应用：天气（完全随机） */
+/* yanio · TA 的手机应用：天气（每天抽一次，隔天重抽） */
 (function () {
   const Y = window.Y;
   const U = Y.util;
@@ -6,13 +6,13 @@
   const esc = H.esc;
 
   const CONDITIONS = [
-    { name: '晴', tone: '#e9b654', sky: ['#fdf6e6', '#f4dfb2'], ic: 'sun' },
-    { name: '多云', tone: '#9fb0bd', sky: ['#eef3f6', '#d6e1e7'], ic: 'cloud' },
-    { name: '阴', tone: '#8d99a4', sky: ['#e7ecef', '#c9d2d8'], ic: 'overcast' },
-    { name: '小雨', tone: '#7f9cb1', sky: ['#e6eef3', '#c4d4de'], ic: 'rain' },
-    { name: '雷阵雨', tone: '#8e85b3', sky: ['#e9e6f2', '#ccc4e0'], ic: 'storm' },
-    { name: '小雪', tone: '#9db4c7', sky: ['#f1f5f8', '#d6e2ec'], ic: 'snow' },
-    { name: '雾', tone: '#a6aba8', sky: ['#f1f2ef', '#dadcd7'], ic: 'fog' }
+    { name: '晴', tone: '#b3ab9c', sky: ['#fbfaf6', '#efe9dd'], ic: 'sun' },
+    { name: '多云', tone: '#a8a8a6', sky: ['#f6f6f4', '#e2e2e0'], ic: 'cloud' },
+    { name: '阴', tone: '#949492', sky: ['#eeeeec', '#d8d8d6'], ic: 'overcast' },
+    { name: '小雨', tone: '#8c9091', sky: ['#f0f1f1', '#d9ddde'], ic: 'rain' },
+    { name: '雷阵雨', tone: '#8a8a90', sky: ['#eeedf0', '#d8d7dd'], ic: 'storm' },
+    { name: '小雪', tone: '#a4a8aa', sky: ['#f8f9f9', '#e6e9ea'], ic: 'snow' },
+    { name: '雾', tone: '#a6a6a4', sky: ['#f4f4f2', '#e0e0de'], ic: 'fog' }
   ];
   const PHRASES = [
     '今天适合把窗户开一条缝。',
@@ -70,9 +70,28 @@
     };
   }
 
+  /* 按天抽取：存进 TA 的手机数据（yanio.phone.v1.<charId> 可选 weather 字段），
+     同一天反复进出手机都是同一个天气，隔天才重抽。 */
+  function persist(w) {
+    try {
+      const d = Y.phoneData.get();
+      if (d) { d.weather = { day: U.todayKey(), w: w }; Y.phoneData.save(); }
+    } catch (e) {}
+  }
+  function daily() {
+    try {
+      const d = Y.phoneData.get();
+      const today = U.todayKey();
+      if (d && d.weather && d.weather.day === today && d.weather.w) return d.weather.w;
+      const w = roll();
+      persist(w);
+      return w;
+    } catch (e) { return roll(); }
+  }
+
   Y.phoneApps.register('weather', {
     render(ctx) {
-      if (!ctx.w) ctx.w = roll();
+      if (!ctx.w) ctx.w = daily();
       const w = ctx.w;
       const d = new Date();
       const body = '<div class="pw" style="--pw-tone:' + w.cond.tone + ';--pw-sky1:' + w.cond.sky[0] + ';--pw-sky2:' + w.cond.sky[1] + '">' +
@@ -89,15 +108,16 @@
         '<div><span>风</span><b>' + w.wind + ' 级</b></div>' +
         '</div>' +
         '<button class="pw-roll" type="button" data-wroll>换一个天气</button>' +
-        '<p class="app-note">TA 手机里的天气完全随机，和真实天气无关。</p>' +
+        '<p class="app-note">TA 手机里的天气每天抽一次，和真实天气无关。</p>' +
         '</div>';
-      return { title: '天气', sub: '完全随机', body };
+      return { title: '天气', sub: '每天一换', body };
     },
 
     bind(ctx, root, rerender) {
       const b = root.querySelector('[data-wroll]');
       if (b) b.addEventListener('click', () => {
-        ctx.w = null;
+        ctx.w = roll();
+        persist(ctx.w);
         rerender();
       });
     }

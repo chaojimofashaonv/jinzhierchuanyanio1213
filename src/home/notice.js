@@ -381,6 +381,7 @@
   window.YanioBeta = {
     version: APP.version,
     build: APP.build,
+    code: CODENAME,
     get latest() { return latest; },
     check: check,
     open: openNotice

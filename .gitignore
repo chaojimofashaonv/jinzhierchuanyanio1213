@@ -13,3 +13,9 @@ desktop.ini
 # Python 缓存（tools/check-site.py）
 __pycache__/
 *.pyc
+
+# 本地 AI 会话与工具产物
+.workbuddy/
+.trae-html-share-packages/
+.screenshots/
+*.miora

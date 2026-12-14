@@ -14,8 +14,15 @@ body.night{
 }
 body.night .home{background:#0b0c0e}
 body.night .home::after{border-color:rgba(255,255,255,.06)}
-body.night .decor-wall{filter:brightness(.42) saturate(.82)}
-body.night .decor-wall::after{background:linear-gradient(180deg,rgba(0,0,0,.32),rgba(0,0,0,.5))}
+body.night .scene{
+  background:
+    radial-gradient(150% 66% at 32% -6%, #171a21 0%, rgba(23,26,33,0) 100%),
+    linear-gradient(180deg,#101216 0%,#090a0d 100%);
+}
+body.night .scene .moon{opacity:.24}
+body.night .scene .grain{opacity:.05}
+body.night .decor-wall{filter:brightness(.3) saturate(.72)}
+body.night .decor-wall::after{background:linear-gradient(180deg,rgba(0,0,0,.45),rgba(0,0,0,.62))}
 
 /* 顶栏 / 桌面 */
 body.night .home-brand{color:rgba(236,233,225,.55)}
@@ -25,7 +32,6 @@ body.night .hs-batt{color:rgba(236,233,225,.82)}
 body.night .app-name{color:rgba(240,238,232,.78);text-shadow:none}
 body.night .home-quote{color:rgba(236,233,225,.52)}
 body.night .home-indicator{background:rgba(236,233,225,.24)}
-body.night .ctrl-hint i{background:rgba(236,233,225,.35)}
 body.night .dock{
   background:rgba(24,26,32,.52);
   border-color:rgba(255,255,255,.07);
@@ -34,8 +40,22 @@ body.night .dock{
 body.night .dock-app{color:rgba(236,233,225,.8)}
 
 /* 小组件 */
+body.night .home-wall{
+  background:rgba(26,28,34,calc(.72 * var(--dc-op,1)));
+  border-color:rgba(255,255,255,.07);
+  box-shadow:0 18px 40px -28px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .post-handle,body.night .post-quote{color:var(--ink)}
+/* 每日留言字卡药丸：夜里换成深底浅字 */
+body.night .post-note{
+  background:rgba(255,255,255,.07);
+  border-color:rgba(255,255,255,.1);
+  box-shadow:none;color:var(--ink);
+}
+body.night .post-handle-edit{background:rgba(255,255,255,.08);color:var(--ink-3)}
+body.night .post-ava{background:#2a2c33;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 body.night .w-card{
-  background:linear-gradient(152deg,rgba(38,40,48,.84),rgba(23,25,31,.7));
+  background:linear-gradient(152deg,rgba(38,40,48,calc(.84 * var(--dc-op,1))),rgba(23,25,31,calc(.7 * var(--dc-op,1))));
   border-color:rgba(255,255,255,.07);
   color:var(--ink);
   box-shadow:0 18px 40px -28px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
@@ -92,7 +112,7 @@ body.night .rp-card{
 body.night .rp-card:hover{border-color:rgba(255,255,255,.11)}
 body.night .rp-name{color:var(--ink)}
 body.night .rp-name::before{background:rgba(236,233,225,.2);box-shadow:0 0 0 3px rgba(236,233,225,.03)}
-body.night .rp-card:not(.off) .rp-name::before{background:var(--rp-accent);box-shadow:0 0 0 3px rgba(180,115,131,.16)}
+body.night .rp-card:not(.off) .rp-name::before{background:var(--rp-accent);box-shadow:0 0 0 3px rgba(236,233,225,.14)}
 body.night .rp-badge{background:#262832;color:var(--ink-3)}
 body.night .rp-fields{color:var(--ink-2)}
 body.night .rp-gt{color:var(--rp-accent)}
@@ -102,7 +122,7 @@ body.night .rp-line{border-top-color:rgba(236,233,225,.09)}
 body.night .rp-k{color:var(--ink-2)}
 body.night .rp-k small{color:var(--ink-3)}
 body.night .rp-input{color:var(--ink);border-bottom-color:rgba(236,233,225,.25)}
-body.night .rp-input:focus{border-bottom-color:var(--rp-accent);background:linear-gradient(180deg,rgba(180,115,131,.08),rgba(180,115,131,0))}
+body.night .rp-input:focus{border-bottom-color:var(--rp-accent);background:linear-gradient(180deg,rgba(236,233,225,.07),rgba(236,233,225,0))}
 body.night .rp-seg{background:#23252c}
 body.night .rp-seg button{color:var(--ink-3)}
 body.night .rp-seg button.on{background:#ece9e1;color:#17181d;box-shadow:0 3px 8px -6px rgba(0,0,0,.75)}
@@ -150,10 +170,18 @@ body.night .ctrl-tile{
   box-shadow:0 10px 22px -20px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
 }
 body.night .ctrl-tile:hover{background:linear-gradient(160deg,rgba(46,48,58,.9),rgba(31,33,40,.8))}
+body.night .ct-ic{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.09);box-shadow:none}
 body.night .ctrl-done{background:#23252c;color:var(--ink-2);border-color:rgba(255,255,255,.08)}
 body.night .ctrl-grip{background:rgba(236,233,225,.18)}
 body.night .ctrl-foot{color:var(--ink-3)}
 body.night .ctrl-scrim{background:rgba(0,0,0,.5)}
+body.night .ctrl-banner{
+  background:rgba(34,33,29,.92);
+  color:#f6f3ec;
+  border-color:rgba(255,255,255,.14);
+  box-shadow:0 18px 34px -22px rgba(0,0,0,.7);
+}
+body.night .cb-ic{background:rgba(255,255,255,.12);color:#f6f3ec}
 body.night .ctrl-ask-card{
   background:
     radial-gradient(120% 90% at 24% -10%, rgba(255,255,255,.05), rgba(255,255,255,0) 62%),
@@ -194,3 +222,50 @@ body.night .decor-bar-tools button{background:rgba(255,255,255,.06);color:var(--
 body.night .decor-bar-hint{color:var(--ink-3)}
 body.night .notice-card{background:#1b1d23;color:var(--ink);border-color:rgba(255,255,255,.07)}
 body.night .night-veil.on{opacity:calc(var(--night-a,.34) * .42)}
+
+/* ---------------- 装修变量接管 ----------------
+   图标方块 / dock / 小组件玻璃 / 桌面文字都走 decor 那套变量，
+   decor.js 会把用户配色写成 .home 的内联变量——内联比样式表优先，
+   所以夜间档必须带 !important 才压得住。深色档统一换成暗玻璃。 */
+body.night .home{
+  --decor-glass:linear-gradient(152deg,rgba(42,44,52,calc(.78 * var(--dc-op,1))),rgba(26,28,34,calc(.6 * var(--dc-op,1)))) !important;
+  --decor-card:linear-gradient(152deg,rgba(42,44,52,calc(.78 * var(--dc-op,1))),rgba(26,28,34,calc(.6 * var(--dc-op,1)))) !important;
+  --decor-dock:linear-gradient(150deg,rgba(36,38,46,.82),rgba(23,25,31,.66)) !important;
+  --decor-ic:linear-gradient(150deg,rgba(58,60,70,.92),rgba(36,38,46,.8)) !important;
+  --decor-ic-fg:#ece9e1 !important;
+  --dc-ink:rgba(240,238,232,.85) !important;
+  --dc-ink-mid:rgba(236,233,225,.66) !important;
+  --dc-ink-dim:rgba(236,233,225,.42) !important;
+}
+/* 亮玻璃方块的白描边和高光夜里跟着压暗 */
+body.night .app-ic{
+  border-color:rgba(255,255,255,.1);
+  box-shadow:0 12px 28px -16px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.08);
+}
+body.night .dock-app svg{
+  border-color:rgba(255,255,255,.1);
+  box-shadow:0 0 0 .67px rgba(0,0,0,.25),0 2px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);
+}
+/* 带背景图的小组件卡：白纱换黑纱，不然夜里整块发白 */
+body.night .w-card.has-img{
+  background-image:
+    linear-gradient(180deg,rgba(8,9,12,calc(var(--dc-scrim,.5) * var(--dc-op,1))),rgba(8,9,12,calc(var(--dc-scrim,.5) * .55 * var(--dc-op,1)))),
+    var(--dc-img);
+}
+/* 装修编辑态的虚线选框：深色档换成浅描边才看得见 */
+body.night .home.decor-on .app-ic,
+body.night .home.decor-on .dock{outline-color:rgba(236,233,225,.14)}
+body.night .home.decor-on.dock-noframe .dock-app svg{outline-color:rgba(236,233,225,.2)}
+
+/* 顶栏「内测公告 / 新版」胶囊：白天是白玻璃，夜里换成暗玻璃 */
+body.night .home-notice{
+  background:rgba(36,38,46,.72);
+  border-color:rgba(255,255,255,.12);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 10px -9px rgba(0,0,0,.6);
+  color:rgba(236,233,225,.66);
+}
+body.night .home-notice .hn-dot{background:rgba(236,233,225,.4);box-shadow:0 0 0 2.5px rgba(236,233,225,.08)}
+body.night .home-notice .hn-ver{color:rgba(236,233,225,.4)}
+body.night .home-notice.has-update{background:rgba(46,48,58,.9);border-color:rgba(255,255,255,.16);color:rgba(240,238,232,.85)}
+body.night .home-notice.has-update .hn-dot{background:#ece9e1;box-shadow:0 0 0 2.5px rgba(236,233,225,.1)}
+body.night .home-notice.has-update .hn-ver{color:rgba(236,233,225,.5)}

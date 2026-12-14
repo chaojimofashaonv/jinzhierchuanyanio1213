@@ -24,7 +24,7 @@
       { from: 'ta', kind: 'text', text: '猜你会喜欢', at: d(3, 12, 22) },
       { from: 'me', kind: 'text', text: '你怎么知道', at: d(3, 12, 22) },
       { from: 'ta', kind: 'text', text: '你上次说过类似的话', at: d(3, 12, 24) },
-      { from: 'ta', kind: 'card', text: '把话存进纸里，等它自己到。', card: { label: '随机字卡 · 抽取', no: 'NO.003', quote: '把话存进纸里，\n等它自己到。', foot: '共 128 张 · 抽到第 3 次', seal: '言' }, at: d(3, 12, 26) },
+      { from: 'ta', kind: 'card', text: '把今天记下来，一天一页。', card: { label: '随机字卡 · 抽取', no: 'NO.003', quote: '把今天记下来，\n一天一页。', foot: '共 128 张 · 抽到第 3 次', seal: '言' }, at: d(3, 12, 26) },
 
       { from: 'me', kind: 'text', text: '今天有点累', at: d(1, 22, 10) },
       { from: 'ta', kind: 'text', text: '那就早点休息，别硬撑', at: d(1, 22, 12) },
@@ -93,8 +93,8 @@
       if (Array.isArray(raw.messages) && raw.messages.length && !raw.messages.some((m) => m.kind === 'card')) {
         const at = raw.messages[Math.min(3, raw.messages.length - 1)].at + 1000;
         raw.messages.splice(Math.min(4, raw.messages.length), 0, {
-          id: U.uid('msg'), from: 'ta', kind: 'card', text: '把话存进纸里，等它自己到。',
-          card: { label: '随机字卡 · 抽取', no: 'NO.003', quote: '把话存进纸里，\n等它自己到。', foot: '共 128 张 · 抽到第 3 次', seal: '言' },
+          id: U.uid('msg'), from: 'ta', kind: 'card', text: '把今天记下来，一天一页。',
+          card: { label: '随机字卡 · 抽取', no: 'NO.003', quote: '把今天记下来，\n一天一页。', foot: '共 128 张 · 抽到第 3 次', seal: '言' },
           at: at
         });
       }
@@ -165,11 +165,16 @@
     return m.fav;
   };
 
-  C.setTaFav = function (id, on, at) {
+  C.setTaFav = function (id, on, at, by) {
     const m = fresh().messages.find((x) => x.id === id);
     if (!m) return false;
-    if (on) m.taFav = m.taFav || at || Date.now();
-    else delete m.taFav;
+    if (on) {
+      m.taFav = m.taFav || at || Date.now();
+      if (by) m.taFavBy = by;
+    } else {
+      delete m.taFav;
+      delete m.taFavBy;
+    }
     C.save();
     return !!m.taFav;
   };

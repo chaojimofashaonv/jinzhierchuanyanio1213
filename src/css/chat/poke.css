@@ -1,0 +1,39 @@
+/* 拍一拍面板：复用 status 的 st-sheet 玻璃卡与 st-chips，这里只补拍一拍自己的部分 */
+/* 点聊天左侧（联系人）消息头像打开拍一拍 */
+
+/* 不做整页蒙层：贴到输入框上方，像表情面板一样半屏浮着，聊天消息仍然看得见 */
+.poke-sheet{
+  inset:auto 10px calc(100px + env(safe-area-inset-bottom)) 10px;
+  display:block;z-index:66;
+  padding:0;border-radius:20px;overflow:visible;
+}
+.poke-sheet .st-backdrop{display:none}
+.poke-sheet .st-panel{
+  width:100%;max-width:none;
+  max-height:min(52vh,440px);
+  padding:16px 16px 14px;
+  border-radius:20px;
+  box-shadow:0 22px 54px -26px rgba(16,20,24,.5),0 2px 10px -6px rgba(16,20,24,.18);
+}
+
+.msg.left .avatar{cursor:pointer}
+.poke-preview .avatar{
+  width:26px;height:26px;flex:none;
+  border-radius:8px;font-size:12px;
+}
+body.ava-round .poke-preview .avatar{border-radius:50%}
+.poke-preview-t{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:rgba(38,36,31,.6);
+}
+.st-chip.custom{
+  background:rgba(18,18,20,.045);
+  border-color:rgba(18,18,20,.09);
+  color:rgba(38,36,31,.72);
+}
+html.night .poke-preview-t{color:rgba(255,255,255,.78)}
+html.night .st-chip.custom{
+  background:rgba(255,255,255,.11);
+  border-color:rgba(255,255,255,.16);
+  color:rgba(255,255,255,.86);
+}

@@ -28,9 +28,10 @@
     glass: { tint: '', op: '', blur: '' },
     icon: { tint: '', op: '', fg: '' },
     text: { color: '' },
-    card: { weather: '', cal: '', scrim: 44 },
-    /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关 */
-    dock: { label: false, frame: true, tile: true },
+    card: { weather: '', cal: '', scrim: 44, op: '' },
+    /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关；外框默认收掉（2026-12-16 起无框为默认）。
+       size 为空＝与上方宫格同款 58px，有值＝按百分比缩放（走 --dock-scale）。 */
+    dock: { label: false, frame: false, tile: true, size: '', v2: false },
     icons: {}
   };
 
@@ -106,11 +107,20 @@
     d.card.weather = typeof c.weather === 'string' ? c.weather : '';
     d.card.cal = typeof c.cal === 'string' ? c.cal : '';
     d.card.scrim = num(c.scrim, 44, 0, 90);
-    /* 底栏：名字默认收起来；外框长条与白方块默认开着，老档缺字段按开着补 */
+    d.card.op = (c.op === '' || c.op == null) ? '' : num(c.op, 100, 0, 100);
+    /* 底栏：名字默认收起来；外框长条默认收掉。旧档里 frame:true 是旧版默认
+       整档写回的，分不出是不是主动开的——用 v2 标记一次性洗成收起，
+       标记写回后以存档为准（在美化里开过就保持开）。 */
     const dk = src.dock || {};
     d.dock.label = dk.label === true;
-    d.dock.frame = dk.frame !== false;
+    if (dk.v2 === true) {
+      d.dock.frame = dk.frame === true;
+    } else {
+      d.dock.frame = false;
+    }
+    d.dock.v2 = true;
     d.dock.tile = dk.tile !== false;
+    d.dock.size = (dk.size === '' || dk.size == null) ? '' : num(dk.size, 100, 60, 150);
     if (src.icons && typeof src.icons === 'object') {
       Object.keys(src.icons).forEach(function (k) {
         if (typeof src.icons[k] === 'string' && src.icons[k]) d.icons[k] = src.icons[k];
@@ -166,13 +176,18 @@
   function applyGlass() {
     const g = D.glass;
     const custom = !!(g.tint || g.op !== '');
+    /* 控制中心这类「非桌面卡片」的玻璃分两套：没自定义过就用中性白（跟桌面底图
+       同色系），自定义过才跟随 --decor-card，免得默认的暖米白跑到白页面上。 */
+    home.classList.toggle('has-glass-tint', custom);
     if (custom) {
       const col = rgbaOf(g.tint || '#ffffff', g.op === '' ? 78 : g.op);
       home.style.setProperty('--decor-glass', col);
       home.style.setProperty('--decor-card', col);
       home.style.setProperty('--decor-dock', col);
+      /* 不透明同色版：控制中心不做虚化，用它铺满，避免半透看到底下的图标 */
+      home.style.setProperty('--decor-solid', rgbaOf(g.tint || '#ffffff', 100));
     } else {
-      ['--decor-glass', '--decor-card', '--decor-dock'].forEach(function (k) { home.style.removeProperty(k); });
+      ['--decor-glass', '--decor-card', '--decor-dock', '--decor-solid'].forEach(function (k) { home.style.removeProperty(k); });
     }
     if (g.blur !== '') {
       home.style.setProperty('--decor-blur', g.blur + 'px');
@@ -257,13 +272,31 @@
       else el.style.removeProperty('--dc-img');
     });
     home.style.setProperty('--dc-scrim', String(D.card.scrim / 100));
+    /* 卡片不透明度：走 --dc-op 比例，玻璃渐变 / 夜间深卡的 alpha 会乘上它，
+       文字不跟着淡。用户自定义过玻璃色时，applyGlass 写的是实色 rgba，
+       这里把同样的比例乘进 alpha 重新覆盖（applyGlass 先跑，这里说了算）。 */
+    const ratio = D.card.op === '' ? '' : num(D.card.op, 100, 0, 100) / 100;
+    if (ratio === '') {
+      home.style.removeProperty('--dc-op');
+    } else {
+      home.style.setProperty('--dc-op', String(ratio));
+      const g = D.glass;
+      if (g.tint || g.op !== '') {
+        const base = (g.op === '' ? 78 : g.op) / 100;
+        const col = rgbaOf(g.tint || '#ffffff', Math.round(base * ratio * 100));
+        home.style.setProperty('--decor-card', col);
+        home.style.setProperty('--decor-glass', col);
+      }
+    }
   }
 
-  /* 底栏三件套：名字 / 外框长条 / 白方块，各挂一个 class 让 CSS 收 */
+  /* 底栏：名字 / 外框长条 / 白方块各挂一个 class 让 CSS 收；大小走 --dock-scale 比例 */
   function applyDockFrames() {
     home.classList.toggle('dock-label', !!D.dock.label);
     home.classList.toggle('dock-noframe', D.dock.frame === false);
     home.classList.toggle('dock-notile', D.dock.tile === false);
+    if (D.dock.size === '') home.style.removeProperty('--dock-scale');
+    else home.style.setProperty('--dock-scale', String(num(D.dock.size, 100, 60, 150) / 100));
   }
 
   function applyAll() {
@@ -329,6 +362,62 @@
   const TABS = [['wall', '壁纸'], ['widgets', '小组件'], ['icons', '图标'], ['style', '风格']];
   const PANES = {};
 
+  /* 自制取色层：色板 + 色号输入，代替浏览器原生取色面板 */
+  const PICK_COLORS = ['#ffffff', '#f6f3ec', '#e9eef2', '#f5e7ea', '#e7efe4', '#f0e6d8', '#dcdcd6', '#8a9a8b', '#d9b24c', '#a8aaa4', '#5c5850', '#2d2c28'];
+  function openColorSheet(path) {
+    closeColorSheet();
+    const host = document.getElementById('home');
+    if (!host) return;
+    const cur = hexOk(getPath(path)) ? getPath(path) : '';
+    const el = document.createElement('div');
+    el.className = 'dc-color-sheet';
+    el.innerHTML =
+      '<div class="dc-color-card" role="dialog" aria-modal="true">' +
+        '<div class="dc-color-head"><b>自选颜色</b>' +
+          '<button type="button" class="dc-color-x" data-dcclose aria-label="关闭">×</button></div>' +
+        '<div class="dc-pick-grid">' +
+          PICK_COLORS.map(function (c) {
+            return '<button type="button" class="dc-pick-sw' + (cur === c ? ' on' : '') + '" ' +
+              'data-dcpick="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="dc-pick-row">' +
+          '<input class="dc-pick-hex" id="dc-pick-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
+          '<button type="button" class="dc-btn" data-dcapply>确定</button>' +
+        '</div>' +
+      '</div>';
+    host.appendChild(el);
+    const close = function () { el.remove(); };
+    const apply = function (c) {
+      setPath(path, c);
+      save();
+      applyAll();
+      paintPane();
+      close();
+    };
+    el.addEventListener('click', function (e) {
+      if (e.target === el || e.target.closest('[data-dcclose]')) { close(); return; }
+      const sw = e.target.closest('[data-dcpick]');
+      if (sw) { apply(sw.dataset.dcpick); return; }
+      if (e.target.closest('[data-dcapply]')) {
+        const inp = el.querySelector('#dc-pick-hex');
+        const v = String(inp && inp.value || '').trim();
+        if (!hexOk(v)) { H.toast('色号是 # 加六位，例如 #f6f3ec'); return; }
+        apply(v.toLowerCase());
+      }
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id === 'dc-pick-hex') {
+        e.preventDefault();
+        const btn = el.querySelector('[data-dcapply]');
+        if (btn) btn.click();
+      }
+    });
+  }
+  function closeColorSheet() {
+    document.querySelectorAll('.dc-color-sheet').forEach(function (s) { s.remove(); });
+  }
+
   function slider(path, label, min, max, unit, def) {
     const cur = getPath(path);
     const val = (cur === '' || cur == null) ? def : Number(cur);
@@ -342,9 +431,12 @@
     return '<button class="dc-sw ' + cls + (cur === value ? ' on' : '') + '" type="button" ' +
       'data-dc-set="' + path + '" data-dc-value="' + value + '" aria-label="' + esc(label) + '" title="' + esc(label) + '"></button>';
   }
+  /* 「自选」色块：点击弹自制取色层，代替浏览器原生取色面板 */
   function colorInput(path, label) {
-    return '<input class="dc-color" type="color" value="' + (hexOk(getPath(path)) ? getPath(path) : '#ffffff') +
-      '" data-dc-color="' + path + '" aria-label="' + esc(label) + '">';
+    const cur = getPath(path);
+    return '<button class="dc-sw dc-pick' + (hexOk(cur) ? ' on' : '') + '" type="button" ' +
+      'data-dc-colorbtn="' + path + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
+      (hexOk(cur) ? '<i style="background:' + esc(cur) + '"></i>' : '<em>＋</em>') + '</button>';
   }
   /* 药丸开关一行：path 为真＝亮着 */
   function toggleRow(path, title, desc) {
@@ -447,9 +539,10 @@
       '<div class="dc-group">' +
         cardRow('weather', '天气卡') +
         cardRow('cal', '日历卡') +
+        slider('card.op', '卡片不透明度', 0, 100, '%', 100) +
         slider('card.scrim', '白色蒙版', 0, 90, '%', 44) +
       '</div>' +
-      '<p class="dc-note">卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。</p>';
+      '<p class="dc-note">卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。「卡片不透明度」调的是卡片玻璃本身，调低后壁纸会透出来，卡片上的文字不受影响（留言卡跟着玻璃设置走）。</p>';
   };
 
   PANES.icons = function () {
@@ -469,10 +562,12 @@
       '<p class="dc-note">点一个图标换成自己的图片，会自动正方形裁切；右上角 × 恢复默认。Dock 里的四个应用也能换。</p>' +
       '<div class="dc-kicker">底栏</div>' +
       '<div class="dc-group">' +
-        toggleRow('dock.frame', '外框长条', '关掉后四枚图标直接浮在桌面上，不再垫那条长圆角') +
+        toggleRow('dock.frame', '外框长条', '默认收掉，四枚图标直接浮在壁纸上；打开恢复图标底下那条长圆角') +
         toggleRow('dock.tile', '白方块', '关掉只留线描图标，没有方块底') +
         toggleRow('dock.label', '图标名字', '方块下面那行「通话 · 短信 …」') +
+        slider('dock.size', '图标大小', 60, 150, '%', 100) +
       '</div>' +
+      '<p class="dc-note">图标大小 100% 就是上方宫格同款：58px 方块、同一列中心线，默认完全对齐；想更大更小就拖滑杆。</p>' +
       '<div class="dc-kicker">图标玻璃</div>' +
       '<div class="dc-group">' +
         '<div class="dc-swatches">' +
@@ -763,14 +858,16 @@
   function restoreAllIcons() {
     const keys = Object.keys(D.icons);
     if (!keys.length) { H.toast('还没有自定义图标'); return; }
-    if (!confirm('把所有桌面图标恢复成默认？上传的图标图会从本机媒体库里删掉。')) return;
-    const refs = keys.map(function (k) { return D.icons[k]; });
-    D.icons = {};
-    save();
-    refs.forEach(dropMedia);
-    applyAll();
-    if (sheet) paintPane();
-    H.toast('图标已全部恢复默认');
+    H.confirm('恢复默认图标', '把所有桌面图标恢复成默认？上传的图标图会从本机媒体库里删掉。', '恢复').then(function (ok) {
+      if (!ok) return;
+      const refs = keys.map(function (k) { return D.icons[k]; });
+      D.icons = {};
+      save();
+      refs.forEach(dropMedia);
+      applyAll();
+      if (sheet) paintPane();
+      H.toast('图标已全部恢复默认');
+    });
   }
 
   /* ---------------- 文件选择：壁纸 / 卡片背景 / 图标共用一个 input ---------------- */
@@ -898,6 +995,12 @@
         return;
       }
 
+      const colorBtn = e.target.closest('[data-dc-colorbtn]');
+      if (colorBtn) {
+        openColorSheet(colorBtn.dataset.dcColorbtn);
+        return;
+      }
+
       const sw = e.target.closest('[data-dc-set]');
       if (sw) {
         setPath(sw.dataset.dcSet, sw.dataset.dcValue || '');
@@ -928,13 +1031,6 @@
     });
 
     el.addEventListener('input', function (e) {
-      const color = e.target.closest('[data-dc-color]');
-      if (color) {
-        setPath(color.dataset.dcColor, color.value);
-        applyAll();
-        save();
-        return;
-      }
       const range = e.target.closest('[data-dc-range]');
       if (!range) return;
       setPath(range.dataset.dcRange, Number(range.value));
@@ -942,10 +1038,6 @@
       if (em) em.textContent = range.value + (range.dataset.dcUnit || '');
       applyAll();
       save();
-    });
-
-    el.addEventListener('change', function (e) {
-      if (e.target.closest('[data-dc-color]')) paintPane();
     });
   }
 
@@ -984,23 +1076,28 @@
 
   /* 重置：装饰图片一起回收；桌面数据（字卡 / 相册 / 短信）不动 */
   function resetDecor(quiet) {
+    const run = function () {
+      const refs = [];
+      if (D.wall.src) refs.push(D.wall.src);
+      if (D.card.weather) refs.push(D.card.weather);
+      if (D.card.cal) refs.push(D.card.cal);
+      Object.keys(D.icons).forEach(function (k) { refs.push(D.icons[k]); });
+      refs.forEach(dropMedia);
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      try { localStorage.removeItem(HOME_KEY); } catch (e) {}
+      D = normalize(null);
+      applyAll();
+      closeMini();
+      if (sheet) { paintAllPanes(); setTab('wall', ''); }
+      if (quiet !== true) H.toast('已恢复默认装修');
+    };
     if (quiet !== true) {
-      if (!confirm('恢复默认装修？壁纸、小组件背景、自定义图标和颜色都会回到初始。\n\n桌面数据与聊天记录不受影响。')) return false;
+      H.confirm('恢复默认装修', '壁纸、小组件背景、自定义图标和颜色都会回到初始。\n\n桌面数据与聊天记录不受影响。', '恢复').then(function (ok) {
+        if (ok) run();
+      });
+      return;
     }
-    const refs = [];
-    if (D.wall.src) refs.push(D.wall.src);
-    if (D.card.weather) refs.push(D.card.weather);
-    if (D.card.cal) refs.push(D.card.cal);
-    Object.keys(D.icons).forEach(function (k) { refs.push(D.icons[k]); });
-    refs.forEach(dropMedia);
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    try { localStorage.removeItem(HOME_KEY); } catch (e) {}
-    D = normalize(null);
-    applyAll();
-    closeMini();
-    if (sheet) { paintAllPanes(); setTab('wall', ''); }
-    if (quiet !== true) H.toast('已恢复默认装修');
-    return true;
+    run();
   }
 
   /* ---------------- 长按 / 右键 ---------------- */

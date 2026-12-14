@@ -1,5 +1,5 @@
 /* yanio · 桌面：控制中心 + 系统能力
-   - 顶栏中间的小横条 / 在桌面顶部下滑，拉下控制中心（12 格）
+   - 在桌面顶部下滑，拉下控制中心（12 格）
    - 12 格：音效 / 来电铃声 / 后台保活 / 通知弹窗 /
             MiniMax 语音 / 桌面美化 / 手机锁屏 / 信息诊断 /
             夜间模式 / 全屏模式 / 免打扰 / 数据
@@ -49,7 +49,8 @@
   const EVENTS = [
     { key: 'partnerMsg', name: 'TA 发来消息', sub: '对方发来新消息时响一声' },
     { key: 'myMsg', name: '我发出消息', sub: '我按下发送时响一声' },
-    { key: 'tap', name: '界面点按', sub: '点图标、开控制中心时轻响' },
+    { key: 'tap', name: '界面点按', sub: '点界面按钮、切换页面时轻响' },
+    { key: 'dial', name: '拨号按键', sub: '电话拨号键盘的双音按键音' },
     { key: 'call', name: '语音来电铃声', group: 'ring', sub: '语音通话呼出或接听时循环响，接通才停' },
     { key: 'callVideo', name: '视频来电铃声', group: 'ring', sub: '视频通话呼出或接听时循环响，接通才停' }
   ];
@@ -76,14 +77,15 @@
       partnerMsg: { on: true, preset: 'ding', custom: '' },
       myMsg: { on: true, preset: 'note', custom: '' },
       tap: { on: true, preset: 'pop', custom: '' },
+      dial: { on: true, preset: 'pop', custom: '' },
       call: { on: true, preset: 'ring', custom: '' },
       callVideo: { on: true, preset: 'ringChime', custom: '' }
     };
   }
   const DEF = {
     sound: { on: true, vol: 55, ev: defSoundEv() },
-    /* 保活：on 是意图；at 是这次开启的时刻（用于显示已保活多久） */
-    keep: { on: false, at: 0 },
+    /* 保活：on 是意图；at 是这次开启的时刻（用于显示已保活多久）；custom 可换成自己的音频 */
+    keep: { on: false, at: 0, custom: '' },
     /* 通知：on=系统通知，banner=桌面横幅；msg/call/social 是三类事件 */
     notify: { on: false, banner: true, msg: true, call: true, social: true, sound: true, dur: 6 },
     /* MiniMax：group 只有老控制台 Key 才要；host 留空=自动轮询 */
@@ -169,6 +171,7 @@
 
     out.keep.on = !!o.keep.on;
     out.keep.at = num(o.keep.at, 0, 0, 9e15) || 0;
+    out.keep.custom = str(o.keep.custom, '');
 
     out.notify.on = !!o.notify.on;
     out.notify.banner = o.notify.banner == null ? DEF.notify.banner : !!o.notify.banner;
@@ -245,6 +248,16 @@
       custom: str(e.custom, '')
     };
   }
+  /* 换回内置时把不再引用的音频从 IndexedDB 里删掉，别越存越多 */
+  function dropEvCustom(key) {
+    const old = S.sound.ev[key] && S.sound.ev[key].custom;
+    if (!old) return;
+    S.sound.ev[key].custom = '';
+    try {
+      const M = media();
+      if (M && M.remove) M.remove(old);
+    } catch (e) {}
+  }
   function presetName(id) { return PRESET_NAME[id] || id || '默认'; }
   function ringShort() {
     const c = evCfg('call');
@@ -293,7 +306,7 @@
     }
     nightEl.classList.toggle('on', on);
     /* 聊天 / 手机是 iframe：除了 storage 事件，再推一条 postMessage，切得快一帧 */
-    ['view-chat', 'view-phone'].forEach(function (id) {
+    ['chat-frame', 'phone-frame'].forEach(function (id) {
       const f = document.getElementById(id);
       if (!f || !f.contentWindow) return;
       try { f.contentWindow.postMessage({ type: 'yanio:night', on: on }, '*'); } catch (e) {}
@@ -493,6 +506,10 @@
     }
     playTone(c.preset, 0.42);
   }
+  /* 拨号键音不是单音预设，直接走共用的 DTMF 合成 */
+  function previewDial(key) {
+    try { if (Y.util && Y.util.dialTone) Y.util.dialTone(key, true); } catch (e) {}
+  }
 
   /* ================= 来电铃声 ================= */
   let ringNext = null, ringOn = false, ringAudio = null;
@@ -545,7 +562,7 @@
      当成没声直接摘掉设备占用）；只在切到后台时播，回前台就停，省电。
      它不保证进程一定活着，但能尽量压住浏览器对定时器的节流。 */
   const KA_RATE = 8000, KA_SECS = 2, KA_GAIN = 0.001;
-  let kaCtx = null, kaSrc = null, kaBuf = null, kaArmed = false, kaBound = false;
+  let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false;
   function kaBuffer(ctx) {
     const n = KA_RATE * KA_SECS;
     const b = ctx.createBuffer(1, n, KA_RATE);
@@ -566,6 +583,22 @@
     return kaCtx;
   }
   function kaPlay() {
+    /* 有自定义保活音频就放它（会占手机的音频通道）；没有就走近无声 buffer */
+    if (S.keep.custom) {
+      const src = mediaSrc(S.keep.custom);
+      if (src) {
+        try {
+          if (!kaEl) {
+            kaEl = new Audio(src);
+            kaEl.loop = true;
+            kaEl.volume = 0.55;
+          }
+          const p = kaEl.play();
+          if (p && p.catch) p.catch(function () {});
+          return true;
+        } catch (e) { kaEl = null; }
+      }
+    }
     const ctx = kaEnsure();
     if (!ctx || !kaBuf) return false;
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
@@ -585,6 +618,9 @@
     } catch (e) { kaSrc = null; return false; }
   }
   function kaStop() {
+    if (kaEl) {
+      try { kaEl.pause(); } catch (e) {}
+    }
     if (!kaSrc) return;
     try { kaSrc.stop(); } catch (e) {}
     try { kaSrc.disconnect(); } catch (e) {}
@@ -609,11 +645,13 @@
     if (document.hidden) kaPlay(); else kaStop();
   }
   function keepState() {
+    const elPlaying = !!(kaEl && !kaEl.paused && !kaEl.ended);
     return {
       on: !!S.keep.on,
-      audio: !!(kaSrc && kaCtx && kaCtx.state === 'running'),
+      audio: !!(elPlaying || (kaSrc && kaCtx && kaCtx.state === 'running')),
       hidden: !!document.hidden,
-      since: S.keep.at || 0
+      since: S.keep.at || 0,
+      custom: !!S.keep.custom
     };
   }
   function keepToggle(on) {
@@ -681,6 +719,23 @@
     bannerTimer = setTimeout(hideBanner, Math.max(2, Number(S.notify.dur) || 6) * 1000);
   }
 
+  /* 进聊天 / 手机视图时收起横幅：横幅挂着会盖住聊天顶栏右上角的「···」，
+     点设置像失灵（点一下实际落在横幅上，横幅自己收了，面板没开）。
+     注意本脚本先于 #view-chat 解析，必须等 DOM 就绪再挂。 */
+  (function watchViewsForBanner() {
+    const bind = function () {
+      ['view-chat', 'view-phone'].forEach(function (id) {
+        const v = document.getElementById(id);
+        if (!v || !window.MutationObserver) return;
+        new MutationObserver(function () {
+          if (!v.hidden) hideBanner();
+        }).observe(v, { attributes: true, attributeFilter: ['hidden'] });
+      });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+    else bind();
+  })();
+
   /* 聊天里的新消息 → 提示音 / 横幅 / 系统通知 */
   function peerName() {
     try {
@@ -723,9 +778,9 @@
     freshTa.forEach(function (m) { lastTaAt = Math.max(lastTaAt, +m.at || 0); });
     freshMe.forEach(function (m) { lastMeAt = Math.max(lastMeAt, +m.at || 0); });
 
-    if (freshMe.length && S.notify.sound !== false) playEvent('myMsg');
+    if (freshMe.length) playEvent('myMsg');
     if (!freshTa.length) return;
-    if (S.notify.sound !== false) playEvent('partnerMsg');
+    playEvent('partnerMsg');
     if (dndActive()) return;   /* 免打扰：消息照收，不弹不响（声音已在 playEvent 里拦） */
     const chatView = document.getElementById('view-chat');
     if (chatView && !chatView.hidden) return;   /* 正在聊天页里看，不重复弹 */
@@ -848,8 +903,12 @@
     const models = v.model ? [v.model] : MM_TRY;
     const emo = mmEmotion(text);
     let lastErr = null, authFail = false;
+    /* 整次合成最多等 25 秒：单发 8 秒，剩下的地址没预算就不再试（和序字卡同一个口径） */
+    const deadline = Date.now() + 25000;
     for (let i = 0; i < hosts.length && !authFail; i++) {
       for (let j = 0; j < models.length; j++) {
+        const left = deadline - Date.now();
+        if (left < 1200) { lastErr = lastErr || new Error('等 MiniMax 回话超时了，换个网络或稍后再试'); authFail = true; break; }
         try {
           const body = {
             model: models[j],
@@ -860,7 +919,7 @@
             language_boost: 'auto'
           };
           if (emo && /speech-2\.8/.test(models[j])) body.voice_setting.emotion = emo;
-          const jr = await mmFetchJSON(hosts[i], '/v1/t2a_v2', body, 25000);
+          const jr = await mmFetchJSON(hosts[i], '/v1/t2a_v2', body, Math.min(8000, left));
           const url = mmHexToUrl(jr && jr.data && jr.data.audio);
           if (!url) throw new Error('接口没回音频数据');
           if (mmCache.size > 16) mmCache.delete(mmCache.keys().next().value);
@@ -910,12 +969,15 @@
     if (!S.voice.key.trim()) throw new Error('先填 MiniMax API Key');
     const hosts = mmHosts();
     let lastErr = null;
+    const deadline = Date.now() + 20000;
     for (let i = 0; i < hosts.length; i++) {
       const got = [];
       const types = ['system', 'voice_cloning'];
       for (let t = 0; t < types.length; t++) {
+        const left = deadline - Date.now();
+        if (left < 1200) break;
         try {
-          const j = await mmFetchJSON(hosts[i], '/v1/get_voice', { voice_type: types[t] }, 12000);
+          const j = await mmFetchJSON(hosts[i], '/v1/get_voice', { voice_type: types[t] }, Math.min(8000, left));
           mmEntryList(j).forEach(function (x) {
             if (!got.some(function (y) { return y.id === x.id; })) got.push(x);
           });
@@ -983,24 +1045,11 @@
     }
     return '';
   }
-  function tileOn(id) {
-    if (id === 'sound') return S.sound.on;
-    if (id === 'keep') return S.keep.on;
-    if (id === 'notify') return S.notify.on;
-    if (id === 'voice') return S.voice.on;
-    if (id === 'night') return S.night.on;
-    if (id === 'full') return isFull();
-    if (id === 'dnd') return dndActive();
-    return null;
-  }
-
   function paintGrid() {
     grid.innerHTML = TILES.map(function (t) {
-      const on = tileOn(t.id);
       return '<button class="ctrl-tile" type="button" data-ctrl="' + t.id + '" aria-label="' + esc(t.name) + '">' +
         '<span class="ct-ic"><svg viewBox="0 0 24 24">' + t.icon + '</svg></span>' +
         '<span class="ct-tx"><b>' + esc(t.name) + '</b><em>' + esc(tileStatus(t.id)) + '</em></span>' +
-        (on == null ? '' : '<i class="ct-led' + (on ? ' on' : '') + '"></i>') +
       '</button>';
     }).join('');
   }
@@ -1042,7 +1091,6 @@
     const tile = e.target.closest('[data-ctrl]');
     if (!tile) return;
     const id = tile.dataset.ctrl;
-    playEvent('tap');
     if (id === 'decor') {
       close();
       setTimeout(function () { if (H.decor && H.decor.open) H.decor.open(); }, 220);
@@ -1105,25 +1153,48 @@
     }
   }, true);
 
-  /* 顶栏小横条 */
-  const hint = document.createElement('button');
-  hint.className = 'ctrl-hint';
-  hint.type = 'button';
-  hint.setAttribute('aria-label', '打开控制中心');
-  hint.innerHTML = '<i></i>';
-  hint.addEventListener('click', function (e) { e.stopPropagation(); toggle(); playEvent('tap'); });
-  HOME.appendChild(hint);
-
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && openOn) close();
   });
 
-  /* 图标点按音 */
-  ['apps', 'dock'].forEach(function (id) {
-    const el = document.getElementById(id);
+  /* 界面点按音：全局委托。以前只挂在 #apps / #dock / 控制中心格子上，
+     面板按钮、顶栏和聊天/手机两个内部视图点起来都没声。 */
+  const TAP_PICK = 'button,a[href],input,select,textarea,[role="button"],[tabindex],' +
+    '[data-app],[data-ctrl],[data-act],[data-sys-act],[data-ddp-v],[data-tab],[data-no-tap]';
+  /* 这些点按本身已有专属声音（试听 / 拨号双音 / 发送消息），不再叠点按声 */
+  const TAP_SKIP = '[data-no-tap],[data-sys-act^="prev:"],[data-sys-act^="preset:"],' +
+    '[data-sys-act^="dial-prev:"],[data-sys-act^="ring-prev:"],[data-sys-act="ring-stop"],[data-key],' +
+    '[data-send],.sms-send,.x-dm-send,.psms-send,#wc-send,[data-share-send]';
+  let lastTapAt = 0;
+  function tapOnClick(e) {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest(TAP_SKIP)) return;
+    const el = t.closest(TAP_PICK);
     if (!el) return;
-    el.addEventListener('click', function () { playEvent('tap'); }, true);
-  });
+    /* 打字不响；button / 勾选 / 滑块这类控件算点按 */
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (tag === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(el.type)) return;
+    const now = Date.now();
+    if (now - lastTapAt < 45) return;
+    lastTapAt = now;
+    playEvent('tap');
+  }
+  document.addEventListener('click', tapOnClick, true);
+
+  /* 聊天 / 手机是同源 iframe，点按不会冒泡到顶层；给它们的文档挂同一委托。
+     同步调顶层 playEvent 仍在用户手势栈内，音频上下文可正常解锁。 */
+  function bindFrameTap(frame) {
+    let doc = null;
+    try { doc = frame.contentDocument; } catch (e) { return; }
+    if (!doc || doc.__yanioTap) return;
+    doc.__yanioTap = 1;
+    doc.addEventListener('click', tapOnClick, true);
+  }
+  document.addEventListener('load', function (e) {
+    if (e.target && e.target.tagName === 'IFRAME') bindFrameTap(e.target);
+  }, true);
 
   setInterval(function () {
     if (S.keep.on) refreshKeepTile();
@@ -1148,6 +1219,15 @@
   Y.system.isDnd = dndActive;
   Y.system.isNight = function () { return !!S.night.on; };
   Y.system.keepState = keepState;
+  /* 动态 / 通话这类「不是聊天消息」的事件也走同一套通知开关 */
+  Y.system.notify = function (kind, title, body) {
+    if (dndActive()) return false;
+    if (kind === 'social' && S.notify.social === false) return false;
+    if (kind === 'call' && S.notify.call === false) return false;
+    if (S.notify.banner) showBanner(title, body);
+    systemNotify(title, body, 'yanio-' + (kind || 'event'));
+    return true;
+  };
   Y.system.speak = mmSpeak;
   Y.system.stopSpeak = mmStop;
   Y.system.mmTest = async function (text) {
@@ -1255,7 +1335,10 @@
         setP(p, v);
         if (p === 'keep.on') keepToggle(v);
         if (p === 'night.on') applyNight();
-        if (p === 'dnd.on') toast(v ? '免打扰已开启' : '免打扰已关闭');
+        if (p === 'dnd.on') {
+          if (!v) S.dnd.askedDay = nightKey();
+          toast(v ? '免打扰已开启' : '免打扰已关闭');
+        }
         if (p === 'notify.on' && v) {
           requestNotify().then(function (res) {
             syncSys(root);
@@ -1348,8 +1431,8 @@
   /* ---------------- 01 音效设置 ---------------- */
   function buildSound(el) {
     const root = page(el);
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#8a6a5e">' +
-      hero('SOUND', '声音', 'TA 发来、我发出、界面点按各有一声。每一声都能换内置音或上传自己的音频；点按时才出声，后台不空响。') +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
+      hero('SOUND', '声音', 'TA 发来、我发出、界面点按、拨号键盘各有一声。每一声都能换内置音或上传自己的音频；点按时才出声，后台不空响。') +
       group('g-snd', '01', '总开关与音量',
         card('整体音效', null, 'sound.on',
           '<div class="rp-grid one">' + tile('音量', sysNum('sound.vol', S.sound.vol, 0, 100) + '<em>%</em>') + '</div>' +
@@ -1359,17 +1442,25 @@
       group('g-snd-ev', '02', '提示音',
         evCard('partnerMsg', MSG_PRESETS, 'TA 发来消息', '对方发来新消息时响一声') +
         evCard('myMsg', MSG_PRESETS, '我发出消息', '我按下发送时响一声') +
-        evCard('tap', MSG_PRESETS, '界面点按', '点图标、开控制中心时轻响')) +
+        evCard('tap', MSG_PRESETS, '界面点按', '点界面按钮、切换页面时轻响') +
+        card('拨号按键', null, 'sound.ev.dial.on',
+          '<p class="rp-hint" style="margin:-2px 0 8px">通话拨号键盘的 iOS 双音按键音，音量跟随上面的总音量；和「界面点按」分开开关，试听不受总开关影响。</p>' +
+          '<div class="id-acts">' +
+            '<button class="id-btn" type="button" data-sys-act="dial-prev:1">试听 · 1</button>' +
+            '<button class="id-btn ghost" type="button" data-sys-act="dial-prev:5">试听 · 5</button>' +
+            '<button class="id-btn ghost" type="button" data-sys-act="dial-prev:0">试听 · 0</button>' +
+          '</div>')) +
     '</div>';
     bindEvFiles(root);
     mount(root, function (act) {
       if (act.indexOf('prev:') === 0) { previewEvent(act.slice(5)); return; }
+      if (act.indexOf('dial-prev:') === 0) { previewDial(act.slice(10)); return; }
       if (act.indexOf('preset:') === 0) {
         const rest = act.slice(7);
         const k = rest.slice(0, rest.lastIndexOf(':'));
         const p = rest.slice(rest.lastIndexOf(':') + 1);
+        dropEvCustom(k);
         S.sound.ev[k].preset = p;
-        S.sound.ev[k].custom = '';
         saveNow();
         paintGrid();
         buildSound(el);
@@ -1382,7 +1473,7 @@
         return;
       }
       if (act.indexOf('clear:') === 0) {
-        S.sound.ev[act.slice(6)].custom = '';
+        dropEvCustom(act.slice(6));
         saveNow();
         paintGrid();
         buildSound(el);
@@ -1395,7 +1486,7 @@
   function buildRing(el) {
     const root = page(el);
     const a = evCfg('call'), b = evCfg('callVideo');
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#b47383">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('RING', '来电铃声', '语音与视频分开设。呼出或接听时循环响，接通即停；内置铃声本机合成，上传的音频只存在本机。') +
       group('g-ring', '01', '铃声',
         evCard('call', RING_PRESETS, '语音来电铃声', '语音通话循环响，接通才停') +
@@ -1411,15 +1502,17 @@
     mount(root, function (act) {
       if (act.indexOf('prev:') === 0) {
         const k = act.slice(5);
-        if (k === 'call' || k === 'callVideo') previewEvent(k);
+        if (k === 'call') previewRing(false);
+        else if (k === 'callVideo') previewRing(true);
+        else previewEvent(k);
         return;
       }
       if (act.indexOf('preset:') === 0) {
         const rest = act.slice(7);
         const k = rest.slice(0, rest.lastIndexOf(':'));
         const p = rest.slice(rest.lastIndexOf(':') + 1);
+        dropEvCustom(k);
         S.sound.ev[k].preset = p;
-        S.sound.ev[k].custom = '';
         saveNow();
         paintGrid();
         buildRing(el);
@@ -1432,7 +1525,7 @@
         return;
       }
       if (act.indexOf('clear:') === 0) {
-        S.sound.ev[act.slice(6)].custom = '';
+        dropEvCustom(act.slice(6));
         saveNow();
         paintGrid();
         buildRing(el);
@@ -1447,20 +1540,54 @@
 
   /* ---------------- 03 后台保活 ---------------- */
   let keepTicker = null;
+  function kaDropAudio() {
+    if (kaEl) {
+      try { kaEl.pause(); } catch (e) {}
+      kaEl = null;
+    }
+  }
   function buildKeep(el) {
     const root = page(el);
     const st = keepState();
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#5f7f6c">' +
-      hero('KEEP', '后台保活', '切到后台时循环播放一段近乎无声的音频，压住浏览器对定时器的节流，让 TA 的回复链尽量继续走。') +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
+      hero('KEEP', '后台保活', '切到后台时循环播放一段音频，压住浏览器对定时器的节流，让 TA 的回复链尽量继续走。默认用近乎无声的 buffer。') +
       group('g-keep', '01', '保活',
         card('后台保活', { key: 'keep', text: S.keep.on ? (st.audio ? '保活中' : '待命') : '未开启' }, 'keep.on',
-          line('静音音频', '独立的 WebAudio 通道，不抢别的 App 的音频焦点', '<span class="rp-badge">' + (kaCtx ? '已就绪' : '首次手势后解锁') + '</span>') +
+          line('保活音频', S.keep.custom ? '自定义音频（会占用手机音频通道）' : '默认近无声 buffer（不抢别的 App 音频）',
+            '<span class="rp-badge">' + (S.keep.custom ? '自定义' : '默认') + '</span>') +
           line('当前状态', st.hidden ? '已切到后台' : '前台（切后台才播，省电）',
             '<span class="rp-badge">' + (st.audio ? '播放中' : '待命') + '</span>') +
           line('已保活', keepElapsed() || '—', '<span class="rp-badge" data-keep-elapsed>' + (keepElapsed() || '—') + '</span>') +
-          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="keep-test">立即检查</button></div>' +
-          '<p class="rp-hint">它不保证进程一定活着：系统省电、内存回收仍可能暂停页面。切回前台会自动恢复；只有开销很小的近无声 buffer，不上传、不联网。</p>')) +
+          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="keep-test">立即检查</button>' +
+          '<button class="id-btn ghost" type="button" data-sys-act="keep-upload">上传保活音频</button>' +
+          (S.keep.custom ? '<button class="id-btn ghost" type="button" data-sys-act="keep-clear">用回静音</button>' : '') +
+          '</div>' +
+          '<p class="rp-hint">它不保证进程一定活着：系统省电、内存回收仍可能暂停页面。默认 buffer 开销很小、不上传、不联网；自定义音频按原音量循环，会占手机的音频通道。</p>' +
+          '<input type="file" accept="audio/*" data-keep-file hidden>')) +
     '</div>';
+    const file = root.querySelector('[data-keep-file]');
+    if (file) file.addEventListener('change', function () {
+      const f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      if (f.size > 6 * 1024 * 1024) { toast('音频太大了，换一个 6MB 以内的'); return; }
+      const reader = new FileReader();
+      reader.onload = function () {
+        const M = media();
+        if (!M) { toast('本机存储不可用'); return; }
+        M.put('keep-' + Date.now(), String(reader.result || '')).then(function (ref) {
+          kaDropAudio();
+          S.keep.custom = ref;
+          saveNow();
+          if (S.keep.on && document.hidden) kaPlay();
+          paintGrid();
+          buildKeep(el);
+          toast('已换成自定义保活音频');
+        }, function () { toast('这段音频存不下，换短一点的'); });
+      };
+      reader.onerror = function () { toast('这个音频文件读不出来'); };
+      reader.readAsDataURL(f);
+    });
     mount(root, function (act) {
       if (act === 'keep-test') {
         if (!S.keep.on) keepToggle(true);
@@ -1468,8 +1595,20 @@
         const s = keepState();
         const badge = root.querySelector('[data-keep-elapsed]');
         if (badge) badge.textContent = keepElapsed() || '—';
-        toast(s.audio ? '保活正常 · 静音音频在播' : '保活已就绪 · 切到后台后开始播放');
+        toast(s.audio ? '保活正常 · 音频在播' : '保活已就绪 · 切到后台后开始播放');
         paintGrid();
+      }
+      if (act === 'keep-upload' && file) file.click();
+      if (act === 'keep-clear') {
+        const old = S.keep.custom;
+        S.keep.custom = '';
+        kaDropAudio();
+        saveNow();
+        if (old) { try { const M = media(); if (M && M.remove) M.remove(old); } catch (e) {} }
+        if (S.keep.on && document.hidden) kaPlay();
+        buildKeep(el);
+        paintGrid();
+        toast('已用回默认静音音频');
       }
     });
     if (keepTicker) clearInterval(keepTicker);
@@ -1485,12 +1624,12 @@
   /* ---------------- 04 通知弹窗 ---------------- */
   function buildNotify(el) {
     const root = page(el);
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#5c6f8a">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('NOTIFY', '通知弹窗', 'TA 发来消息时，不在聊天页就弹一条。桌面横幅与系统通知可以分开开关；免打扰期间一律不弹。') +
       group('g-notify', '01', '弹窗',
         card('通知弹窗', null, 'notify.on',
           line('桌面内横幅', '在 yanio 桌面顶部显示消息', sysSw('notify.banner', S.notify.banner)) +
-          line('提示音', '弹窗同时响「TA 发来消息」那一声', sysSw('notify.sound', S.notify.sound)) +
+          line('提示音', '弹窗时也响「TA 发来消息」那一声', sysSw('sound.ev.partnerMsg.on', evCfg('partnerMsg').on)) +
           line('横幅停留', '秒', sysNum('notify.dur', S.notify.dur, 2, 12) + '<em>秒</em>', true) +
           '<p class="rp-hint">正在聊天页里看时不重复弹；免打扰期间消息照收，只是不弹不响。</p>')) +
       group('g-notify-ev', '02', '哪些事件',
@@ -1551,7 +1690,7 @@
     const speeds = [['0.8', '慢'], ['1', '常速'], ['1.2', '稍快'], ['1.5', '快']].map(function (x) {
       return '<button type="button" data-v="' + x[0] + '"' + (String(S.voice.speed) === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
     }).join('');
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#7a5c7e">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('VOICE', 'MiniMax 语音', '浏览器直连 MiniMax 官方 t2a_v2。Key、GroupId、模型与 voice_id 只存在本机；聊天里长按 TA 的消息就能朗读。') +
       group('g-voice', '01', '账号',
         card('MiniMax 语音', { key: 'mm', text: badgeText('mm') }, 'voice.on',
@@ -1751,7 +1890,7 @@
   let diagCache = '';
   function buildDiag(el) {
     const root = page(el);
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#6d6a60">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('DIAG', '信息诊断', '本机的环境、存储、能力自检与最近错误。整段可以复制或导出留档。') +
       group('g-diag-check', '01', '自检',
         card('能力检查', { text: '读取中' }, null,
@@ -1844,7 +1983,7 @@
     const levels = [['22', '轻'], ['34', '中'], ['48', '深']].map(function (x) {
       return '<button type="button" data-v="' + x[0] + '"' + (lv === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
     }).join('');
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#6f6a8e">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('NIGHT', '夜间模式', '整站换成深色：桌面、纸卡、聊天与 TA 的手机一起变暗。三档深度，改了即时看到，刷新后保留。') +
       group('g-night', '01', '夜间',
         card('夜间模式', { key: 'night', text: nightLabel() }, 'night.on',
@@ -1882,7 +2021,7 @@
   function buildFullscreen(el) {
     const root = page(el);
     const full = isFull();
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#5c6f8a">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('FULL', '全屏模式', '铺满整块屏幕，少一层浏览器边框。手机上通常只隐藏地址栏。') +
       group('g-full', '01', '全屏',
         card('全屏模式', { text: full ? '已全屏' : '窗口' }, null,
@@ -1901,7 +2040,7 @@
     const modes = [['ask', '每晚问我'], ['auto', '到点自动开'], ['off', '不用了']].map(function (x) {
       return '<button type="button" data-v="' + x[0] + '"' + (S.dnd.mode === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
     }).join('');
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#5f7f6e">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('DND', '免打扰', 'TA 主动发消息、发圈、来电会在这段时间让位；消息照收，只是不主动冒出来。手动开关立即生效，夜里那一档 23:00–07:00。') +
       group('g-dnd', '01', '现在',
         card('免打扰模式', { key: 'dnd', text: dndLabel() }, 'dnd.on',

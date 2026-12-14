@@ -395,12 +395,13 @@
 
   function toggleFavorite(msgId) {
     const on = !isFavorite(msgId);
-    Y.chat.setTaFav(msgId, on);
+    Y.chat.setTaFav(msgId, on, undefined, 'me');
     save();
     return on;
   }
 
   function favoriteMessages() {
+    try { Y.chat.reload(); } catch (e) {}
     return Y.chat.messages()
       .filter((m) => m.taFav)
       .map((m) => ({ fav: { msgId: m.id, at: m.taFav === true ? m.at : (m.taFav || m.at) }, msg: m }))

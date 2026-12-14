@@ -12,10 +12,10 @@
     location.href = '../../index.html';
   }
 
-  /* 返回桌面：遮罩、桌面上的底部横条、Escape；应用内只回桌面 */
+  /* 返回桌面：手机屏里的 ×、遮罩、桌面上的底部横条、Escape；应用内只回桌面 */
   document.addEventListener('click', function (e) {
     if (!embedded()) return;
-    if (e.target.closest('[data-close-phone]')) {
+    if (e.target.closest('[data-close-phone]') || e.target.closest('#phone-close')) {
       e.preventDefault(); e.stopPropagation(); home(); return;
     }
     const bar = e.target.closest('#phone-home-bar');
@@ -38,16 +38,6 @@
 
   async function boot() {
     try { await Y.store.media.boot(); } catch (e) {}
-
-    /* iframe 里的返回按钮（和旧构建一致） */
-    const b = document.createElement('button');
-    b.id = 'yanio-home';
-    b.className = 'yanio-home-btn';
-    b.type = 'button';
-    b.textContent = '×';
-    b.setAttribute('aria-label', '返回主页');
-    b.onclick = home;
-    document.body.appendChild(b);
 
     try { Y.phoneUI.open(); } catch (e) { console.error('[yanio] 手机打开失败', e); }
   }

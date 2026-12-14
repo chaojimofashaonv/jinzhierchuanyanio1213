@@ -10,6 +10,9 @@
 (function(){
   "use strict";
 
+  /* 真实预览只读：不排收藏定时器、不给示例消息补写入 */
+  if(window.YANIO_PREVIEW) return;
+
   var KEY = 'yanio.chat.v1';
   var chat = document.getElementById('chat');
   if(!chat) return;

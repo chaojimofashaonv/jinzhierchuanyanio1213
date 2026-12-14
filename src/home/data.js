@@ -21,7 +21,8 @@
     if (k === 'image' || k === 'pic') return 'image';
     if (k === 'voice' || k === 'audio') return 'voice';
     if (k === 'sticker' || k === 'emoji') return 'sticker';
-    if (k === 'card') return 'card';
+    /* card 有两种：浏览器分享的网页卡带 url，字卡（「言」印）没有 url */
+    if (k === 'card') return /^https?:\/\//i.test(String(m.url || '')) ? 'card' : 'letter';
     if (k === 'call') return 'call';
     return 'text';
   }
@@ -54,7 +55,7 @@
       total: list.length, me: 0, ta: 0,
       chars: 0, textN: 0, longest: 0, longestText: '',
       first: 0, last: 0,
-      kinds: { text: 0, image: 0, voice: 0, sticker: 0, card: 0, call: 0 },
+      kinds: { text: 0, image: 0, voice: 0, sticker: 0, letter: 0, card: 0, call: 0 },
       days: {}, hours: {}, weeks: {},
       emoji: {}, charsTop: {}, last7: [], streak: 0,
       dayCount: 0, max7: 0, sum7: 0,
@@ -125,7 +126,7 @@
 
     out.topHours = topList(out.hours, 3, function (x) { return x.k + ' 点（' + x.n + '）'; });
     out.topWeeks = topList(out.weeks, 2, function (x) { return '周' + weekCn[+x.k] + '（' + x.n + '）'; });
-    out.topEmoji = topList(out.emoji, 6, function (x) { return x; });
+    out.topEmoji = topList(out.emoji, 6, function (x) { return x.k; });
     out.topChars = topList(out.charsTop, 8, function (x) { return x; });
     return out;
   }
@@ -146,7 +147,7 @@
     el.appendChild(root);
 
     if (!s.total) {
-      root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#8a6a5e">' +
+      root.innerHTML = '<div class="rp-sec yg-sec">' +
         H.hero('STATS', '我们说了多少话', '只统计这台设备上的聊天记录；不联网、不上传。') +
         '<div class="rp-group"><h4 class="rp-gt"><span>01</span>概览</h4>' +
           '<div class="rp-card"><p class="rp-hint">还没有聊天记录。先去和 TA 说一句，再回来看看。</p>' +
@@ -174,7 +175,7 @@
         }).join('') + '</div>'
       : '<p class="rp-hint">文字还不多，算不出常用字。</p>';
 
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#8a6a5e">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       H.hero('STATS', '我们说了多少话', '只统计这台设备上的聊天记录，不联网、不上传。点下面的「再算一次」可手动刷新。') +
 
       '<div class="rp-group"><h4 class="rp-gt"><span>01</span>概览</h4>' +
@@ -209,7 +210,8 @@
         '<div class="rp-card"><div class="rp-grid stat-grid">' +
           stat(s.kinds.text, '文字') + stat(s.kinds.image, '图片') +
           stat(s.kinds.voice, '语音') + stat(s.kinds.sticker, '表情') +
-          stat(s.kinds.card, '网页卡') + stat(s.kinds.call, '通话消息') +
+          stat(s.kinds.letter, '字卡') + stat(s.kinds.card, '网页卡') +
+          stat(s.kinds.call, '通话消息') +
         '</div></div>' +
       '</div>' +
 

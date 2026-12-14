@@ -203,7 +203,7 @@
         H.toast('不是 yanio 的备份文件');
         return;
       }
-      if (!confirm('导入会覆盖这台设备上的桌面、聊天、控制中心设置、TA 的手机、素材与图片。\n\n建议先导出一份当前数据。继续导入？')) return;
+      if (!(await H.confirm('导入备份', '导入会覆盖这台设备上的桌面、聊天、控制中心设置、TA 的手机、素材与图片。\n\n建议先导出一份当前数据。继续导入？', '导入'))) return;
       const btn = $('#d-import', el);
       const old = btn.textContent;
       btn.disabled = true;
@@ -221,20 +221,22 @@
 
     /* ---------- 清空主页数据 ---------- */
     $('#d-reset', el).addEventListener('click', function () {
-      if (!confirm('清空主页数据？字卡、动态、照片、短信、通话、桌面小组件与装修都会回到初始。\n\n聊天与 TA 的手机不受影响。')) return;
-      H.S = JSON.parse(JSON.stringify(H.SEED));
-      if (H.social && H.social.reset) H.social.reset();
-      if (window.Y && window.Y.momentsConfig) window.Y.momentsConfig.reset();
-      H.save(); H.tick();
-      if (H.decor && H.decor.reset) H.decor.reset(true);
-      if (H.widgets) H.widgets.refresh();
-      buildStorage(el);
-      H.toast('已恢复初始');
+      H.confirm('清空主页数据', '字卡、动态、照片、短信、通话、桌面小组件与装修都会回到初始。\n\n聊天与 TA 的手机不受影响。', '清空').then(function (ok) {
+        if (!ok) return;
+        H.S = JSON.parse(JSON.stringify(H.SEED));
+        if (H.social && H.social.reset) H.social.reset();
+        if (window.Y && window.Y.momentsConfig) window.Y.momentsConfig.reset();
+        H.save(); H.tick();
+        if (H.decor && H.decor.reset) H.decor.reset(true);
+        if (H.widgets) H.widgets.refresh();
+        buildStorage(el);
+        H.toast('已恢复初始');
+      });
     });
 
     /* ---------- 清空所有数据 ---------- */
     $('#d-wipe', el).addEventListener('click', async function () {
-      if (!confirm('清空所有数据？\n\n聊天记录、TA 的手机、素材、桌面数据和导入的图片都会删掉，刷新后回到初始状态。\n\n这个操作不能撤销，建议先导出完整备份。')) return;
+      if (!(await H.confirm('清空所有数据', '聊天记录、TA 的手机、素材、桌面数据和导入的图片都会删掉，刷新后回到初始状态。\n\n这个操作不能撤销，建议先导出完整备份。', '全部清空'))) return;
       const btn = $('#d-wipe', el);
       btn.disabled = true;
       btn.textContent = '正在清空…';

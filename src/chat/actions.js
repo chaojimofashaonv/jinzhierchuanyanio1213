@@ -1,23 +1,41 @@
 /* ============================================================
    yanio · 消息长按操作
-   - 长按（触屏）/ 右键（桌面）消息：引用 / 收藏 / 多选 / 删除
-   - 多选：底部操作条，可批量收藏、批量删除
+   - 长按（触屏 / 鼠标左键）/ 右键（桌面）消息：引用 / 撤回 / 收藏 / 删除
+   - 收藏进入多选：底部操作条，可批量收藏、批量删除
    - 数据仍写 yanio.chat.v1：fav 表示我收藏，删除即从会话里移除
    - 引用交给 core.js 在下一条发出时带上
    ============================================================ */
 (function(){
   "use strict";
 
+  /* 真实预览只读：不挂长按 / 多选 / 删除事件 */
+  if(window.YANIO_PREVIEW) return;
+
   var chat = document.getElementById('chat');
   var app = document.getElementById('app');
   if(!chat || !app) return;
 
   var KEY = 'yanio.chat.v1';
+  var SYSTEM_KEY = 'yanio.system.v1';
+  var POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
   var CLEARED_KEY = 'yanio.chat.cleared.v1';
   var peerEl = document.querySelector('.peer-name');
   var composerWrap = document.querySelector('.composer-wrap');
   var form = document.getElementById('composer');
   var input = document.getElementById('input');
+
+  /* 朗读只在「MiniMax 已启用 + 填了 Key 和 voice_id + 嵌在桌面里」时出现 */
+  function canSpeak(){
+    try {
+      var s = JSON.parse(localStorage.getItem(SYSTEM_KEY) || 'null');
+      var v = s && s.voice;
+      if(!v || !v.on || !String(v.key || '').trim() || !String(v.voice || '').trim()) return false;
+    } catch(e) { return false; }
+    try {
+      return !!(window.parent && window.parent !== window &&
+        window.parent.YanioSystem && typeof window.parent.YanioSystem.speak === 'function');
+    } catch(e) { return false; }
+  }
 
   function peerName(){
     return ((peerEl && peerEl.textContent) || '联系人').replace(/\s+/g, ' ').trim() || '联系人';
@@ -110,6 +128,7 @@
       el: article,
       id: article.dataset.mid || '',
       from: article.classList.contains('right') ? 'me' : 'ta',
+      viaPhone: article.dataset.viaPhone === '1',
       kind: kind,
       text: text
     };
@@ -143,6 +162,27 @@
     var jump = document.getElementById('jump');
     if(jump) jump.classList.remove('show');
   }
+  /* ---------- 撤回：从会话里移除，原地留一行系统话 ---------- */
+  function recallMsg(item){
+    var d = readDoc();
+    if(!d) return false;
+    var before = d.messages.length;
+    d.messages = d.messages.filter(function(m){ return !m || m.id !== item.id; });
+    if(d.messages.length === before) return false;
+    writeDoc(d);
+    document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
+    var art = item.el;
+    var sys = document.createElement('div');
+    sys.className = 'sys-line recall';
+    sys.innerHTML = '<span>你撤回了一条消息</span>';
+    if(art && art.parentNode){
+      art.parentNode.insertBefore(sys, art);
+      art.parentNode.removeChild(art);
+    }
+    tidyEmpty();
+    fwdToast('已撤回');
+    return true;
+  }
   function setFav(items, on){
     var d = readDoc();
     if(!d) return false;
@@ -151,7 +191,13 @@
     var hit = false;
     d.messages.forEach(function(m){
       if(!m || !ids[m.id]) return;
-      m.fav = on ? Date.now() : false;
+      if(POV){
+        /* 在梦角手机里收藏：存进联系人的手机收藏，并记下是用户收藏的 */
+        if(on){ m.taFav = Date.now(); m.taFavBy = 'me'; }
+        else { delete m.taFav; delete m.taFavBy; }
+      } else {
+        m.fav = on ? Date.now() : false;
+      }
       hit = true;
     });
     if(!hit) return false;
@@ -159,11 +205,6 @@
     document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
     return true;
   }
-  function isFaved(id){
-    var m = findMsg(id);
-    return !!(m && m.fav);
-  }
-
   /* ---------- 引用：浮在输入栏上方 ---------- */
   var pendingQuote = null;
   var quoteBar = null;
@@ -188,7 +229,7 @@
     buildQuoteBar();
     if(!quoteBar) return;
     pendingQuote = q;
-    quoteLabel.textContent = '引用 ' + (q.from === 'me' ? '你' : peerName());
+    quoteLabel.textContent = '引用 ' + ((q.from === 'me' && !q.viaPhone) ? '你' : peerName());
     quoteText.textContent = q.text || '（空消息）';
     quoteBar.hidden = false;
     app.classList.add('quoting');
@@ -238,7 +279,7 @@
     var top = r.top - h - 12;
     var below = false;
     if(top < 8){
-      top = Math.min(r.bottom + 12, window.innerHeight - h - 8);
+      top = Math.max(8, Math.min(r.bottom + 12, window.innerHeight - h - 8));
       below = true;
     }
     card.style.left = left + 'px';
@@ -253,25 +294,23 @@
   function openMenu(item){
     if(!item) return;
     closeMenu();
-    var faved = isFaved(item.id);
     var host = document.createElement('div');
     host.className = 'ma-pop';
     host.innerHTML =
       '<div class="ma-card" role="dialog" aria-label="消息操作">' +
         '<button type="button" data-ma="quote"><i>❝</i><span>引用</span></button>' +
-        (item.kind === 'text' || item.kind === 'emoji'
+        (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak()
           ? '<button type="button" data-ma="speak"><i>♪</i><span>朗读</span></button>' : '') +
         '<button type="button" data-ma="fwd" title="转发到短信 / 私信"><i>↗</i><span>转发</span></button>' +
-        '<button type="button" data-ma="fav"><i>★</i><span>' + (faved ? '取消收藏' : '收藏') + '</span></button>' +
+        '<button type="button" data-ma="fav"><i>★</i><span>收藏</span></button>' +
         (item.kind === 'image' ? '<button type="button" data-ma="album"><i>▣</i><span>存相册</span></button>' : '') +
-        '<button type="button" data-ma="multi"><i>☑</i><span>多选</span></button>' +
+        (item.from === 'me' ? '<button type="button" data-ma="recall" class="danger"><i>↺</i><span>撤回</span></button>' : '') +
         '<button type="button" data-ma="del" class="danger"><i>⌫</i><span>删除</span></button>' +
         '<i class="ma-arrow" aria-hidden="true"></i>' +
       '</div>';
     document.body.appendChild(host);
     menuPop = { host: host, anchor: item.el };
     placePop(host, item.el);
-    requestAnimationFrame(function(){ host.classList.add('show'); });
     document.addEventListener('keydown', onMenuKey);
     document.addEventListener('pointerdown', onMenuOutside, true);
     chat.addEventListener('scroll', closeMenu, { passive: true });
@@ -282,7 +321,7 @@
       var act = btn.dataset.ma;
       if(act === 'quote'){
         closeMenu();
-        setQuote({ from: item.from, text: item.text });
+        setQuote({ from: item.from, viaPhone: item.viaPhone, text: item.text });
         return;
       }
       if(act === 'speak'){
@@ -317,8 +356,9 @@
         return;
       }
       if(act === 'fav'){
-        setFav([item], !faved);
+        /* 点收藏 = 进入多选收藏：可以接着点其它消息，再按底部「收藏」批量收 */
         closeMenu();
+        enterMs(item);
         return;
       }
       if(act === 'album'){
@@ -326,14 +366,16 @@
         savePicToAlbum(item);
         return;
       }
-      if(act === 'multi'){
+      if(act === 'recall'){
         closeMenu();
-        enterMs(item);
+        recallMsg(item);
         return;
       }
       if(act === 'del'){
         closeMenu();
-        if(confirm('删除这条消息？')) deleteMsgs([item]);
+        window.Y.util.confirm('删除消息', '删除这条消息？', '删除').then(function(ok){
+          if(ok) deleteMsgs([item]);
+        });
         return;
       }
     });
@@ -372,10 +414,12 @@
         return;
       }
       if(act === 'del'){
-        if(confirm('删除选中的 ' + items.length + ' 条消息？')){
-          deleteMsgs(items);
-          exitMs();
-        }
+        window.Y.util.confirm('删除消息', '删除选中的 ' + items.length + ' 条消息？', '删除').then(function(ok){
+          if(ok){
+            deleteMsgs(items);
+            exitMs();
+          }
+        });
       }
     });
   }
@@ -461,7 +505,8 @@
     pressEl = null;
   }
   chat.addEventListener('pointerdown', function(e){
-    if(selecting || e.button === 2 || e.pointerType === 'mouse') return;
+    /* 鼠标左键按住也算长按（以前只认触屏，桌面按住没反应）；右键走 contextmenu */
+    if(selecting || (e.button && e.button !== 0)) return;
     var art = e.target.closest('article.msg');
     if(!isMsg(art)) return;
     pressEl = art;

@@ -70,7 +70,7 @@
       const emoji = String(c.emoji || '💬').trim().slice(0, 4) || '💬';
       if(!text || seen[emoji + '|' + text]) return;
       seen[emoji + '|' + text] = 1;
-      out.push({ id: c.id || ('cus-mood-' + i), text: text, emoji: emoji, group: '自定义', custom: true });
+      out.push({ id: c.id || ('cus-mood-' + i), text: text, emoji: emoji, group: c.group || '自定义', custom: true });
     });
     return out;
   }
@@ -83,6 +83,8 @@
     if(!d || typeof d !== 'object') d = {};
     d.chatCards = d.chatCards && typeof d.chatCards === 'object' ? d.chatCards : {};
     d.moodCards = d.moodCards && typeof d.moodCards === 'object' ? d.moodCards : {};
+    d.chatOn = d.chatOn && typeof d.chatOn === 'object' ? d.chatOn : {};
+    d.moodOn = d.moodOn && typeof d.moodOn === 'object' ? d.moodOn : {};
     d.chatGroup = !!d.chatGroup;
     d.moodGroup = !!d.moodGroup;
     return d;
@@ -123,7 +125,14 @@
     let app = 'all';
     let catFilter = 'all';
     let query = '';
+    let addOpen = false;
     let SD = statusDisabledState();
+    /* 添加面板里选中的分组（跟随分类）；分组管理弹层当前分类 */
+    let addGrp = '';
+    let gmPath = '';
+    /* 批量管理：勾选键 = path::(id 或 t:文本) */
+    let batchOn = false;
+    let batchSel = {};
     /* 折叠 / 分组筛选 / 分批显示：只是界面状态，不落存储 */
     const folded = {};
     const groupFilter = {};
@@ -166,9 +175,11 @@
 
     function statusGroupOff(kind){ return kind === 'chat' ? SD.chatGroup : SD.moodGroup; }
     function statusCardOff(kind, id){ return !!(kind === 'chat' ? SD.chatCards[id] : SD.moodCards[id]); }
+    function statusCardOn(kind, id){ return !!(kind === 'chat' ? SD.chatOn[id] : SD.moodOn[id]); }
+    /* 整组关闭时看例外启用白名单；预设与自行添加同规则 */
     function statusOff(kind, c){
-      if(!c.system) return false;
-      return statusGroupOff(kind) || statusCardOff(kind, c.id);
+      if(statusGroupOff(kind)) return !statusCardOn(kind, c.id);
+      return statusCardOff(kind, c.id);
     }
     function match(text){ return !query || String(text == null ? '' : text).toLowerCase().indexOf(query) >= 0; }
     function catShort(path){ return MAT ? String(MAT.pathLabel(path) || path).split(' · ').pop() : path; }
@@ -209,12 +220,12 @@
       wrap.querySelectorAll('[data-link-box]').forEach(function(box){
         const scope = box.dataset.linkScope;
         const sel = $('#' + (scope === 'cards' ? 'add-card-cat' : 'add-phone-cat'), wrap);
-        const path = sel ? sel.value : '';
+        const path = sel ? (scope === 'cards' && cardPick() ? cardPick().path : selV(sel)) : '';
         box.hidden = !(scope === 'cards' ? isChatImageCat(path) : isPhoneImageCat(path));
       });
       wrap.querySelectorAll('[data-img-tools]').forEach(function(box){
-        const sel = $('#add-card-cat', wrap);
-        box.hidden = !(sel && isChatImageCat(sel.value));
+        const pick = cardPick();
+        box.hidden = !(pick && isChatImageCat(pick.path));
       });
     }
     function importLinks(scope){
@@ -223,7 +234,9 @@
       const box = wrap.querySelector('[data-link-box][data-link-scope="' + scope + '"]');
       const ta = box ? box.querySelector('[data-link-urls]') : null;
       if(!sel || !ta) return;
-      const path = sel.value;
+      const pick = scope === 'cards' ? cardPick() : null;
+      const path = scope === 'cards' ? (pick ? pick.path : '') : selV(sel);
+      const group = scope === 'cards' && pick ? pick.group : '';
       const urls = linkUrls(ta.value);
       if(!(scope === 'cards' ? isChatImageCat(path) : isPhoneImageCat(path))){ H.toast('先选一个图片分类'); return; }
       if(!urls.length){ H.toast('没有识别到图片链接'); ta.focus(); return; }
@@ -234,7 +247,11 @@
         if(seen[u]) return;
         seen[u] = 1;
         const name = urlName(u);
-        if(scope === 'cards') MAT.addText(mid, path, { text: name, src: u, media: path.split('.')[1] || '图片' });
+        if(scope === 'cards'){
+          const item = { text: name, src: u, media: path.split('.')[1] || '图片' };
+          if(group) item.group = group;
+          MAT.addText(mid, path, item);
+        }
         else MAT.addText(mid, path, { name: name, note: '', src: u });
         added++;
       });
@@ -275,14 +292,23 @@
       });
       return order.map(function(name){ return { name: name, count: map[name] }; });
     }
-    function groupChips(path, buckets, total, current){
-      if(buckets.length < 2) return '';
-      return '<div class="lib-apps lib-groups">' +
+    /* 把登记过的空分组也排进分组条，新建的分组能直接看到 */
+    function unionBuckets(path, buckets){
+      let out = buckets;
+      MAT.groupList(mid, path).forEach(function(g){
+        if(!out.some(function(b){ return b.name === g; })) out = out.concat([{ name: g, count: 0 }]);
+      });
+      return out;
+    }
+    function groupChips(path, buckets, total, current, manage){
+      if(buckets.length < 2 && !(manage && buckets.length)) return '';
+      return '<div class="lib-apps lib-groups"><span class="lib-gtag">分组</span>' +
         [{ name: 'all', count: total }].concat(buckets).map(function(b){
           return '<button class="lib-app' + ((current || 'all') === b.name ? ' on' : '') + '" type="button" ' +
             'data-gpath="' + esc(path) + '" data-gname="' + esc(b.name) + '">' +
             esc(b.name === 'all' ? '全部' : b.name) + ' · ' + b.count + '</button>';
         }).join('') +
+        (manage ? '<button class="lib-app lib-gmbtn" type="button" data-gmanage="' + esc(path) + '">管理</button>' : '') +
         '</div>';
     }
     function shownLimit(path){ return limits[path] || PAGE; }
@@ -296,31 +322,42 @@
 
     /* ---------------- 顶部栏 ---------------- */
     function statusRow(kind, c, added){
-      const off = added ? false : statusOff(kind, c);
-      const badge = added ? '自定义' : (kind === 'chat'
-        ? (c.weight > 0 ? c.weight + '%' : '过渡')
-        : (c.group || '自定义'));
+      const off = statusOff(kind, c);
+      const badge = added
+        ? (kind === 'mood' ? (c.group || '自定义') : '自定义')
+        : (kind === 'chat'
+          ? (c.weight > 0 ? c.weight + '%' : '过渡')
+          : (c.group || '自定义'));
       const lead = kind === 'chat'
         ? '<i class="st-dot tone-' + esc(c.tone || 'online') + '"></i>'
         : '<span class="st-emoji">' + esc(c.emoji || '💬') + '</span>';
-      const action = added
-        ? '<button class="st-del" type="button" data-delstatus="' + esc(c.id) + '" data-kind="' + kind + '" aria-label="删除这张字卡">×</button>'
-        : switchHtml(!off, 'data-libsc="' + esc(c.id) + '" data-kind="' + kind + '"', off ? '启用这张字卡' : '关闭这张字卡');
+      const action = switchHtml(!off, 'data-libsc="' + esc(c.id) + '" data-kind="' + kind + '"', off ? '启用这张字卡' : '关闭这张字卡') +
+        (added ? '<button class="st-del" type="button" data-delstatus="' + esc(c.id) + '" data-kind="' + kind + '" aria-label="删除这张字卡">×</button>' : '');
       return '<div class="rp-card lib-card st-card' + (off ? ' off' : '') + '">' + lead +
         '<p>' + esc(c.text) + '</p><span class="st-badge">' + esc(badge) + '</span>' + action + '</div>';
     }
 
     function statusSection(kind, label, list, added){
-      const gOff = added ? false : statusGroupOff(kind);
-      const items = list.filter(function(c){ return match(c.text); });
-      let on = list.length;
-      if(!added) on = list.filter(function(c){ return !(gOff || statusCardOff(kind, c.id)); }).length;
-      const rows = items.map(function(c){ return statusRow(kind, c, added); }).join('');
-      const count = added ? (list.length + ' 张') : (gOff ? '已关闭' : (on + ' / ' + list.length + ' 启用'));
+      const gOff = statusGroupOff(kind);
       const key = 'status:' + kind;
+      /* 心情卡带分组（预设七个组 / 导入保留的组），和分类一样可以按组筛 */
+      const buckets = kind === 'mood' ? groupBuckets(list) : [];
+      let gf = kind === 'mood' ? (groupFilter[key] || 'all') : 'all';
+      if(kind === 'mood' && gf !== 'all' && !buckets.some(function(b){ return b.name === gf; })) gf = 'all';
+      const scoped = gf !== 'all'
+        ? list.filter(function(c){ return (c.group || '未分组') === gf; })
+        : list;
+      const items = scoped.filter(function(c){ return match(c.text); });
+      const on = list.filter(function(c){ return !statusOff(kind, c); }).length;
+      const rows = items.map(function(c){ return statusRow(kind, c, added); }).join('');
+      let count;
+      if(query) count = items.length + ' 张';
+      else if(gOff) count = on ? '整组已关 · ' + on + ' 张例外' : '已关闭';
+      else count = on + ' / ' + list.length + ' 启用';
       renderTotal += items.length;
       return '<section class="rp-group lib-cat' + (gOff ? ' off' : '') + (folded[key] ? ' folded' : '') + '" data-fold="' + key + '">' +
-        secHead(label, count, added ? '' : switchHtml(!gOff, 'data-libsg="' + kind + '"', gOff ? '启用整组' : '关闭整组')) +
+        secHead(label, count, list.length ? switchHtml(!gOff, 'data-libsg="' + kind + '"', gOff ? '启用整组' : '关闭整组') : '') +
+        (kind === 'mood' ? groupChips(key, buckets, list.length, gf) : '') +
         '<div class="lib-cat-list">' + (rows || '<div class="lib-empty">还没有字卡。</div>') + '</div>' +
         '</section>';
     }
@@ -343,7 +380,7 @@
 
     function statusWanted(kind){
       const path = kind === 'chat' ? 'status.聊天状态' : 'status.心情';
-      return catFilter === 'all' || catFilter === path;
+      return !!query || catFilter === 'all' || catFilter === path;
     }
 
     function topHtml(){
@@ -353,7 +390,7 @@
       const mood = statusWanted('mood')
         ? statusSection('mood', '心情', src === 'added' ? statusRead(STATUS_MOOD_KEY) : STATUS_MOOD_PRESETS, src === 'added')
         : '';
-      return chat + mood + (src === 'added' ? addTopHtml() : '');
+      return (src === 'added' && addOpen ? addTopHtml() : '') + chat + mood;
     }
 
     /* ---------------- 查手机 ---------------- */
@@ -361,22 +398,25 @@
       return MAT ? MAT.categories('phone') : [];
     }
 
-    function phoneRow(path, it, added, groupOff){
+    function phoneRow(path, it, added){
       const text = cardText(it);
-      const off = added ? false : (groupOff || MAT.isCardDisabled(mid, path, it));
+      const off = MAT.isCardDisabled(mid, path, it);
       const group = it && typeof it === 'object' && it.group ? it.group : '';
       const thumb = it && typeof it === 'object' && it.src ? '<img class="lib-thumb" src="' + esc(imgSrc(it.src)) + '" alt="">' : '';
-      const action = added
-        ? '<button class="st-del" type="button" data-delphone="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="删除这张字卡">×</button>'
-        : switchHtml(!off, 'data-libpc="1" data-path="' + esc(path) + '" data-text="' + esc(text) + '"', off ? '启用这张字卡' : '关闭这张字卡');
-      return '<div class="rp-card lib-card' + (off ? ' off' : '') + '">' + thumb +
+      const bkey = path + '::' + MAT.batchKey(it);
+      const chk = (batchOn && added)
+        ? '<input type="checkbox" class="lib-check" data-bkey="' + esc(bkey) + '"' + (batchSel[bkey] ? ' checked' : '') + ' aria-label="选中这张字卡">'
+        : '';
+      const action = switchHtml(!off, 'data-libpc="1" data-path="' + esc(path) + '" data-text="' + esc(text) + '"', off ? '启用这张字卡' : '关闭这张字卡') +
+        (added ? '<button class="st-del" type="button" data-delphone="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="删除这张字卡">×</button>' : '');
+      return '<div class="rp-card lib-card' + (off ? ' off' : '') + '">' + chk + thumb +
         (group ? '<span class="st-badge lib-group">' + esc(group) + '</span>' : '') +
         '<p>' + esc(text) + '</p>' + action + '</div>';
     }
 
     function phoneSection(cat, added, showEmpty){
       const all = added ? MAT.imported(mid, cat.path) : (MAT.builtin(cat.path) || []);
-      const buckets = added ? groupBuckets(all) : [];
+      const buckets = added ? unionBuckets(cat.path, groupBuckets(all)) : [];
       let gf = added ? (groupFilter[cat.path] || 'all') : 'all';
       if(added && gf !== 'all' && !buckets.some(function(b){ return b.name === gf; })){
         gf = 'all';
@@ -388,35 +428,35 @@
       const items = scoped.filter(function(it){ return match(cardText(it)); });
       if(!items.length && !showEmpty && gf === 'all') return '';
       const key = cat.path;
-      const gOff = added ? false : MAT.isGroupDisabled(mid, cat.path);
-      let on = all.length;
-      if(!added) on = all.filter(function(it){ return !gOff && !MAT.isCardDisabled(mid, cat.path, it); }).length;
+      const gOff = MAT.isGroupDisabled(mid, cat.path);
+      const on = all.filter(function(it){ return !MAT.isCardDisabled(mid, cat.path, it); }).length;
       let count;
-      if(added) count = (gf !== 'all' ? items.length + ' / ' + all.length : all.length) + ' 张';
-      else count = !all.length ? '0 张' : (gOff ? '已关闭' : (on + ' / ' + all.length + ' 启用'));
+      if(!all.length) count = '0 张';
+      else if(query) count = items.length + ' 张';
+      else if(gOff) count = on ? '整组已关 · ' + on + ' 张例外' : '已关闭';
+      else if(added && gf !== 'all') count = items.length + ' / ' + all.length + ' 张';
+      else count = on + ' / ' + all.length + ' 启用';
       const limit = shownLimit(key);
       const shown = items.slice(0, limit);
       const more = items.length - shown.length;
-      const rows = shown.map(function(it){ return phoneRow(cat.path, it, added, gOff); }).join('');
+      const rows = shown.map(function(it){ return phoneRow(cat.path, it, added); }).join('');
       const moreHtml = more > 0
         ? '<button class="id-btn lib-more" type="button" data-more="' + esc(key) + '">显示更多（还有 ' + more + ' 张）</button>'
         : '';
       renderTotal += items.length;
       return '<section class="rp-group lib-cat' + (gOff ? ' off' : '') + (folded[key] ? ' folded' : '') + '" data-fold="' + esc(key) + '">' +
-        secHead(catShort(cat.path), count, (added || !all.length) ? '' : switchHtml(!gOff, 'data-libpg="' + esc(cat.path) + '"', gOff ? '启用整组' : '关闭整组')) +
-        (added ? groupChips(cat.path, buckets, all.length, gf) : '') +
+        secHead(catShort(cat.path), count, all.length ? switchHtml(!gOff, 'data-libpg="' + esc(cat.path) + '"', gOff ? '启用整组' : '关闭整组') : '') +
+        (added ? groupChips(cat.path, buckets, all.length, gf, true) : '') +
         '<div class="lib-cat-list">' + (rows || '<div class="lib-empty">还没有字卡。</div>') + moreHtml + '</div></section>';
     }
 
     function addPhoneHtml(cats){
       if(!cats.length) return '';
-      const opts = cats.map(function(c){
-        return '<option value="' + esc(c.path) + '">' + esc(MAT.pathLabel(c.path)) + '</option>';
-      }).join('');
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加查手机字卡</span>' +
         '<span class="rp-badge">' + cats.length + ' 个分类</span></div>' +
         '<div class="rp-fields">' +
-          '<select class="id-input" id="add-phone-cat">' + opts + '</select>' +
+          '<button class="id-input" type="button" id="add-phone-cat" data-v="' + esc(cats[0].path) + '">' +
+            esc(MAT.pathLabel(cats[0].path)) + '</button>' +
           '<textarea class="id-input" id="add-phone-text" rows="2" maxlength="180" placeholder="写一条内容…"></textarea>' +
           '<div class="add-row"><span class="rp-hint add-note" id="add-phone-hint"></span>' +
           '<button class="id-btn" type="button" data-add="phone">添加</button></div>' +
@@ -428,12 +468,13 @@
       let cats = phoneCats();
       if(app !== 'all') cats = cats.filter(function(c){ return MAT.appOf(c.path) === app; });
       const formCats = cats.slice();
-      if(catFilter !== 'all') cats = cats.filter(function(c){ return c.path === catFilter; });
+      /* 搜索时跨全部分类，不搜索才按选中的分类单开一节 */
+      if(!query && catFilter !== 'all') cats = cats.filter(function(c){ return c.path === catFilter; });
       let html = '';
       if(src === 'added'){
+        if(addOpen) html += addPhoneHtml(formCats);
         cats.forEach(function(c){ html += phoneSection(c, true); });
         if(!html) html = '<div class="lib-empty">还没有导入的字卡。<br>点下面的「导入 JSON」试试。</div>';
-        html += addPhoneHtml(formCats);
       } else {
         cats.forEach(function(c){ html += phoneSection(c, false); });
         if(!html) html = '<div class="lib-empty">这个应用下还没有字卡。</div>';
@@ -446,18 +487,56 @@
       return MAT ? MAT.categories('cards') : [];
     }
 
+    /* 下拉的值是「分类路径|分组」：空分组名＝加进分类不分组，__manage__ 打开分组管理 */
+    function selV(sel){ return sel ? String(sel.dataset.v || '') : ''; }
+    function cardPickLabel(v){
+      const s = String(v || '');
+      const i = s.indexOf('|');
+      if(i < 0) return s ? MAT.pathLabel(s) : '';
+      const tail = s.slice(i + 1);
+      return tail === '__manage__' ? '分组管理…' : '└ ' + tail;
+    }
+    function phoneCatItems(){
+      let cats = phoneCats();
+      if(app !== 'all') cats = cats.filter(function(c){ return MAT.appOf(c.path) === app; });
+      return cats.map(function(c){ return { value: c.path, label: MAT.pathLabel(c.path) }; });
+    }
+    function cardCatItems(){
+      const out = [];
+      cardCats().forEach(function(c){
+        out.push({ value: c.path, label: MAT.pathLabel(c.path) });
+        MAT.groupList(mid, c.path).forEach(function(g){
+          out.push({ value: c.path + '|' + g, label: '└ ' + g });
+        });
+        out.push({ value: c.path + '|__manage__', label: '分组管理…' });
+      });
+      return out;
+    }
+    function cardPick(){
+      const sel = $('#add-card-cat', wrap);
+      if(!sel) return null;
+      const v = selV(sel);
+      const i = v.indexOf('|');
+      return {
+        path: i < 0 ? v : v.slice(0, i),
+        group: i < 0 || v.slice(i + 1) === '__manage__' ? '' : v.slice(i + 1)
+      };
+    }
+
     function addCardsHtml(cats){
       if(!cats.length) return '';
-      const pick = cats.some(function(c){ return c.path === catFilter; }) ? catFilter : '';
-      const opts = cats.map(function(c){
-        return '<option value="' + esc(c.path) + '"' + (c.path === pick ? ' selected' : '') + '>' + esc(MAT.pathLabel(c.path)) + '</option>';
-      }).join('');
+      /* 每个分类下面直接列出它已有的分组，选哪行就加进哪个分组 */
+      let curV = '';
+      if(cats.some(function(c){ return c.path === catFilter; })) curV = catFilter + (addGrp ? '|' + addGrp : '');
+      else curV = cats[0].path;
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加聊天字卡</span>' +
-        '<span class="rp-badge">文字 / 图片</span></div>' +
+        '<span class="rp-top-r"><button class="id-btn fs-btn" type="button" data-add-full>全屏批量</button>' +
+        '<span class="rp-badge">文字 / 图片</span></span></div>' +
         '<div class="rp-fields">' +
-          '<select class="id-input" id="add-card-cat">' + opts + '</select>' +
+          '<button class="id-input" type="button" id="add-card-cat" data-v="' + esc(curV) + '">' +
+            esc(cardPickLabel(curV)) + '</button>' +
           '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="写一张字卡…"></textarea>' +
-          '<div class="add-row"><span class="rp-hint add-note">文字字卡直接添加；图片可以本地上传，也可以批量粘贴链接。</span>' +
+          '<div class="add-row"><span class="rp-hint add-note">选到「└ 分组」就把字卡加进分组；「分组管理…」可新建 / 改名 / 删除。</span>' +
           '<button class="id-btn" type="button" data-add="cards">添加</button></div>' +
         '</div>' +
         '<div class="add-row img-tools" data-img-tools hidden>' +
@@ -470,12 +549,12 @@
     function cardsHtml(){
       if(!MAT) return '<div class="lib-empty">字卡数据模块没有加载。</div>';
       const allCats = cardCats();
-      const cats = catFilter === 'all' ? allCats : allCats.filter(function(c){ return c.path === catFilter; });
+      const cats = (query || catFilter === 'all') ? allCats : allCats.filter(function(c){ return c.path === catFilter; });
       const showEmpty = !query;
       let html = '';
       if(src === 'added'){
+        if(addOpen) html += addCardsHtml(allCats);
         cats.forEach(function(c){ html += phoneSection(c, true, showEmpty); });
-        html += addCardsHtml(allCats);
       } else {
         cats.forEach(function(c){ html += phoneSection(c, false, showEmpty); });
       }
@@ -516,8 +595,36 @@
       return [];
     }
 
+    /* 分类药丸上的计数：显示「启用/总数」（全开时只显示总数）；搜索时显示命中数 */
+    function catCounts(path){
+      if(grp === 'top'){
+        const kind = path === 'status.心情' ? 'mood' : 'chat';
+        const list = src === 'added'
+          ? statusRead(kind === 'chat' ? STATUS_CHAT_KEY : STATUS_MOOD_KEY)
+          : (kind === 'chat' ? STATUS_CHAT_PRESETS : STATUS_MOOD_PRESETS);
+        const on = list.filter(function(c){ return !statusOff(kind, c); }).length;
+        return on === list.length ? String(list.length) : on + '/' + list.length;
+      }
+      if(!MAT) return '0';
+      const list = src === 'added' ? MAT.imported(mid, path) : (MAT.builtin(path) || []);
+      const on = list.filter(function(it){ return !MAT.isCardDisabled(mid, path, it); }).length;
+      return on === list.length ? String(list.length) : on + '/' + list.length;
+    }
+    function catHits(path){
+      if(grp === 'top'){
+        const kind = path === 'status.心情' ? 'mood' : 'chat';
+        const list = src === 'added'
+          ? statusRead(kind === 'chat' ? STATUS_CHAT_KEY : STATUS_MOOD_KEY)
+          : (kind === 'chat' ? STATUS_CHAT_PRESETS : STATUS_MOOD_PRESETS);
+        return list.filter(function(c){ return match(c.text); }).length;
+      }
+      if(!MAT) return 0;
+      const list = src === 'added' ? MAT.imported(mid, path) : (MAT.builtin(path) || []);
+      return list.filter(function(it){ return match(cardText(it)); }).length;
+    }
+
     function drawCatBar(){
-      if(!MAT){ catBar.hidden = true; catBar.innerHTML = ''; return; }
+      if(!MAT && grp !== 'top'){ catBar.hidden = true; catBar.innerHTML = ''; return; }
       const chips = catChips();
       if(!chips.length){
         catBar.hidden = true;
@@ -525,14 +632,55 @@
         catFilter = 'all';
         return;
       }
-      if(catFilter === 'all' || !chips.some(function(c){ return c.id === catFilter; })) catFilter = chips[0].id;
+      if(!query && (catFilter === 'all' || !chips.some(function(c){ return c.id === catFilter; }))) catFilter = chips[0].id;
       catBar.hidden = false;
       catBar.innerHTML = chips.map(function(c){
-        return '<button class="lib-app' + (catFilter === c.id ? ' on' : '') + '" type="button" data-libcat="' + esc(c.id) + '">' + esc(c.label) + '</button>';
+        const n = query ? catHits(c.id) : catCounts(c.id);
+        return '<button class="lib-app' + (!query && catFilter === c.id ? ' on' : '') + '" type="button" data-libcat="' + esc(c.id) + '">' +
+          esc(c.label) + '<em class="lib-cn">' + esc(n) + '</em></button>';
       }).join('');
     }
 
     /* ---------------- 整体绘制 ---------------- */
+    /* 批量管理作用在当前可见的分类上（跟筛选 / 应用 / 搜索一致） */
+    function currentPaths(){
+      if(!MAT) return [];
+      if(grp === 'cards'){
+        return (query || catFilter === 'all') ? cardCats().map(function(c){ return c.path; }) : [catFilter];
+      }
+      if(grp === 'phone'){
+        let cats = phoneCats();
+        if(app !== 'all') cats = cats.filter(function(c){ return MAT.appOf(c.path) === app; });
+        if(!query && catFilter !== 'all') cats = cats.filter(function(c){ return c.path === catFilter; });
+        return cats.map(function(c){ return c.path; });
+      }
+      return [];
+    }
+    function batchBarHtml(paths){
+      const n = Object.keys(batchSel).length;
+      const gs = [];
+      (paths || []).forEach(function(p){
+        MAT.groupList(mid, p).forEach(function(g){ if(gs.indexOf(g) < 0) gs.push(g); });
+      });
+      return '<div class="batch-bar">' +
+        '<b>已选 ' + n + ' 张</b>' +
+        '<button class="id-input" type="button" id="batch-move" aria-label="移动到分组" data-v="">移动到分组…</button>' +
+        '<button class="id-btn" type="button" data-batch-move>移动</button>' +
+        '<button class="id-btn danger" type="button" data-batch-del>删除所选</button>' +
+        '<button class="id-btn" type="button" data-batch-all>全选</button>' +
+        '<button class="id-btn" type="button" data-batch-exit>退出批量</button>' +
+        '</div>';
+    }
+    /* 勾选键里出现的分类（path::键），移动 / 删除按分类逐个处理 */
+    function selPaths(){
+      const out = [];
+      Object.keys(batchSel).forEach(function(k){
+        const i = k.indexOf('::');
+        const p = i > 0 ? k.slice(0, i) : '';
+        if(p && out.indexOf(p) < 0) out.push(p);
+      });
+      return out;
+    }
     function draw(){
       wrap.querySelectorAll('[data-libsrc]').forEach(function(b){ b.classList.toggle('on', b.dataset.libsrc === src); });
       wrap.querySelectorAll('[data-libgrp]').forEach(function(b){ b.classList.toggle('on', b.dataset.libgrp === grp); });
@@ -540,13 +688,17 @@
       drawCatBar();
       renderTotal = 0;
       secNo = 0;
-      body.innerHTML = grp === 'cards' ? cardsHtml() : grp === 'top' ? topHtml() : phoneHtml();
+      let inner = grp === 'cards' ? cardsHtml() : grp === 'top' ? topHtml() : phoneHtml();
+      if(batchOn && src === 'added' && grp !== 'top') inner = batchBarHtml(currentPaths()) + inner;
+      body.innerHTML = inner;
       const lc = $('#lib-count', wrap);
       if(lc) lc.textContent = renderTotal + ' 张';
       if(src === 'added'){
-        tools.innerHTML = '<button class="id-btn" type="button" data-import-json>导入 JSON</button>' +
+        tools.innerHTML = '<button class="id-btn" type="button" data-add-toggle>' + (addOpen ? '收起添加' : '＋ 添加字卡') + '</button>' +
+          '<button class="id-btn' + (batchOn ? ' dark' : '') + '" type="button" data-batch-toggle>' + (batchOn ? '退出批量' : '批量管理') + '</button>' +
+          '<button class="id-btn" type="button" data-import-json>导入 JSON</button>' +
           '<button class="id-btn danger" type="button" data-clear-custom>清空全部</button>' +
-          '<span class="rp-hint lib-tiny">支持 mochi / 言字卡 / 序字卡</span>';
+          '<span class="rp-hint lib-tiny">支持 mochi / 言字卡 / 序字卡，导入前可预览分组</span>';
       } else {
         tools.innerHTML = '<span class="rp-hint lib-tiny">' + (grp === 'top'
           ? '关闭的预设字卡不会出现在聊天顶部栏。'
@@ -563,16 +715,10 @@
       const sel = $('#add-phone-cat', wrap);
       const hint = $('#add-phone-hint', wrap);
       if(!sel || !hint) return;
-      const cat = MAT.PATHS.find(function(p){ return p.path === sel.value; }) || { kind: 'text' };
+      const cat = MAT.PATHS.find(function(p){ return p.path === selV(sel); }) || { kind: 'text' };
       const map = {
         text: '一句话。会进入对应应用的随机池。',
-        titleText: '一条记录，标题自动取前 14 个字。',
-        timeText: '格式：09:30 处理一些事情',
-        music: '格式：歌名|歌手|备注',
-        shop: '格式：名称|价格|描述',
-        photo: '格式：名字|备注',
-        call: '格式：称呼|关系|时长',
-        file: '格式：文件名|类型|大小|描述'
+        photo: '格式：名字|备注'
       };
       hint.textContent = map[cat.kind] || map.text;
     }
@@ -612,7 +758,7 @@
       if(!sel || !ta) return;
       const text = ta.value.trim();
       if(!text){ H.toast('先写一点内容'); ta.focus(); return; }
-      const cat = MAT.PATHS.find(function(p){ return p.path === sel.value; }) || { path: sel.value, kind: 'text' };
+      const cat = MAT.PATHS.find(function(p){ return p.path === selV(sel); }) || { path: selV(sel), kind: 'text' };
       if(MAT.imported(mid, cat.path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
       const parsed = MAT.parseLine(cat.kind, { text: text }) || { text: text };
       MAT.addText(mid, cat.path, parsed);
@@ -620,26 +766,91 @@
       H.toast('已添加字卡');
     }
 
+    /* ---------------- 全屏批量添加聊天字卡 ----------------
+       一行一张字卡：把大段文本粘贴进来，一次写进选中的分类 / 分组。 */
+    function fsPick(){
+      const sel = $('#fs-add-cat', wrap);
+      const v = sel ? selV(sel) : '';
+      const i = v.indexOf('|');
+      return { path: i < 0 ? v : v.slice(0, i), group: i < 0 || v.slice(i + 1) === '__manage__' ? '' : v.slice(i + 1) };
+    }
+    function fsCount(){
+      const ta = $('#fs-add-text', wrap);
+      const n = ta ? ta.value.split('\n').filter(function(x){ return x.trim(); }).length : 0;
+      const c = $('#fs-add-count', wrap);
+      if(c) c.textContent = n ? '已写 ' + n + ' 行 · 每行一张' : '一行一张，空行忽略';
+    }
+    function openFullAdd(){
+      if(!MAT) return;
+      const pick0 = cardPick();
+      const cats = cardCats();
+      const curV = pick0 && pick0.path ? pick0.path + (pick0.group ? '|' + pick0.group : '')
+        : (cats.length ? cats[0].path : '');
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card fs-add">' +
+        '<header><b>全屏批量添加</b><span>每行一张字卡 · 重复自动跳过</span></header>' +
+        '<div class="fs-body">' +
+          '<button class="id-input" type="button" id="fs-add-cat" data-v="' + esc(curV) + '">' +
+            esc(cardPickLabel(curV)) + '</button>' +
+          '<textarea class="id-input" id="fs-add-text" spellcheck="false" placeholder="一行一张字卡…&#10;把批量文本整段贴进来，点右下角「添加」"></textarea>' +
+        '</div>' +
+        '<footer><span class="rp-hint" id="fs-add-count">一行一张，空行忽略</span>' +
+        '<button class="id-btn" type="button" data-fs-cancel>关闭</button>' +
+        '<button class="id-btn pv-ok" type="button" data-fs-add>添加</button></footer>' +
+        '</div>';
+      wrap.appendChild(ov);
+      fsCount();
+      const ta = $('#fs-add-text', ov);
+      if(ta) ta.focus();
+    }
+    function commitFullAdd(){
+      if(!MAT) return;
+      const pick = fsPick();
+      const ta = $('#fs-add-text', wrap);
+      if(!pick || !pick.path || !ta) return;
+      const lines = ta.value.split('\n').map(function(x){ return x.trim().slice(0, 180); }).filter(Boolean);
+      if(!lines.length){ H.toast('先写几张字卡，一行一张'); ta.focus(); return; }
+      const seen = {};
+      MAT.imported(mid, pick.path).forEach(function(it){ seen[cardText(it)] = 1; });
+      const batch = [];
+      lines.forEach(function(t){
+        if(seen[t]) return;
+        seen[t] = 1;
+        const item = { text: t };
+        if(pick.group) item.group = pick.group;
+        batch.push({ path: pick.path, item: item });
+      });
+      if(!batch.length){ H.toast('这些字卡都已经在分类里了'); return; }
+      MAT.addTextBatch(mid, batch);
+      catFilter = pick.path;
+      hidePreview();
+      draw();
+      H.toast('已添加 ' + batch.length + ' 张字卡');
+    }
+
     function addChatCard(){
       if(!MAT) return;
-      const sel = $('#add-card-cat', wrap);
+      const pick = cardPick();
       const ta = $('#add-card-text', wrap);
-      if(!sel || !ta) return;
+      if(!pick || !ta) return;
       const text = ta.value.trim();
       if(!text){ H.toast('先写一张字卡'); ta.focus(); return; }
-      const path = sel.value;
+      const path = pick.path;
       if(MAT.imported(mid, path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
-      MAT.addText(mid, path, { text: text });
+      const item = { text: text };
+      if(pick.group) item.group = pick.group;
+      MAT.addText(mid, path, item);
       draw();
-      H.toast('已添加字卡');
+      H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
     }
 
     /* 本地上传：表情包 / 图片。图存 IndexedDB，字卡里只留 mref 地址。 */
     async function uploadCardImages(files){
       if(!MAT || !files || !files.length) return;
-      const sel = $('#add-card-cat', wrap);
-      if(!sel) return;
-      const path = sel.value;
+      const pick = cardPick();
+      if(!pick) return;
+      const path = pick.path;
       if(!isChatImageCat(path)){ H.toast('先选「表情包」或「图片」分类'); return; }
       const U = window.Y && window.Y.util;
       const store = window.Y && window.Y.store;
@@ -664,7 +875,9 @@
           }
           const title = String(f.name || '图片').replace(/\.[^.]+$/, '').slice(0, 60) ||
             (path === 'import.表情包' ? '表情包' : '图片');
-          MAT.addText(mid, path, { text: title, src: src, media: path.split('.')[1] || '图片' });
+          const item = { text: title, src: src, media: path.split('.')[1] || '图片' };
+          if(pick.group) item.group = pick.group;
+          MAT.addText(mid, path, item);
           added++;
         } catch(e) {}
       }
@@ -711,19 +924,21 @@
       if(n.mats) parts.push('聊天字卡 ' + n.mats + ' 张');
       if(n.chat) parts.push('聊天状态 ' + n.chat + ' 个');
       if(n.mood) parts.push('心情 ' + n.mood + ' 个');
-      if(!confirm('清空所有自行添加的字卡？\n\n' + parts.join('、') + '。\n\n系统预设字卡不受影响，清空后不能恢复。')) return;
-      statusWrite(STATUS_CHAT_KEY, []);
-      statusWrite(STATUS_MOOD_KEY, []);
-      if(MAT){
-        const d = MAT.load(mid);
-        d.text = {};
-        d.imports = [];
-        MAT.save(mid);
-        MAT.invalidate();
-      }
-      notifyStatus();
-      draw();
-      H.toast('已清空自行添加的字卡');
+      H.confirm('清空字卡', '清空所有自行添加的字卡？\n\n' + parts.join('、') + '。\n\n系统预设字卡不受影响，清空后不能恢复。', '清空').then(function(ok){
+        if(!ok) return;
+        statusWrite(STATUS_CHAT_KEY, []);
+        statusWrite(STATUS_MOOD_KEY, []);
+        if(MAT){
+          const d = MAT.load(mid);
+          d.text = {};
+          d.imports = [];
+          MAT.save(mid);
+          MAT.invalidate();
+        }
+        notifyStatus();
+        draw();
+        H.toast('已清空自行添加的字卡');
+      });
     }
 
     /* ---------------- 导入 JSON ---------------- */
@@ -738,7 +953,7 @@
       } else {
         const emoji = String(item.emoji || '💬').slice(0, 4) || '💬';
         if(statusMoodCards().some(function(c){ return c.text === text && c.emoji === emoji; })) return false;
-        list.push({ id: statusUid(), text: text, emoji: emoji, system: false });
+        list.push({ id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', system: false });
       }
       statusWrite(key, list);
       return true;
@@ -749,11 +964,59 @@
       inp.type = 'file';
       inp.accept = '.json,application/json';
       inp.multiple = true;
+      inp.style.display = 'none';
       inp.onchange = function(){
         const files = Array.from(inp.files || []);
+        inp.remove();
         if(files.length) runImport(files);
       };
+      /* 挂到 DOM 再点：分离节点的文件选择弹窗在部分浏览器 / 自动化场景不触发 */
+      wrap.appendChild(inp);
       inp.click();
+    }
+
+    /* 先解析、弹预览（每个文件按分类 / 分组列数量），确认后才写库 */
+    let pendingParsed = null;
+    let committing = false;
+    function hidePreview(){
+      wrap.querySelectorAll('.lib-modal').forEach(function(ov){ ov.remove(); });
+    }
+    function showPreview(parsedList){
+      hidePreview();
+      pendingParsed = parsedList;
+      let total = 0;
+      const blocks = parsedList.map(function(p){
+        const byPath = {};
+        p.items.forEach(function(x){
+          if(!byPath[x.path]) byPath[x.path] = { total: 0, groups: {} };
+          byPath[x.path].total++;
+          const gn = (x.item && x.item.group ? String(x.item.group).trim() : '') || '未分组';
+          byPath[x.path].groups[gn] = (byPath[x.path].groups[gn] || 0) + 1;
+        });
+        total += p.items.length;
+        const rows = Object.keys(byPath).map(function(k){
+          const v = byPath[k];
+          const names = Object.keys(v.groups);
+          const chips = (names.length > 1 || names[0] !== '未分组')
+            ? '<div class="pv-groups">' + names.map(function(n){
+                return '<span class="pv-g">' + esc(n) + ' ×' + v.groups[n] + '</span>';
+              }).join('') + '</div>'
+            : '';
+          const label = MAT ? String(MAT.pathLabel(k) || k) : k;
+          return '<div class="pv-row"><b>' + esc(label) + '</b><i>' + v.total + ' 张</i>' + chips + '</div>';
+        }).join('');
+        return '<div class="pv-file"><h5>' + esc(p.name || '外部字卡') + '<small>' + p.items.length + ' 张</small></h5>' + rows + '</div>';
+      }).join('');
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card">' +
+        '<header><b>导入预览</b><span>' + parsedList.length + ' 个文件 · 共 ' + total + ' 张</span></header>' +
+        '<div class="pv-list">' + blocks + '</div>' +
+        '<footer><span class="rp-hint">重复的字卡会自动跳过</span>' +
+        '<button class="id-btn" type="button" data-pv-cancel>取消</button>' +
+        '<button class="id-btn pv-ok" type="button" data-pv-ok>确认导入 ' + total + ' 张</button></footer>' +
+        '</div>';
+      wrap.appendChild(ov);
     }
 
     async function runImport(files){
@@ -767,23 +1030,117 @@
         } catch(e) {}
       }
       if(!parsed.length){ H.toast('这些文件里没有可识别的字卡'); return; }
+      showPreview(parsed);
+    }
+
+    /* 让出主线程，让进度动画能画出来 */
+    function nextFrame(){
+      return new Promise(function(r){ requestAnimationFrame(function(){ setTimeout(r, 0); }); });
+    }
+    function showProgress(total){
+      hidePreview();
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card pv-run">' +
+        '<header><b>正在导入</b><span class="pv-run-count">0 / ' + total + '</span></header>' +
+        '<div class="pv-run-body"><div class="pv-run-bar"><i></i></div>' +
+        '<div class="pv-run-tip">准备中…</div></div>' +
+        '</div>';
+      wrap.appendChild(ov);
+      return {
+        set(n, tip){
+          const c = $('.pv-run-count', ov); if(c) c.textContent = n + ' / ' + total;
+          const bar = $('.pv-run-bar i', ov); if(bar) bar.style.width = (total ? Math.round(n / total * 100) : 100) + '%';
+          const t = $('.pv-run-tip', ov); if(t && tip) t.textContent = tip;
+        },
+        done(){ ov.remove(); }
+      };
+    }
+
+    /* ---------------- 分组管理弹层 ----------------
+       新建 / 改名 / 删除分组；删除不删字卡，里面的字卡回到未分组。 */
+    function hideGroupModal(){
+      wrap.querySelectorAll('.lib-modal .gm-card').forEach(function(m){ m.parentElement.remove(); });
+    }
+    function renderGroupModal(){
+      hideGroupModal();
+      if(!gmPath || !MAT) return;
+      const cards = MAT.imported(mid, gmPath);
+      const groups = MAT.groupList(mid, gmPath);
+      const ungrouped = cards.filter(function(it){ return !(it && typeof it === 'object' && it.group); }).length;
+      const rows = groups.map(function(g){
+        const n = cards.filter(function(it){ return it && typeof it === 'object' && it.group === g; }).length;
+        return '<div class="gm-row">' +
+          '<input class="id-input gm-name" maxlength="24" value="' + esc(g) + '" aria-label="分组名">' +
+          '<span class="gm-count">' + n + ' 张</span>' +
+          '<button class="id-btn" type="button" data-gm-rename="' + esc(g) + '">改名</button>' +
+          '<button class="id-btn danger" type="button" data-gm-del="' + esc(g) + '">删除</button>' +
+          '</div>';
+      }).join('');
+      const label = MAT.pathLabel(gmPath) || gmPath;
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card gm-card">' +
+        '<header><b>分组管理</b><span>' + esc(label) + ' · ' + groups.length + ' 个分组</span></header>' +
+        '<div class="pv-list">' +
+          (rows || '<div class="lib-empty">还没有分组，在下面建一个。</div>') +
+          '<div class="gm-row gm-new">' +
+            '<input class="id-input" id="gm-new-name" maxlength="24" placeholder="新分组名">' +
+            '<button class="id-btn" type="button" data-gm-new>新建</button>' +
+          '</div>' +
+          '<p class="rp-hint gm-hint">删除分组不会删字卡，里面的字卡回到未分组；分组名会同步到聊天表情面板等处。</p>' +
+        '</div>' +
+        '<footer><span class="rp-hint">这个分类共 ' + cards.length + ' 张，未分组 ' + ungrouped + ' 张</span>' +
+        '<button class="id-btn" type="button" data-gm-close>完成</button></footer>' +
+        '</div>';
+      wrap.appendChild(ov);
+      const first = $('#gm-new-name', wrap);
+      if(first && !groups.length) first.focus();
+    }
+
+    async function commitImport(parsed){
+      const store = window.Y && window.Y.store;
+      const total = parsed.reduce(function(s, p){ return s + p.items.length; }, 0);
+      const prog = showProgress(total);
+      committing = true;
+      try {
       let added = 0;
       let skipped = 0;
-      parsed.forEach(function(p){
-        p.items.forEach(function(x){
+      let done = 0;
+      const batch = [];
+      const addedKeys = {};
+      for(const p of parsed){
+        for(const x of p.items){
           const item = x.item || {};
+          const hadImg = !!(item.src && /^data:/i.test(item.src));
+          done++;
           if(x.path === 'status.聊天状态' || x.path === 'status.心情'){
             if(addCustomStatus(x.path === 'status.心情' ? 'mood' : 'chat', item)) added++;
             else skipped++;
-            return;
+          } else {
+            const text = cardText(item);
+            const key = x.path + '\u0000' + text;
+            /* 去重只查一次缓存，不再逐条 invalidate 导致反复全量解析 */
+            if(!text || addedKeys[key] || MAT.imported(mid, x.path).some(function(it){ return cardText(it) === text; })){
+              skipped++;
+            } else {
+              /* 备份里的 data: 图片转存 IndexedDB，字卡只留 mref，不撑爆 localStorage */
+              if(hadImg && store && store.media && store.media.put){
+                try {
+                  const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+                  item.src = await store.media.put(name, item.src) || item.src;
+                } catch(e){}
+              }
+              addedKeys[key] = 1;
+              batch.push({ path: x.path, item: item });
+              added++;
+            }
           }
-          const text = cardText(item);
-          if(!text){ skipped++; return; }
-          if(MAT.imported(mid, x.path).some(function(it){ return cardText(it) === text; })){ skipped++; return; }
-          MAT.addText(mid, x.path, item);
-          added++;
-        });
-      });
+          prog.set(done, hadImg ? '转存图片中…' : '写入字卡中…');
+          await nextFrame();
+        }
+      }
+      if(batch.length) MAT.addTextBatch(mid, batch);
       if(added && MAT){
         const d = MAT.load(mid);
         d.imports.push({ name: '字卡 JSON 导入', count: added, at: Date.now() });
@@ -797,10 +1154,195 @@
       else grp = 'phone';
       draw();
       H.toast(added ? '已导入 ' + added + ' 张字卡' : '没有新的字卡');
+      } catch(e) {
+        H.toast('导入出错了，请重试');
+      } finally {
+        prog.done();
+        committing = false;
+      }
     }
 
     /* ---------------- 事件 ---------------- */
     wrap.addEventListener('click', function(e){
+      /* 弹层蒙版：点空白处关闭（导入进行中不允许关） */
+      if(e.target.classList && e.target.classList.contains('lib-modal')){
+        if(e.target.querySelector('.gm-card')) gmPath = '';
+        if(!committing) hidePreview();
+        return;
+      }
+      if(committing) return;
+
+      /* 自制下拉：添加表单的分类 / 分组选择与批量移动（代替原生 select） */
+      if(e.target.id === 'add-phone-cat'){
+        H.dropPick({ anchor: e.target, items: phoneCatItems(), current: selV(e.target) }).then(function(v){
+          if(v === null) return;
+          e.target.dataset.v = v;
+          e.target.textContent = v ? MAT.pathLabel(v) : '';
+          updatePhoneHint();
+          syncLinkBoxes();
+        });
+        return;
+      }
+      if(e.target.id === 'add-card-cat'){
+        H.dropPick({ anchor: e.target, items: cardCatItems(), current: selV(e.target) }).then(function(v){
+          if(v === null) return;
+          const i = v.indexOf('|');
+          const path = i < 0 ? v : v.slice(0, i);
+          const grpName = i < 0 ? '' : v.slice(i + 1);
+          if(grpName === '__manage__'){
+            /* 选「分组管理…」只开弹层，不改当前选择 */
+            addGrp = '';
+            gmPath = path;
+            renderGroupModal();
+            return;
+          }
+          addGrp = grpName;
+          if(path) catFilter = path;
+          draw();
+        });
+        return;
+      }
+      if(e.target.id === 'fs-add-cat'){
+        H.dropPick({ anchor: e.target, items: cardCatItems(), current: selV(e.target) }).then(function(v){
+          if(v === null) return;
+          const i = v.indexOf('|');
+          if(i > 0 && v.slice(i + 1) === '__manage__'){
+            addGrp = '';
+            gmPath = v.slice(0, i);
+            renderGroupModal();
+            return;
+          }
+          e.target.dataset.v = v;
+          e.target.textContent = cardPickLabel(v);
+          /* 全屏里的选择同步回小面板，两边保持一致 */
+          const small = $('#add-card-cat', wrap);
+          if(small){ small.dataset.v = v; small.textContent = cardPickLabel(v); }
+        });
+        return;
+      }
+      if(e.target.closest('[data-add-full]')){ openFullAdd(); return; }
+      if(e.target.closest('[data-fs-cancel]')){ hidePreview(); return; }
+      if(e.target.closest('[data-fs-add]')){ commitFullAdd(); return; }
+      if(e.target.id === 'batch-move'){
+        const gs = [];
+        selPaths().forEach(function(p){
+          MAT.groupList(mid, p).forEach(function(g){ if(gs.indexOf(g) < 0) gs.push(g); });
+        });
+        const items = [{ value: '__ungrouped__', label: '未分组' }].concat(
+          gs.map(function(g){ return { value: g, label: g }; })
+        );
+        H.dropPick({ anchor: e.target, items: items, current: selV(e.target) }).then(function(v){
+          if(v === null) return;
+          e.target.dataset.v = v;
+          e.target.textContent = v === '__ungrouped__' ? '未分组' : v;
+        });
+        return;
+      }
+
+      if(e.target.closest('[data-pv-cancel]')){ hidePreview(); return; }
+      const pv = e.target.closest('[data-pv-ok]');
+      if(pv){
+        const list = pendingParsed;
+        pendingParsed = null;
+        hidePreview();
+        if(list) commitImport(list);
+        return;
+      }
+
+      /* 分组管理弹层 */
+      const gmb = e.target.closest('[data-gmanage]');
+      if(gmb){ gmPath = gmb.dataset.gmanage; renderGroupModal(); return; }
+      if(e.target.closest('[data-gm-close]')){ gmPath = ''; hideGroupModal(); draw(); return; }
+      const gmr = e.target.closest('[data-gm-rename]');
+      if(gmr && MAT){
+        const row = gmr.closest('.gm-row');
+        const input = row ? row.querySelector('.gm-name') : null;
+        const neu = input ? input.value.trim() : '';
+        if(!neu){ H.toast('分组名不能为空'); return; }
+        if(MAT.renameGroup(mid, gmPath, gmr.dataset.gmRename, neu)){
+          if(addGrp === gmr.dataset.gmRename) addGrp = neu;
+          if(groupFilter[gmPath] === gmr.dataset.gmRename) groupFilter[gmPath] = neu;
+          renderGroupModal();
+          draw();
+          H.toast('已改名为「' + neu + '」');
+        } else {
+          H.toast('名字没变，或新名字为空');
+        }
+        return;
+      }
+      const gmd = e.target.closest('[data-gm-del]');
+      if(gmd && MAT){
+        const moved = MAT.dropGroup(mid, gmPath, gmd.dataset.gmDel);
+        if(addGrp === gmd.dataset.gmDel) addGrp = '';
+        if(groupFilter[gmPath] === gmd.dataset.gmDel) groupFilter[gmPath] = 'all';
+        renderGroupModal();
+        draw();
+        H.toast(moved ? '已删除分组，' + moved + ' 张字卡回到未分组' : '已删除空分组');
+        return;
+      }
+      const gmn = e.target.closest('[data-gm-new]');
+      if(gmn && MAT){
+        const input = $('#gm-new-name', wrap);
+        const name = input ? input.value.trim() : '';
+        if(!name){ H.toast('先写一个分组名'); return; }
+        if(MAT.addGroup(mid, gmPath, name)){
+          if(input) input.value = '';
+          renderGroupModal();
+          draw();
+          H.toast('已新建分组「' + name + '」');
+        } else {
+          H.toast('这个分组名已经存在');
+        }
+        return;
+      }
+
+      /* 批量管理 */
+      const bt = e.target.closest('[data-batch-toggle]');
+      if(bt){
+        batchOn = !batchOn;
+        batchSel = {};
+        draw();
+        return;
+      }
+      const bx = e.target.closest('[data-batch-exit]');
+      if(bx){ batchOn = false; batchSel = {}; draw(); return; }
+      const ba = e.target.closest('[data-batch-all]');
+      if(ba && MAT){
+        currentPaths().forEach(function(p){
+          MAT.imported(mid, p).forEach(function(it){ batchSel[p + '::' + MAT.batchKey(it)] = 1; });
+        });
+        draw();
+        return;
+      }
+      const bm = e.target.closest('[data-batch-move]');
+      if(bm && MAT){
+        const selOpt = $('#batch-move', wrap);
+        const v = selV(selOpt);
+        if(!v){ H.toast('先在左边选一个分组'); return; }
+        if(!Object.keys(batchSel).length){ H.toast('先勾选要移动的字卡'); return; }
+        const group = v === '__ungrouped__' ? '' : v;
+        let n = 0;
+        selPaths().forEach(function(p){ n += MAT.moveCards(mid, p, batchSel, group); });
+        batchSel = {};
+        draw();
+        H.toast(n ? (group ? '已移动 ' + n + ' 张到「' + group + '」' : '已把 ' + n + ' 张移出分组') : '没有可移动的字卡');
+        return;
+      }
+      const bd = e.target.closest('[data-batch-del]');
+      if(bd && MAT){
+        const n = Object.keys(batchSel).length;
+        if(!n){ H.toast('先勾选要删除的字卡'); return; }
+        H.confirm('删除字卡', '删除选中的 ' + n + ' 张字卡？删除后不能恢复。', '删除').then(function(ok){
+          if(!ok) return;
+          let done = 0;
+          selPaths().forEach(function(p){ done += MAT.removeCards(mid, p, batchSel); });
+          batchSel = {};
+          draw();
+          H.toast(done ? '已删除 ' + done + ' 张字卡' : '没有可删除的字卡');
+        });
+        return;
+      }
+
       const s = e.target.closest('[data-libsrc]');
       if(s){ src = s.dataset.libsrc; draw(); return; }
       const g = e.target.closest('[data-libgrp]');
@@ -808,7 +1350,23 @@
       const a = e.target.closest('[data-libapp]');
       if(a){ app = a.dataset.libapp; catFilter = 'all'; draw(); return; }
       const c = e.target.closest('[data-libcat]');
-      if(c){ catFilter = c.dataset.libcat; draw(); return; }
+      if(c){
+        catFilter = c.dataset.libcat;
+        /* 搜索中点分类＝退出跨类搜索、单看这一类 */
+        if(query){ query = ''; const q = $('#lib-q', wrap); if(q) q.value = ''; }
+        draw();
+        return;
+      }
+      const at = e.target.closest('[data-add-toggle]');
+      if(at){
+        addOpen = !addOpen;
+        draw();
+        if(addOpen){
+          const f = $('.add-card', wrap);
+          if(f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' });
+        }
+        return;
+      }
 
       const sg = e.target.closest('[data-libsg]');
       if(sg){
@@ -825,8 +1383,17 @@
         const kind = sc.dataset.kind;
         const id = sc.dataset.libsc;
         SD = statusDisabledState();
-        const map = kind === 'chat' ? SD.chatCards : SD.moodCards;
-        if(map[id]) delete map[id]; else map[id] = 1;
+        const offMap = kind === 'chat' ? SD.chatCards : SD.moodCards;
+        const onMap = kind === 'chat' ? SD.chatOn : SD.moodOn;
+        const off = statusOff(kind, { id: id });
+        if(off){
+          /* 现在是关的 → 开：整组关着就进例外白名单，否则取消单卡关闭 */
+          if(statusGroupOff(kind)) onMap[id] = 1;
+          else delete offMap[id];
+        } else {
+          if(statusGroupOff(kind)) delete onMap[id];
+          else offMap[id] = 1;
+        }
         saveStatusDisabled(SD);
         notifyStatus();
         draw();
@@ -893,13 +1460,32 @@
         query = e.target.value.trim().toLowerCase();
         draw();
       }
+      if(e.target.id === 'fs-add-text') fsCount();
+    });
+    wrap.addEventListener('keydown', function(e){
+      /* 分组管理弹层里回车＝改名 / 新建 */
+      if(e.key !== 'Enter') return;
+      if(e.target.id === 'gm-new-name'){
+        e.preventDefault();
+        const btn = wrap.querySelector('[data-gm-new]');
+        if(btn) btn.click();
+      } else if(e.target.classList && e.target.classList.contains('gm-name')){
+        e.preventDefault();
+        const row = e.target.closest('.gm-row');
+        const btn = row ? row.querySelector('[data-gm-rename]') : null;
+        if(btn) btn.click();
+      }
     });
     wrap.addEventListener('change', function(e){
-      if(e.target.id === 'add-phone-cat'){ updatePhoneHint(); syncLinkBoxes(); }
-      if(e.target.id === 'add-card-cat'){
-        /* 选哪个分类就把它当成当前筛选，重画后下拉和上面的分类条保持一致 */
-        if(e.target.value) catFilter = e.target.value;
-        draw();
+      if(e.target.classList && e.target.classList.contains('lib-check')){
+        const k = e.target.dataset.bkey || '';
+        if(k){
+          if(e.target.checked) batchSel[k] = 1;
+          else delete batchSel[k];
+          const bb = $('.batch-bar b', wrap);
+          if(bb) bb.textContent = '已选 ' + Object.keys(batchSel).length + ' 张';
+        }
+        return;
       }
       if(e.target.id === 'add-card-file'){
         const files = Array.from(e.target.files || []);

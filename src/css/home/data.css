@@ -1,13 +1,15 @@
 /* 统计 / 存储与数据 · 版式与颜色跟桌面「设置」同一套 */
 
 /* ---------------- 统计 ---------------- */
-.pg-stats{--rp-accent:#8a6a5e}
+.pg-stats{--rp-accent:var(--ink)}
 .pg-stats .rp-group{margin-top:18px}
 .pg-stats .rp-group:first-of-type{margin-top:14px}
 .pg-stats .rp-card{margin-top:8px;padding:13px 14px}
 .pg-stats .rp-fields{display:flex;flex-direction:column;gap:8px}
 
 .stat-grid{gap:7px}
+/* 消息类型 7 格：最后一格跨两列，避免落单 */
+.pg-stats .stat-grid > .stat:last-child:nth-child(odd){grid-column:1/-1}
 .stat{padding:10px 12px 11px}
 .stat b{
   display:block;font-family:var(--serif);font-size:24px;font-weight:600;
@@ -34,7 +36,7 @@
 .st-day i{
   display:block;width:64%;max-width:22px;min-height:2px;
   border-radius:8px 8px 3px 3px;
-  background:linear-gradient(180deg,#d3b6a8,#b47383);
+  background:linear-gradient(180deg,#8f8b81,#26241f);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.45);
   transition:height .3s cubic-bezier(.22,.82,.3,1);
 }
@@ -69,7 +71,7 @@
 }
 
 /* ---------------- 存储与数据 ---------------- */
-.pg-storage{--rp-accent:#5f7f6e}
+.pg-storage{--rp-accent:var(--ink)}
 .pg-storage .rp-hero{padding:0 4px 2px}
 .pg-storage .rp-group{margin-top:18px}
 .pg-storage .rp-group:first-of-type{margin-top:14px}

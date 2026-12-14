@@ -31,7 +31,8 @@
             '<div class="fav-msg-top"><span>NO.' + String(i + 1).padStart(2, '0') + '</span>' +
             '<button type="button" data-unfav="' + esc(m.id) + '" aria-label="取消收藏">★</button></div>' +
             '<p class="fav-msg-quote">「' + esc(preview(m)) + '」</p>' +
-            '<div class="fav-msg-foot"><span>' + esc(m.from === 'ta' ? '梦角说的' : H.meName() + ' 说的') + ' · ' + U.dateLabel(x.fav.at || m.at, true) + '</span></div>' +
+            '<div class="fav-msg-foot"><span>' + esc(m.from === 'ta' ? '梦角说的' : H.meName() + ' 说的') + ' · ' + U.dateLabel(x.fav.at || m.at, true) + '</span>' +
+            (m.taFavBy === 'me' ? '<em class="fav-by">由 ' + esc(H.meName()) + ' 收藏</em>' : '') + '</div>' +
             '</div>';
         }).join('') + '</div>';
       return { title: '收藏', sub: '梦角的收藏', body };

@@ -357,6 +357,82 @@ button.x-tool:hover{background:rgba(29,155,240,.1)}
   margin-top:1px;font-size:8px;letter-spacing:.05em;color:rgba(38,36,31,.56);
 }
 .x-shot-peer-status i{width:4px;height:4px;border-radius:50%;background:#5fbf6f;box-shadow:0 0 5px rgba(95,191,111,.75)}
+/* 状态圆点：和聊天页 st-dot 同一套色调 */
+.x-shot-peer-status i.tone-justnow{background:transparent;box-shadow:inset 0 0 0 1.5px #5fbf6f}
+.x-shot-peer-status i.tone-connecting,
+.x-shot-peer-status i.tone-away{background:#e0b84f;box-shadow:0 0 5px rgba(224,184,79,.7)}
+.x-shot-peer-status i.tone-later{background:transparent;box-shadow:inset 0 0 0 1.5px #e0b84f}
+.x-shot-peer-status i.tone-busy{background:#e07a6c;box-shadow:0 0 5px rgba(224,122,108,.7)}
+.x-shot-peer-status i.tone-dnd{background:transparent;box-shadow:inset -2px -1px 0 0 #d98080}
+.x-shot-peer-status i.tone-rest{background:transparent;box-shadow:inset -2px -1px 0 0 #b9c1ae}
+.x-shot-peer-status i.tone-invisible,
+.x-shot-peer-status i.tone-offline{background:#a2a7a8;box-shadow:none}
+.x-shot-st-mood{opacity:.82}
+.x-shot-handle{letter-spacing:0;color:rgba(38,36,31,.52)}
+
+/* 短信截图：iMessage 白底，无头像 */
+.x-shot.src-sms .x-shot-screen{background:#fff;color:#000}
+.x-shot.src-sms .x-shot-wall{display:none}
+.x-shot.src-sms .x-shot-topbar{
+  grid-template-columns:1fr;justify-items:center;
+  min-height:44px;padding:12px 10px 10px;
+  background:rgba(249,249,249,.97);border-bottom:1px solid rgba(60,60,67,.15);
+}
+.x-shot.src-sms .x-shot-topbar > span:not(.x-shot-peer){display:none}
+.x-shot.src-sms .x-shot-peer{justify-self:center}
+.x-shot.src-sms .x-shot-ava{display:none}
+.x-shot.src-sms .x-shot-peer-name{
+  font-family:var(--sans);font-size:13px;font-weight:600;line-height:1.2;letter-spacing:0;
+}
+.x-shot.src-sms .x-shot-peer-status{display:none}
+.x-shot.src-sms .x-shot-chat{padding:8px 12px 12px;gap:6px}
+.x-shot.src-sms .x-shot-date{
+  background:rgba(60,60,67,.08);border-color:transparent;color:rgba(60,60,67,.6);
+  font-size:8px;letter-spacing:.06em;
+}
+.x-shot.src-sms .x-shot-msgava{display:none}
+.x-shot.src-sms .x-shot-msgbody{max-width:76%}
+.x-shot.src-sms .x-shot-bubble{
+  background:#e5e5ea;color:#000;border:0;border-radius:18px;
+  box-shadow:none;font-size:13px;line-height:1.35;font-weight:400;
+}
+.x-shot.src-sms .x-shot-msg.right .x-shot-bubble{background:#248bf5;color:#fff}
+.x-shot.src-sms .x-shot-msg.left .x-shot-bubble{border-bottom-left-radius:5px}
+.x-shot.src-sms .x-shot-msg.right .x-shot-bubble{border-bottom-right-radius:5px}
+.x-shot.src-sms .x-shot-bubble.image{background:#e5e5ea}
+.x-shot.src-sms .x-shot-bubble.image span{background:rgba(255,255,255,.5);color:rgba(0,0,0,.35)}
+.x-shot.src-sms .x-shot-meta{color:rgba(60,60,67,.55);font-size:7px}
+
+/* 私信截图：黑X 私信，左对齐头像 + @用户名 */
+.x-shot.src-dm .x-shot-screen{background:#fff;color:#0f1419}
+.x-shot.src-dm .x-shot-wall{display:none}
+.x-shot.src-dm .x-shot-topbar{
+  grid-template-columns:1fr;justify-items:start;
+  min-height:48px;padding:9px 12px;
+  background:#fff;border-bottom:1px solid rgba(0,0,0,.08);
+}
+.x-shot.src-dm .x-shot-topbar > span:not(.x-shot-peer){display:none}
+.x-shot.src-dm .x-shot-peer{justify-self:start;gap:8px}
+.x-shot.src-dm .x-shot-ava{
+  border-radius:50%;width:30px;height:30px;
+  background:rgba(207,217,222,.9);border:0;box-shadow:none;
+}
+.x-shot.src-dm .x-shot-peer-name{
+  font-family:var(--sans);font-size:12.5px;font-weight:700;line-height:1.2;letter-spacing:0;
+}
+.x-shot.src-dm .x-shot-peer-status{margin-top:1px;font-size:9px;color:rgba(83,100,113,.95)}
+.x-shot.src-dm .x-shot-handle{color:rgba(83,100,113,.95)}
+.x-shot.src-dm .x-shot-chat{padding:10px 12px 12px;gap:6px}
+.x-shot.src-dm .x-shot-msgava{display:none}
+.x-shot.src-dm .x-shot-msgbody{max-width:78%}
+.x-shot.src-dm .x-shot-bubble{
+  background:#eff3f4;color:#0f1419;border:0;border-radius:18px;
+  box-shadow:none;font-size:13px;line-height:1.4;font-weight:400;
+}
+.x-shot.src-dm .x-shot-msg.right .x-shot-bubble{background:#1d9bf0;color:#fff}
+.x-shot.src-dm .x-shot-bubble.image{background:#eff3f4}
+.x-shot.src-dm .x-shot-bubble.image span{background:rgba(255,255,255,.5);color:rgba(15,20,25,.4)}
+.x-shot.src-dm .x-shot-meta{color:rgba(83,100,113,.9);font-size:7px}
 .x-shot-chat{
   position:relative;z-index:2;
   flex:1;min-height:0;
@@ -502,6 +578,7 @@ button.x-tool:hover{background:rgba(29,155,240,.1)}
   text-align:left;font-size:14px;color:var(--x-text);
 }
 .x-menu button:hover{background:var(--x-press)}
+.x-menu button.danger{color:#e0245e}
 .x-menu.up{top:auto;bottom:calc(100% + 4px)}
 
 /* ---- 空状态 ---- */
@@ -815,9 +892,9 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
 }
 .x-prof-edit:hover{background:var(--x-hover)}
 
-/* 联系人主页：关注 / 发私信 */
+/* 联系人主页：编辑资料 / 关注 / 发私信 */
 .x-prof-actions{
-  display:flex;justify-content:flex-end;gap:8px;
+  display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;
   margin-top:10px;
 }
 .x-prof-btn{
@@ -1081,4 +1158,118 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
   .x-act.views .x-act-n{display:none}
   .x-tool-gif,.x-tool-sched{display:none}
   .x-sheet-card{padding-left:12px;padding-right:12px}
+}
+
+/* 从梦角手机发出的私信：标明由谁发送 */
+.x-dm-via{
+  padding:2px 6px 8px;
+  font-size:9.5px;line-height:1.4;color:var(--x-dim);
+  letter-spacing:.02em;
+}
+.x-dm-via.them{text-align:left;padding-left:2px}
+.x-dm-via.me{text-align:right;padding-right:2px}
+.x-dm-via b{font-weight:600;color:var(--x-text)}
+
+/* ---- 私信表情页：和聊天同源的四类 / 字卡库分组，半屏浮在输入栏上方 ---- */
+.x-stk-sheet{
+  position:absolute;left:10px;right:10px;
+  bottom:calc(64px + var(--safe-b));z-index:30;
+  height:min(52%,380px);
+  display:flex;flex-direction:column;
+  background:var(--x-menu);
+  border:1px solid var(--x-line);
+  border-radius:18px;
+  box-shadow:var(--x-shadow);
+  overflow:hidden;color:var(--x-text);
+  animation:xStkUp .2s ease both;
+}
+@keyframes xStkUp{from{transform:translateY(12px);opacity:.5}to{transform:none;opacity:1}}
+.x-stk-head{
+  position:relative;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  height:44px;border-bottom:1px solid var(--x-line);
+}
+.x-stk-head b{font-size:13.5px;font-weight:600;letter-spacing:.12em;color:var(--x-text)}
+.x-stk-x{
+  position:absolute;right:7px;top:6px;
+  width:32px;height:32px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:20px;line-height:1;color:var(--x-dim);
+  transition:background .16s ease,color .16s ease;
+}
+.x-stk-x:hover,.x-stk-x:active{background:var(--x-press);color:var(--x-text)}
+.x-stk-body{flex:1;min-height:0;display:flex}
+.x-stk-packs{
+  flex:none;width:84px;overflow-y:auto;
+  padding:8px 6px 14px;
+  border-right:1px solid var(--x-line);
+  background:var(--x-hover);
+  scrollbar-width:none;
+}
+.x-stk-packs::-webkit-scrollbar{display:none}
+.x-stk-pack{
+  width:100%;padding:8px 4px;border-radius:11px;
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  color:var(--x-dim);
+  transition:background .16s ease,color .16s ease;
+}
+.x-stk-pack b{
+  max-width:100%;font-size:11.5px;font-weight:500;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.x-stk-pack span{font-size:9px;color:var(--x-dim);opacity:.7;font-variant-numeric:tabular-nums}
+.x-stk-pack.on{background:var(--x-menu);color:var(--x-text);box-shadow:var(--x-shadow)}
+.x-stk-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.x-stk-title{flex:none;display:flex;align-items:baseline;gap:7px;padding:9px 12px 2px}
+.x-stk-title b{font-size:12.5px;font-weight:600;color:var(--x-text)}
+.x-stk-title span{font-size:10px;color:var(--x-dim)}
+.x-stk-grid{
+  flex:1;min-height:0;overflow-y:auto;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));
+  gap:6px;align-content:start;padding:8px 10px 16px;
+  scrollbar-width:none;
+}
+.x-stk-grid::-webkit-scrollbar{display:none}
+.x-stk-gtitle{
+  grid-column:1/-1;
+  display:flex;align-items:baseline;gap:6px;
+  margin:5px 2px 0;padding:2px 0 3px;
+  border-bottom:1px solid var(--x-line);
+}
+.x-stk-gtitle b{font-size:10.5px;font-weight:600;letter-spacing:.04em;color:var(--x-dim)}
+.x-stk-gtitle span{font-size:9px;color:var(--x-dim);opacity:.7;font-variant-numeric:tabular-nums}
+.x-stk-item{
+  position:relative;aspect-ratio:1;border-radius:13px;
+  display:grid;place-items:center;padding:4px;
+  background:var(--x-chip);border:1px solid var(--x-line);
+  transition:transform .12s ease,background .16s ease;
+}
+.x-stk-item:active{transform:scale(.93);background:var(--x-press)}
+.x-stk-item.pop{animation:xStkPop .2s ease}
+@keyframes xStkPop{50%{transform:scale(.84)}}
+.x-stk-item img{width:100%;height:100%;object-fit:contain;border-radius:8px;display:block}
+.x-stk-item img:not([src]){opacity:0}
+.x-stk-txt{font-size:26px;line-height:1;text-align:center;word-break:break-word;pointer-events:none}
+.x-stk-txt.kao{font-size:12px;line-height:1.25;color:var(--x-dim);white-space:normal}
+.x-stk-txt.small{font-size:19px}
+.x-stk-empty{
+  grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:40px 12px;text-align:center;font-size:12px;line-height:1.7;color:var(--x-dim);
+}
+.x-stk-empty b{font-size:13px;font-weight:600;color:var(--x-text)}
+.x-stk-foot{
+  flex:none;margin:0;padding:7px 14px 9px;
+  font-size:10px;line-height:1.5;text-align:center;color:var(--x-dim);
+  border-top:1px solid var(--x-line);
+}
+.x-dm-sticker-pending{opacity:0}
+@media (max-width:360px){
+  .x-stk-packs{width:76px}
+  .x-stk-grid{grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px;padding:6px 10px 14px}
+  .x-stk-txt{font-size:23px}
+  .x-stk-txt.kao{font-size:11px}
+}
+@media (prefers-reduced-motion:reduce){
+  .x-stk-sheet,.x-stk-item.pop{animation:none}
+  .x-stk-item{transition:none}
 }

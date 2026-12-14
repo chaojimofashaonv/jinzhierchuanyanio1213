@@ -1,8 +1,168 @@
 # yanio 协作日志
 
+- 2026-12-14 彻底删除 assets/chat-snow(.night).webp 与相机场景「夜里·霜/窗外·雪」（用户确认不再要）；保留 core.js 老照片清理迁移兜底；camera.js 版本 20261219b / 20261217c。check-site 全绿。
 > 追加式记录，新条目写在最上面；每条 ≤100 字：日期、改了什么、哪些文件、自测结果。
 > 规则与文件归属见根目录 `AGENTS.md`，这里只记变更。
 
+- 2026-12-14 每日留言 UI 重做：拼段改 2~5 枚字卡药丸（flex 居中流式、条内不折行、单条截 16 字省略），夜间深底浅字。改 home/widgets、css/home/widgets、css/home/night；check-site 全绿，CDP 截图浅色/夜间双验。
+
+- 2026-12-14 TA 手机天气改按天抽取：原先只在 ctx.w 会话缓存，每次打开手机都重抽；现落 yanio.phone.v1.<charId> 可选 weather 字段（day+结果，旧数据自动补），同日进出同一天气、隔天重抽，「换一个天气」改持久化当天。改 phone/apps/weather.js；check-site 全绿。
+- 2026-12-14 修「聊天设置按钮偶尔打不开」：通知横幅显示期盖住聊天顶栏「···」，点一下落在横幅上像失灵；且 .ctrl-banner display:flex 盖掉 hidden。修 control.css（[hidden] 兜底 + 非 .on 不接点击）、control.js（进聊天/手机视图自动收横幅，DOM 就绪后挂 MutationObserver）、chat/settings.js open() 加 try/catch 兜底。check-site 全绿，无头实测弹/收/守卫/开面板全过。
+- 2026-12-14 修 TA 撤回刷新即失效：撤回只改 DOM 不落库，刷新后消息复活成普通气泡、撤回提示消失。core.js dropRecall 落库打 `recalled:1`（yanio.chat.v1 消息新增可选字段，向后兼容），buildRange 历史渲染撤回系统话（可点看原文，recallLineEl）；core.js 版本号 20261219c；check-site 全绿，CDP 实测刷新后提示在、弹层有原文。
+
+- 2026-12-14 桌面每日留言改抽 2~5 张字卡：按日期做种子当天固定一批与条数，隔天自动换；单条截 30 字、「 · 」分隔、行数放宽到 3。改 home/widgets、css/home/widgets；check-site 全绿，无头实测今天抽中 4 条、同日重算一致。
+
+- 2026-12-14 动态：删掉预设样例帖（SEED 置空 + m1/m2/m3 老数据迁移清理）；我的帖子「···」菜单新增红色「删除」；个人主页横幅无自定义图改用纯色底（不再兜底雪景图）。改 home/core、home/moments、home/moments.css；check-site 全绿，无头 CDP 冒烟 9 项全过。
+
+- 2026-12-14 聊天外观二级页签：9 组归并为 布局/壁纸/气泡/头像/字体与高级 5 个 chips 页签；同段合并+时间显示、壁纸位置缩放、5 个颜色行分别收进「更多布局」「壁纸位置」「气泡配色」折叠；字体行移出气泡组。改 views/chat、chat/settings、settings.css、night.css；check-site 全绿，CDP 实测切页/折叠/归属/夜间样式。
+- 2026-12-14 字卡库拆掉「撤回」分类（撤回是行为不是卡池，导入的撤回卡并入主字卡），聊天撤回只收刚回那条；添加聊天字卡新增「全屏批量」，一行一张整段粘贴。改 shared/materials、chat/core、home/{cards,settings}、三入口版本号；check-site 全绿，CDP 冒烟过。
+
+- 2026-12-14 回复设置整套统一/分开：reply.js 渠道升级为整套配置（cfgFor/seedFor，老扁平数据映射兼容），设置页分开模式渲染三渠道各一整套；默认改 1~40 秒/最多 2 条；短信/私信接入已读不回；phone 视图补 favicon；两入口版本号 bump；check-site 全绿，CDP 冒烟与设置页 UI 走查全过。
+
+- 2026-12-14 修梦角手机短信 via 小标写错人：from:me（偷用我手机发）现标梦角昵称（无昵称写「联系人」）且靠左，from:them 仍标我；改 phone/apps/sms.js；check-site 全绿。
+
+- 2026-12-14 修查手机相机仍拉不起摄像头：iframe 里 gUM 的权限按 iframe 帧单独算，被拒过一次就常驻（桌面正常、手机不行）。camStream 改用 new parent.Function 把调用切进父页面 realm，权限归顶层文档；版本号提 20261217c/b；check-site 全绿，CDP 实测 iframe 恒拒时父 realm 救回实时取景。
+
+- 2026-12-14 情侣留言卡去掉底部日期（与日历组件重复）：删 index.html 的 #post-foot、widgets.js paintPost 里写入、widgets.css 两条 .post-foot 规则；check-site 全绿。
+
+- 2026-12-14 修同段合并把心率连 meta 一起藏掉：`:has(.hr)` 加入保留例外，组内只藏时间/回执（排除组尾）；改 css/chat/settings.css（版本号提 20261218f）；check-site 全绿。
+
+- 2026-12-14 修短信/动态私信回复不按设置节奏：两处把等待时长钳在 ≤7 秒，现去掉上限照 pace（统一/分开）等。改 home/sms.js、home/contacts.js；check-site 全绿。
+
+- 2026-12-14 动态私信表情改为聊天同源四类表情页，点选真发送、mref 可显；改 home/moments.js、moments.css、index.html；check-site 与浏览器实测通过。
+
+- 2026-12-14 长按菜单：朗读仅在 MiniMax 已启用 + Key/音色且嵌桌面时显示，只对联系人消息；移除长按「截字」（撤回弹层保留）。改 chat/actions.js、两入口版本号；check-site 全绿，实测。
+
+- 2026-12-14 聊天外观预览改真实聊天页：设置里嵌 `?preview=1` 只读 iframe（顶部/气泡区/全屏三份），外观写入即时跟随；删预设气泡改自选色 + CSS，加「恢复默认气泡」。改 chat/settings、core/status/favorites/actions/stickers/poke/pov 只读隔离、views/chat、settings.css；check-site 全绿，CDP 实测同步/只读/全屏开关。
+
+- 2026-12-14 修「界面点按」只在图标/底栏/控制中心响：control.js 改 document 全局委托，同源 iframe 也挂同一委托；试听/拨号/发送按钮去重。改 control.js、index.html 版本号；check-site 全绿，CDP 实测面板与聊天按钮有声。
+
+- 2026-12-14 聊天引用块默认色从米黄改回中性白灰（rgba(38,36,31,.05)），夜间改中性白；改 chat/messages.css、chat/night.css 与版本号；check-site 全绿，实测白气泡上是浅灰。
+
+- 2026-12-14 查手机相机补摄像头兜底：iframe 里 gUM 常被权限策略挡住，cam-host 的 camStream 先试自身再借顶层同源页面摄像头（顶层 allow 已放行）；home/camera 用 H.camStream 开流。改 home/camera、phone/cam-host、views/phone 版本号；CDP 实测假摄像头下取到流。
+- 2026-12-14 查手机相机改为共用桌面同一份实现：cam-host 注入宿主，拍照存梦角相册、发图进聊天、可发动态；相册看图可转发给我/存桌面相册/保存图片。改 home/camera 挂钩、phone/{cam-host,apps/camera,apps/album}、两处 CSS、入口版本号；check-site 全绿，CDP 实测。
+
+- 2026-12-14 去聊天设置吸顶；气泡 CSS 按 mochi 映射类名 + 气泡区内嵌预览；头像移到美化并补更换文案、方/圆/圆角、光影开关与大小。改 chat/settings.js、views/chat、chat/settings.css；check-site 全绿，浏览器实测。
+
+- 2026-12-14 通话通讯录改为列表：我的名片（改我昵称）+ 联系人；点进详情可改联系人通讯录昵称并短信/呼叫/视频。改 home/{calls,settings,contacts,social,moments}.js、calls.css、index.html 版本号；check-site 全绿，实测。
+
+- 2026-12-14 viaPhone 小标改标真实按键人：我用梦角手机发的标「由<我昵称>发送」、梦角偷用我手机的标联系人；聊天/短信在梦角手机归右边（联系人侧），桌面与动态私信同口径。改 chat/{core,pov}、phone/apps/sms、home/{sms,moments}、app-sms.css、三入口版本号；check-site 全绿。
+
+- 2026-12-14 相机画面贴纸默认每次打开清空；拍摄设置新增「记住画面贴纸」开关保留原行为。改 home/camera.js（camera.v1 增可选 keepPlaced）；check-site 全绿。
+- 2026-12-14 修短信打开不落最新：图片异步撑高列表顶走视野；落底后记基线，图片 load 且用户未上翻则补滚。改 home/sms.js、phone/apps/sms.js；check-site 全绿，CDP 实测两端 gap 360→0，上翻不拽回。
+- 2026-12-14 动态截图卡按来源分样式：短信走 iMessage 白底/灰蓝气泡，私信走黑X 私信头像+@；聊天卡顶栏显示真实在线状态与心情（截图时存快照）。改 social.js、moments.js、moments.css、index.html 版本号；check-site 全绿，三种来源卡片与相册 SVG 实测。
+- 2026-12-14 通话记录改中性白（#fafafa→#f0f0f0，跟桌面一致，不再米白）；联系人换默认人形矢量头像；时间轴精确到秒（桌面/梦角手机）。改 home/calls.js、phone/apps/calls.js、calls/calls-overlay 样式；check-site 全绿，实测。
+
+- 2026-12-14 表情面板点面板外（聊天区/输入框/空白）自动收起，聊天与短信都生效；拍一拍从整页模糊蒙层改输入框上方的半屏浮层，聊天消息仍可见，点外面也能关。改 chat/{stickers,poke}.js、home/sms.js 与 poke.css、入口版本号；check-site 全绿，开关/发送/夜间实测通过。
+
+- 2026-12-14 聊天引用块去掉冷灰实心底，改奶纸色低透明度（夜间同调），不再加重色边框；改 chat/messages.css、night.css 与 views/chat 版本号；check-site 全绿，浅色 / 夜间截图实测。
+
+- 2026-12-14 聊天/短信表情面板改为左侧四类：颜文字 / emoji / 表情包 / 图片；类内按字卡库分组出小标题，空分类提示去字卡库添加。改 chat/stickers、home/sms 与 stickers.css、sms.css、入口版本号；check-site 全绿，四类切换与发送实测通过。
+
+- 2026-12-14 去浏览器原生控件③：聊天设置 5 个原生取色器改自制色板（12 色+色号）；core.js 加通用 H.dropPick 纸卡下拉，换掉相册 2 / 相机 1 / 字卡库 3 处原生 select；批量勾选 checkbox 与全部滑杆改纯 CSS 自制。改 core、panel.css、settings.css、cards、camera、album、chat settings 与两个入口版本号；check-site 全绿，聊天色板 / 相册·字卡库下拉实测通过。
+
+- 2026-12-14 修补偷发周边：收藏/引用/POV 标真实发送人，监视自动转发跳过偷发消息，撤回卡到点必撤，读回执不再改偷发消息；改 chat/{core,actions,pov}、home/{favorites,relay}、入口版本号；check-site 全绿，引用/收藏/POV 实测。
+
+- 2026-12-14 通话记录白天改纸白、夜间仍深色；语音气泡可点按回放（合成声+进度，桌面/手机同源），修掉今天时间重复。改 util、home/calls、phone/apps/calls、两份 calls 样式；check-site 全绿，实测。
+
+- 2026-12-14 聊天美化新增消息布局（并排/上下）、同段合并、时间轴显隐与三种样式、时分/时分秒、消息间距、恢复默认外观；改 chat/{core,settings}.js、views/chat、chat 样式；check-site 全绿，浏览器实测。
+
+- 2026-12-14 短信页顶栏去掉联系人名后的 `>` 尖角（单人模式只有一个联系人，无联系人列表可进）：改 home/sms.js、css/home/sms.css，index.html 缓存版本号提为 20261217e；check-site 全绿，顶栏只剩居中的「联系人」。
+
+- 2026-12-14 设置「状态」页并入「监视」：偷拿手机和换我在线状态/心情的概率、冷却都搬到监视页，删除状态页签与回复页的偷发分组。改 home/settings.js、index.html 版本号；check-site 全绿，监视/回复实测。
+
+- 2026-12-14 修纪念日月历翻月跳动：5 行月/6 行月高度不一致导致翻月按钮上下移，.dp-grid 固定按 6 行占位；widgets.css 版本号提为 q 防旧缓存。改 css/home/widgets.css、index.html；check-site 全绿，5 行/6 行月往返实测按钮位置不变。
+
+- 2026-12-14 回复节奏可分渠道：聊天 / 短信 / 私信可统一或分开设等待与条数，聊天、短信、私信各自读取；主动消息从「监视」移到新「主动」页签重做。改 shared/reply、chat/core、home/{settings,relay,contacts,sms,camera}、settings.css、两个入口版本号；check-site 全绿。
+
+- 2026-12-14 撤回字卡：字卡库加「撤回」，TA 先发再撤，弹层/长按可截字；TA 还能偷用我手机发字卡、旧句或转发，标「由 TA 发送」。改 shared/{reply,materials}、chat/{core,actions}、home/settings、chat 样式；check-site 全绿。
+
+- 2026-12-14 桌面通知横幅不再固定黑底：白天纸白玻璃，夜间保留深色；改 css/home/{control,night}.css 与 index.html 缓存版本号；check-site 全绿，浏览器实测浅色白底、夜间深底。
+
+- 2026-12-14 动态联系人主页补「编辑资料」：可改昵称/头像/@用户名/背景/简介，昵称头像同步聊天，动态里的旧名字一并更新。改 home/moments.js、css/home/moments.css；check-site 全绿，浏览器实测保存与同步。
+
+- 2026-12-14 聊天美化「顶栏/输入栏不透明度」在素白与夜间也生效（原来只在浅色壁纸下生效，夜间壁纸还被写死）：100% 即实心，不透聊天记录；顶栏玻璃、输入栏渐变都跟滑杆走。改 chat/settings.js、css/chat/{topbar,composer,night,mobile}.css；check-site 全绿，浅/深、有无壁纸实测。
+
+- 2026-12-14 通话：桌面/梦角手机拨号键盘补 DTMF 双音，控制中心音效加「拨号按键」开关与试听；手机最近通话可点开回看整通记录（旧记录按字卡补全）。改 util、home/{control,calls}、phone/{shared,calls}、app-calls/night.css；check-site 全绿，实测。
+
+- 2026-12-14 去浏览器原生控件②：全站 confirm/alert/prompt 换自制弹层。util.js 加三视图通用 U.confirm（自注入样式）；home/toast.js 加 H.confirm/H.ask；聊天视图补 toast-root+样式。改 util、toast.js/css、album/cards/decor/settings/storage/camera、chat 的 core/actions/settings、views/chat/index.html、chat/base.css；check-site 全绿，桌面与聊天弹层实测通过。
+
+- 2026-12-14 聊天状态面板改白（#fff→#f8f8f7，与桌面控制中心同色，去掉米黄渐变），夜间仍深色；「我的状态」补聊天/心情两个更新时间与来源：默认昵称显示「梦角为我更换的状态」/「我更换了状态」，改过昵称显示真实昵称。改 chat/topbar.css、chat/night.css、chat/status.js、views/chat/index.html；check-site 全绿，390 浅/深与默认/自定义实测。
+
+- 2026-12-14 控制中心取消背景虚化：遮罩只压暗不 blur，面板改不透明实色（自定义色用新增 --decor-solid）；改 home/decor.js、css/home/control.css；check-site 全绿，实测通过。
+
+- 2026-12-14 去浏览器原生控件①：纪念日改自制纸感月历（widgets）；装修取色改自制色板+色号弹层（decor）。改 widgets.js/css、decor.js/css；check-site 全绿。
+
+- 2026-12-14 聊天消息可滑到顶栏下：.chat 改 top:0 + 96px 顶距；无壁纸时顶栏补纸色玻璃（夜间深色、触屏关模糊）。改 chat 的 messages/topbar/night/mobile.css；check-site 全绿，390 浅/深实测。
+
+- 2026-12-14 控制中心默认改中性白玻璃，遮罩去暖调改中性灰，仅自定义过玻璃色（has-glass-tint）才跟随装修色；改 home/decor.js、css/home/control.css；check-site 全绿，默认/自定义/夜间实测通过。
+
+- 2026-12-14 字卡库输入框去掉右下角拖拽缩放角标（resize:none）。改 css/home/cards.css；check-site 全绿。
+
+- 2026-12-14 字卡库分组管理：添加下拉直接选分类内分组；新增/改名/删除分组弹层；批量勾选移动/删除。改 shared/materials.js、home/cards.js、css/home/cards.css；桩测+check-site+浏览器实测通过。
+
+- 2026-12-14 统计「消息类型」补字卡：card 无 url 归字卡（言印），有 url 归网页卡；改 home/data.js、css/home/data.css；check-site 全绿。
+
+- 2026-12-14 修复统计「常用 emoji」显示 [object Object]：topList 的 label 返回整对象，改为返回 x.k；改 src/home/data.js；check-site 全绿。
+
+- 2026-12-14 聊天表情包与图片分尺寸：图片表情包 150px（普通图片 232px），表情包不懒加载防 0×0；改 core.js、messages.css、views/chat/index.html；check-site 全绿，390 实测通过。
+
+- 2026-12-14 头像和昵称库默认头像改为矢量人形（复用 Y.util.personIcon），不再显示昵称首字；改 home/settings.js、css/home/settings.css；check-site 全绿。
+
+- 2026-12-14 聊天长按：修鼠标长按无反应；加「撤回」（仅己方，原地留系统话）；「收藏」改为批量收藏；菜单窄屏自动换行。改 src/chat/actions.js、src/css/chat/actions.css、views/chat/index.html；check-site 全绿，375/1280 实测通过。
+
+- 2026-12-14 字卡导入卡顿修复：新增 materials.addTextBatch 批量写入（只 save/invalidate 一次），commitImport 逐条让出主线程并加纸白进度卡，导入中锁定弹层。改 shared/materials.js（主线层）、home/cards.js、css/home/cards.css；check-site 全绿。
+
+- 2026-12-14 桌面情侣头像与聊天解耦：不再回落聊天头像，面板可清除；夜间头像底/外圈跟随深色，人像转浅色可见；改 home/widgets.js/css；390 自测通过。
+
+- 2026-12-14 底栏图标默认对齐宫格：方块 50px→58px 同款圆角，美化新增「图标大小」滑杆（dock.size→--dock-scale）。改 dock.css、decor.css、decor.js、index.html；check-site 全绿。
+
+- 2026-12-14 我的锁屏加锁屏密码：system.v1.lock 新增 pass（4 位数字，旧数据自动补空）；设计页加「05 密码」组（设置/修改/清除）；预览设密码后上滑弹密码盘、藏 ×、Esc 失效，「忘记密码」输内测口令强制解锁（YanioBeta.code 复用）。改 lockscreen.js、lockscreen.css、notice.js；check-site 全绿，浏览器实测 8 步通过。
+
+- 2026-12-14 梦角手机发消息标识：聊天存 from:ta+viaPhone、短信存 from:them+viaPhone；梦女视角标「由联系人发送」，梦角手机视角标「由用户发送」；短信/私信同；改 core/pov/sms/moments/css；390/1440 通过。
+
+- 2026-12-14 查手机顶部黑条（灵动岛）删除；× 关闭键从视口角落移进手机屏右上角，聊天应用与相册看大图时自动让位，boot.js 的浮窗返回键一并去掉。改 views/phone/index.html、phone/ui.js、phone/boot.js、css/phone/{shell,shell-tail,mobile}.css；check-site 全绿，锁屏/桌面/天气/浏览器/短信/大图截图复核无重叠无报错。（用户指定，跨 C/D 线）
+
+- 2026-12-14 手机配色并入桌面墨色：base/shell 令牌改暖中性（--p-ink #26241f、--p-paper #fbfaf6），删无用的 --accent/--p-accent；搜索标题蓝灰、收藏/聊天的金色星标、稀有与 AI 徽标去彩；天气天空与相机模拟场景改无彩色；夜间档去掉蓝偏底色。保留 iOS 蓝、黑X 品牌色与语义红。改 css/phone/{base,shell,night,app-chat,app-browser,app-calls,app-camera,app-favs,app-weather}.css、phone/apps/weather.js；截图复核正常。
+
+- 2026-12-14 字卡库「查手机」分组对齐现存 9 应用：只留 草稿 / 浏览器 / 动态 / 相册，删掉特别记录、备忘录、日历、音乐、购物、收藏夹、电话、文件的内置卡与解析分支（收藏、通话、短信、相机、天气已走真实数据）；导入别名同步收窄。改 shared/materials.js、home/cards.js、FILEMAP.md；check-site 全绿，字卡库截图确认只剩 4 类。
+
+- 2026-12-14 底栏外框旧档洗不掉：dock 加 v2 一次性标记，旧默认 frame:true 统一洗成收起，之后以存档为准。改 decor.js、index.html；check-site 全绿。
+
+- 2026-12-14 修 JSON 导入表情包丢图：pushMedia/objCard 提取 data:/图链，导入时 data: 转存 IndexedDB 留 mref。改 materials.js、home/cards.js；check-site 全绿。
+
+- 2026-12-14 聊天设置顶部分页对齐桌面设置：灰底轨道改半透明白叠纸面（同 set-tabs）。改 chat/settings.css；check-site 全绿。
+
+- 2026-12-14 删旧 UI 参考图文案：聊天示例对话、手机种子字卡、回复 poetic 句库、桌面种子动态/搜索全部换新测试文案；LEGACY_DROP 过滤器保留。改 chat/index.html、phone/chat-data.js、chat/core.js、home/core.js；check-site 全绿。
+
+- 2026-12-14 小组件新增卡片不透明度滑杆（decor card.op，文字不随淡）；底栏外框默认收掉、美化里可开。改 decor.js、decor.css、night.css、index.html；check-site 全绿。
+
+- 2026-12-14 聊天壁纸下顶栏模糊关不掉：栏位全透明（bars-clear）时去掉 topbar 的 backdrop-filter 与分隔线，夜间补深底覆盖。改 chat/topbar.css、chat/night.css；check-site 全绿。
+
+- 2026-12-14 顶栏信号/电池改随 --dc-ink-mid 与时钟同墨色；控制中心删格子状态点，格子改纸白实底、图标块白底细边、面板提亮，夜间补 .ct-ic。改 shell.css、shell-light.css、control.css、night.css、control.js；check-site 全绿。
+
+- 2026-12-14 去掉桌面顶栏小横条（控制中心把手）：控制中心改为仅顶部下滑打开。删 control.js 创建段、control.css .ctrl-hint 样式、night.css 夜间配色；check-site 全绿。
+
+- 2026-12-14 拍一拍入口改回：顶栏头像恢复开状态面板（status.js 绑定还原）；拍一拍改点聊天左侧联系人消息头像（#chat 事件委托，typing 除外）。改 chat/poke.js、poke.css、status.js、FILEMAP；check-site 全绿。
+
+- 2026-12-14 聊天拍一拍：点头像开拍一拍面板（预设+字卡库「拍一拍」chips 点了就拍，TA 回话走 core 队列），状态面板入口挪到顶栏状态字。新增 chat/poke.js、css/chat/poke.css，改 chat/core.js、status.js、views/chat/index.html、FILEMAP；check-site 全绿。
+
+- 2026-12-14 iMessage 顶栏去头像：桌面短信导航删首字圆徽、手机短信顶部删人形图标及对应 CSS（sms-nav-ava / psms-ava）。改 home/sms.js、css/home/sms.css、phone/apps/sms.js、css/phone/app-sms.css；check-site 全绿。
+
+- 2026-12-14 夜间档补漏：桌面装修变量（图标/dock/字色）夜里 !important 接管成暗玻璃；公告胶囊、聊天头像暗玻璃；贴图小组件白纱改黑纱；壁纸 brightness .24→.3。改 home/night.css、chat/night.css、两入口版本号；check-site 全绿 + 浏览器截图复验。
+
+- 2026-12-14 字卡整组关闭可单卡例外启用：materials disabled 加 on 白名单（可选字段，旧档兼容），pool 按「组开看单卡关、组关看例外开」过滤，自行添加卡也支持单卡/整组开关（开关+删除并存）；状态/心情同规则（status.disabled.v1 加 chatOn/moodOn），聊天页同步。改 shared/materials.js、home/cards.js、chat/status.js；node 桩测试 7 项 + check-site 通过。
+
+- 2026-12-14 字卡库 UI 优化：导入前弹预览（按分类/分组列数再确认）；搜索跨全部分类且药丸显命中数；心情卡加分组筛选条；分类药丸显启用/总数；添加表单收进「＋添加字卡」按钮。改 home/cards.js、cards.css；check-site 通过。网格/分组管理/多选参考稿在 .zcode/cards-ui-draft.html 待确认。
+
+- 2026-12-14 字卡库分组修复：批量导入 JSON 保留分组（walkCards 认「组名→卡数组」「{name,cards}」等形状）；分组条改换行全展示、点分组即筛选。改 shared/materials.js、home/cards.js、cards.css；node 桩测试 + check-site 通过。
+
+- 2026-12-14 控制中心配色统一：八格图标与各功能页 --rp-accent 全部改桌面墨色（var(--ink)），清掉写死的粉/金/绿光晕、面板粉色底晕、统计柱状图改墨色渐变；语义红（错误/危险）与在线状态点保留。改 home/{control.css,control.js,settings.css,night.css,panel.css,data.css,data.js,favorites.css,lockscreen.css,lockscreen.js,album.css,cards.css,browser.css}；check-site 通过。
+
+- 2026-12-16 控制中心补全：音效/来电铃声按事件分开并可上传音频；保活改切后台静音 WebAudio；MiniMax 直连 t2a_v2（Key/GroupId/模型/voice_id/语速/情绪、读取音色、聊天长按朗读）；通知分类；诊断能力自检；免打扰 23–07 三档并拦主动发圈；夜间模式整站深色。改 control/calls/social/actions、三份 night.css、三入口、version；390 自测通过。
+
+- 2026-12-14 聊天/短信/私信分页：首屏 40 条，滚到顶补一页且不跳视野；旧消息不播入场动画、日期头去重；手机短信同。改 chat/{core,favorites,messages,mobile}、home/{sms,moments}、phone/apps/sms；390/1440 通过。
+- 2026-12-14 真机流畅度：只渲染已加载区、图片懒加载、触屏隐藏背景雪与滚动胶囊模糊、长列表惯性滚动。改 chat/home/phone 三份 mobile.css、sms.css、app-sms.css；390 通过。
 - 2026-12-14 工程化：git 初始化 + .gitignore/.gitattributes/.nojekyll（_legacy、.zcode 不入库，统一 LF）；新增 tools/check-site.py 与 CI；日志拆到本文件；改 AGENTS/README。
 - 2026-12-16 真机适配（参考序字卡 viewport.js / mochi mobile-adapt）：新增 shared/mobile.js（量键盘写 --kb、iframe 广播）+ 三入口 mobile.css（16px 防 iOS 放大、键盘让位、横屏可滚）+ manifest；改三入口；320/360/390/横屏/1440 通过。
 - 2026-12-14 通话消息：单行字幕改可上下滑动列表（能回看、回到最新），有消息时头像上让，我和 TA 同一套深色气泡；改 calls.js、calls-overlay.css、index；390/1440 通过。

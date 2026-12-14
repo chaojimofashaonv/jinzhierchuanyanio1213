@@ -86,6 +86,13 @@
     screen.dataset.wall = String(d.wall || 1);
   }
 
+  /* 锁屏 / 桌面：清掉应用标记，手机屏里的 × 才回到右上角 */
+  function shellMode() {
+    document.body.classList.remove('in-app');
+    document.body.dataset.app = '';
+    document.body.dataset.view = '';
+  }
+
   /* ---------------- 锁屏 ---------------- */
   function notifIcon(app) {
     const m = META[app] || META.album;
@@ -103,7 +110,7 @@
   }
 
   function renderLock() {
-    document.body.classList.remove('in-app');
+    shellMode();
     const p = profile();
     const d = data();
     const date = new Date();
@@ -196,7 +203,7 @@
   }
 
   function renderHome() {
-    document.body.classList.remove('in-app');
+    shellMode();
     const grid = GRID.map((row) => '<div class="grid">' + row.map((k) => tile(k, false)).join('') + '</div>').join('');
     $('#phone-body').innerHTML =
       '<div class="home-wrap">' +
@@ -243,6 +250,9 @@
     if (!ctx.tab) ctx.tab = '';
     const res = apps.render(key, ctx, data()) || { title: '', body: '' };
     document.body.classList.add('in-app');
+    /* 手机屏里的 × 要知道现在在哪个应用 / 哪一层，避免压住应用自己的顶栏控件 */
+    document.body.dataset.app = key;
+    document.body.dataset.view = ctx.view || '';
     $('#phone-body').innerHTML = '<div class="app-wrap' + (res.bare ? ' bare' : '') + '">' +
       (res.bare ? '' : appHeader(res)) +
       '<div class="app-body" id="app-body">' + (res.body || '') + '</div></div>';
@@ -329,7 +339,7 @@
     UIX.page = 0;
     const msgs = Y.chat.messages();
     const last = msgs[msgs.length - 1];
-    UIX.hadUnread = !!(last && last.from === 'ta' && last.at > (data().lastOpen || 0));
+    UIX.hadUnread = !!(last && last.from === 'ta' && !last.viaPhone && last.at > (data().lastOpen || 0));
     const layer = $('#phone-layer');
     layer.hidden = false;
     document.body.style.overflow = 'hidden';

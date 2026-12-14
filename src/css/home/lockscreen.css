@@ -4,7 +4,7 @@
    ============================================================ */
 
 /* ---------------- 设计页 ---------------- */
-.pg-lock{--rp-accent:#7a5c7e}
+.pg-lock{--rp-accent:var(--ink)}
 .pg-lock .rp-group{margin-top:18px}
 .pg-lock .rp-group:first-of-type{margin-top:14px}
 .pg-lock .rp-card{margin-top:8px;padding:13px 14px}
@@ -25,7 +25,7 @@
 .my-wall:active{transform:scale(.97)}
 .my-wall.on{
   border-color:transparent;
-  box-shadow:0 0 0 2px rgba(180,115,131,.6),0 8px 18px -14px rgba(40,36,28,.5);
+  box-shadow:0 0 0 2px rgba(38,36,31,.55),0 8px 18px -14px rgba(40,36,28,.5);
 }
 .my-wall span{
   position:absolute;left:8px;bottom:6px;
@@ -213,6 +213,57 @@
   font-size:9px;letter-spacing:.07em;opacity:.5;
 }
 
+/* ---------------- 密码门 ---------------- */
+.my-lock-pass{
+  position:absolute;inset:0;z-index:5;
+  display:grid;place-items:center;
+  background:rgba(20,18,15,.16);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+}
+.my-lock-pass[hidden]{display:none}
+.mlp-card{
+  width:min(238px,74vw);
+  padding:17px 15px 13px;border-radius:24px;
+  text-align:center;
+  background:rgba(255,255,255,.5);
+  border:1px solid rgba(255,255,255,.6);
+  box-shadow:0 24px 50px -28px rgba(0,0,0,.5);
+  -webkit-backdrop-filter:blur(22px) saturate(1.05);backdrop-filter:blur(22px) saturate(1.05);
+}
+.my-lock.dark .mlp-card{background:rgba(28,29,33,.55);border-color:rgba(255,255,255,.14)}
+.mlp-title{display:block;font-size:11px;font-weight:600;letter-spacing:.12em;opacity:.82}
+.mlp-dots{display:flex;justify-content:center;gap:11px;margin:14px 0 4px;height:10px}
+.mlp-dots i{
+  width:9px;height:9px;border-radius:50%;
+  border:1px solid currentColor;opacity:.5;
+  transition:background .15s ease,opacity .15s ease;
+}
+.mlp-dots i.full{background:currentColor;opacity:.8}
+.mlp-dots.err i{animation:mlpShake .42s ease}
+@keyframes mlpShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(5px)}80%{transform:translateX(-3px)}}
+.mlp-pad{margin-top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mlp-key{
+  height:40px;border-radius:999px;
+  font-size:15px;font-weight:500;
+  color:inherit;
+  background:rgba(255,255,255,.4);
+  border:1px solid rgba(255,255,255,.5);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  transition:transform .12s ease,background .15s ease;
+}
+.my-lock.dark .mlp-key{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
+.mlp-key:active{transform:scale(.93);background:rgba(255,255,255,.62)}
+.my-lock.dark .mlp-key:active{background:rgba(255,255,255,.18)}
+.mlp-key svg{width:16px;height:16px;opacity:.75}
+.mlp-key.ghost{visibility:hidden}
+.mlp-forgot{
+  margin-top:11px;
+  font-size:9.5px;letter-spacing:.06em;
+  color:inherit;opacity:.6;
+  text-decoration:underline;text-underline-offset:2px;
+}
+
 @media (prefers-reduced-motion:reduce){
   .my-lock,.my-lock-unlock i::after{transition:none;animation:none}
+  .mlp-dots.err i{animation:none}
 }

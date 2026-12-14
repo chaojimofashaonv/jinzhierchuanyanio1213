@@ -37,23 +37,10 @@
   padding:0;overflow:hidden;display:flex;background:#fff;
 }
 .sms-nav{display:flex;align-items:center;gap:8px}
-.sms-nav-ava{
-  width:28px;height:28px;flex:none;border-radius:50%;
-  display:grid;place-items:center;
-  font-size:12px;font-weight:500;color:#fff;
-  background:linear-gradient(165deg,#b7bdc8,#8e96a3);
-}
 .sms-nav-name{
   max-width:170px;
   font-size:16px;font-weight:600;color:#000;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.sms-nav-chev{
-  width:8px;height:13px;flex:none;color:#c4c4c6;
-}
-.sms-nav-chev svg{
-  width:8px;height:13px;fill:none;stroke:currentColor;
-  stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;
 }
 
 /* ---------------- 会话 ---------------- */
@@ -277,6 +264,15 @@
   display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));
   gap:6px;align-content:start;padding:8px 10px 14px;
 }
+/* 分类里的小标题（字卡库的分组）：只在同一分类有多个分组时出现 */
+.se-gtitle{
+  grid-column:1/-1;
+  display:flex;align-items:baseline;gap:6px;
+  margin:5px 2px 0;padding:2px 0 3px;
+  border-bottom:1px solid rgba(60,60,67,.09);
+}
+.se-gtitle b{font-size:10.5px;font-weight:600;letter-spacing:.04em;color:rgba(60,60,67,.58)}
+.se-gtitle span{font-size:9px;color:rgba(60,60,67,.34);font-variant-numeric:tabular-nums}
 .se-item{
   aspect-ratio:1;border-radius:12px;
   display:grid;place-items:center;padding:4px;
@@ -404,3 +400,13 @@
   display:block;padding:12px 14px;border-radius:16px;
   background:#f1eee7;color:#8a867c;font-size:12px;line-height:1;
 }
+
+/* 从梦角手机发出的短信：标明由谁发送 */
+.sms-via{
+  padding:2px 6px 8px;
+  font-size:9.5px;line-height:1.4;color:rgba(60,60,67,.5);
+  letter-spacing:.02em;
+}
+.sms-via.them{text-align:left;padding-left:2px}
+.sms-via.me{text-align:right;padding-right:2px}
+.sms-via b{font-weight:600;color:rgba(60,60,67,.68)}

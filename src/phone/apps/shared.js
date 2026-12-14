@@ -147,6 +147,7 @@
       at: Number(c.at) || 0,
       sec: Math.max(0, Number(c.sec) || 0),
       mode: c.mode || 'voice',
+      transcript: Array.isArray(c.transcript) ? c.transcript.slice() : [],
       real: 1
     }));
   }

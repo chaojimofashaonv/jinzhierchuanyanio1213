@@ -121,6 +121,64 @@
 
 /* ---------------- 通讯录 ---------------- */
 .contact-scroll{padding-top:10px}
+/* 分组标题：我的名片 / 联系人 */
+.contact-sec{
+  margin:14px 20px 7px;
+  font-size:11.5px;font-weight:600;letter-spacing:.08em;
+  color:rgba(60,60,67,.55);
+}
+.contact-scroll .contact-sec:first-child{margin-top:4px}
+/* 联系人列表 */
+.contact-list{margin:0 16px;background:#fff;border-radius:12px;overflow:hidden}
+.contact-row{
+  width:100%;display:flex;align-items:center;gap:12px;
+  padding:10px 14px;text-align:left;
+}
+.contact-row:active{background:rgba(0,0,0,.045)}
+.contact-row-ava{
+  flex:none;width:40px;height:40px;border-radius:50%;
+  display:grid;place-items:center;
+  color:#3b3a36;background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+}
+.contact-row-ava svg{width:58%;height:58%;fill:currentColor}
+.contact-row-main{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.22}
+.contact-row-name{font-size:17px;font-weight:500;color:#000;letter-spacing:-.01em}
+.contact-row-sub{font-size:12.5px;color:rgba(60,60,67,.6);margin-top:1px}
+.contact-row-chev{flex:none;margin-left:4px;font-size:22px;line-height:1;color:rgba(60,60,67,.28)}
+/* 详情页回列表 */
+.contact-back{
+  display:inline-flex;align-items:center;
+  margin:6px 12px 0;padding:5px 9px 5px 5px;border-radius:8px;
+  font-size:14.5px;font-weight:500;color:#007aff;
+}
+.contact-back:active{background:rgba(0,122,255,.09)}
+/* 我的名片：直接改自己的昵称 */
+.contact-me{
+  display:flex;align-items:center;gap:12px;
+  margin:0 16px;padding:12px 14px;
+  background:#fff;border-radius:12px;
+}
+.contact-me-ava{
+  flex:none;width:52px;height:52px;border-radius:50%;
+  display:grid;place-items:center;overflow:hidden;
+  color:#3b3a36;background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
+  background-size:cover;background-position:center;
+}
+.contact-me-ava svg{width:58%;height:58%;fill:currentColor}
+.contact-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.contact-me-k{
+  font-size:10px;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:rgba(60,60,67,.55);
+}
+.contact-me-input{
+  width:100%;min-width:0;margin:1px 0;
+  padding:0;border:0;background:none;outline:none;
+  font-family:var(--sans);font-size:19px;font-weight:600;color:#000;
+}
+.contact-me-input::placeholder{color:rgba(60,60,67,.35);font-weight:500}
+.contact-me-input:focus{text-decoration:underline;text-decoration-color:rgba(0,122,255,.45);text-underline-offset:3px}
+.contact-me-hint{font-size:10.5px;color:rgba(60,60,67,.55)}
 .contact-card{
   display:flex;flex-direction:column;align-items:center;
   padding:14px 18px 4px;text-align:center;
@@ -128,10 +186,11 @@
 .contact-ava{
   width:96px;height:96px;border-radius:50%;
   display:grid;place-items:center;
-  font-size:38px;font-weight:500;color:#fff;
-  background:linear-gradient(165deg,#b7bdc8,#8e96a3);
-  box-shadow:0 12px 26px -16px rgba(40,50,70,.6);
+  color:#3b3a36;
+  background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 26px -16px rgba(40,50,70,.35);
 }
+.contact-ava svg{width:52%;height:52%;fill:currentColor}
 .contact-name{
   margin:13px 0 0;font-family:var(--sans);font-size:28px;
   font-weight:600;letter-spacing:-.01em;color:#000;
@@ -165,6 +224,15 @@
   font-size:16px;font-weight:400;color:rgba(60,60,67,.7);
   font-variant-numeric:tabular-nums;
 }
+/* 通讯录昵称：直接在详情里改，空着跟随聊天 */
+.contact-name-field{align-items:center}
+.contact-line-input{
+  flex:1;min-width:0;padding:0;border:0;background:none;outline:none;
+  text-align:right;font-family:var(--sans);
+  font-size:16px;font-weight:400;color:rgba(60,60,67,.85);
+}
+.contact-line-input::placeholder{color:rgba(60,60,67,.35)}
+.contact-line-input:focus{color:#000;text-decoration:underline;text-decoration-color:rgba(0,122,255,.4);text-underline-offset:3px}
 
 /* ---------------- 拨号 ---------------- */
 .dial{

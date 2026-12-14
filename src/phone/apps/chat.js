@@ -9,7 +9,7 @@
       return {
         bare: true,
         title: '聊天',
-        body: '<iframe class="pov-chat-frame" src="../../views/chat/index.html?pov=ta&v=20261214l" title="梦角的聊天"></iframe>'
+        body: '<iframe class="pov-chat-frame" src="../../views/chat/index.html?pov=ta&v=20261214v" title="梦角的聊天"></iframe>'
       };
     },
 

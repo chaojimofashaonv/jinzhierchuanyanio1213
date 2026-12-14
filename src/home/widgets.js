@@ -68,15 +68,10 @@
   /* ---------------- 照片墙 ---------------- */
   function paintWall() {
     const w = store();
-    const info = chatInfo();
-    [
-      ['me', info.meAva],
-      ['peer', info.peerAva]
-    ].forEach(function (row) {
-      const side = row[0], ava = row[1];
+    ['me', 'peer'].forEach(function (side) {
       const box = document.getElementById('wall-' + side);
       if (!box) return;
-      const src = resolve(w.wall[side]) || ava;
+      const src = resolve(w.wall[side]);
       box.classList.toggle('wall-empty', !src);
       if (src) {
         const img = box.querySelector('img');
@@ -104,17 +99,14 @@
     try { window.dispatchEvent(new CustomEvent('yanio:widgets')); } catch (e) {}
   }
 
-  /* 装修模式读当前两侧照片：自己设过的优先，没有就回落到聊天头像 */
+  /* 装修模式读当前两侧照片：只用桌面自己设的，不跟随聊天 */
   function wallInfo() {
     const w = store();
-    const info = chatInfo();
-    return {
-      me: resolve(w.wall.me) || info.meAva,
-      peer: resolve(w.wall.peer) || info.peerAva
-    };
+    return { me: resolve(w.wall.me), peer: resolve(w.wall.peer) };
   }
 
-  /* ---------------- 每日留言：从字卡库抽（主字卡优先，其次聊天回复分类） ---------------- */
+  /* ---------------- 每日留言：每天从字卡库抽 2~5 张（主字卡优先，其次聊天回复分类） ----------------
+     口径参考序字卡的每日留言：按日期做种子，当天固定同一批、条数也固定，隔天自动换一批。 */
   const NOTES = [
     '今天也要好好吃饭，别让我担心。',
     '降温了，出门记得多穿一件。',
@@ -122,6 +114,8 @@
     '看到这条的时候，记得抬头看看天。',
     '没什么事，就是想和你说一声晚安。'
   ];
+  /* 每条留言的截断长度：字卡药丸不宜太长，超长省略号收尾 */
+  const NOTE_MAX = 16;
 
   function bookId() {
     const d = readJSON(CHAT_KEY);
@@ -153,7 +147,27 @@
     });
   }
 
-  function dailyNote() {
+  /* 稳定伪随机：同一种子同一 k 恒返回同一个数，跨天换种子才会变 */
+  function seededRnd(seed, k) {
+    const x = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function clipNote(s) {
+    return s.length > NOTE_MAX ? s.slice(0, NOTE_MAX).replace(/[，。、；：,.!?！？]$/, '') + '…' : s;
+  }
+
+  /* 洗牌后取前 n 条：种子稳定 ⇒ 当天抽到的字卡与顺序都不变 */
+  function pickDaily(pool, count, seed) {
+    const idx = pool.map(function (_, i) { return i; });
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(seededRnd(seed, i + 17) * (i + 1)) % (i + 1);
+      const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+    }
+    return idx.slice(0, count).map(function (i) { return clipNote(pool[i]); });
+  }
+
+  function dailyNotes() {
     let pool = bookTexts(['import.主字卡']);
     if (!pool.length) {
       const M = window.Y && window.Y.materials;
@@ -162,13 +176,10 @@
     }
     const now = new Date();
     const seed = now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate();
-    if (pool.length) {
-      const i = Math.abs(Math.imul(seed, 2654435761)) % pool.length;
-      const s = pool[i];
-      return s.length > 62 ? s.slice(0, 62).replace(/[，。、；：,.!?！？]$/, '') + '…' : s;
-    }
-    const i = Math.floor(Math.abs(Math.sin(seed * 3.7)) * NOTES.length) % NOTES.length;
-    return NOTES[i];
+    /* 条数也由种子决定：2~5 张，当天不变 */
+    const count = 2 + Math.floor(seededRnd(seed, 9) * 4);
+    if (pool.length) return pickDaily(pool, Math.min(count, pool.length), seed);
+    return pickDaily(NOTES, Math.min(count, NOTES.length), seed);
   }
 
   /* 动态昵称：存在 yanio.x.ui.v1.name，默认 yanio；情侣卡与动态页共用同一份 */
@@ -188,13 +199,14 @@
   }
 
   function paintPost() {
-    const now = new Date();
     const handle = document.getElementById('post-handle');
     if (handle && !handle.classList.contains('editing')) handle.textContent = '@' + momentsName();
     const quote = document.getElementById('post-quote');
-    if (quote) quote.textContent = dailyNote();
-    const foot = document.getElementById('post-foot');
-    if (foot) foot.textContent = (now.getMonth() + 1) + '月' + now.getDate() + '日';
+    if (quote) {
+      quote.innerHTML = dailyNotes().map(function (s) {
+        return '<span class="post-note">' + esc(s) + '</span>';
+      }).join('');
+    }
   }
 
   /* 点一下 @ 昵称就地改名：Enter / 失焦保存，Esc 取消 */
@@ -527,19 +539,20 @@
         '<img src="' + esc(H.photoSrc(p)) + '" alt="" loading="lazy"></button>';
     }).join('');
     const el = openSheet(
-      '<div class="w-sheet-head"><b>更换照片 · ' + esc(name) + '</b>' +
+      '<div class="w-sheet-head"><b>桌面头像 · ' + esc(name) + '</b>' +
         '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
       '<div class="w-sheet-acts">' +
-        '<button class="w-choice" type="button" data-wreset>用聊天头像</button>' +
+        '<button class="w-choice" type="button" data-wclear>清除头像</button>' +
         '<label class="w-choice">上传照片<input type="file" accept="image/*" id="w-file" hidden></label>' +
       '</div>' +
+      '<div class="w-sheet-note">桌面头像与聊天独立；清除后只显示默认人像。</div>' +
       '<div class="w-sheet-sub">从相册选</div>' +
       (thumbs ? '<div class="w-album">' + thumbs + '</div>' : '<div class="w-empty">相册里还没有照片</div>')
     );
 
-    el.querySelector('[data-wreset]').addEventListener('click', function () {
+    el.querySelector('[data-wclear]').addEventListener('click', function () {
       setWall(side, '');
-      H.toast('已换成聊天头像');
+      H.toast('已清除头像');
     });
 
     const file = el.querySelector('#w-file');
@@ -571,21 +584,62 @@
 
   function openAnnivSheet() {
     const start = store().anniv.start || '';
+    const mt = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start);
+    const now = new Date();
+    /* 月历状态：正在翻的年月 + 选中日期（YYYY-MM-DD） */
+    const st = {
+      y: mt ? Number(mt[1]) : now.getFullYear(),
+      m: mt ? Number(mt[2]) - 1 : now.getMonth(),
+      picked: mt ? start : ''
+    };
     const el = openSheet(
       '<div class="w-sheet-head"><b>纪念日</b>' +
         '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
       '<p class="w-sheet-note">选在一起的那一天，桌面日历会显示一起走过的天数。</p>' +
-      '<input class="w-date" type="date" id="w-date" value="' + esc(start) + '">' +
+      '<div class="dp" id="w-dp"></div>' +
       '<div class="w-sheet-btns">' +
         '<button class="w-btn ghost" type="button" data-wclear>清除</button>' +
         '<button class="w-btn" type="button" data-wsave>保存</button>' +
       '</div>'
     );
-    const input = el.querySelector('#w-date');
+    const dp = el.querySelector('#w-dp');
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function renderDp() {
+      const off = (new Date(st.y, st.m, 1).getDay() + 6) % 7; /* 周一开头 */
+      const days = new Date(st.y, st.m + 1, 0).getDate();
+      const tk = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+      let cells = '';
+      for (let i = 0; i < off; i++) cells += '<i class="dp-pad"></i>';
+      for (let d = 1; d <= days; d++) {
+        const key = st.y + '-' + pad2(st.m + 1) + '-' + pad2(d);
+        cells += '<button type="button" class="dp-day' + (key === st.picked ? ' on' : '') +
+          (key === tk ? ' today' : '') + '" data-dp-day="' + key + '">' + d + '</button>';
+      }
+      dp.innerHTML =
+        '<div class="dp-head">' +
+          '<button type="button" class="dp-nav" data-dp-prev aria-label="上个月">‹</button>' +
+          '<b>' + st.y + ' 年 ' + (st.m + 1) + ' 月</b>' +
+          '<button type="button" class="dp-nav" data-dp-next aria-label="下个月">›</button>' +
+        '</div>' +
+        '<div class="dp-week">' + ['一', '二', '三', '四', '五', '六', '日'].map(function (w) { return '<i>' + w + '</i>'; }).join('') + '</div>' +
+        '<div class="dp-grid">' + cells + '</div>';
+    }
+    dp.addEventListener('click', function (e) {
+      const nav = e.target.closest('[data-dp-prev],[data-dp-next]');
+      if (nav) {
+        st.m += nav.hasAttribute('data-dp-prev') ? -1 : 1;
+        if (st.m < 0) { st.m = 11; st.y--; }
+        if (st.m > 11) { st.m = 0; st.y++; }
+        renderDp();
+        return;
+      }
+      const day = e.target.closest('[data-dp-day]');
+      if (day) { st.picked = day.dataset.dpDay; renderDp(); }
+    });
+    renderDp();
     el.querySelector('[data-wsave]').addEventListener('click', function () {
-      const v = String(input.value || '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { H.toast('先选一个日期'); return; }
-      store().anniv.start = v;
+      if (!st.picked) { H.toast('先选一个日期'); return; }
+      store().anniv.start = st.picked;
       save();
       paintCal();
       closeSheet();

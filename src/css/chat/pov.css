@@ -91,3 +91,8 @@ body.pov-ta .topbar .peer .avatar{
 body.pov-ta .topbar .peer .avatar svg,
 body.pov-ta .topbar .peer .avatar i{display:block !important}
 body.pov-ta .topbar .peer .avatar svg{color:rgba(38,36,31,.5)}
+
+/* 夜间：昵称下方状态跟顶栏一起变亮 */
+html.night body.pov-ta .pov-status,
+html.night body.pov-ta .pov-status .st-chat,
+html.night body.pov-ta .pov-status .st-mood-text{color:rgba(236,233,225,.56)}

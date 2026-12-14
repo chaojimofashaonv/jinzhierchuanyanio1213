@@ -52,9 +52,19 @@
       (hint ? '<small>' + hint + '</small>' : '') + '</span>' + ctrl + '</div>';
   }
 
+  function paceSum(o) {
+    if (o.channels && o.channels.mode === 'split') {
+      return (Y.reply.CHANNELS || []).map(function (c) {
+        const p = o.channels[c.id];
+        return c.name + ' ' + (p ? p.min + '~' + p.max : '—');
+      }).join(' · ');
+    }
+    return o.pace.min + '~' + o.pace.max + ' 秒 · 最多 ' + o.pace.bubbles + ' 条';
+  }
+
   function summaries(o) {
     return {
-      pace: o.pace.min + '~' + o.pace.max + ' 秒 · 最多 ' + o.pace.bubbles + ' 条',
+      pace: paceSum(o),
       name: o.name.on ? (o.name.mode === 'fast' ? '开 · 立即回一条' : '开 · 按回复节奏') : '关 · 名字不可点',
       rn: o.rn.on ? (o.rn.pct + '%' + (o.rn.tipOn ? ' · 换说明语 ' + o.rn.tipPct + '%' : ' · 固定一句')) : '关',
       multi: o.multi.on ? (o.multi.pct + '% · ' + o.multi.min + '~' + o.multi.max + ' 张 · ' + (o.multi.rand ? '随机标点' : '固定空格')) : '关',
@@ -62,7 +72,8 @@
       media: o.media.on ? ('表情包 ' + o.media.sticker + ' · 图 ' + o.media.image + ' · 语音 ' + o.media.voice + ' · emoji ' + o.media.emoji) : '关',
       kao: o.kao.on ? o.kao.pct + '%' : '关',
       quote: o.quote.on ? ('你的 ' + o.quote.pct + '% · 自己 ' + o.quote.selfPct + '%') : '关',
-      recall: o.recall.on ? (o.recall.pct + '% · 补发 ' + o.recall.refixPct + '%') : '关'
+      recall: o.recall.on ? (o.recall.pct + '% · 补发 ' + o.recall.refixPct + '%') : '关',
+      steal: o.steal.on ? (o.steal.pct + '% · 冷却 ' + o.steal.cool + ' 分') : '关'
     };
   }
 
@@ -82,29 +93,15 @@
       fwd: f.on ? (f.pct + '% · ' + (((f.chat ? '聊天 ' : '') + (f.sms ? '短信/私信' : '')).trim() || '没有来源') + ' · 冷却 ' + f.cool + ' 分') : '关'
     };
   }
+
   function relayHtml() {
     if (!H.relay) return '';
     const o = H.relay.load();
-    const p = o.proactive, f = o.fwd, s = relaySum(o);
-    return group('g-relay', '05', '参数',
-      '<div class="rp-card" data-relay-card="proactive">' +
-        '<div class="rp-top">' +
-          '<span class="rp-name">主动找我</span>' +
-          '<span class="rp-badge" data-relay-sum="proactive">' + s.proactive + '</span>' +
-          rsw('proactive.on', p.on) +
-        '</div>' +
-        '<div class="rp-fields">' +
-          '<div class="rp-grid">' +
-            tile('概率', rnum('proactive.pct', p.pct, 0, 100) + '<em>%</em>') +
-            tile('闲置', rnum('proactive.idle', p.idle, 1, 48) + '<em>小时</em>') +
-          '</div>' +
-          '<div class="rp-grid">' +
-            tile('最早等', rnum('proactive.min', p.min, 5, 300) + '<em>秒</em>') +
-            tile('最晚等', rnum('proactive.max', p.max, 5, 300) + '<em>秒</em>') +
-          '</div>' +
-          '<p class="rp-hint">超过闲置时间没动静时，TA 有概率主动发一条；动态私信右上角的小星星可以立刻戳一条。</p>' +
-        '</div>' +
-      '</div>' +
+    const f = o.fwd, s = relaySum(o);
+    const r = R();
+    const rs = summaries(r);
+    const c = SC();
+    return group('g-relay', '01', '跨页转发',
       '<div class="rp-card" data-relay-card="fwd">' +
         '<div class="rp-top">' +
           '<span class="rp-name">跨页转发</span>' +
@@ -121,7 +118,40 @@
           '<p class="rp-hint">长按消息可以手动转发，不受概率和冷却影响。</p>' +
         '</div>' +
       '</div>' +
-      '<button class="rp-reset" type="button" id="relay-reset">恢复联系人设置默认值</button>'
+      '<button class="rp-reset" type="button" id="relay-reset">恢复转发设置默认值</button>'
+    ) +
+    group('g-steal', '02', '偷拿手机',
+      card('steal', 'TA 偷用我的手机发消息', rs.steal, r.steal.on,
+        '<div class="rp-grid">' +
+          tile('概率', num('steal.pct', r.steal.pct, 0, 100) + '<em>%</em>') +
+          tile('冷却', num('steal.cool', r.steal.cool, 1, 720) + '<em>分钟</em>') +
+        '</div>' +
+        line('用字卡发', '从字卡库「主字卡」抽一张', sw('steal.cards', r.steal.cards, true)) +
+        line('用我说过的话', '随机截一句我以前发过的', sw('steal.mine', r.steal.mine, true)) +
+        line('直接转发', '复制一条现成的消息', sw('steal.fwd', r.steal.fwd, true)) +
+        '<div class="add-row"><span class="rp-hint add-note">TA 偶尔会偷偷拿你的手机发一条，落在右边并标「由 TA 发送」。</span>' +
+        '<button class="id-btn" type="button" id="steal-now">让 TA 偷发一条</button></div>') +
+      '<button class="rp-reset" type="button" id="steal-reset">恢复偷拿手机设置默认值</button>'
+    ) +
+    group('g-status', '03', '换我的状态',
+      '<div class="rp-card" data-st-card="auto">' +
+        '<div class="rp-top">' +
+          '<span class="rp-name">悄悄换我的在线状态 / 心情</span>' +
+          '<span class="rp-badge" data-st-sum="auto">' + statusSum(c) + '</span>' +
+          ssw('enabled', c.enabled) +
+        '</div>' +
+        '<div class="rp-fields">' +
+          '<div class="rp-grid">' +
+            tile('直接更换', snum('directProb', c.directProb, 0, 100) + '<em>%</em>') +
+            tile('申请更换', snum('requestProb', c.requestProb, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          '<div class="rp-grid">' +
+            tile('最短间隔', snum('cooldownMin', c.cooldownMin, 1, 720) + '<em>分钟</em>') +
+          '</div>' +
+          '<p class="rp-hint">梦角每回一条消息后掷一次。直接更换会用他的状态 / 心情字卡改你的在线状态或心情；申请更换会弹窗让你自己挑。冷却时间内不重复触发。</p>' +
+        '</div>' +
+      '</div>' +
+      '<button class="rp-reset" type="button" id="status-reset">恢复状态设置默认值</button>'
     );
   }
 
@@ -130,9 +160,61 @@
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">WATCH</span>' +
         '<h3 class="rp-hero-t">TA 的监视</h3>' +
-        '<p class="rp-hero-p">主动消息和跨页转发。概率、闲置、等待、冷却都在这里；保存立即生效。</p>' +
+        '<p class="rp-hero-p">TA 在两边的对话里悄悄看，也会偷用你的手机、悄悄换你的状态。概率和冷却都在这里；主动消息在「主动」页。</p>' +
       '</div>' +
       relayHtml() +
+    '</div>';
+  }
+
+  /* ---------------- 主动：TA 先开口 ---------------- */
+  function proactivePageHtml() {
+    if (!H.relay) return '';
+    const o = H.relay.load();
+    const p = o.proactive, s = relaySum(o);
+    return '<div class="rp-sec pro-sec">' +
+      '<div class="rp-hero">' +
+        '<span class="rp-hero-k">PROACTIVE</span>' +
+        '<h3 class="rp-hero-t">TA 主动找我</h3>' +
+        '<p class="rp-hero-p">放着一阵没说话，TA 会自己找上门。主动消息落在短信 / 动态私信，和「回复」的节奏分开算。</p>' +
+      '</div>' +
+      '<div class="rp-jump">' +
+        '<button type="button" data-pro-jump="g-pro">开关</button>' +
+        '<button type="button" data-pro-jump="g-when">触发</button>' +
+        '<button type="button" data-pro-jump="g-wait">等待</button>' +
+      '</div>' +
+      group('g-pro', '01', '主动消息',
+        '<div class="rp-card pro-card" data-relay-card="proactive">' +
+          '<div class="rp-top">' +
+            '<span class="rp-name">主动找我</span>' +
+            '<span class="rp-badge" data-relay-sum="proactive">' + s.proactive + '</span>' +
+            rsw('proactive.on', p.on) +
+          '</div>' +
+          '<div class="rp-fields">' +
+            '<p class="rp-hint">打开后，安静超过「闲置」时间，TA 就会按概率先开口。</p>' +
+          '</div>' +
+        '</div>'
+      ) +
+      group('g-when', '02', '什么时候开口',
+        '<div class="rp-card">' +
+          '<div class="rp-grid">' +
+            tile('概率', rnum('proactive.pct', p.pct, 0, 100) + '<em>%</em>') +
+            tile('闲置超过', rnum('proactive.idle', p.idle, 1, 48) + '<em>小时</em>') +
+          '</div>' +
+          '<p class="rp-hint">每次检查按概率掷一次；免打扰时段不主动发。</p>' +
+        '</div>'
+      ) +
+      group('g-wait', '03', '先等多久',
+        '<div class="rp-card">' +
+          '<div class="rp-grid">' +
+            tile('最早等', rnum('proactive.min', p.min, 5, 300) + '<em>秒</em>') +
+            tile('最晚等', rnum('proactive.max', p.max, 5, 300) + '<em>秒</em>') +
+          '</div>' +
+          '<p class="rp-hint">超过闲置时间后，TA 会在最早~最晚之间随机等一会儿再出现。</p>' +
+          '<div class="add-row"><span class="rp-hint add-note">想立刻看看效果，就让 TA 现在发一条。</span>' +
+          '<button class="id-btn" type="button" id="pro-now">让 TA 现在发一条</button></div>' +
+        '</div>'
+      ) +
+      '<button class="rp-reset" type="button" id="pro-reset">恢复主动设置默认值</button>' +
     '</div>';
   }
 
@@ -163,6 +245,15 @@
   function bindRelay(el) {
     if (!H.relay) return;
     el.addEventListener('click', function (e) {
+      const jump = e.target.closest('[data-pro-jump]');
+      if (jump) {
+        const g = el.querySelector('[data-rp-group="' + jump.dataset.proJump + '"]');
+        if (g) {
+          const top = el.scrollTop + g.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
+          el.scrollTop = top;
+        }
+        return;
+      }
       const sw = e.target.closest('[data-relay-switch]');
       if (sw) {
         e.preventDefault();
@@ -174,10 +265,44 @@
         return;
       }
       if (e.target.closest('#relay-reset')) {
-        if (!confirm('把主动消息和转发设置恢复默认值？不会动聊天和短信记录。')) return;
-        H.relay.reset();
-        syncRelay(el);
-        H.toast('联系人设置已恢复默认');
+        H.confirm('恢复默认', '把跨页转发恢复默认值？不会动主动消息和聊天记录。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const o = H.relay.load();
+          o.fwd = JSON.parse(JSON.stringify(H.relay.DEFAULTS.fwd));
+          H.relay.save(o);
+          syncRelay(el);
+          H.toast('转发设置已恢复默认');
+        });
+        return;
+      }
+      if (e.target.closest('#steal-reset')) {
+        H.confirm('恢复默认', '把偷拿手机恢复默认值？不会动聊天记录。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const r = R();
+          r.steal = JSON.parse(JSON.stringify(Y.reply.DEFAULTS.steal));
+          Y.reply.save(r);
+          paintSettings(el);
+          H.toast('偷拿手机设置已恢复默认');
+        });
+        return;
+      }
+      if (e.target.closest('#pro-reset')) {
+        H.confirm('恢复默认', '把主动消息恢复默认值？不会动聊天记录。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const o = H.relay.load();
+          o.proactive = JSON.parse(JSON.stringify(H.relay.DEFAULTS.proactive));
+          H.relay.save(o);
+          syncRelay(el);
+          H.toast('主动设置已恢复默认');
+        });
+        return;
+      }
+      if (e.target.closest('#pro-now')) {
+        const o = H.relay.load();
+        if (!o.proactive.on) { H.toast('先打开「主动找我」'); return; }
+        if (typeof H.contactPoke !== 'function') { H.toast('主动消息还没准备好'); return; }
+        H.contactPoke();
+        H.toast('TA 正在来找你');
       }
     });
     el.addEventListener('input', function (e) {
@@ -242,15 +367,15 @@
     const d = readJSON(CHAT_KEY);
     return d && Array.isArray(d.messages) ? d : null;
   }
-  function initial(name, fallback) {
-    const s = String(name || '').trim();
-    if (!s) return fallback;
-    const ch = Array.from(s)[0];
-    return /[a-z]/i.test(ch) ? ch.toUpperCase() : ch;
-  }
   function identName(which) {
     const st = styleDoc(), d = chatDoc(), p = (d && d.profile) || {};
-    if (which === 'me') return String(p.me || st.me || '用户').trim() || '用户';
+    if (which === 'me') {
+      /* chat.profile 里可能还留着默认的「用户」，这时优先用形象页 / 通讯录里改过的名字 */
+      const a = String(p.me || '').trim(), b = String(st.me || '').trim();
+      if (a && a !== '用户' && a !== '我' && a !== '序') return a;
+      if (b && b !== '用户' && b !== '我' && b !== '序') return b;
+      return a || b || '用户';
+    }
     if (which === 'sms') {
       return String(st.smsName || '').trim() || String(p.name || st.peer || '联系人').trim() || '联系人';
     }
@@ -295,7 +420,7 @@
     const cur = identName(which);
     const all = list.slice();
     if (cur && all.indexOf(cur) < 0) all.unshift(cur);
-    if (all.length <= 1) {
+    if (!all.some(function (n) { return n !== '用户' && n !== '联系人'; })) {
       return '<p class="id-note">改一次昵称后会自动收进昵称库；存下两个就能随机换。</p>';
     }
     return all.map(function (name) {
@@ -470,6 +595,13 @@
     afterIdentity();
   }
 
+  /* 给通讯录 / 其它面板共用：读当前昵称和头像，改名走同一套逻辑（会收进昵称库） */
+  H.identity = {
+    name: identName,
+    avatar: identAvatar,
+    setName: function (which, value) { setIdentName(which, value, true); }
+  };
+
   function setIdentAvatar(which, data, opts) {
     const st = styleDoc();
     if (which === 'me') st.meAvatar = data || ''; else st.peerAvatar = data || '';
@@ -558,7 +690,7 @@
   function identCard(which, title, hint, placeholder, withUpload) {
     return '<div class="rp-card id-card" data-id-card="' + which + '">' +
       '<div class="id-profile">' +
-        '<span class="id-ava" data-id-ava="' + which + '"><i>' + esc(initial(identName(which), which === 'me' ? '用' : '联')) + '</i></span>' +
+        '<span class="id-ava" data-id-ava="' + which + '">' + Y.util.personIcon() + '</span>' +
         '<div class="id-main">' +
           '<label class="id-field"><span>' + title + '<small>' + hint + '</small></span>' +
             '<input class="id-input" type="text" maxlength="12" data-id-name="' + which + '" placeholder="' + esc(placeholder) + '">' +
@@ -665,20 +797,29 @@
     '</div>';
   }
 
-  function paintIdentityAvatar(which, data, name, fallback) {
+  function paintIdentityAvatar(which, data) {
     if (!identityEl) return;
     const node = identityEl.querySelector('[data-id-ava="' + which + '"]');
     if (!node) return;
     node.classList.toggle('has-img', !!data);
     node.style.backgroundImage = data ? 'url("' + data + '")' : '';
-    const i = node.querySelector('i');
-    if (i) i.textContent = initial(name, fallback);
     const rm = identityEl.querySelector('[data-id-default="' + which + '"]');
     if (rm) rm.hidden = !data;
   }
 
   function syncIdentity(el) {
     identityEl = el;
+    /* 昵称库还空着时，先收进当前正在用的名字（通讯录 / 聊天里改过的名字，设置里也能看到） */
+    (function () {
+      const s = styleDoc();
+      let dirty = false;
+      ['me', 'peer'].forEach(function (w) {
+        if (nickList(s, w).length) return;
+        rememberNick(s, w, identName(w));
+        if (nickList(s, w).length) dirty = true;
+      });
+      if (dirty) writeJSON(STYLE_KEY, s);
+    })();
     const st = styleDoc();
     const meN = identName('me'), peerN = identName('peer');
     const inputs = {
@@ -695,9 +836,9 @@
     el.querySelectorAll('[data-id-chips]').forEach(function (node) {
       node.innerHTML = nickChips(st, node.dataset.idChips);
     });
-    paintIdentityAvatar('me', identAvatar('me'), meN, '用');
-    paintIdentityAvatar('peer', identAvatar('peer'), peerN, '联');
-    paintIdentityAvatar('sms', identAvatar('peer'), peerN, '联');
+    paintIdentityAvatar('me', identAvatar('me'));
+    paintIdentityAvatar('peer', identAvatar('peer'));
+    paintIdentityAvatar('sms', identAvatar('peer'));
     const lib = el.querySelector('[data-id-lib]');
     if (lib) lib.innerHTML = libHtml(libEntries(st));
     syncSwap(el, st);
@@ -828,23 +969,25 @@
         return;
       }
       if (e.target.closest('#id-reset')) {
-        if (!confirm('把头像和昵称恢复成默认值？头像库 / 昵称库会留着，聊天记录不动。')) return;
-        const st = styleDoc();
-        st.peer = '联系人';
-        st.me = '用户';
-        st.smsName = '';
-        st.peerAvatar = '';
-        st.meAvatar = '';
-        writeJSON(STYLE_KEY, st);
-        const d = chatDoc();
-        if (d && d.profile) {
-          d.profile.name = '联系人';
-          d.profile.me = '用户';
-          writeJSON(CHAT_KEY, d);
-        }
-        afterIdentity();
-        syncIdentity(el);
-        H.toast('头像和昵称已恢复默认');
+        H.confirm('恢复默认', '把头像和昵称恢复成默认值？头像库 / 昵称库会留着，聊天记录不动。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const st = styleDoc();
+          st.peer = '联系人';
+          st.me = '用户';
+          st.smsName = '';
+          st.peerAvatar = '';
+          st.meAvatar = '';
+          writeJSON(STYLE_KEY, st);
+          const d = chatDoc();
+          if (d && d.profile) {
+            d.profile.name = '联系人';
+            d.profile.me = '用户';
+            writeJSON(CHAT_KEY, d);
+          }
+          afterIdentity();
+          syncIdentity(el);
+          H.toast('头像和昵称已恢复默认');
+        });
       }
     });
 
@@ -1075,11 +1218,13 @@
         return;
       }
       if (e.target.closest('#mm-reset')) {
-        if (!confirm('把动态设置恢复成言字卡默认值？不会动已有动态和聊天记录。')) return;
-        Y.momentsConfig.reset();
-        syncMoments(el);
-        if (H.social && H.social.kick) H.social.kick();
-        H.toast('动态设置已恢复言字卡默认');
+        H.confirm('恢复默认', '把动态设置恢复成言字卡默认值？不会动已有动态和聊天记录。', '恢复').then(function (ok) {
+          if (!ok) return;
+          Y.momentsConfig.reset();
+          syncMoments(el);
+          if (H.social && H.social.kick) H.social.kick();
+          H.toast('动态设置已恢复言字卡默认');
+        });
       }
     });
     el.addEventListener('input', function (e) {
@@ -1102,89 +1247,112 @@
     });
   }
 
-  function replyHtml(o) {
+  function replyBodyHtml(px, cfg) {
     const syms = Y.reply.SYMS;
     const labels = syms.map(function (x) {
       return x === ' ' ? '空格' : x === '\n' ? '换行' : x;
     });
-    return '<div class="rp-sec">' +
-      '<div class="rp-hero">' +
-        '<span class="rp-hero-k">REPLY</span>' +
-        '<h3 class="rp-hero-t">TA 怎么回你</h3>' +
-        '<p class="rp-hero-p">回复节奏。改完立即生效；主动消息与跨页转发在「监视」页。</p>' +
-      '</div>' +
-      '<div class="rp-jump">' +
-        '<button type="button" data-rp-jump="g-pace">节奏</button>' +
-        '<button type="button" data-rp-jump="g-talk">回不回</button>' +
-        '<button type="button" data-rp-jump="g-voice">怎么说话</button>' +
-        '<button type="button" data-rp-jump="g-tail">余韵</button>' +
-      '</div>' +
-
-      group('g-pace', '01', '节奏',
-        card('pace', '回复节奏', '', null,
+    return group(px + 'g-pace', '01', '节奏',
+        card(px + 'pace', '回复节奏', '', null,
           '<div class="rp-grid">' +
-            tile('等待时长（秒）', num('pace.min', o.pace.min, 1, 600) + '<em>–</em>' + num('pace.max', o.pace.max, 1, 600)) +
-            tile('一轮最多', num('pace.bubbles', o.pace.bubbles, 1, 5) + '<em>条</em>') +
+            tile('等待时长（秒）', num(px + 'pace.min', cfg.pace.min, 1, 600) + '<em>–</em>' + num(px + 'pace.max', cfg.pace.max, 1, 600)) +
+            tile('一轮最多', num(px + 'pace.bubbles', cfg.pace.bubbles, 1, 5) + '<em>条</em>') +
           '</div>') +
-        card('name', '点名字让 TA 接着说', '', o.name.on,
-          '<div class="rp-seg" data-rp-seg="name.mode">' +
+        card(px + 'name', '点名字让 TA 接着说', '', cfg.name.on,
+          '<div class="rp-seg" data-rp-seg="' + px + 'name.mode">' +
             '<button type="button" data-v="fast">立即回一条</button>' +
             '<button type="button" data-v="normal">按回复时长</button>' +
           '</div>' +
           '<p class="rp-hint">点顶栏联系人名字，让 TA 再补一句。立即回一条＝点完马上答；按回复时长＝照上面节奏等。</p>')
       ) +
-
-      group('g-talk', '02', '回不回',
-        card('rn', '已读不回', '', o.rn.on,
+      group(px + 'g-talk', '02', '回不回',
+        card(px + 'rn', '已读不回', '', cfg.rn.on,
           '<div class="rp-grid">' +
-            tile('概率', num('rn.pct', o.rn.pct, 0, 100) + '<em>%</em>') +
-            tile('说明语概率', num('rn.tipPct', o.rn.tipPct, 0, 100) + '<em>%</em>') +
+            tile('概率', num(px + 'rn.pct', cfg.rn.pct, 0, 100) + '<em>%</em>') +
+            tile('说明语概率', num(px + 'rn.tipPct', cfg.rn.tipPct, 0, 100) + '<em>%</em>') +
           '</div>' +
-          line('换说明语', '不回时偶尔换一句小注', sw('rn.tipOn', o.rn.tipOn, true)) +
+          line('换说明语', '不回时偶尔换一句小注', sw(px + 'rn.tipOn', cfg.rn.tipOn, true)) +
           '<p class="rp-hint">连着不回最多一次：上一轮没回，这一轮必回。</p>') +
-        card('poke', '拍一拍代替回话', '', o.poke.on,
+        card(px + 'poke', '拍一拍代替回话', '', cfg.poke.on,
           '<div class="rp-grid one">' +
-            tile('概率', num('poke.pct', o.poke.pct, 0, 100) + '<em>%</em>') +
+            tile('概率', num(px + 'poke.pct', cfg.poke.pct, 0, 100) + '<em>%</em>') +
           '</div>')
       ) +
-
-      group('g-voice', '03', '怎么说话',
-        card('multi', '多字卡拼句', '', o.multi.on,
+      group(px + 'g-voice', '03', '怎么说话',
+        card(px + 'multi', '多字卡拼句', '', cfg.multi.on,
           '<div class="rp-grid">' +
-            tile('概率', num('multi.pct', o.multi.pct, 0, 100) + '<em>%</em>') +
-            tile('张数', num('multi.min', o.multi.min, 2, 10) + '<em>–</em>' + num('multi.max', o.multi.max, 2, 10)) +
+            tile('概率', num(px + 'multi.pct', cfg.multi.pct, 0, 100) + '<em>%</em>') +
+            tile('张数', num(px + 'multi.min', cfg.multi.min, 2, 10) + '<em>–</em>' + num(px + 'multi.max', cfg.multi.max, 2, 10)) +
           '</div>' +
-          line('拼接随机标点', '关着固定用空格', sw('multi.rand', o.multi.rand, true)) +
+          line('拼接随机标点', '关着固定用空格', sw(px + 'multi.rand', cfg.multi.rand, true)) +
           line('拼接符号', '至少留一枚', '<div class="rp-syms">' + syms.map(function (x, i) {
-            return '<button type="button" data-rp-sym="' + i + '"' + (o.multi.syms.indexOf(x) >= 0 ? ' class="on"' : '') + '>' + esc(labels[i]) + '</button>';
+            return '<button type="button" data-rp-sym="' + i + '"' + (cfg.multi.syms.indexOf(x) >= 0 ? ' class="on"' : '') + '>' + esc(labels[i]) + '</button>';
           }).join('') + '</div>', true)) +
-        card('media', '整条换成图或语音', '', o.media.on,
+        card(px + 'media', '整条换成图或语音', '', cfg.media.on,
           '<div class="rp-grid">' +
-            tile('表情包', num('media.sticker', o.media.sticker, 0, 100) + '<em>%</em>') +
-            tile('图片', num('media.image', o.media.image, 0, 100) + '<em>%</em>') +
-            tile('语音', num('media.voice', o.media.voice, 0, 100) + '<em>%</em>') +
-            tile('emoji', num('media.emoji', o.media.emoji, 0, 100) + '<em>%</em>') +
+            tile('表情包', num(px + 'media.sticker', cfg.media.sticker, 0, 100) + '<em>%</em>') +
+            tile('图片', num(px + 'media.image', cfg.media.image, 0, 100) + '<em>%</em>') +
+            tile('语音', num(px + 'media.voice', cfg.media.voice, 0, 100) + '<em>%</em>') +
+            tile('emoji', num(px + 'media.emoji', cfg.media.emoji, 0, 100) + '<em>%</em>') +
           '</div>' +
           '<p class="rp-hint">yanio 里图片不带气泡；一次只发一张，不会把多张图拼进同一条消息。</p>') +
-        card('kao', '正文后附颜文字', '', o.kao.on,
+        card(px + 'kao', '正文后附颜文字', '', cfg.kao.on,
           '<div class="rp-grid one">' +
-            tile('概率', num('kao.pct', o.kao.pct, 0, 100) + '<em>%</em>') +
+            tile('概率', num(px + 'kao.pct', cfg.kao.pct, 0, 100) + '<em>%</em>') +
           '</div>')
       ) +
-
-      group('g-tail', '04', '余韵',
-        card('quote', '引用你的话', '', o.quote.on,
+      group(px + 'g-tail', '04', '余韵',
+        card(px + 'quote', '引用你的话', '', cfg.quote.on,
           '<div class="rp-grid">' +
-            tile('引用你', num('quote.pct', o.quote.pct, 0, 100) + '<em>%</em>') +
-            tile('引用自己', num('quote.selfPct', o.quote.selfPct, 0, 100) + '<em>%</em>') +
+            tile('引用你', num(px + 'quote.pct', cfg.quote.pct, 0, 100) + '<em>%</em>') +
+            tile('引用自己', num(px + 'quote.selfPct', cfg.quote.selfPct, 0, 100) + '<em>%</em>') +
           '</div>') +
-        card('recall', '撤回后又补发', '', o.recall.on,
+        card(px + 'recall', '撤回后又补发', '', cfg.recall.on,
           '<div class="rp-grid">' +
-            tile('撤回', num('recall.pct', o.recall.pct, 0, 100) + '<em>%</em>') +
-            tile('再补发', num('recall.refixPct', o.recall.refixPct, 0, 100) + '<em>%</em>') +
-          '</div>')
-      ) +
+            tile('撤回', num(px + 'recall.pct', cfg.recall.pct, 0, 100) + '<em>%</em>') +
+            tile('再补发', num(px + 'recall.refixPct', cfg.recall.refixPct, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          '<p class="rp-hint">TA 撤回刚发的那条后按概率补发新的一句；点撤回提示可以「截字」收回来。</p>')
+      );
+  }
 
+  function replyHtml(o) {
+    const chans = Y.reply.CHANNELS || [];
+    const split = !!(o.channels && o.channels.mode === 'split');
+    return '<div class="rp-sec">' +
+      '<div class="rp-hero">' +
+        '<span class="rp-hero-k">REPLY</span>' +
+        '<h3 class="rp-hero-t">TA 怎么回你</h3>' +
+        '<p class="rp-hero-p">回复设置。改完立即生效；主动消息在「主动」页，跨页转发在「监视」页。</p>' +
+      '</div>' +
+      (split ? '' :
+        '<div class="rp-jump">' +
+          '<button type="button" data-rp-jump="g-pace">节奏</button>' +
+          '<button type="button" data-rp-jump="g-talk">回不回</button>' +
+          '<button type="button" data-rp-jump="g-voice">怎么说话</button>' +
+          '<button type="button" data-rp-jump="g-tail">余韵</button>' +
+        '</div>') +
+      '<div class="rp-card" data-rp-row="pace">' +
+        '<div class="rp-top">' +
+          '<span class="rp-name">聊天 / 短信 / 动态私信</span>' +
+          '<span class="rp-badge" data-rp-sum="pace">' + paceSum(o) + '</span>' +
+        '</div>' +
+        '<div class="rp-fields">' +
+          '<div class="rp-seg" data-rp-seg="channels.mode">' +
+            '<button type="button" data-v="unified">统一设置</button>' +
+            '<button type="button" data-v="split">分开设置</button>' +
+          '</div>' +
+          '<p class="rp-hint">统一＝下面整套回复设置（节奏 / 回不回 / 怎么说话 / 余韵）三边共用；分开＝三个渠道各有一整套，各改各的。第一次切开会复制当前统一值。</p>' +
+        '</div>' +
+      '</div>' +
+      (split ? chans.map(function (c) {
+          const px = 'channels.' + c.id + '.';
+          return '<div class="rp-chan-sec" data-rp-chan="' + c.id + '">' +
+            '<h4 class="rp-chan-t">' + esc(c.name) + '<small>' + esc(c.hint) + '</small></h4>' +
+            replyBodyHtml(px, o.channels[c.id] || o) +
+          '</div>';
+        }).join('')
+        : replyBodyHtml('', o)) +
       '<button class="rp-reset" type="button" id="rp-reset">恢复回复设置默认值</button>' +
     '</div>';
   }
@@ -1192,6 +1360,7 @@
   /* ---------------- 同步界面 ---------------- */
   function sync(el) {
     const o = R();
+    const s = summaries(o);
     el.querySelectorAll('[data-rp-sum]').forEach(function (node) {
       const txt = s[node.dataset.rpSum];
       if (txt != null) node.textContent = txt;
@@ -1214,15 +1383,17 @@
     });
     el.querySelectorAll('[data-rp-row]').forEach(function (row) {
       const id = row.dataset.rpRow;
-      if (id !== 'pace') row.classList.toggle('off', !get(o, id + '.on'));
+      /* pace 卡和模式卡没有开关，不参与 off 变暗 */
+      if (id === 'pace' || /\.pace$/.test(id)) return;
+      row.classList.toggle('off', !get(o, id + '.on'));
     });
-    const rowMulti = el.querySelector('[data-rp-row="multi"]');
-    if (rowMulti) {
-      rowMulti.querySelectorAll('[data-rp-sym]').forEach(function (b) {
-        const sym = Y.reply.SYMS[Number(b.dataset.rpSym)];
-        b.classList.toggle('on', o.multi.syms.indexOf(sym) >= 0);
-      });
-    }
+    el.querySelectorAll('[data-rp-sym]').forEach(function (b) {
+      const sec = b.closest('[data-rp-chan]');
+      const px = sec ? 'channels.' + sec.dataset.rpChan + '.' : '';
+      const list = get(o, px + 'multi.syms') || [];
+      const sym = Y.reply.SYMS[Number(b.dataset.rpSym)];
+      b.classList.toggle('on', list.indexOf(sym) >= 0);
+    });
   }
 
   function saveAndSync(el, o) {
@@ -1258,16 +1429,30 @@
       if (segBtn) {
         const seg = segBtn.closest('[data-rp-seg]');
         const o = R();
-        set(o, seg.dataset.rpSeg, segBtn.dataset.v);
-        saveAndSync(el, o);
+        const path = seg.dataset.rpSeg;
+        const val = segBtn.dataset.v;
+        /* 第一次切到分开：用当前统一值给三个渠道各复制一整套；之后保留各自改过的值 */
+        if (path === 'channels.mode' && val === 'split' && !o.channels.seeded) {
+          ['chat', 'sms', 'dm'].forEach(function (id) {
+            o.channels[id] = Y.reply.seedFor ? Y.reply.seedFor(o) : o.channels[id];
+          });
+          o.channels.seeded = true;
+        }
+        set(o, path, val);
+        Y.reply.save(o);
+        /* 模式切换改变页面结构（统一一套 ↔ 三渠道各一套），整体重渲染 */
+        if (path === 'channels.mode') paintSettings(el);
+        else sync(el);
         return;
       }
 
       const symBtn = e.target.closest('[data-rp-sym]');
       if (symBtn) {
         const o = R();
+        const sec = symBtn.closest('[data-rp-chan]');
+        const px = sec ? 'channels.' + sec.dataset.rpChan + '.' : '';
         const sym = Y.reply.SYMS[Number(symBtn.dataset.rpSym)];
-        const list = o.multi.syms.slice();
+        const list = (get(o, px + 'multi.syms') || []).slice();
         const i = list.indexOf(sym);
         if (i >= 0) {
           if (list.length <= 1) { H.toast('至少留一枚拼接符号'); return; }
@@ -1275,16 +1460,38 @@
         } else {
           list.push(sym);
         }
-        o.multi.syms = list;
+        set(o, px + 'multi.syms', list);
         saveAndSync(el, o);
         return;
       }
 
+      if(e.target.closest('#steal-now')){
+        const o = R();
+        if(!o.steal.on){ H.toast('先打开「TA 偷用我的手机发消息」'); return; }
+        const d = chatDoc();
+        if(!d){ H.toast('还没有聊天记录，先去聊两句'); return; }
+        const picked = Y.reply.pickSteal ? Y.reply.pickSteal(d, o) : null;
+        if(!picked || !picked.item){ H.toast('字卡库和聊天里都没有可用的内容'); return; }
+        const m = Y.reply.makeStealRecord(picked.item);
+        d.messages.push(m);
+        if(!d.meta) d.meta = {};
+        d.meta.lastStealAt = m.at;
+        if(!writeJSON(CHAT_KEY, d)){ H.toast('存储空间不足，没发出去'); return; }
+        H.toast('TA 偷偷用你的手机发了一条');
+        return;
+      }
+
       if (e.target.closest('#rp-reset')) {
-        if (!confirm('把回复设置恢复成默认值？不会动个人资料和聊天记录。')) return;
-        Y.reply.reset();
-        sync(el);
-        H.toast('回复设置已恢复默认');
+        H.confirm('恢复默认', '把回复设置恢复成默认值？偷拿手机在「监视」页，不受影响；也不会动个人资料和聊天记录。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const keep = R().steal;
+          Y.reply.reset();
+          const next = Y.reply.load();
+          next.steal = keep;
+          Y.reply.save(next);
+          paintSettings(el);
+          H.toast('回复设置已恢复默认');
+        });
       }
     });
 
@@ -1322,37 +1529,6 @@
   }
   function statusSum(c) {
     return c.enabled ? (c.directProb + '% 直接 · ' + c.requestProb + '% 申请 · 冷却 ' + c.cooldownMin + ' 分') : '关';
-  }
-  function statusPageHtml() {
-    const c = SC();
-    return '<div class="rp-sec">' +
-      '<div class="rp-hero">' +
-        '<span class="rp-hero-k">STATUS</span>' +
-        '<h3 class="rp-hero-t">状态</h3>' +
-        '<p class="rp-hero-p">梦角可以悄悄用他的状态 / 心情字卡换你的状态，也可以申请让你自己换。概率和冷却都在这里。</p>' +
-      '</div>' +
-      '<div class="rp-group" data-rp-group="status">' +
-        '<h4 class="rp-gt"><span>06</span>梦角换我的状态</h4>' +
-        '<div class="rp-card" data-st-card="auto">' +
-          '<div class="rp-top">' +
-            '<span class="rp-name">自动触发</span>' +
-            '<span class="rp-badge" data-st-sum="auto">' + statusSum(c) + '</span>' +
-            ssw('enabled', c.enabled) +
-          '</div>' +
-          '<div class="rp-fields">' +
-            '<div class="rp-grid">' +
-              tile('直接更换', snum('directProb', c.directProb, 0, 100) + '<em>%</em>') +
-              tile('申请更换', snum('requestProb', c.requestProb, 0, 100) + '<em>%</em>') +
-            '</div>' +
-            '<div class="rp-grid">' +
-              tile('最短间隔', snum('cooldownMin', c.cooldownMin, 1, 720) + '<em>分钟</em>') +
-            '</div>' +
-            '<p class="rp-hint">梦角每回一条消息后掷一次。直接更换会用他的状态 / 心情字卡改你的状态；申请更换会弹窗让你自己挑。冷却时间内不重复触发。</p>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      '<button class="rp-reset" type="button" id="status-reset">恢复状态设置默认值</button>' +
-    '</div>';
   }
   function syncStatus(el) {
     if (!Y.statusConfig) return;
@@ -1407,8 +1583,8 @@
     return '<div class="rp-seg set-tabs" data-set-tabs>' +
       '<button type="button" data-set-tab="identity"' + (settingsTab === 'identity' ? ' class="on"' : '') + '>形象</button>' +
       '<button type="button" data-set-tab="reply"' + (settingsTab === 'reply' ? ' class="on"' : '') + '>回复</button>' +
+      '<button type="button" data-set-tab="proactive"' + (settingsTab === 'proactive' ? ' class="on"' : '') + '>主动</button>' +
       '<button type="button" data-set-tab="moments"' + (settingsTab === 'moments' ? ' class="on"' : '') + '>动态</button>' +
-      '<button type="button" data-set-tab="status"' + (settingsTab === 'status' ? ' class="on"' : '') + '>状态</button>' +
       '<button type="button" data-set-tab="relay"' + (settingsTab === 'relay' ? ' class="on"' : '') + '>监视</button>' +
     '</div>';
   }
@@ -1425,9 +1601,11 @@
     } else if (settingsTab === 'relay') {
       view.innerHTML = relayPageHtml();
       syncRelay(el);
-    } else if (settingsTab === 'status') {
-      view.innerHTML = statusPageHtml();
+      sync(el);
       syncStatus(el);
+    } else if (settingsTab === 'proactive') {
+      view.innerHTML = proactivePageHtml();
+      syncRelay(el);
     } else {
       view.innerHTML = replyHtml(R());
       sync(el);
@@ -1443,7 +1621,7 @@
       if (!btn) return;
       commitPendingName();
       const tab = btn.dataset.setTab;
-      settingsTab = tab === 'moments' || tab === 'relay' || tab === 'identity' || tab === 'status' ? tab : 'reply';
+      settingsTab = (tab === 'moments' || tab === 'relay' || tab === 'identity' || tab === 'proactive') ? tab : 'reply';
       el.scrollTop = 0;
       paintSettings(el);
     });

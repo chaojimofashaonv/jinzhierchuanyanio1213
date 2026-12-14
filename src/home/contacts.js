@@ -27,10 +27,17 @@
   function profile() {
     const d = chatData();
     const p = (d && d.profile) || {};
+    let st = {};
+    try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) { st = {}; }
+    /* 我：形象页 / 通讯录里改过的名字优先于聊天档案里默认的「用户」 */
+    const a = String(p.me || '').trim(), b = String(st.me || '').trim();
+    const me = (a && a !== '用户' && a !== '我' && a !== '序') ? a
+      : (b && b !== '用户' && b !== '我' && b !== '序') ? b
+      : (a || b || '用户');
     return {
       id: String(p.id || 'ta'),
       name: styleName() || String(p.name || '').trim() || '联系人',
-      me: String(p.me || '').trim() || '用户'
+      me: me
     };
   }
 
@@ -91,9 +98,14 @@
   /* ---------------- 回话引擎（短信 / 动态私信共用） ---------------- */
   function cfg() {
     try {
-      if (window.Y && window.Y.reply) return window.Y.reply.load();
+      if (window.Y && window.Y.reply) {
+        const c = window.Y.reply.load();
+        /* 分开设置时读私信渠道自己的整套 */
+        if (window.Y.reply.cfgFor) return window.Y.reply.cfgFor('dm', c);
+        return c;
+      }
     } catch (e) {}
-    return { pace: { min: 2, max: 10, bubbles: 3 } };
+    return { pace: { min: 1, max: 40, bubbles: 2 } };
   }
   function span(a, b) {
     a = Number(a) || 0;
@@ -134,16 +146,23 @@
     }, i === 0 ? 280 : 650 + Math.random() * 700);
   }
 
-  /* 用户发来一句后，按聊天节奏回 1~3 条 */
+  /* 已读不回（私信同款）：上一轮没回，这一轮必回 */
+  let dmLastSilent = false;
   H.contactReply = function (thread, text, hooks) {
     hooks = hooks || {};
     const conf = cfg();
-    const wait = Math.max(700, Math.min(7000, span(conf.pace.min, conf.pace.max) * 1000));
+    const rn = conf.rn || { on: true, pct: 0 };
+    const silent = rn.on && !dmLastSilent && Math.random() * 100 < (rn.pct || 0);
+    dmLastSilent = silent;
+    if (silent) return;
+    /* 动态私信走自己的节奏（设置里切到分开时） */
+    const pace = (window.Y && window.Y.reply && window.Y.reply.paceFor) ? window.Y.reply.paceFor('dm', conf) : conf.pace;
+    const wait = Math.max(700, span(pace.min, pace.max) * 1000);
     if (hooks.onTyping) hooks.onTyping(true);
     setTimeout(function () {
       if (hooks.onTyping) hooks.onTyping(false);
       if (!thread || !Array.isArray(thread.msgs)) return;
-      const maxB = Math.max(1, Math.min(3, Number(conf.pace.bubbles) || 3));
+      const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
       for (let i = 0; i < n; i++) {

@@ -1,5 +1,5 @@
 /* 收藏 · 版式与颜色跟桌面「设置」同一套 */
-.pg-favs{--rp-accent:#b08f58}
+.pg-favs{--rp-accent:var(--ink)}
 .pg-favs .rp-hero{padding:0 4px 2px}
 .pg-favs .rp-gt{margin-top:14px}
 
@@ -20,7 +20,7 @@
 .favc-tag::before{
   content:"";width:4px;height:4px;border-radius:50%;
   background:var(--rp-accent);
-  box-shadow:0 0 0 3px rgba(176,143,88,.1);
+  box-shadow:0 0 0 3px rgba(38,36,31,.07);
 }
 .favc-no{color:var(--ink-3);font-variant-numeric:tabular-nums;letter-spacing:.1em;opacity:.8}
 .favc-quote{
@@ -46,7 +46,7 @@
   color:var(--rp-accent);font-size:15px;line-height:1;
   transition:background .16s ease,transform .16s ease;
 }
-.favc-star:hover{background:rgba(176,143,88,.12)}
+.favc-star:hover{background:rgba(38,36,31,.07)}
 .favc-star:active{transform:scale(.9)}
 
 /* 底部：去查手机 */

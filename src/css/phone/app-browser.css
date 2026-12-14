@@ -9,7 +9,6 @@
 .result-head span{font-size:10px;color:var(--p-ink-3)}
 .result-head b{display:block;margin-top:4px;font-size:16px;font-weight:600;line-height:1.4;word-break:break-word}
 .result{padding:13px 0;border-bottom:1px solid var(--p-hair)}
-.result h4{font-size:12.5px;font-weight:600;color:#4e5f70;line-height:1.4}
-.phone-screen[data-theme=dark] .result h4{color:#9cb2c5}
+.result h4{font-size:12.5px;font-weight:600;color:var(--p-ink);line-height:1.4}
 .result p{margin-top:4px;font-size:10.5px;line-height:1.65;color:var(--p-ink-2)}
 .result span{display:block;margin-top:4px;font-size:9px;color:var(--p-ink-3)}

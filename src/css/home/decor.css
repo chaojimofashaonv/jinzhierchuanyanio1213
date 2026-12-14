@@ -5,10 +5,12 @@
    - 只覆盖视觉，不动桌面原有布局与 data-app
    ============================================================ */
 
-/* ---------------- 装修变量（默认值＝原来的玻璃渐变） ---------------- */
+/* ---------------- 装修变量（默认值＝原来的玻璃渐变） ----------------
+   --dc-op 是「小组件卡片不透明度」比例（decor.js 写入，1＝原样），
+   只乘玻璃卡自己的 alpha，卡上的文字不跟着变淡；dock 不参与。 */
 .home{
-  --decor-glass:linear-gradient(152deg,rgba(255,255,255,.8),rgba(244,240,232,.52));
-  --decor-card:linear-gradient(152deg,rgba(255,255,255,.78),rgba(244,240,232,.52));
+  --decor-glass:linear-gradient(152deg,rgba(255,255,255,calc(.8 * var(--dc-op,1))),rgba(244,240,232,calc(.52 * var(--dc-op,1))));
+  --decor-card:linear-gradient(152deg,rgba(255,255,255,calc(.78 * var(--dc-op,1))),rgba(244,240,232,calc(.52 * var(--dc-op,1))));
   --decor-dock:linear-gradient(150deg,rgba(255,255,255,.78),rgba(242,238,230,.52));
   --decor-ic:linear-gradient(150deg,rgba(255,255,255,.82),rgba(242,238,230,.55));
   --decor-ic-fg:#2c2a24;
@@ -111,9 +113,10 @@
   border-radius:inherit;display:block;
 }
 .dock-app.has-img svg{display:none}
-/* 自定义图标直接顶掉整块白方块：和 svg 那块同尺寸（50px / 19px 圆角） */
+/* 自定义图标直接顶掉整块白方块：跟 svg 那块同尺寸（默认 58px / 17px 圆角，随 --dock-scale 缩放） */
 .dock-app .dock-img{
-  width:50px;height:50px;border-radius:19px;
+  width:var(--dock-tile,58px);height:var(--dock-tile,58px);
+  border-radius:calc(17px * var(--dock-scale,1));
   object-fit:cover;display:block;
   border:.67px solid rgba(255,255,255,.88);
   box-shadow:
@@ -124,7 +127,7 @@
 /* ---------------- 小组件卡片背景图 ---------------- */
 .w-card.has-img{
   background-image:
-    linear-gradient(180deg,rgba(255,255,255,var(--dc-scrim,.44)),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55))),
+    linear-gradient(180deg,rgba(255,255,255,calc(var(--dc-scrim,.44) * var(--dc-op,1))),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55 * var(--dc-op,1)))),
     var(--dc-img);
   background-size:cover;
   background-position:center;
@@ -392,13 +395,50 @@
 .sw-text-ink{background:#26241f}
 .sw-text-paper{background:#fbfaf6}
 .sw-text-white{background:#fff}
-.dc-color{
-  flex:none;width:32px;height:32px;padding:0;border:0;border-radius:11px;
-  background:none;overflow:hidden;cursor:pointer;
+/* 「自选」色块按钮：显示当前自定义色，未选时是加号 */
+.dc-pick{
+  position:relative;display:grid;place-items:center;
+  border:1px dashed rgba(38,36,31,.28);cursor:pointer;
 }
-.dc-color::-webkit-color-swatch-wrapper{padding:0}
-.dc-color::-webkit-color-swatch{border:1px solid rgba(0,0,0,.12);border-radius:11px}
-.dc-color::-moz-color-swatch{border:1px solid rgba(0,0,0,.12);border-radius:11px}
+.dc-pick em{font-style:normal;font-size:13px;line-height:1;color:rgba(38,36,31,.4)}
+.dc-pick i{position:absolute;inset:3px;border-radius:8px;border:1px solid rgba(0,0,0,.12)}
+.dc-pick.on{border-style:solid}
+/* 自制取色层：纸白卡 + 柔和色板 + 色号输入，代替浏览器原生取色面板 */
+.dc-color-sheet{
+  position:fixed;inset:0;z-index:90;
+  display:flex;align-items:center;justify-content:center;padding:22px;
+  background:rgba(30,30,28,.34);animation:dcFade .18s ease both;
+}
+@keyframes dcFade{from{opacity:0}to{opacity:1}}
+.dc-color-card{
+  width:min(340px,100%);
+  background:#fbfaf6;border:1px solid rgba(38,36,31,.08);border-radius:18px;
+  box-shadow:0 26px 64px -32px rgba(20,24,30,.5);
+  padding:16px 18px calc(16px + env(safe-area-inset-bottom));
+  animation:dcUp .22s cubic-bezier(.22,.82,.3,1) both;
+}
+@keyframes dcUp{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+.dc-color-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.dc-color-head b{font-family:var(--serif);font-size:14px;font-weight:600;letter-spacing:.12em;color:var(--ink,#26241f)}
+.dc-color-x{
+  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  font-size:16px;line-height:1;color:rgba(38,36,31,.55);background:rgba(38,36,31,.05);
+}
+.dc-pick-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.dc-pick-sw{
+  aspect-ratio:1/1;border-radius:12px;cursor:pointer;
+  border:1px solid rgba(0,0,0,.12);
+  transition:transform .12s ease,box-shadow .14s ease;
+}
+.dc-pick-sw:active{transform:scale(.92)}
+.dc-pick-sw.on{box-shadow:0 0 0 2px #fbfaf6,0 0 0 3.5px #2b2a25}
+.dc-pick-row{display:flex;align-items:center;gap:8px;margin-top:14px}
+.dc-pick-hex{
+  flex:1;min-width:0;height:38px;padding:0 12px;border-radius:12px;
+  background:rgba(255,255,255,.8);border:1px solid rgba(38,36,31,.1);
+  font-size:12.5px;color:#26241f;font-variant-numeric:tabular-nums;text-transform:lowercase;
+}
+.dc-pick-row .dc-btn{flex:none;min-height:38px;padding:0 16px;border-radius:12px;font-size:12px}
 
 /* 滑杆 */
 .dc-slider{display:flex;flex-direction:column;gap:5px;padding:11px 13px}

@@ -1,5 +1,5 @@
 /* 浏览器 · 版式与颜色跟桌面「设置」同一套 */
-.pg-browser{--rp-accent:#7b8794}
+.pg-browser{--rp-accent:var(--ink)}
 .pg-browser .rp-hero{padding:0 4px 2px}
 .pg-browser .browser-bar{
   display:flex;gap:8px;align-items:center;

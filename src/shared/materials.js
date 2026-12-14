@@ -59,26 +59,7 @@
         '其实我一直觉得…',
         '如果哪天有空的话…',
         '有件事不知道该不该说…'
-      ],
-      '临时写下': [
-        '牛奶、面包、鸡蛋',
-        '记得充电',
-        '周五之前把那件事处理掉',
-        '给阳台的花浇水',
-        '把那张照片存一下',
-        '睡前回一条消息'
       ]
-    },
-
-    special: {
-      '记录': [
-      { title: '第一次聊天', text: '那天你回得很快，我盯着屏幕看了很久，才想起要回。' },
-      { title: '第一张照片', text: '你发来的第一张照片，我存下来了。没什么特别的理由。' },
-      { title: '某天夜里', text: '你说“还没睡”，我就知道那天不用急着结束。' },
-      { title: '一句记住的话', text: '你说，慢一点也没关系。' },
-      { title: '第一次说晚安', text: '那天的晚安来得很自然，像已经说过很多次。' },
-      { title: '一个普通下午', text: '没什么事发生，只是你刚好在。' }
-      ],
     },
 
     search: {
@@ -165,122 +146,6 @@
       '语音': []
     },
 
-    notes: {
-      '日常记录': [
-        { title: '今天', text: '今天的天气不错。下午处理了一些事情，回来的时候天已经暗了。' },
-        { title: '随手', text: '楼下那棵树开始掉叶子了。扫地的阿姨说，今年落得比往年早。' },
-        { title: '晚上', text: '煮了面，放了两个蛋。吃完才发现忘了买葱。' },
-        { title: '路上', text: '公交比平时慢，窗外的云压得很低。' }
-      ],
-      '待办事项': [
-        { title: '整理书桌', text: '把堆着的东西分一分，该扔的扔掉。' },
-        { title: '买笔记本', text: '原来那本快用完了，记得买同一种纸。' },
-        { title: '还有一件事', text: '想不起来是什么了，先记一笔。' }
-      ],
-      '临时备忘': [
-        { title: '记得', text: '出门带伞。天气预报说傍晚有雨。' },
-        { title: '号码', text: '快递站电话写在便签上，回头存进手机。' }
-      ],
-      '生活清单': [
-        { title: '采购', text: '牛奶、面包、鸡蛋、洗衣液。' },
-        { title: '出门前', text: '钥匙、耳机、充电线、那本书。' }
-      ],
-      '特别记录': [
-        { title: '一件有意思的事', text: '今天遇到了一件很有意思的事。排队的时候，前面的人把位置让给了一个抱小孩的。' },
-        { title: '以后还想去', text: '这个地方以后还想再来。最好还是这个季节。' }
-      ],
-      '私人笔记': [
-        { title: '没写完', text: '有些话写在这里就够了，不用发出去。' },
-        { title: '关于最近', text: '最近有点忙，但不是坏事。忙起来的时候反而睡得着。' }
-      ]
-    },
-
-    sched: {
-      '工作': [
-        { time: '09:30', text: '处理一些事情' },
-        { time: '11:00', text: '把方案再看一遍' },
-        { time: '14:30', text: '和人对一下进度' },
-        { time: '16:00', text: '回几封邮件' }
-      ],
-      '日常': [
-        { time: '08:10', text: '起床，烧水' },
-        { time: '12:20', text: '吃饭' },
-        { time: '18:40', text: '去超市买点东西' },
-        { time: '22:30', text: '洗漱，早点睡' }
-      ],
-      '休息': [
-        { time: '15:00', text: '躺一会儿' },
-        { time: '21:00', text: '看一部电影' }
-      ],
-      '外出': [
-        { time: '10:30', text: '出门一趟' },
-        { time: '15:20', text: '去书店看看' },
-        { time: '19:00', text: '和朋友吃饭' }
-      ],
-      '个人': [
-        { time: '07:40', text: '跑步' },
-        { time: '20:00', text: '练一会儿吉他' },
-        { time: '23:00', text: '读几页书' }
-      ],
-      '特别': [
-        { time: '12:00', text: '有个日子要记着' },
-        { time: '20:00', text: '留出时间' }
-      ]
-    },
-
-    music: {
-      '歌曲': [
-      { title: '晚风收音机', artist: '林岚', note: '最近听了很多次。', cat: '最近播放' },
-      { title: '慢速列车', artist: '南岸', note: '偶然发现的一首歌。', cat: '收藏' },
-      { title: '把窗打开', artist: '陈以安', note: '今天突然想听。', cat: '最近播放' },
-      { title: '旧毛衣', artist: '沈青', note: '适合降温的晚上。', cat: '歌单' },
-      { title: '十一点半', artist: '灰鸟', note: '前奏很长，但值得。', cat: '收藏' },
-      { title: '路过的海', artist: '柏树', note: '循环了一下午。', cat: '最近播放' },
-      { title: '不下雨的城市', artist: '麦田', note: '歌词写得很好。', cat: '歌单' },
-      { title: '小事', artist: '周迟', note: '很短，刚刚好。', cat: '收藏' },
-      { title: '夏天以后', artist: '白鹭', note: '有点旧了，还是喜欢。', cat: '最近播放' },
-      { title: '睡前电台', artist: '夜航', note: '听着容易睡着。', cat: '歌单' },
-      { title: '回声', artist: '林岚', note: '名字和你有点像。', cat: '收藏' },
-      { title: '第二次经过', artist: '南岸', note: '越听越顺耳。', cat: '最近播放' }
-      ],
-    },
-
-    shop: {
-      '商品': [
-      { name: '一本很厚的笔记本', price: 42, desc: '纸有点米黄，摊开不费劲。', cat: '书籍' },
-      { name: '玻璃杯 两只', price: 68, desc: '薄一点的那种，喝水好看。', cat: '日用品' },
-      { name: '小台灯', price: 129, desc: '暖光，能调暗。', cat: '电子产品' },
-      { name: '羊毛围巾', price: 158, desc: '灰色，不扎脖子。', cat: '服饰' },
-      { name: '手冲咖啡滤杯', price: 89, desc: '周末早上用得上。', cat: '日用品' },
-      { name: '旧版诗集', price: 56, desc: '封面有点磨损，里面很干净。', cat: '书籍' },
-      { name: '木质收纳盒', price: 76, desc: '放桌上那堆零碎。', cat: '日用品' },
-      { name: '耳机套', price: 25, desc: '原来的磨破了。', cat: '电子产品' },
-      { name: '一盒茶', price: 88, desc: '不太苦，晚上也能喝。', cat: '食品' },
-      { name: '帆布包', price: 64, desc: '能装下电脑和书。', cat: '服饰' },
-      { name: '香薰蜡烛', price: 118, desc: '雪松味，烧得慢。', cat: '兴趣用品' },
-      { name: '一本摄影集', price: 168, desc: '黑白照片，纸张很好。', cat: '书籍' },
-      { name: '一只小摆件', price: 45, desc: '放在窗台上，看着心情好。', cat: '兴趣用品' },
-      { name: '保温杯', price: 99, desc: '轻，盖子不漏。', cat: '日用品' },
-      { name: '明信片套装', price: 32, desc: '有几张挺适合寄出去。', cat: '兴趣用品' },
-      { name: '软底拖鞋', price: 59, desc: '在家穿，走路没声音。', cat: '服饰' }
-      ],
-    },
-
-    fav: {
-      '收藏': [
-      { title: '一个安静的角落', note: '这个地方看起来不错。', cat: '风景' },
-      { title: '一句话', note: '以后可以试试看。', cat: '文章' },
-      { title: '窗边的桌子', note: '光线很好，适合坐一下午。', cat: '图片' },
-      { title: '旧唱片封面', note: '这张图片挺有意思。', cat: '图片' },
-      { title: '一条路线', note: '天气好的时候去走一走。', cat: '兴趣' },
-      { title: '日落照片', note: '颜色很干净。', cat: '风景' },
-      { title: '关于睡眠的短文', note: '说得有道理，先存着。', cat: '文章' },
-      { title: '小店的菜单', note: '下次去点这个。', cat: '有趣' },
-      { title: '一张构图', note: '可以学着拍。', cat: '图片' },
-      { title: '一段话', note: '想留到以后再看。', cat: '特别' }
-      ],
-    },
-
     moments: {
       '日常': ['今天出门了一趟。', '刚处理完一些事情。', '休息了一会儿。', '发现了一件有趣的东西。', '今天准备早点休息。', '把桌子收拾了一下，舒服多了。', '煮了杯咖啡，比平时淡一点。', '窗外的风一直没停。'],
       '外出': ['去了一趟书店，待了很久。', '路上人不多，走得挺慢。', '在河边坐了一会儿。', '发现一家小店，改天再去。', '今天的云很好看。'],
@@ -288,31 +153,6 @@
       '兴趣': ['练了一会儿琴，手指有点疼。', '看完了那部老电影。', '拍了几张照片，只有一张能看。', '翻了半本书，停在同一个地方。', '试了一个新菜，勉强能吃。'],
       '休息': ['睡了个午觉，醒来有点恍惚。', '什么都不想做，就发了一会儿呆。', '今天早点睡。', '听了会儿歌，没干别的。'],
       '特别': ['今天遇到了一件很有意思的事。', '这个日子值得记一下。', '有些话没说出口，但记住了。', '今天的心情有点不一样。']
-    },
-
-    calls: {
-      '通话': [
-      { name: '妈妈', rel: '家人', type: 'in', dur: '4 分 12 秒' },
-      { name: '阿岚', rel: '朋友', type: 'out', dur: '1 分 06 秒' },
-      { name: '陈哥', rel: '同事', type: 'in', dur: '2 分 38 秒' },
-      { name: '快递', rel: '', type: 'missed', dur: '' },
-      { name: '小区物业', rel: '', type: 'in', dur: '48 秒' },
-      { name: '阿岚', rel: '朋友', type: 'missed', dur: '' },
-      { name: '书店', rel: '', type: 'out', dur: '32 秒' }
-      ],
-    },
-
-    files: {
-      '文件': [
-      { name: '读书笔记.txt', type: 'txt', size: '12 KB', cat: '文档', text: '1. 慢一点也没关系。\n2. 先把眼前的事做完。\n3. 记得抬头看看天。' },
-      { name: '旅行清单.md', type: 'md', size: '3 KB', cat: '文档', text: '证件、充电器、耳机、雨伞、那本书。\n回来的时候记得带一点当地的茶。' },
-      { name: '窗外的云.jpg', type: 'jpg', size: '1.8 MB', cat: '图片' },
-      { name: '旧照片.jpg', type: 'jpg', size: '2.4 MB', cat: '图片' },
-      { name: '方案_v3.pdf', type: 'pdf', size: '860 KB', cat: '文档' },
-      { name: '扫弦练习.m4a', type: 'm4a', size: '6.1 MB', cat: '其他' },
-      { name: '收据_12月.pdf', type: 'pdf', size: '96 KB', cat: '下载' },
-      { name: '临时备忘.txt', type: 'txt', size: '1 KB', cat: '临时', text: '牛奶、面包、鸡蛋。\n给阳台的花浇水。\n回一条消息。' }
-      ],
     },
 
     photos: {
@@ -381,39 +221,20 @@
     { path: 'import.语音', label: '聊天字卡 · 语音', kind: 'text' },
     { path: 'status.聊天状态', label: '顶部栏 · 聊天状态', kind: 'status' },
     { path: 'status.心情', label: '顶部栏 · 心情', kind: 'mood' },
-    { path: 'unsent.想对你说', label: '未发送消息 · 想对你说', kind: 'text' },
-    { path: 'unsent.没来得及发', label: '未发送消息 · 没来得及发', kind: 'text' },
-    { path: 'unsent.编辑中', label: '未发送消息 · 编辑中', kind: 'text' },
-    { path: 'unsent.临时写下', label: '未发送消息 · 临时写下', kind: 'text' },
-    { path: 'special.记录', label: '聊天 · 特别记录', kind: 'titleText' },
+    { path: 'unsent.想对你说', label: '草稿 · 想对你说', kind: 'text' },
+    { path: 'unsent.没来得及发', label: '草稿 · 没来得及发', kind: 'text' },
+    { path: 'unsent.编辑中', label: '草稿 · 编辑中', kind: 'text' },
     { path: 'search.日常', label: '浏览器 · 日常搜索', kind: 'text' },
     { path: 'search.兴趣', label: '浏览器 · 兴趣搜索', kind: 'text' },
     { path: 'search.好奇', label: '浏览器 · 好奇搜索', kind: 'text' },
     { path: 'search.生活', label: '浏览器 · 生活问题', kind: 'text' },
     { path: 'search.关于你', label: '浏览器 · 关于你', kind: 'text' },
-    { path: 'notes.日常记录', label: '备忘录 · 日常记录', kind: 'titleText' },
-    { path: 'notes.待办事项', label: '备忘录 · 待办事项', kind: 'titleText' },
-    { path: 'notes.临时备忘', label: '备忘录 · 临时备忘', kind: 'titleText' },
-    { path: 'notes.生活清单', label: '备忘录 · 生活清单', kind: 'titleText' },
-    { path: 'notes.特别记录', label: '备忘录 · 特别记录', kind: 'titleText' },
-    { path: 'notes.私人笔记', label: '备忘录 · 私人笔记', kind: 'titleText' },
-    { path: 'sched.工作', label: '日历 · 工作', kind: 'timeText' },
-    { path: 'sched.日常', label: '日历 · 日常', kind: 'timeText' },
-    { path: 'sched.休息', label: '日历 · 休息', kind: 'timeText' },
-    { path: 'sched.外出', label: '日历 · 外出', kind: 'timeText' },
-    { path: 'sched.个人', label: '日历 · 个人安排', kind: 'timeText' },
-    { path: 'sched.特别', label: '日历 · 特别事件', kind: 'timeText' },
-    { path: 'music.歌曲', label: '音乐 · 歌曲', kind: 'music' },
-    { path: 'shop.商品', label: '购物 · 商品', kind: 'shop' },
-    { path: 'fav.收藏', label: '收藏夹 · 收藏', kind: 'titleText' },
     { path: 'moments.日常', label: '动态 · 日常', kind: 'text' },
     { path: 'moments.外出', label: '动态 · 外出', kind: 'text' },
     { path: 'moments.工作', label: '动态 · 工作学习', kind: 'text' },
     { path: 'moments.兴趣', label: '动态 · 兴趣爱好', kind: 'text' },
     { path: 'moments.休息', label: '动态 · 休息娱乐', kind: 'text' },
     { path: 'moments.特别', label: '动态 · 特别事件', kind: 'text' },
-    { path: 'calls.通话', label: '电话 · 通话记录', kind: 'call' },
-    { path: 'files.文件', label: '文件 · 文件', kind: 'file' },
     { path: 'photos.日常', label: '相册 · 日常', kind: 'photo' },
     { path: 'photos.风景', label: '相册 · 风景', kind: 'photo' },
     { path: 'photos.食物', label: '相册 · 食物', kind: 'photo' },
@@ -449,20 +270,14 @@
     return String(path || '').indexOf('reply.') === 0 ? 'chat' : 'phone';
   };
 
-  /* 手机字卡按应用归类，用来在字卡库里分组 */
-  M.APP_ORDER = ['unsent', 'special', 'search', 'notes', 'sched', 'music', 'shop', 'fav', 'moments', 'calls', 'files', 'photos'];
+  /* 手机字卡按应用归类，用来在字卡库里分组。
+     只留查手机里真正会读字卡的应用：草稿 / 浏览器 / 动态 / 相册。
+     聊天、短信、通话、收藏、相机、天气都用真实数据，不吃字卡。 */
+  M.APP_ORDER = ['unsent', 'search', 'moments', 'photos'];
   M.APP_META = {
-    unsent: { label: '未发送' },
-    special: { label: '特别记录' },
+    unsent: { label: '草稿' },
     search: { label: '浏览器' },
-    notes: { label: '备忘录' },
-    sched: { label: '日历' },
-    music: { label: '音乐' },
-    shop: { label: '购物' },
-    fav: { label: '收藏夹' },
-    moments: { label: '最近动态' },
-    calls: { label: '电话' },
-    files: { label: '文件' },
+    moments: { label: '动态' },
     photos: { label: '相册' }
   };
   M.appOf = function (path) {
@@ -503,8 +318,11 @@
       imports: raw && Array.isArray(raw.imports) ? raw.imports : [],
       disabled: raw && raw.disabled && typeof raw.disabled === 'object' ? {
         cards: raw.disabled.cards && typeof raw.disabled.cards === 'object' ? raw.disabled.cards : {},
-        groups: raw.disabled.groups && typeof raw.disabled.groups === 'object' ? raw.disabled.groups : {}
-      } : { cards: {}, groups: {} }
+        groups: raw.disabled.groups && typeof raw.disabled.groups === 'object' ? raw.disabled.groups : {},
+        on: raw.disabled.on && typeof raw.disabled.on === 'object' ? raw.disabled.on : {}
+      } : { cards: {}, groups: {}, on: {} },
+      /* 分组名清单：字卡上的 group 字段之外再记一份，空分组也能存在 */
+      groups: raw && raw.groups && typeof raw.groups === 'object' && !Array.isArray(raw.groups) ? raw.groups : {}
     };
     /* 迁移：把旧版样例字卡从自行添加里清掉 */
     let dirty = false;
@@ -564,9 +382,9 @@
     return Array.isArray(d.text[path]) ? d.text[path] : [];
   };
 
-  /* ---------- 系统预设开关 ----------
-     只关闭系统预设；自行添加的字卡不受影响。
-     单张字卡用「分类路径::内容」作为稳定 key，分组直接用分类路径。 */
+  /* ---------- 字卡开关 ----------
+     单张字卡用「分类路径::内容」作为稳定 key，分组直接用分类路径。
+     整组关闭时单卡仍可例外启用（disabled.on 白名单）；预设与自行添加同规则。 */
   M.cardKey = function (path, it) {
     const t = typeof it === 'string' ? it : (it && (it.text || it.title || it.name || ''));
     return String(path || '') + '::' + String(t == null ? '' : t).trim();
@@ -575,7 +393,10 @@
     return !!(M.load(id).disabled.groups[path]);
   };
   M.isCardDisabled = function (id, path, it) {
-    return !!(M.load(id).disabled.cards[M.cardKey(path, it)]);
+    const d = M.load(id);
+    const key = M.cardKey(path, it);
+    if (d.disabled.groups[path]) return !d.disabled.on[key];
+    return !!d.disabled.cards[key];
   };
   M.setGroupDisabled = function (id, path, on) {
     const d = M.load(id);
@@ -583,32 +404,40 @@
     else delete d.disabled.groups[path];
     M.save(id);
   };
-  M.setCardDisabled = function (id, path, it, on) {
+  M.setCardDisabled = function (id, path, it, off) {
     const d = M.load(id);
     const key = M.cardKey(path, it);
-    if (on) d.disabled.cards[key] = 1;
-    else delete d.disabled.cards[key];
+    if (d.disabled.groups[path]) {
+      /* 整组关着：拨这张 = 例外启用 / 取消例外 */
+      if (off) delete d.disabled.on[key];
+      else d.disabled.on[key] = 1;
+    } else {
+      if (off) d.disabled.cards[key] = 1;
+      else delete d.disabled.cards[key];
+    }
     M.save(id);
   };
 
   M.pool = function (id, path) {
     const d = M.load(id);
     const groupOff = !!d.disabled.groups[path];
-    const base = groupOff ? null : M.builtin(path);
+    const usable = function (x) {
+      const key = M.cardKey(path, x);
+      return groupOff ? !!d.disabled.on[key] : !d.disabled.cards[key];
+    };
     const out = [];
-    if (base) {
-      base.forEach((x, i) => {
-        if (d.disabled.cards[M.cardKey(path, x)]) return;
-        if (x && typeof x === 'object') {
-          out.push(Object.assign({ id: path + '#b' + i, title: '', text: '', rare: 0 }, x, {
-            text: x.text || x.title || x.name || ''
-          }));
-        } else {
-          out.push({ id: path + '#b' + i, text: String(x), title: '', rare: 0 });
-        }
-      });
-    }
+    (M.builtin(path) || []).forEach((x, i) => {
+      if (!usable(x)) return;
+      if (x && typeof x === 'object') {
+        out.push(Object.assign({ id: path + '#b' + i, title: '', text: '', rare: 0 }, x, {
+          text: x.text || x.title || x.name || ''
+        }));
+      } else {
+        out.push({ id: path + '#b' + i, text: String(x), title: '', rare: 0 });
+      }
+    });
     M.imported(id, path).forEach((x, i) => {
+      if (!usable(x)) return;
       out.push(Object.assign({ id: x.id || path + '#i' + i, title: '', text: '', rare: 0 }, x, {
         text: x.text || x.title || x.name || ''
       }));
@@ -694,23 +523,13 @@
       const t = item.text || '';
       if (kind === 'status') return { text: String(item.text || item.title || '').trim().slice(0, 12), tone: item.tone || 'online', weight: typeof item.weight === 'number' ? item.weight : 5 };
       if (kind === 'mood') return { text: String(item.text || item.title || '').trim().slice(0, 8), emoji: item.emoji || '💬', group: item.group || '自定义' };
-      if (kind === 'titleText') return { title: item.title || (t.length > 14 ? t.slice(0, 14) : t), text: item.title ? t : (item.text || t) };
     }
     const raw = String(item.text || '').trim();
     if (!raw) return null;
     const parts = raw.split('|').map((s) => s.trim());
     if (kind === 'status') return { text: raw.slice(0, 12), tone: 'online', weight: 5 };
     if (kind === 'mood') return { text: raw.replace(/^\S+\s*/, '').slice(0, 8) || raw.slice(0, 8), emoji: (raw.match(/^\S+/) || ['💬'])[0], group: '自定义' };
-    if (kind === 'music') return { title: parts[0], artist: parts[1] || '未知歌手', note: parts[2] || '存着慢慢听。', cat: '收藏' };
-    if (kind === 'shop') return { name: parts[0], price: Number(String(parts[1] || '').replace(/[^\d.]/g, '')) || 0, desc: parts[2] || '', cat: '日用品' };
     if (kind === 'photo') return { name: parts[0], note: parts[1] || '' };
-    if (kind === 'call') return { name: parts[0], rel: parts[1] || '', type: 'in', dur: parts[2] || '' };
-    if (kind === 'file') return { name: parts[0], type: (parts[1] || 'txt').toLowerCase(), cat: '文档', size: parts[2] || '—', text: parts[3] || '' };
-    if (kind === 'timeText') {
-      const m = raw.match(/^(\d{1,2}[:：]\d{2})\s*(.*)$/);
-      return m ? { time: m[1].replace('：', ':'), text: m[2].trim() } : { time: '20:00', text: raw };
-    }
-    if (kind === 'titleText') return { title: raw.length > 14 ? raw.slice(0, 14) : raw, text: raw };
     return { text: raw };
   };
 
@@ -771,37 +590,21 @@
      ============================================================ */
   const REPLY_CATS = ['晚安', '早安', '吃饭', '累了', '想你', '天气', '照片', '工作', '闲聊', '感谢', '笑', '难过', '疑问', '清晨问候', '中午问候', '下午问候', '晚上问候', '深夜问候', '通用', '导入'];
 
-  /* 应用别名 → 素材路径前缀 */
+  /* 应用别名 → 素材路径前缀（只保留查手机里还在读字卡的应用） */
   const APP_ALIAS = {
     chat: 'reply', reply: 'reply', 聊天: 'reply', 聊天回复: 'reply', 回复: 'reply',
     status: 'status', 状态: 'status', 聊天状态: 'status',
     mood: 'status', 心情: 'status', 心情状态: 'status', emotion: 'status',
-    unsent: 'unsent', 未发送: 'unsent', 未发送消息: 'unsent',
-    special: 'special', 特别记录: 'special',
-    search: 'search', 浏览器: 'search', 搜索: 'search', browser: 'search',
-    notes: 'notes', 备忘录: 'notes', note: 'notes', memo: 'notes',
-    sched: 'sched', 日历: 'sched', 日程: 'sched', schedule: 'sched', calendar: 'sched',
-    music: 'music', 音乐: 'music',
-    shop: 'shop', 购物: 'shop', shopping: 'shop',
-    fav: 'fav', 收藏夹: 'fav', favorites: 'fav', favorite: 'fav',
+    unsent: 'unsent', 未发送: 'unsent', 未发送消息: 'unsent', 草稿: 'unsent',
+    search: 'search', 浏览器: 'search', 搜索: 'search', browser: 'search', 搜索记录: 'search',
     moments: 'moments', 动态: 'moments', 最近动态: 'moments', moment: 'moments',
-    calls: 'calls', 电话: 'calls', call: 'calls',
-    files: 'files', 文件: 'files', file: 'files',
     photos: 'photos', 相册: 'photos', photo: 'photos', album: 'photos'
   };
 
   const PHONE_FALLBACK = {
     unsent: 'unsent.想对你说',
-    special: 'special.记录',
     search: 'search.日常',
-    notes: 'notes.日常记录',
-    sched: 'sched.日常',
-    music: 'music.歌曲',
-    shop: 'shop.商品',
-    fav: 'fav.收藏',
     moments: 'moments.日常',
-    calls: 'calls.通话',
-    files: 'files.文件',
     photos: 'photos.日常'
   };
 
@@ -832,10 +635,7 @@
       return exact ? exact.path : PHONE_FALLBACK[base];
     }
     /* 没有应用提示：先看唯一分类，再退回聊天导入 */
-    const unique = {
-      '歌曲': 'music.歌曲', '商品': 'shop.商品', '通话记录': 'calls.通话', '通话': 'calls.通话',
-      '文件': 'files.文件', '未发送': 'unsent.想对你说', '特别记录': 'special.记录'
-    };
+    const unique = { '未发送': 'unsent.想对你说', '草稿': 'unsent.想对你说' };
     const u = Object.keys(unique).find((k) => name === k || name.indexOf(k) >= 0);
     if (u) return unique[u];
     const rc = REPLY_CATS.find((x) => name === x || name.indexOf(x) >= 0);
@@ -854,41 +654,36 @@
     return '';
   }
 
-  function objCard(raw, base, cat) {
+  function objCard(raw, base, cat, groupHint) {
     const text = firstStr(raw, ['text', 'content', 'quote', 'sentence', 'word', 'body', 'value', 'name', 'title', 'desc', 'description']);
     if (!text) return null;
+    const hint = String(groupHint || '').trim();
     const path = catFor(base, cat);
     const meta = M.PATHS.find((p) => p.path === path) || { kind: 'text' };
     if (meta.kind === 'status') {
       return { path, item: { text: text.slice(0, 12), tone: firstStr(raw, ['tone', 'state']) || 'online', weight: Number(raw.weight) || 5 } };
     }
     if (meta.kind === 'mood') {
-      return { path, item: { text: text.slice(0, 8), emoji: firstStr(raw, ['emoji', 'icon']) || '💬', group: firstStr(raw, ['group', 'moodGroup']) || '自定义' } };
-    }
-    if (meta.kind === 'music') {
-      return { path, item: { title: text, artist: firstStr(raw, ['artist', 'singer', 'author']) || '未知歌手', note: firstStr(raw, ['note', 'desc']) || '', cat: firstStr(raw, ['musicCat']) || '收藏' } };
-    }
-    if (meta.kind === 'shop') {
-      return { path, item: { name: text, price: Number(raw.price) || 0, desc: firstStr(raw, ['desc', 'note']) || '', cat: firstStr(raw, ['goodsCat']) || '日用品' } };
-    }
-    if (meta.kind === 'call') {
-      return { path, item: { name: text, rel: firstStr(raw, ['rel', 'relation']) || '', type: firstStr(raw, ['callType']) || 'in', dur: firstStr(raw, ['dur', 'duration']) || '' } };
-    }
-    if (meta.kind === 'file') {
-      return { path, item: { name: text, type: (firstStr(raw, ['fileType']) || 'txt').toLowerCase(), size: firstStr(raw, ['size']) || '—', cat: firstStr(raw, ['fileCat']) || '文档' } };
+      return { path, item: { text: text.slice(0, 8), emoji: firstStr(raw, ['emoji', 'icon']) || '💬', group: firstStr(raw, ['group', 'moodGroup']) || hint || '自定义' } };
     }
     if (meta.kind === 'photo') return { path, item: { name: text, note: firstStr(raw, ['note', 'desc']) || '' } };
-    if (meta.kind === 'timeText') {
-      const m = text.match(/^(\d{1,2}[:：]\d{2})\s*(.*)$/);
-      return { path, item: { time: m ? m[1].replace('：', ':') : '20:00', text: m ? m[2].trim() : text } };
+    /* 未知格式里的表情包 / 图片卡：带上图片地址，别只留一个名字 */
+    const mSrc = mediaCardSrc(raw);
+    if (mSrc && (path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image)) {
+      const g = firstStr(raw, ['group', 'category', 'deck', 'tag']) || hint;
+      const mi = { text: text.slice(0, 60), media: path.split('.')[1], src: mSrc };
+      if (g) mi.group = g;
+      return { path, item: mi };
     }
-    if (meta.kind === 'titleText') {
-      const title = firstStr(raw, ['title', 'name']);
-      return { path, item: title && title !== text ? { title, text } : { text } };
-    }
-    const group = firstStr(raw, ['group', 'category', 'deck', 'tag']);
+    const group = firstStr(raw, ['group', 'category', 'deck', 'tag']) || hint;
     return { path, item: group ? { text, group } : { text } };
   }
+
+  /* 结构性字段名：这些 key 下面是卡池而不是分组，不能当分组名 */
+  const NON_GROUP_KEYS = ['cards', 'items', 'list', 'data', 'text', 'content', 'quote', 'replies',
+    'words', 'sentences', 'emojis', 'emotions', 'stickers', 'sticker', 'images', 'image',
+    'voices', 'voice', 'pokes', 'poke', 'kaomoji', 'emoji', 'groups', 'status', 'moods',
+    'notes', 'files', 'photos', 'songs', 'calls', 'moments'];
 
   function walkCards(node, ctx, out) {
     if (node == null) return;
@@ -899,8 +694,8 @@
         const path = catFor(base, ctx.catHint || (base === 'status' ? ctx.key : ''));
         const meta = M.PATHS.find((p) => p.path === path) || { kind: 'text' };
         if (meta.kind === 'status') out.push({ path, item: { text: s.slice(0, 12), tone: 'online', weight: 5 } });
-        else if (meta.kind === 'mood') out.push({ path, item: { text: s.replace(/^\S+\s*/, '').slice(0, 8) || s.slice(0, 8), emoji: (s.match(/^\S+/) || ['💬'])[0], group: '自定义' } });
-        else out.push({ path, item: { text: s } });
+        else if (meta.kind === 'mood') out.push({ path, item: { text: s.replace(/^\S+\s*/, '').slice(0, 8) || s.slice(0, 8), emoji: (s.match(/^\S+/) || ['💬'])[0], group: ctx.groupHint || '自定义' } });
+        else out.push({ path, item: ctx.groupHint ? { text: s, group: ctx.groupHint } : { text: s } });
       }
       return;
     }
@@ -916,8 +711,22 @@
       (typeof node.name === 'string' && !Array.isArray(node.cards) && !Array.isArray(node.list) && !Array.isArray(node.items)) ||
       (typeof node.title === 'string' && !Array.isArray(node.cards) && !Array.isArray(node.list) && !Array.isArray(node.items));
     if (looksCard) {
-      const got = objCard(node, base, cat);
+      const got = objCard(node, base, cat, ctx.groupHint);
       if (got) out.push(got);
+      return;
+    }
+
+    /* 分组容器：{ name/group: 组名, cards|items|list: [...] } → 组名记成分组，不再丢 */
+    const subCards = Array.isArray(node.cards) ? node.cards : (Array.isArray(node.items) ? node.items : (Array.isArray(node.list) ? node.list : null));
+    if (subCards) {
+      const gname = firstStr(node, ['name', 'title', 'group', 'category', 'deckName']);
+      const cctx = {
+        baseHint: base || ctx.baseHint,
+        catHint: cat || gname || ctx.catHint,
+        groupHint: gname || ctx.groupHint,
+        key: ctx.key
+      };
+      subCards.forEach((c) => walkCards(c, cctx, out));
       return;
     }
 
@@ -929,10 +738,16 @@
       const next = {
         baseHint: kb || ctx.baseHint,
         catHint: keyIsStatus || keyIsMood ? key : (Array.isArray(val) ? key : ctx.catHint),
+        groupHint: ctx.groupHint,
         key
       };
       if (keyIsMood) next.catHint = '心情';
       if (keyIsStatus) next.catHint = '聊天状态';
+      /* 「分组名 → 卡数组」的对象：key 就是分组 */
+      if (Array.isArray(val) && !kb && !keyIsStatus && !keyIsMood &&
+        NON_GROUP_KEYS.indexOf(key.toLowerCase()) < 0 && key.length <= 24) {
+        next.groupHint = key;
+      }
       walkCards(val, next, out);
     });
   }
@@ -947,7 +762,7 @@
     return '';
   }
 
-  /* 外部字卡的七个分类：主字卡 / 颜文字 / emoji / 表情包 / 拍一拍 / 图片 / 语音 */
+  /* 外部字卡的分类：主字卡 / 颜文字 / emoji / 表情包 / 拍一拍 / 图片 / 语音 */
   const IMPORT_PATHS = {
     main: 'import.主字卡',
     kaomoji: 'import.颜文字',
@@ -992,13 +807,38 @@
     return fallback;
   }
 
+  /* 原始卡里的图片地址：data: 与 http(s) 图链都认；确认导入时 data: 才转存 IndexedDB */
+  function mediaCardSrc(x) {
+    const IMG_URL = /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp)(\?\S*)?$/i;
+    const pick = (v) => {
+      if (typeof v !== 'string') return '';
+      const s = v.trim();
+      if (/^data:image\//i.test(s)) return s;
+      return IMG_URL.test(s) ? s : '';
+    };
+    if (typeof x === 'string') return pick(x);
+    if (x && typeof x === 'object') {
+      const keys = ['url', 'src', 'image', 'img', 'data', 'base64', 'link'];
+      for (let i = 0; i < keys.length; i++) {
+        const s = pick(x[keys[i]]);
+        if (s) return s;
+      }
+    }
+    return '';
+  }
+
   function pushMedia(out, x, group, path, fallback) {
     const name = mediaCardName(x, fallback);
-    if (!name) return;
-    out.push({
-      path,
-      item: { text: name.slice(0, 60), group: String(group == null ? '' : group).trim(), media: path.split('.')[1] }
-    });
+    const src = mediaCardSrc(x);
+    if (!name && !src) return;
+    const item = {
+      text: String(name || fallback || '图片').slice(0, 60),
+      group: String(group == null ? '' : group).trim(),
+      media: path.split('.')[1]
+    };
+    /* src 只暂存在预览结果里，确认导入时才把 data: 转存 IndexedDB，localStorage 不进大图 */
+    if (src) item.src = src;
+    out.push({ path, item });
   }
 
   function pushStatus(out, text, kind) {
@@ -1023,6 +863,8 @@
       text: { path: IMPORT_PATHS.main, label: '文字' },
       sync: { path: IMPORT_PATHS.main, label: '同步' },
       reach: { path: IMPORT_PATHS.main, label: '互动' },
+      recall: { path: IMPORT_PATHS.main, label: '撤回' },
+      withdraw: { path: IMPORT_PATHS.main, label: '撤回' },
       kaomoji: { path: IMPORT_PATHS.kaomoji, label: '颜文字' },
       emoji: { path: IMPORT_PATHS.emoji, label: 'emoji' },
       poke: { path: IMPORT_PATHS.poke, label: '拍一拍' },
@@ -1055,7 +897,7 @@
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
     const keys = Object.keys(obj);
     return keys.length > 0 && keys.every((k) => obj[k] == null || Array.isArray(obj[k])) &&
-      keys.some((k) => ['text', 'kaomoji', 'emoji', 'sticker', 'voice', 'poke'].indexOf(k) >= 0);
+      keys.some((k) => ['text', 'kaomoji', 'emoji', 'sticker', 'voice', 'poke', 'recall', 'withdraw'].indexOf(k) >= 0);
   }
 
   function extractGroups(out, groups, source) {
@@ -1215,7 +1057,7 @@
     if (data == null) return null;
     const out = extractKnownFormat(data);
     if (!out.length) {
-      const ctx = { baseHint: '', catHint: '', key: '' };
+      const ctx = { baseHint: '', catHint: '', groupHint: '', key: '' };
       walkCards(data, ctx, out);
     }
 
@@ -1348,6 +1190,117 @@
     d.text[path].push(Object.assign({ id: U.uid('m'), at: Date.now() }, item));
     M.save(id);
     M.invalidate();
+  };
+
+  /* 截字：把一条现成消息的文字收进「主字卡」。
+     返回 added / dup / empty，聊天与撤回弹层共用。 */
+  M.snipText = function (id, text, group) {
+    const t = String(text == null ? '' : text).trim();
+    if (!t) return 'empty';
+    const d = M.load(id);
+    const dup = (d.text['import.主字卡'] || []).some(function (x) {
+      return String(x && (x.text || x.title || x.name) || '').trim() === t;
+    });
+    if (dup) return 'dup';
+    M.addText(id, 'import.主字卡', { text: t, group: group == null ? '截字' : String(group) });
+    return 'added';
+  };
+
+  /* 批量导入：整个列表只 save / invalidate 一次，避免逐条全量序列化卡住 */
+  M.addTextBatch = function (id, items) {
+    const d = M.load(id);
+    let n = 0;
+    (items || []).forEach((x) => {
+      if (!x || !x.path || !x.item) return;
+      if (!d.text[x.path]) d.text[x.path] = [];
+      d.text[x.path].push(Object.assign({ id: U.uid('m'), at: Date.now() }, x.item));
+      n++;
+    });
+    if (n) { M.save(id); M.invalidate(); }
+    return n;
+  };
+
+  /* ---------- 分组管理 ----------
+     分组就是字卡上的 group 字段；groups[path] 另存一份组名清单，
+     让还没放字卡的空分组也能存在，改名 / 删除时连卡一起处理。 */
+  M.groupList = function (id, path) {
+    const d = M.load(id);
+    const reg = d.groups[path];
+    const out = Array.isArray(reg) ? reg.map((g) => String(g || '').trim()).filter(Boolean) : [];
+    (Array.isArray(d.text[path]) ? d.text[path] : []).forEach((x) => {
+      const g = x && typeof x === 'object' && x.group ? String(x.group).trim() : '';
+      if (g && out.indexOf(g) < 0) out.push(g);
+    });
+    return out;
+  };
+  M.addGroup = function (id, path, name) {
+    const d = M.load(id);
+    const n = String(name == null ? '' : name).trim().slice(0, 24);
+    if (!n) return false;
+    if (!Array.isArray(d.groups[path])) d.groups[path] = [];
+    if (d.groups[path].indexOf(n) >= 0) return false;
+    if ((d.text[path] || []).some((x) => x && typeof x === 'object' && x.group === n)) return false;
+    d.groups[path].push(n);
+    M.save(id);
+    return true;
+  };
+  M.renameGroup = function (id, path, oldN, newN) {
+    const d = M.load(id);
+    const o = String(oldN == null ? '' : oldN).trim();
+    const n = String(newN == null ? '' : newN).trim().slice(0, 24);
+    if (!o || !n || o === n) return false;
+    if (!Array.isArray(d.groups[path])) d.groups[path] = [];
+    if (d.groups[path].indexOf(n) >= 0) return false;
+    const i = d.groups[path].indexOf(o);
+    if (i >= 0) d.groups[path][i] = n;
+    (d.text[path] || []).forEach((x) => { if (x && typeof x === 'object' && x.group === o) x.group = n; });
+    M.save(id);
+    M.invalidate();
+    return true;
+  };
+  M.dropGroup = function (id, path, name) {
+    const d = M.load(id);
+    const n = String(name == null ? '' : name).trim();
+    if (!n) return 0;
+    if (Array.isArray(d.groups[path])) d.groups[path] = d.groups[path].filter((g) => g !== n);
+    let moved = 0;
+    (d.text[path] || []).forEach((x) => { if (x && typeof x === 'object' && x.group === n) { delete x.group; moved++; } });
+    M.save(id);
+    M.invalidate();
+    return moved;
+  };
+
+  /* ---------- 批量选中 / 移动 / 删除 ----------
+     选中键 = path + '::' + （字卡 id，没有 id 就用 t:文本），跨页勾选不串。 */
+  function batchKey(x) {
+    if (x && typeof x === 'object' && x.id) return String(x.id);
+    return 't:' + String(x && (x.text || x.title || x.name) || '').trim();
+  }
+  M.batchKey = batchKey;
+  M.moveCards = function (id, path, sel, group) {
+    const d = M.load(id);
+    let n = 0;
+    (d.text[path] || []).forEach((x) => {
+      if (!sel[path + '::' + batchKey(x)]) return;
+      if (group) x.group = group;
+      else delete x.group;
+      n++;
+    });
+    if (n) { M.save(id); M.invalidate(); }
+    return n;
+  };
+  M.removeCards = function (id, path, sel) {
+    const d = M.load(id);
+    const arr = d.text[path];
+    if (!Array.isArray(arr)) return 0;
+    const kept = arr.filter((x) => !sel[path + '::' + batchKey(x)]);
+    const n = arr.length - kept.length;
+    if (!n) return 0;
+    if (kept.length) d.text[path] = kept;
+    else delete d.text[path];
+    M.save(id);
+    M.invalidate();
+    return n;
   };
 
   M.removeText = function (id, path, entryId, text) {

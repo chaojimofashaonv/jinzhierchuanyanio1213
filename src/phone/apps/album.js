@@ -46,7 +46,7 @@
       return { title: '相册', sub: all.length + ' 张照片', right: '<button class="app-action" type="button" data-album-card>字卡 +1</button>', body: '<div class="album-grid">' + cards + '</div>' };
     },
 
-    bind(ctx, root, rerender) {
+    bind(ctx, root, rerender, d) {
       root.querySelectorAll('[data-album]').forEach((b) => b.addEventListener('click', () => {
         ctx.album = b.dataset.album;
         rerender();
@@ -61,6 +61,16 @@
       const wrap = root.closest('.app-wrap') || root.parentElement || root;
       const add = wrap.querySelector('[data-album-card]');
       if (add) add.addEventListener('click', () => addCardPhoto(PD.get(), rerender));
+
+      if (ctx.view === 'photo') {
+        const p = photosAll(PD.get()).find((x) => x.id === ctx.photo);
+        const fwd = root.querySelector('[data-photo-forward]');
+        if (fwd) fwd.addEventListener('click', () => forwardPhoto(p));
+        const mine = root.querySelector('[data-photo-mine]');
+        if (mine) mine.addEventListener('click', () => saveToMyAlbum(p));
+        const file = root.querySelector('[data-photo-file]');
+        if (file) file.addEventListener('click', () => savePhotoFile(p));
+      }
     }
   });
 
@@ -92,11 +102,84 @@
     rerender();
   }
 
+  /* 相册里的这张图到底存的是引用还是内联 dataURL，统一取出来 */
+  async function photoRaw(p) {
+    const ref = String((p && (p.ref || p.src)) || '');
+    if (!ref) return '';
+    const M = Y.store && Y.store.media;
+    if (ref.indexOf('mref:') === 0 && M && M.getRaw) {
+      try { return await M.getRaw(M.nameFrom(ref)) || ''; } catch (e) { return ''; }
+    }
+    return ref;
+  }
+  /* 不重复存字节：dataURL 放进媒体库换成 mref，原来的引用原样复用 */
+  async function photoRef(p) {
+    const raw = String((p && (p.ref || p.src)) || '');
+    if (!raw) return '';
+    if (raw.indexOf('mref:') === 0 || !/^data:/.test(raw)) return raw;
+    const M = Y.store && Y.store.media;
+    try { if (M && M.put) return await M.put('ph-' + U.uid('x'), raw) || raw; } catch (e) {}
+    return raw;
+  }
+
+  /* 转发给我：以 TA 的身份把这张图发进聊天，我在聊天里长按就能存 */
+  async function forwardPhoto(p) {
+    if (!p) return;
+    const ref = await photoRef(p);
+    if (!ref) { U.toast('这张图还没准备好，稍等一下'); return; }
+    Y.chat.push({
+      from: 'ta', kind: 'pic', img: ref,
+      text: p.name && p.name !== '一张照片' ? p.name : '这张发给你', fav: false, taFav: 0
+    });
+    U.toast('已发到聊天 · 在聊天里能存进你的相册');
+  }
+
+  /* 存进我自己的相册：写桌面相册（yanio.glass.home.v1），顶层靠 storage 事件同步 */
+  async function saveToMyAlbum(p) {
+    if (!p) return;
+    const ref = await photoRef(p);
+    if (!ref) { U.toast('这张图还没准备好，稍等一下'); return; }
+    const home = H.home();
+    if (!Array.isArray(home.photos)) home.photos = [];
+    const dup = home.photos.some((x) => x && (x.src === ref || x.ref === ref));
+    if (dup) { U.toast('你的相册里已经有这张了'); return; }
+    home.photos.unshift({
+      id: U.uid('p'), src: ref,
+      cap: p.name && p.name !== '一张照片' ? p.name : '从 TA 手机存的',
+      cat: '', at: Date.now()
+    });
+    if (!H.saveHome(home)) { U.toast('空间不够，没存成功'); return; }
+    U.toast('已存进你的桌面相册');
+  }
+
+  /* 点击保存：把图片真身下载到本机 */
+  async function savePhotoFile(p) {
+    if (!p) return;
+    const raw = await photoRaw(p);
+    if (!raw) { U.toast('这张图还没准备好，稍等一下'); return; }
+    const name = String(p.name || '照片').replace(/[\\/:*?"<>|]/g, '').slice(0, 24) || '照片';
+    const ext = raw.slice(0, 30).indexOf('svg') >= 0 ? 'svg' : (raw.slice(0, 22).indexOf('png') >= 0 ? 'png' : 'jpg');
+    try {
+      const a = document.createElement('a');
+      a.href = raw;
+      a.download = name + '.' + ext;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      U.toast('已开始保存图片');
+    } catch (e) { U.toast('这个浏览器不让直接下载'); }
+  }
+
   function photoViewer(p) {
     return '<div class="viewer">' +
       '<button class="viewer-close" type="button" data-photo-close aria-label="关闭">×</button>' +
       '<div class="viewer-stage">' + photoArt(p) + '</div>' +
       '<div class="viewer-bar"><b>' + esc(p.name || '一张照片') + '</b><span>' + esc(p.note || '') + '</span><time>' + U.dateLabel(p.at, true) + ' · ' + esc(p.album || '') + '</time></div>' +
+      '<div class="viewer-acts">' +
+        '<button type="button" data-photo-forward>转发给我</button>' +
+        '<button type="button" data-photo-mine>存进我的相册</button>' +
+        '<button type="button" data-photo-file>保存图片</button>' +
+      '</div>' +
       '</div>';
   }
 })();

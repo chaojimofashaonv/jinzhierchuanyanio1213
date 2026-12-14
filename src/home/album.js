@@ -94,13 +94,12 @@
           '</div>';
       }
       if(mode === 'links'){
-        const opts = '<option value="">未分类</option>' + cats().map(function(c){
-          return '<option value="' + esc(c) + '"' + (filter === c ? ' selected' : '') + '>' + esc(c) + '</option>';
-        }).join('');
+        const cur = filter === ALL || filter === NONE ? '' : filter;
         return '<div class="rp-card album-box">' +
           '<div class="rp-top"><span class="rp-name">批量链接导入</span><span class="rp-badge">http(s) / data:image</span></div>' +
           '<div class="rp-fields">' +
-            '<select class="id-input" id="a-linkcat">' + opts + '</select>' +
+            '<button class="id-input dd-btn" type="button" id="a-linkcat" data-v="' + esc(cur) + '">' +
+              esc(cur || '未分类') + '</button>' +
             '<textarea class="id-input" id="a-urls" rows="4" spellcheck="false" placeholder="https://example.com/a.jpg&#10;https://example.com/b.png"></textarea>' +
             '<div class="add-row"><span class="rp-hint add-note">每行一个图片链接。</span>' +
             '<button class="id-btn" type="button" id="a-doimport">开始导入</button></div>' +
@@ -189,16 +188,30 @@
         if(e.key === 'Enter'){ e.preventDefault(); const b = $('#a-addcat', el); if(b) b.click(); }
       });
 
+      const linkcat = $('#a-linkcat', el);
+      if(linkcat) linkcat.addEventListener('click', function(){
+        const items = [{ value: '', label: '未分类' }].concat(cats().map(function(c){
+          return { value: c, label: c };
+        }));
+        H.dropPick({ anchor: linkcat, items: items, current: linkcat.dataset.v || '' }).then(function(v){
+          if(v === null) return;
+          linkcat.dataset.v = v;
+          linkcat.textContent = v || '未分类';
+        });
+      });
+
       el.querySelectorAll('[data-delcat]').forEach(function(b){
         b.addEventListener('click', function(){
           const name = b.dataset.delcat;
-          if(!confirm('删除分类「' + name + '」？照片会回到未分类。')) return;
-          H.S.photoCats = cats().filter(function(c){ return c !== name; });
-          H.S.photos.forEach(function(p){ if(catOf(p) === name) delete p.cat; });
-          save();
-          if(filter === name) filter = ALL;
-          draw();
-          H.toast('已删除分类');
+          H.confirm('删除分类', '删除分类「' + name + '」？照片会回到未分类。').then(function(ok){
+            if(!ok) return;
+            H.S.photoCats = cats().filter(function(c){ return c !== name; });
+            H.S.photos.forEach(function(p){ if(catOf(p) === name) delete p.cat; });
+            save();
+            if(filter === name) filter = ALL;
+            draw();
+            H.toast('已删除分类');
+          });
         });
       });
 
@@ -208,7 +221,7 @@
         const sel = $('#a-linkcat', el);
         const urls = parseLinks(ta ? ta.value : '');
         if(!urls.length){ H.toast('没有识别到图片链接'); return; }
-        const cat = sel ? sel.value : '';
+        const cat = sel ? (sel.dataset.v || '') : '';
         const seen = {};
         H.S.photos.forEach(function(p){ if(p && p.src) seen[p.src] = 1; });
         let added = 0;
@@ -278,9 +291,7 @@
       const p = H.S.photos.find(function(x){ return x.id === id; });
       if(!p) return;
       const isVideo = p.kind === 'video';
-      const opts = '<option value="">未分类</option>' + cats().map(function(c){
-        return '<option value="' + esc(c) + '"' + (catOf(p) === c ? ' selected' : '') + '>' + esc(c) + '</option>';
-      }).join('');
+      let cur = catOf(p);
       el.innerHTML = '<div class="rp-sec rp-page pg-album">' +
         '<button class="text-back" id="v-back"><svg viewBox="0 0 24 24"><use href="#i-chev"/></svg>相册</button>' +
         '<div class="viewer">' +
@@ -300,7 +311,7 @@
               '<button class="id-btn" type="button" data-vc="3:4">竖版</button>' +
               '<button class="id-btn" type="button" data-vc="16:9">横版</button>' +
             '</div>') +
-          '<div class="viewer-tools"><select class="id-input" id="v-cat">' + opts + '</select>' +
+          '<div class="viewer-tools"><button class="id-input" type="button" id="v-cat">' + esc(cur || '未分类') + '</button>' +
           '<button class="id-btn danger" id="v-del" type="button">删除照片</button></div></div>' +
         '</div>';
       $('#v-back', el).addEventListener('click', draw);
@@ -312,23 +323,33 @@
         derivePhoto(p, b.dataset.vf || '', b.dataset.vc || '');
       });
       const sel = $('#v-cat', el);
-      if(sel) sel.addEventListener('change', function(){
-        if(sel.value) p.cat = sel.value; else delete p.cat;
-        save();
-        H.toast(sel.value ? '已移到「' + sel.value + '」' : '已移到未分类');
+      if(sel) sel.addEventListener('click', function(){
+        const items = [{ value: '', label: '未分类' }].concat(cats().map(function(c){
+          return { value: c, label: c };
+        }));
+        H.dropPick({ anchor: sel, items: items, current: cur }).then(function(v){
+          if(v === null) return;
+          if(v) p.cat = v; else delete p.cat;
+          sel.textContent = v || '未分类';
+          cur = v;
+          save();
+          H.toast(v ? '已移到「' + v + '」' : '已移到未分类');
+        });
       });
       const del = $('#v-del', el);
       if(del) del.addEventListener('click', function(){
-        if(!confirm('删除这张照片？')) return;
-        H.S.photos = H.S.photos.filter(function(x){ return x.id !== p.id; });
-        save();
-        /* 相机大图存在 IndexedDB，删照片时一起清掉 */
-        try {
-          const M = window.Y && window.Y.store && window.Y.store.media;
-          if(M && M.isRef(p.src) && M.remove) M.remove(M.nameFrom(p.src));
-        } catch(e){}
-        draw();
-        H.toast('已删除照片');
+        H.confirm('删除照片', '删除这张照片？').then(function(ok){
+          if(!ok) return;
+          H.S.photos = H.S.photos.filter(function(x){ return x.id !== p.id; });
+          save();
+          /* 相机大图存在 IndexedDB，删照片时一起清掉 */
+          try {
+            const M = window.Y && window.Y.store && window.Y.store.media;
+            if(M && M.isRef(p.src) && M.remove) M.remove(M.nameFrom(p.src));
+          } catch(e){}
+          draw();
+          H.toast('已删除照片');
+        });
       });
     }
 

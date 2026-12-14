@@ -1,29 +1,8 @@
 /* ============================================================
    yanio · 桌面控制中心
-   从顶栏中间的小横条向下拉（或在顶部下滑）打开；
+   在桌面顶部下滑打开；
    8 格只做入口，点开后的功能页沿用桌面【设置】那套纸卡排版。
    ============================================================ */
-
-/* 下拉把手：顶栏正中的一枚小横条，点一下也能开 */
-.ctrl-hint{
-  position:absolute;left:50%;top:calc(6px + var(--safe-t));z-index:8;
-  transform:translateX(-50%);
-  width:74px;height:30px;border-radius:999px;
-  display:grid;place-items:center;
-  background:transparent;
-  touch-action:none;
-  transition:background .18s ease;
-}
-.ctrl-hint i{
-  display:block;width:26px;height:3px;border-radius:2px;
-  background:rgba(38,36,31,.24);
-  transition:width .18s ease,background .18s ease;
-}
-@media (hover:hover){
-  .ctrl-hint:hover{background:rgba(255,255,255,.5)}
-  .ctrl-hint:hover i{width:34px;background:rgba(38,36,31,.4)}
-}
-.ctrl-hint:active i{width:34px;background:rgba(38,36,31,.55)}
 
 /* ---------------- 整层 ---------------- */
 .ctrl-layer{
@@ -34,9 +13,8 @@
 .ctrl-layer[hidden]{display:none!important}
 .ctrl-scrim{
   position:absolute;inset:0;
-  background:rgba(34,32,27,.2);
-  -webkit-backdrop-filter:blur(7px) saturate(.96);
-  backdrop-filter:blur(7px) saturate(.96);
+  /* 只压暗、不做毛玻璃：虚化会把桌面图标糊成一片灰，看着脏 */
+  background:rgba(18,18,20,.16);
   opacity:0;transition:opacity .26s ease;
 }
 .ctrl-layer.on .ctrl-scrim{opacity:1}
@@ -47,24 +25,22 @@
   margin:0 8px;
   padding:calc(13px + var(--safe-t)) 14px 14px;
   border-radius:0 0 30px 30px;
-  color:var(--ink);
-  background:
-    radial-gradient(120% 80% at 24% -10%, #ffffff 0%, rgba(255,255,255,0) 62%),
-    linear-gradient(180deg, rgba(250,249,246,.96) 0%, rgba(242,240,235,.93) 100%);
-  border:1px solid rgba(255,255,255,.7);
+  /* 不透明中性白，不做背景虚化：半透 + blur 会把底下的图标糊成灰块，显得脏 */
+  color:var(--dc-ink,var(--ink));
+  background:linear-gradient(180deg,#ffffff 0%,#f8f8f7 100%);
+  border:1px solid rgba(255,255,255,.8);
   border-top:0;
   box-shadow:
-    0 26px 50px -30px rgba(28,26,22,.5),
+    0 26px 50px -30px rgba(20,20,22,.4),
     inset 0 1px 0 rgba(255,255,255,.95);
-  -webkit-backdrop-filter:blur(26px) saturate(1.12);
-  backdrop-filter:blur(26px) saturate(1.12);
   transform:translateY(-104%);
   transition:transform .34s cubic-bezier(.22,.9,.28,1);
 }
+.home.has-glass-tint .ctrl{background:var(--decor-solid,var(--decor-card))}
 .ctrl-layer.on .ctrl{transform:none}
 .ctrl-grip{
   width:38px;height:4px;border-radius:3px;
-  margin:0 auto 11px;background:rgba(38,36,31,.16);
+  margin:0 auto 11px;background:var(--dc-ink-dim,rgba(38,36,31,.16));
 }
 .ctrl-head{display:flex;align-items:flex-start;gap:10px}
 .ctrl-head-tx{flex:1;min-width:0}
@@ -74,18 +50,18 @@
 }
 .ctrl-head-tx span{
   display:block;margin-top:3px;
-  font-size:9px;letter-spacing:.08em;color:var(--ink-3);
+  font-size:9px;letter-spacing:.08em;color:var(--dc-ink-dim,var(--ink-3));
 }
 .ctrl-done{
   flex:none;height:28px;padding:0 13px;border-radius:999px;
   font-size:10.5px;font-weight:600;letter-spacing:.04em;
-  color:var(--ink-2);
-  background:rgba(255,255,255,.72);
-  border:1px solid rgba(38,36,31,.09);
+  color:var(--dc-ink-mid,var(--ink-2));
+  background:rgba(255,255,255,.42);
+  border:1px solid rgba(255,255,255,.55);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.95);
   transition:background .16s ease,transform .12s ease;
 }
-.ctrl-done:active{transform:scale(.95);background:#fff}
+.ctrl-done:active{transform:scale(.95)}
 
 /* ---------------- 八格 ---------------- */
 .ctrl-grid{
@@ -100,65 +76,62 @@
   padding:9px 8px 8px;
   border-radius:16px;
   text-align:left;
-  background:linear-gradient(160deg, rgba(255,255,255,.82), rgba(248,246,241,.6));
-  border:1px solid rgba(255,255,255,.82);
+  background:linear-gradient(165deg, rgba(255,255,255,.96), rgba(251,251,250,.8));
+  border:1px solid rgba(255,255,255,.9);
   box-shadow:
-    0 10px 22px -20px rgba(40,36,28,.55),
-    inset 0 1px 0 rgba(255,255,255,.98);
+    0 10px 22px -18px rgba(30,30,32,.34),
+    inset 0 1px 0 rgba(255,255,255,1);
   transition:transform .14s ease, background .18s ease, box-shadow .18s ease;
+}
+.home.has-glass-tint .ctrl-tile{
+  background:
+    linear-gradient(165deg, rgba(255,255,255,.34), rgba(255,255,255,.08)),
+    var(--decor-card);
 }
 .ctrl-tile:active{transform:scale(.955)}
 @media (hover:hover){
   .ctrl-tile:hover{
-    background:linear-gradient(160deg,#ffffff,rgba(250,248,243,.86));
+    background:linear-gradient(165deg,#ffffff,rgba(250,250,249,.86));
     box-shadow:
-      0 14px 26px -20px rgba(40,36,28,.6),
+      0 14px 26px -18px rgba(30,30,32,.4),
       inset 0 1px 0 rgba(255,255,255,1);
+  }
+  .home.has-glass-tint .ctrl-tile:hover{
+    background:
+      linear-gradient(165deg, rgba(255,255,255,.5), rgba(255,255,255,.18)),
+      var(--decor-card);
   }
 }
 .ct-ic{
   width:27px;height:27px;border-radius:9px;
   display:grid;place-items:center;
-  color:#3a3781;
-  background:rgba(38,36,31,.055);
+  color:var(--dc-ink-mid,var(--ink-2));
+  background:rgba(255,255,255,.42);
+  border:1px solid rgba(255,255,255,.5);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95);
 }
 .ct-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.ctrl-tile[data-ctrl="sound"] .ct-ic{color:#8a6a5e}
-.ctrl-tile[data-ctrl="ring"]  .ct-ic{color:#b47383}
-.ctrl-tile[data-ctrl="keep"]  .ct-ic{color:#5f7f6c}
-.ctrl-tile[data-ctrl="notify"] .ct-ic{color:#5c6f8a}
-.ctrl-tile[data-ctrl="voice"] .ct-ic{color:#7a5c7e}
-.ctrl-tile[data-ctrl="decor"] .ct-ic{color:#8a6f45}
-.ctrl-tile[data-ctrl="lock"]  .ct-ic{color:#566066}
-.ctrl-tile[data-ctrl="diag"]  .ct-ic{color:#6d6a60}
 
 .ct-tx{display:block;width:100%;margin-top:auto;padding-top:7px}
 .ct-tx b{
   display:block;font-size:10.5px;font-weight:650;letter-spacing:.01em;
-  color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  color:var(--dc-ink,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .ct-tx em{
   display:block;margin-top:2px;
   font-style:normal;font-size:8.5px;letter-spacing:.01em;
-  color:var(--ink-3);line-height:1.35;
+  color:var(--dc-ink-dim,var(--ink-3));line-height:1.35;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.ct-led{
-  position:absolute;top:9px;right:9px;
-  width:5px;height:5px;border-radius:50%;
-  background:rgba(38,36,31,.16);
-  transition:background .2s ease,box-shadow .2s ease;
-}
-.ct-led.on{background:#7ea88a;box-shadow:0 0 0 3px rgba(126,168,138,.16)}
 
 .ctrl-foot{
   margin-top:11px;
   display:flex;align-items:center;justify-content:center;gap:6px;
-  font-size:8.5px;letter-spacing:.08em;color:var(--ink-3);
+  font-size:8.5px;letter-spacing:.08em;color:var(--dc-ink-dim,var(--ink-3));
 }
 .ctrl-dot{
   width:4px;height:4px;border-radius:50%;
-  background:rgba(38,36,31,.3);
+  background:var(--dc-ink-dim,rgba(38,36,31,.3));
   animation:ctrlBlink 3s ease-in-out infinite;
 }
 @keyframes ctrlBlink{0%,100%{opacity:.28}50%{opacity:.9}}
@@ -170,21 +143,25 @@
   display:flex;align-items:center;gap:10px;
   padding:10px 12px;border-radius:17px;
   text-align:left;
-  background:rgba(34,33,29,.92);
-  color:#f6f3ec;
-  border:1px solid rgba(255,255,255,.14);
-  box-shadow:0 18px 34px -22px rgba(0,0,0,.7);
+  background:rgba(251,250,246,.94);
+  color:var(--ink,#26241f);
+  border:1px solid rgba(38,36,31,.09);
+  box-shadow:0 18px 34px -22px rgba(20,24,30,.35);
   -webkit-backdrop-filter:blur(18px) saturate(1.1);
   backdrop-filter:blur(18px) saturate(1.1);
   transform:translateY(-140%);
   transition:transform .34s cubic-bezier(.22,.9,.28,1);
 }
 .ctrl-banner.on{transform:none}
+/* hidden 是给「收起后」兜底的：display:flex 会盖掉 UA 的 [hidden]；
+   非 .on 状态一律不可点，防止位移残留吃掉底下顶栏的点击 */
+.ctrl-banner[hidden]{display:none}
+.ctrl-banner:not(.on){pointer-events:none}
 .cb-ic{
   flex:none;width:29px;height:29px;border-radius:9px;
   display:grid;place-items:center;
-  background:rgba(255,255,255,.12);
-  color:#f6f3ec;
+  background:rgba(38,36,31,.06);
+  color:var(--ink,#26241f);
 }
 .cb-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .cb-tx{flex:1;min-width:0}
@@ -266,22 +243,21 @@ body.night{background:#141413}
   width:min(320px,100%);
   padding:20px 19px 15px;
   border-radius:22px;
-  color:var(--ink);
-  background:
-    radial-gradient(120% 90% at 24% -10%,#ffffff,rgba(255,255,255,0) 62%),
-    linear-gradient(180deg,#fffefa,#f4f2ec);
+  color:var(--dc-ink,var(--ink));
+  background:linear-gradient(180deg,#ffffff,#fafaf9);
   border:1px solid rgba(255,255,255,.8);
   box-shadow:0 30px 60px -30px rgba(30,26,20,.5),inset 0 1px 0 #fff;
   transform:translateY(10px) scale(.97);
   opacity:0;transition:transform .24s cubic-bezier(.22,.9,.28,1),opacity .2s ease;
 }
 .ctrl-ask.on .ctrl-ask-card{transform:none;opacity:1}
+.home.has-glass-tint .ctrl-ask-card{background:var(--decor-card)}
 .ctrl-ask-card b{
   display:block;font-family:var(--serif);
   font-size:16px;font-weight:600;letter-spacing:.12em;
 }
 .ctrl-ask-card p{
-  margin:9px 0 16px;font-size:11.5px;line-height:1.85;color:var(--ink-2);
+  margin:9px 0 16px;font-size:11.5px;line-height:1.85;color:var(--dc-ink-mid,var(--ink-2));
 }
 .ctrl-ask-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .ctrl-ask-acts button{
@@ -291,8 +267,8 @@ body.night{background:#141413}
   transition:transform .14s ease,background .16s ease;
 }
 .ctrl-ask-acts button.ghost{
-  background:rgba(255,255,255,.7);color:var(--ink-2);
-  border:1px solid rgba(38,36,31,.09);font-weight:500;
+  background:rgba(255,255,255,.42);color:var(--dc-ink-mid,var(--ink-2));
+  border:1px solid rgba(255,255,255,.45);font-weight:500;
 }
 .ctrl-ask-acts button:active{transform:scale(.96)}
 

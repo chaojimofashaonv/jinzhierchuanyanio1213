@@ -14,23 +14,20 @@
     if (H.contact) return H.contact();
     return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
   }
-  function firstChar(s) {
-    const a = Array.from(String(s || '').trim());
-    return a.length ? a[0] : '·';
-  }
 
-  /* ---------------- 表情：和聊天页同一套来源 ---------------- */
-  const EMOJI_BUILTIN = [
-    { name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
-    { name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
-    { name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
-    { name: '颜文字', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
+  /* ---------------- 表情：和聊天页同一套来源与分类 ----------------
+     左侧只放 颜文字 / emoji / 表情包 / 图片 四类，字卡库的分组在右侧做小标题 */
+  const EMOJI_CATS = [
+    { key: 'kao', name: '颜文字', kind: 'text', path: 'import.颜文字' },
+    { key: 'emoji', name: 'emoji', kind: 'emoji', path: 'import.emoji' },
+    { key: 'sticker', name: '表情包', kind: 'sticker', path: 'import.表情包' },
+    { key: 'image', name: '图片', kind: 'image', path: 'import.图片' }
   ];
-  const EMOJI_PATHS = [
-    { path: 'import.表情包', label: '表情包', kind: 'sticker' },
-    { path: 'import.emoji', label: 'emoji', kind: 'emoji' },
-    { path: 'import.颜文字', label: '颜文字', kind: 'text' },
-    { path: 'import.图片', label: '图片', kind: 'image' }
+  const EMOJI_BUILTIN = [
+    { cat: 'emoji', name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
+    { cat: 'emoji', name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
+    { cat: 'emoji', name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
+    { cat: 'kao', name: '常用', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
   ];
 
   /* ---------------- 会话 ---------------- */
@@ -115,9 +112,14 @@
 
   function cfg() {
     try {
-      if (window.Y && window.Y.reply) return window.Y.reply.load();
+      if (window.Y && window.Y.reply) {
+        const c = window.Y.reply.load();
+        /* 分开设置时读短信渠道自己的整套 */
+        if (window.Y.reply.cfgFor) return window.Y.reply.cfgFor('sms', c);
+        return c;
+      }
     } catch (e) {}
-    return { pace: { min: 2, max: 10, bubbles: 3 } };
+    return { pace: { min: 1, max: 40, bubbles: 2 } };
   }
   function span(a, b) {
     a = Number(a) || 0;
@@ -194,6 +196,12 @@
         firstInGroup: firstInGroup, tail: tail
       };
       const isNew = fresh && i === part.length - 1 ? ' new' : '';
+      /* 小标写真实按键人：from:them 是我用梦角手机发的→标我的昵称；
+         from:me 是梦角偷用我手机发的→标梦角昵称（同一个被用账号的另一方） */
+      const viaMark = (m) => m.viaPhone
+        ? '<div class="sms-via ' + (m.from === 'me' ? 'me' : 'them') + '">由 ' +
+          esc(m.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户')) + ' 发送</div>'
+        : '';
       /* 已加载区间的第一行带一个时间，翻到顶部也知道这些是哪会儿的 */
       if (r.showTime || i === 0) {
         html += '<div class="sms-time">' +
@@ -214,6 +222,7 @@
           '<div class="sms-bubble sms-media ' + (r.mine ? 'me' : 'them') + '">' +
             (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : '<span class="sms-media-ph">图片</span>') +
           '</div></div>';
+        html += viaMark(r.m);
         return;
       }
       /* 聊天转过来的语音：保留原生语音条，而不是压成一段文字 */
@@ -226,6 +235,7 @@
             '<span class="sms-voice-ic" aria-hidden="true">▶</span>' +
             '<span class="sms-voice-dur">0:' + dur + '</span>' +
           '</div></div>';
+        html += viaMark(r.m);
         return;
       }
       /* 文字里认出网址：文字照旧，下面补一张可点的链接卡；整条只发了网址就只留卡片 */
@@ -246,6 +256,7 @@
           '</div>' +
         '</div>';
       }
+      html += viaMark(r.m);
     });
     /* iMessage 在最后一条发出的消息下方标「已送达」 */
     const last = part[part.length - 1];
@@ -256,9 +267,26 @@
       '<span>给' + esc(a.c.name) + '发第一条短信吧。</span>' +
       '</div>');
     if (toBottom) {
-      a.log.scrollTop = a.log.scrollHeight;
+      /* 图片 / GIF 是异步解码的：刚渲染完时高度还没撑开，滚底落在旧高度上。
+         记下"我们落下的位置"，图片加载完若用户没动过滚动条就再补一次。 */
+      const stick = function () {
+        if (!a.log.isConnected) return;
+        a.log.scrollTop = a.log.scrollHeight;
+        a.stickTop = a.log.scrollTop;
+      };
+      stick();
       requestAnimationFrame(function () {
-        if (a.log.isConnected && toBottom) a.log.scrollTop = a.log.scrollHeight;
+        if (a.log.isConnected && toBottom) stick();
+      });
+      a.stick = true;
+      Array.prototype.forEach.call(a.log.querySelectorAll('img'), function (im) {
+        if (im.complete || im.dataset.smsStick) return;
+        im.dataset.smsStick = '1';
+        im.addEventListener('load', function () {
+          if (!a.log.isConnected || !a.stick) return;
+          if (Math.abs(a.log.scrollTop - a.stickTop) > 8) return; /* 用户上翻过，不抢视野 */
+          stick();
+        });
       });
       a.forceBottom = false;
     }
@@ -298,15 +326,22 @@
     }, i === 0 ? 280 : 650 + Math.random() * 700);
   }
 
+  /* 已读不回（短信同款）：上一轮没回，这一轮必回 */
+  let smsLastSilent = false;
   function replyTo(text, thread) {
     const conf = cfg();
-    const wait = Math.max(700, Math.min(7000, span(conf.pace.min, conf.pace.max) * 1000));
+    const rn = conf.rn || { on: true, pct: 0 };
+    const silent = rn.on && !smsLastSilent && Math.random() * 100 < (rn.pct || 0);
+    smsLastSilent = silent;
+    if (silent) return;
+    const pace = (window.Y && window.Y.reply && window.Y.reply.paceFor) ? window.Y.reply.paceFor('sms', conf) : conf.pace;
+    const wait = Math.max(700, span(pace.min, pace.max) * 1000);
     showTyping(true);
     setTimeout(function () {
       showTyping(false);
       const t = thread || (active && active.thread);
       if (!t) return;
-      const maxB = Math.max(1, Math.min(3, Number(conf.pace.bubbles) || 3));
+      const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
       for (let i = 0; i < n; i++) {
@@ -328,9 +363,7 @@
     if (titleEl) {
       titleEl.innerHTML =
         '<span class="sms-nav">' +
-          '<span class="sms-nav-ava">' + esc(firstChar(c.name)) + '</span>' +
           '<span class="sms-nav-name">' + esc(c.name) + '</span>' +
-          '<span class="sms-nav-chev"><svg viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5"/></svg></span>' +
         '</span>';
     }
 
@@ -376,79 +409,133 @@
     const seTitle = $('#se-title', el);
     const seCount = $('#se-count', el);
     const plus = $('#sms-plus', el);
-    let emojiPacks = [];
+    let emojiCats = [];
+    let emojiFlat = [];
     let emojiActive = 0;
 
     function syncSend() { send.disabled = !input.value.trim(); }
 
-    /* 和聊天页「表情包」同源：内置包 + 字卡库导入的表情包/emoji/颜文字/图片 */
-    function buildEmojiPacks() {
-      const list = [];
-      const map = {};
-      const order = [];
-      function add(name, items) {
-        name = String(name || '表情包').trim() || '表情包';
-        if (!map[name]) { map[name] = []; order.push(name); }
-        const bag = map[name];
-        (items || []).forEach(function (it) {
-          if (!it || (!it.text && !it.src)) return;
-          const key = (it.src || '') + '|' + (it.text || '');
-          if (bag.some(function (x) { return (x.src || '') + '|' + (x.text || '') === key; })) return;
-          bag.push(it);
-        });
+    /* 和聊天页「表情」同源：四类分类 + 字卡库导入的表情包/emoji/颜文字/图片 */
+    function buildEmojiCats() {
+      const cats = EMOJI_CATS.map(function (c) {
+        return { key: c.key, name: c.name, kind: c.kind, groups: [], count: 0 };
+      });
+      const byKey = {};
+      cats.forEach(function (c) { byKey[c.key] = c; });
+
+      function add(cat, group, item) {
+        if (!cat || !item || (!item.text && !item.src)) return;
+        const name = String(group || '').trim() || '未分组';
+        let bag = null;
+        for (let i = 0; i < cat.groups.length; i++) {
+          if (cat.groups[i].name === name) { bag = cat.groups[i]; break; }
+        }
+        if (!bag) { bag = { name: name, items: [] }; cat.groups.push(bag); }
+        const key = (item.src || '') + '|' + (item.text || '');
+        if (bag.items.some(function (x) { return (x.src || '') + '|' + (x.text || '') === key; })) return;
+        bag.items.push(item);
+        cat.count++;
       }
+
       const c = contact();
       const M = window.Y && window.Y.materials;
       if (M && M.pool) {
         try { if (M.invalidate) M.invalidate(); } catch (e) {}
-        EMOJI_PATHS.forEach(function (p) {
+        EMOJI_CATS.forEach(function (cat) {
           let cards = [];
-          try { cards = M.pool(c.id, p.path) || []; } catch (e) { cards = []; }
+          try { cards = M.pool(c.id, cat.path) || []; } catch (e) { cards = []; }
           cards.forEach(function (card) {
             if (!card) return;
             const text = String(card.text || card.title || card.name || '').trim();
             const src = String(card.src || '').trim();
             if (!text && !src) return;
-            const group = String(card.group || '').trim() || p.label;
-            add(group, [{ kind: src ? 'image' : p.kind, src: src, text: text || (src ? '表情包' : '') }]);
+            add(byKey[cat.key], card.group, {
+              kind: src ? 'image' : cat.kind,
+              src: src,
+              text: text || (src ? '表情包' : '')
+            });
           });
         });
       }
       EMOJI_BUILTIN.forEach(function (pack) {
-        add(pack.name, pack.items.map(function (t) {
-          return { kind: pack.kind === 'text' ? 'text' : 'emoji', text: t };
-        }));
+        pack.items.forEach(function (t) {
+          add(byKey[pack.cat], pack.name, {
+            kind: pack.kind === 'text' ? 'text' : 'emoji',
+            text: t
+          });
+        });
       });
-      order.forEach(function (name) { list.push({ name: name, items: map[name] }); });
-      return list;
+      return cats;
+    }
+
+    function emojiEmpty(key) {
+      if (key === 'sticker') {
+        return '<div class="se-empty"><b>还没有表情包</b><span>去桌面「字卡库 → 自行添加字卡」，选「表情包」上传图片，这里就会出现。</span></div>';
+      }
+      if (key === 'image') {
+        return '<div class="se-empty"><b>还没有图片</b><span>在字卡库「图片」分类里加的字卡，会出现在这里。</span></div>';
+      }
+      if (key === 'kao') {
+        return '<div class="se-empty"><b>还没有颜文字</b><span>在字卡库「颜文字」分类里加一张，就会出现在这里。</span></div>';
+      }
+      return '<div class="se-empty"><b>还没有 emoji</b><span>在字卡库「emoji」分类里加一个 emoji，就会出现在这里。</span></div>';
+    }
+
+    /* 默认打开 emoji 分类；没有 emoji 时退回第一个有内容的分类 */
+    function emojiDefaultCat() {
+      for (let i = 0; i < emojiCats.length; i++) {
+        if (emojiCats[i].key === 'emoji' && emojiCats[i].count) return i;
+      }
+      for (let i = 0; i < emojiCats.length; i++) {
+        if (emojiCats[i].count) return i;
+      }
+      return 0;
     }
 
     function drawEmoji() {
-      const pack = emojiPacks[emojiActive];
-      packsEl.innerHTML = emojiPacks.map(function (p, i) {
+      const cat = emojiCats[emojiActive];
+      packsEl.innerHTML = emojiCats.map(function (c, i) {
         return '<button type="button" class="se-pack' + (i === emojiActive ? ' on' : '') + '" data-pack="' + i + '">' +
-          '<b>' + esc(p.name) + '</b><span>' + p.items.length + '</span></button>';
+          '<b>' + esc(c.name) + '</b><span>' + c.count + '</span></button>';
       }).join('');
-      if (!pack) {
+
+      emojiFlat = [];
+      if (!cat) {
         seTitle.textContent = '表情';
         seCount.textContent = '';
         gridEl.innerHTML = '<div class="se-empty"><b>还没有表情</b><span>去桌面「字卡库」上传表情包，这里就会显示。</span></div>';
         return;
       }
-      seTitle.textContent = pack.name;
-      seCount.textContent = pack.items.length + ' 张';
-      gridEl.innerHTML = pack.items.map(function (it, i) {
-        let inner = '';
-        if (it.src) {
-          const src = emojiSrc(it.src);
-          inner = '<img' + (src ? ' src="' + esc(src) + '"' : ' data-ref="' + esc(it.src) + '"') + ' alt="" loading="lazy">';
-        } else {
-          const txt = String(it.text || '');
-          const cls = it.kind === 'text' ? ' kao' : (txt.length > 2 && !/^\p{Extended_Pictographic}/u.test(txt) ? ' small' : '');
-          inner = '<span class="se-txt' + cls + '">' + esc(txt) + '</span>';
+      seTitle.textContent = cat.name;
+      seCount.textContent = cat.count + ' 张';
+      if (!cat.count) {
+        gridEl.innerHTML = emojiEmpty(cat.key);
+        return;
+      }
+
+      const groups = cat.groups.filter(function (g) { return g.items.length; });
+      const showGroup = groups.length > 1;
+      let html = '';
+      groups.forEach(function (g) {
+        if (showGroup) {
+          html += '<div class="se-gtitle"><b>' + esc(g.name) + '</b><span>' + g.items.length + '</span></div>';
         }
-        return '<button type="button" class="se-item" data-i="' + i + '" aria-label="发送表情">' + inner + '</button>';
-      }).join('');
+        g.items.forEach(function (it) {
+          const i = emojiFlat.length;
+          emojiFlat.push(it);
+          let inner = '';
+          if (it.src) {
+            const src = emojiSrc(it.src);
+            inner = '<img' + (src ? ' src="' + esc(src) + '"' : ' data-ref="' + esc(it.src) + '"') + ' alt="" loading="lazy">';
+          } else {
+            const txt = String(it.text || '');
+            const cls = it.kind === 'text' ? ' kao' : (txt.length > 2 && !/^\p{Extended_Pictographic}/u.test(txt) ? ' small' : '');
+            inner = '<span class="se-txt' + cls + '">' + esc(txt) + '</span>';
+          }
+          html += '<button type="button" class="se-item" data-i="' + i + '" aria-label="发送表情">' + inner + '</button>';
+        });
+      });
+      gridEl.innerHTML = html;
       resolveEmojiImages(gridEl);
       gridEl.scrollTop = 0;
     }
@@ -474,20 +561,23 @@
       });
     }
 
+    function hideEmoji() {
+      sheet.hidden = true;
+      plus.classList.remove('open');
+      plus.setAttribute('aria-expanded', 'false');
+    }
+
     function openEmoji(on) {
-      sheet.hidden = !on;
-      plus.classList.toggle('open', on);
-      plus.setAttribute('aria-expanded', on ? 'true' : 'false');
-      if (on) {
-        input.blur();
-        emojiPacks = buildEmojiPacks();
-        emojiActive = 0;
-        drawEmoji();
-        if (active) active.forceBottom = true;
-        requestAnimationFrame(paintActive);
-      } else {
-        input.focus();
-      }
+      if (!on) { hideEmoji(); input.focus(); return; }
+      sheet.hidden = false;
+      plus.classList.add('open');
+      plus.setAttribute('aria-expanded', 'true');
+      input.blur();
+      emojiCats = buildEmojiCats();
+      emojiActive = emojiDefaultCat();
+      drawEmoji();
+      if (active) active.forceBottom = true;
+      requestAnimationFrame(paintActive);
     }
 
     function sendEmoji(item) {
@@ -602,7 +692,10 @@
     /* 滚到顶：下一帧补一页更早的短信，不动当前视野 */
     let moreTimer = 0;
     log.addEventListener('scroll', function () {
-      if (moreTimer || !active || active.log !== log) return;
+      if (!active || active.log !== log) return;
+      /* 用户主动上翻离开底部后，别再让异步加载的图片把视野拽回去 */
+      if (active.stick && log.scrollHeight - log.scrollTop - log.clientHeight > 160) active.stick = false;
+      if (moreTimer) return;
       if (Date.now() - (active && active.openedAt || 0) < 500) return;
       if (log.scrollTop > 150) return;
       moreTimer = setTimeout(function () {
@@ -633,9 +726,14 @@
     gridEl.addEventListener('click', function (e) {
       const b = e.target.closest('.se-item');
       if (!b) return;
-      const pack = emojiPacks[emojiActive];
-      const item = pack && pack.items[Number(b.dataset.i)];
+      const item = emojiFlat[Number(b.dataset.i)];
       if (item) sendEmoji(item);
+    });
+    /* 点到表情面板外面（消息区、输入框、空白）就收起；不抢输入焦点 */
+    el.addEventListener('pointerdown', function (e) {
+      if (sheet.hidden) return;
+      if (sheet.contains(e.target) || plus.contains(e.target)) return;
+      hideEmoji();
     });
 
     form.addEventListener('submit', function (e) {

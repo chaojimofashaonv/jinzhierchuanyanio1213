@@ -8,11 +8,15 @@
   var KEY = 'yanio.chat.style.v1';
   var CHAT_KEY = 'yanio.chat.v1';
   var NAMES_KEY = 'yanio.chat.names.v2';
+  /* 预览容器里跑的是同一个聊天页（?preview=1）。它只读聊天数据，不跑回复与定时写入；
+     设置页每次保存后主动刷新这些 iframe，同源 storage 事件也会让它们自己跟上。 */
+  var PREVIEW = !!window.YANIO_PREVIEW;
+  var liveFrames = [];
   var D = {
     peer: '联系人', me: '用户', bg: '', fit: 'cover',
     bgList: [], bgIdx: -1,
     peerAvatar: '', meAvatar: '',
-    avatarShape: 'rounded',
+    avatarShape: 'rounded', avaGlow: true, avaSize: 40,
     fontFile: '',
     bgX: 50, bgY: 50, bgScale: 100,
     barsFull: false, headOp: 92, inputOp: 92,
@@ -22,30 +26,51 @@
     outBg: 'rgba(240,236,226,.94)', outInk: '#26241f',
     radius: 18, fontSize: 15,
     bubbleAlpha: 100, bubblePad: 18, metaInk: '',
-    fontFamily: '', fontCss: '', bubbleCss: ''
+    fontFamily: '', fontCss: '', bubbleCss: '',
+    layout: 'inline', groupMin: 5, timeline: true, tlStyle: 'pill', timeFmt: 'hm', msgGap: 19
   };
   var fontCache = {};
-  var PRESETS = [
-    { id: 'glass', name: '玻璃', inBg: 'rgba(255,255,255,.9)', inInk: '#26241f', outBg: 'rgba(240,236,226,.94)', outInk: '#26241f' },
-    { id: 'mist', name: '雾蓝', inBg: 'rgba(214,234,255,.94)', inInk: '#13243c', outBg: '#7fb2ff', outInk: '#081a30' },
-    { id: 'deep', name: '深海', inBg: 'rgba(40,60,94,.94)', inInk: '#eaf2ff', outBg: '#3f6fae', outInk: '#ffffff' },
-    { id: 'pink', name: '樱粉', inBg: 'rgba(255,255,255,.95)', inInk: '#33262b', outBg: '#f6c6d8', outInk: '#4a2230' }
+  /* 气泡 CSS 的类名映射表：必须在顶部先初始化，
+     因为下面 var st = load() 后立刻会 applyCustomCss()。 */
+  var BC_OUT = [
+    'message-sent', 'message-me', 'message-mine', 'chat-me', 'msg-me', 'msg-sent', 'sent',
+    'mine', 'me', 'left', 'my-bubble', 'bubble-mine', 'bubble-self', 'self', 'myself', 'sender',
+    'bubble-left', 'msg-left', 'message-left', 'chat-left'
+  ];
+  var BC_IN = [
+    'message-received', 'received', 'message-you', 'message-friend', 'chat-you', 'chat-friend',
+    'msg-you', 'msg-recv', 'msg-incoming', 'incoming', 'friend', 'other', 'right', 'you',
+    'bubble-other', 'partner-bubble', 'them', 'recipient', 'guest', 'receiver',
+    'bubble-right', 'msg-right', 'message-right', 'chat-right'
+  ];
+  var BC_SH = [
+    'chat-bubble', 'message-bubble', 'msg-bubble', 'text-bubble', 'word-bubble', 'chat-text', 'bubble'
   ];
   var st = load();
   applyReceipts();
   applyCustomCss();
 
   /* 桌面【设置 → 形象】改的是同一份昵称 / 头像：嵌在桌面 iframe 里时，
-     父页写入 localStorage 会在本页触发 storage，收起来也能即时换掉。 */
+     父页写入 localStorage 会在本页触发 storage，收起来也能即时换掉。
+     外观键变化时把壁纸 / 气泡 / 栏位 / 自定义 CSS 也一起重刷，预览 iframe 靠这条路径跟随。 */
   window.addEventListener('storage', function(e){
     if(!e || (e.key !== KEY && e.key !== CHAT_KEY)) return;
     st = load();
     applyNames();
     applyAvatars();
+    if(e.key === KEY){
+      applyBg();
+      applyBubbles();
+      applyBars();
+      applyCustomCss();
+      syncBubbleUI();
+    }
     applyReceipts();
+    applyLayout();
   });
 
   function $(id){ return document.getElementById(id); }
+  var esc = (window.Y && window.Y.util && window.Y.util.esc) || function(s){ return String(s == null ? '' : s); };
   function num(v, def, min, max){
     var n = Number(v);
     if(!isFinite(n)) return def;
@@ -81,10 +106,19 @@
     out.bg = '';
     out.bgIdx = num(out.bgIdx, out.bgList.length ? 0 : -1, -1, Math.max(-1, out.bgList.length - 1));
     out.fontFile = typeof out.fontFile === 'string' ? out.fontFile : '';
-    out.avatarShape = out.avatarShape === 'circle' ? 'circle' : 'rounded';
+    out.avatarShape = out.avatarShape === 'circle' ? 'circle' : out.avatarShape === 'square' ? 'square' : 'rounded';
+    out.avaGlow = out.avaGlow !== false;
+    out.avaSize = num(out.avaSize, 40, 28, 56);
     out.fontFamily = typeof out.fontFamily === 'string' ? out.fontFamily.slice(0, 60) : '';
     out.fontCss = typeof out.fontCss === 'string' ? out.fontCss.slice(0, 4000) : '';
-    out.bubbleCss = typeof out.bubbleCss === 'string' ? out.bubbleCss.slice(0, 4000) : '';
+    out.bubbleCss = typeof out.bubbleCss === 'string' ? out.bubbleCss.slice(0, 8000) : '';
+    /* 布局 / 时间轴：老数据没有这些字段时全部取默认值 */
+    out.layout = out.layout === 'stack' ? 'stack' : 'inline';
+    out.groupMin = num(out.groupMin, 5, 0, 60);
+    out.timeline = out.timeline !== false;
+    out.tlStyle = ['pill', 'plain', 'line'].indexOf(out.tlStyle) >= 0 ? out.tlStyle : 'pill';
+    out.timeFmt = out.timeFmt === 'hms' ? 'hms' : 'hm';
+    out.msgGap = num(out.msgGap, 19, 8, 34);
     /* 头像只收本机生成的小图 dataURL；别的手写值一律当没设置，避免把页面撑坏 */
     ['peerAvatar', 'meAvatar'].forEach(function(k){
       if(typeof out[k] !== 'string' || !/^data:image\//i.test(out[k]) || out[k].length > 1600000) out[k] = '';
@@ -111,6 +145,7 @@
       try { cur = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e) { cur = {}; }
       for(var k in st) cur[k] = st[k];
       localStorage.setItem(KEY, JSON.stringify(cur));
+      if(!PREVIEW) setTimeout(refreshLive, 0);
       return true;
     }
     catch(e) { return false; }
@@ -200,10 +235,22 @@
     var pr = $('csAvaPeerRm'), mr = $('csAvaMeRm');
     if(pr) pr.hidden = !pa;
     if(mr) mr.hidden = !ma;
-    document.body.classList.toggle('ava-round', st.avatarShape === 'circle');
+    var shape = st.avatarShape === 'circle' || st.avatarShape === 'square' ? st.avatarShape : 'rounded';
+    document.body.classList.toggle('ava-round', shape === 'circle');
+    document.body.classList.toggle('ava-square', shape === 'square');
+    document.body.classList.toggle('ava-glow-off', st.avaGlow === false);
+    setVar('--cs-ava-size', num(st.avaSize, 40, 28, 56) + 'px');
     document.querySelectorAll('#csAvaShape [data-shape]').forEach(function(b){
-      b.classList.toggle('on', b.dataset.shape === st.avatarShape);
+      b.classList.toggle('on', b.dataset.shape === shape);
     });
+    var glowSw = $('csAvaGlowSw');
+    if(glowSw) glowSw.classList.toggle('on', st.avaGlow !== false);
+    var glowRow = $('csAvaGlow');
+    if(glowRow) glowRow.setAttribute('aria-checked', st.avaGlow !== false ? 'true' : 'false');
+    var sz = $('csAvaSize');
+    var size = num(st.avaSize, 40, 28, 56);
+    if(sz && document.activeElement !== sz) sz.value = size;
+    setText('csAvaSizeVal', size + 'px');
   }
   function commitAvatar(which, data){
     var k = avaKey(which), old = st[k];
@@ -219,7 +266,7 @@
   }
   function readAvatar(file, which){
     if(!file || !/^image\//.test(file.type)) return;
-    if(file.size > 12 * 1024 * 1024){ alert('图片太大，换一张 12MB 以内的吧'); return; }
+    if(file.size > 12 * 1024 * 1024){ window.Y.util.toast('图片太大，换一张 12MB 以内的吧'); return; }
     var reader = new FileReader();
     reader.onload = function(){
       var img = new Image();
@@ -229,9 +276,9 @@
           var data = encodeImg(img, tries[i][0], tries[i][1], true);
           if(data && commitAvatar(which, data)) return;
         }
-        alert('这张图处理后还是太大，本地放不下，换一张小一点的吧');
+        window.Y.util.toast('这张图处理后还是太大，本地放不下，换一张小一点的吧');
       };
-      img.onerror = function(){ alert('这张图片读不出来，换一张试试'); };
+      img.onerror = function(){ window.Y.util.toast('这张图片读不出来，换一张试试'); };
       img.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
@@ -398,8 +445,11 @@
     var input = full ? 0 : num(st.inputOp, 92, 0, 100) / 100;
     /* 整条颜色都拼好再交给 CSS：部分 WebView 不认 color 里的 var() 透明通道 */
     setVar('--cs-head-bg', 'rgba(246,246,245,' + head + ')');
+    setVar('--cs-head-bg-n', 'rgba(16,17,21,' + head + ')');
     setVar('--cs-input-bg', 'rgba(246,246,245,' + input + ')');
     setVar('--cs-input-bg-mid', 'rgba(246,246,245,' + (input * 0.42).toFixed(3) + ')');
+    setVar('--cs-input-bg-n', 'rgba(11,13,16,' + input + ')');
+    setVar('--cs-input-bg-mid-n', 'rgba(11,13,16,' + (input * 0.42).toFixed(3) + ')');
     var app = $('app');
     if(app) app.classList.toggle('bars-clear', full || head === 0);
     var h = $('csHeadOp'), i = $('csInputOp');
@@ -435,6 +485,91 @@
     if(sw) sw.classList.toggle('on', on);
     var row = $('csReceipts');
     if(row) row.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+
+  /* ---------------- 消息布局 / 时间轴 ----------------
+     这里只负责把存储值同步到控件，并把重排交给 core.js：
+     body 上的 layout-stack / no-timeline / tl-* 与 --msg-gap 都由 core 统一写。 */
+  function applyLayout(){
+    var gap = num(st.msgGap, 19, 8, 34);
+    document.body.classList.toggle('layout-stack', st.layout === 'stack');
+    document.body.classList.toggle('no-timeline', st.timeline === false);
+    document.body.classList.toggle('tl-plain', st.tlStyle === 'plain');
+    document.body.classList.toggle('tl-line', st.tlStyle === 'line');
+    document.documentElement.style.setProperty('--msg-gap', gap + 'px');
+    document.documentElement.style.setProperty('--grp-gap', Math.max(3, Math.round(gap * 0.36)) + 'px');
+
+    document.querySelectorAll('#csLayout [data-layout]').forEach(function(b){
+      b.classList.toggle('on', b.dataset.layout === st.layout);
+    });
+    document.querySelectorAll('#csGroup [data-group]').forEach(function(b){
+      b.classList.toggle('on', Number(b.dataset.group) === Number(st.groupMin));
+    });
+    var gp = $('csMsgGap');
+    if(gp && document.activeElement !== gp) gp.value = gap;
+    setText('csMsgGapVal', gap + 'px');
+
+    var tOn = st.timeline !== false;
+    var tSw = $('csTimelineSw');
+    if(tSw) tSw.classList.toggle('on', tOn);
+    var tRow = $('csTimeline');
+    if(tRow) tRow.setAttribute('aria-checked', tOn ? 'true' : 'false');
+    document.querySelectorAll('#csTlStyle [data-tl]').forEach(function(b){
+      b.classList.toggle('on', b.dataset.tl === st.tlStyle);
+    });
+    document.querySelectorAll('#csTimeFmt [data-tf]').forEach(function(b){
+      b.classList.toggle('on', b.dataset.tf === st.timeFmt);
+    });
+
+    if(window.YanioChatView && window.YanioChatView.applyStyle) window.YanioChatView.applyStyle();
+    else document.dispatchEvent(new CustomEvent('yanio-chat-style'));
+  }
+
+  /* 恢复默认外观：重置气泡 / 布局 / 时间轴 / 间距 / 字体 / 头像形状与光影，壁纸、头像图片、昵称保留 */
+  function resetLook(){
+    var apply = function(){
+      st.layout = 'inline'; st.groupMin = 5; st.timeline = true;
+      st.tlStyle = 'pill'; st.timeFmt = 'hm'; st.msgGap = 19;
+      st.bubbleOn = false; st.radius = 18; st.fontSize = 15;
+      st.bubbleAlpha = 100; st.bubblePad = 18; st.metaInk = '';
+      st.avatarShape = 'rounded'; st.avaGlow = true; st.avaSize = 40;
+      st.fontFamily = ''; st.fontCss = ''; st.bubbleCss = '';
+      if(st.fontFile) removeFont();
+      save();
+      applyBubbles();
+      applyAvatars();
+      applyLayout();
+      syncCustomUI();
+      window.Y.util.toast('已恢复默认外观');
+    };
+    var msg = '气泡、布局、时间轴、间距、字体与自定义 CSS 会回到默认；壁纸、头像和昵称保留。';
+    if(window.Y.util && window.Y.util.confirm){
+      window.Y.util.confirm('恢复默认外观', msg, '恢复').then(function(ok){ if(ok) apply(); });
+    }else if(window.confirm(msg)){
+      apply();
+    }
+  }
+
+  /* 恢复默认气泡：颜色 / 圆角 / 浓度 / 内边距 / 字号 / 时间回执色 / 气泡 CSS 全部回默认 */
+  function resetBubbles(){
+    var apply = function(){
+      st.bubbleOn = false;
+      st.inBg = D.inBg; st.inInk = D.inInk; st.outBg = D.outBg; st.outInk = D.outInk;
+      st.radius = D.radius; st.fontSize = D.fontSize;
+      st.bubbleAlpha = D.bubbleAlpha; st.bubblePad = D.bubblePad;
+      st.metaInk = ''; st.bubbleCss = '';
+      save();
+      applyCustomCss();
+      applyBubbles();
+      syncCustomUI();
+      window.Y.util.toast('已恢复默认气泡');
+    };
+    var msg = '气泡颜色、圆角、浓度、内边距、字号、时间回执色与气泡 CSS 会回到默认；壁纸、头像和布局不动。';
+    if(window.Y.util && window.Y.util.confirm){
+      window.Y.util.confirm('恢复默认气泡', msg, '恢复').then(function(ok){ if(ok) apply(); });
+    }else if(window.confirm(msg)){
+      apply();
+    }
   }
 
   /* ---------------- 气泡 ---------------- */
@@ -491,24 +626,62 @@
     syncBubbleUI();
   }
 
-  function activePreset(){
-    return PRESETS.filter(function(p){
-      return p.inBg === st.inBg && p.inInk === st.inInk && p.outBg === st.outBg && p.outInk === st.outInk;
-    })[0] || null;
+  /* ---------------- 自制取色层：色板 + 色号输入，代替浏览器原生取色面板 ---------------- */
+  var PICK_COLORS = ['#ffffff', '#f6f3ec', '#e9eef2', '#f5e7ea', '#e7efe4', '#f0e6d8', '#dcdcd6', '#8a9a8b', '#d9b24c', '#a8aaa4', '#5c5850', '#2d2c28'];
+  var colorSheetEl = null;
+  function hexOk(v){ return /^#[0-9a-f]{6}$/i.test(String(v || '')); }
+  function closeColorPick(){
+    if(colorSheetEl){ colorSheetEl.remove(); colorSheetEl = null; }
+  }
+  function openColorPick(cur, cb){
+    closeColorPick();
+    cur = hex(cur);
+    var el = document.createElement('div');
+    el.className = 'cs-color-sheet';
+    el.innerHTML =
+      '<div class="cs-color-card" role="dialog" aria-modal="true">' +
+        '<div class="cs-color-head"><b>自选颜色</b>' +
+          '<button type="button" class="cs-color-x" data-csclose aria-label="关闭">×</button></div>' +
+        '<div class="cs-color-grid">' +
+          PICK_COLORS.map(function(c){
+            return '<button type="button" class="cs-color-sw' + (cur === c ? ' on' : '') + '" ' +
+              'data-cspick="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="cs-color-row">' +
+          '<input class="cs-color-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
+          '<button type="button" class="cs-color-ok" data-csapply>确定</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(el);
+    colorSheetEl = el;
+    el.addEventListener('click', function(e){
+      if(e.target === el || e.target.closest('[data-csclose]')){ closeColorPick(); return; }
+      var sw = e.target.closest('[data-cspick]');
+      if(sw){ closeColorPick(); cb(sw.dataset.cspick); return; }
+      if(e.target.closest('[data-csapply]')){
+        var inp = el.querySelector('.cs-color-hex');
+        var v = String(inp && inp.value || '').trim();
+        if(!hexOk(v)){ window.Y.util.toast('色号是 # 加六位，例如 #f6f3ec'); return; }
+        closeColorPick();
+        cb(v.toLowerCase());
+      }
+    });
+    el.addEventListener('keydown', function(e){
+      if(e.key === 'Escape'){ closeColorPick(); return; }
+      if(e.key === 'Enter' && e.target.classList && e.target.classList.contains('cs-color-hex')){
+        e.preventDefault();
+        var ok = el.querySelector('[data-csapply]');
+        if(ok) ok.click();
+      }
+    });
   }
 
   function syncBubbleUI(){
-    var wrap = $('csSwatches');
-    if(wrap){
-      var act = activePreset();
-      wrap.querySelectorAll('[data-p]').forEach(function(b){
-        b.classList.toggle('on', !!(st.bubbleOn && act && b.dataset.p === act.id));
-      });
-    }
     var map = { csInBg: 'inBg', csInInk: 'inInk', csOutBg: 'outBg', csOutInk: 'outInk' };
     Object.keys(map).forEach(function(id){
       var el = $(id);
-      if(el && document.activeElement !== el) el.value = hex(st[map[id]]);
+      if(el) el.style.background = hex(st[map[id]]);
     });
     var r = $('csRadius'), rv = $('csRadiusVal');
     if(r && document.activeElement !== r) r.value = st.radius;
@@ -522,7 +695,7 @@
     if(bp && document.activeElement !== bp) bp.value = pad;
     setText('csBubblePadVal', pad + 'px');
     var mi = $('csMetaInk');
-    if(mi && document.activeElement !== mi) mi.value = hex(st.metaInk || 'rgba(60,56,50,.56)');
+    if(mi) mi.style.background = hex(st.metaInk || 'rgba(60,56,50,.56)');
     var fsEl = $('csFontSize');
     var fs = num(st.fontSize, 15, 12, 22);
     if(fsEl && document.activeElement !== fsEl) fsEl.value = fs;
@@ -530,23 +703,23 @@
     paintPreview();
   }
 
-  /* 预览里的两条气泡：颜色 / 圆角 / 字号直接照当前设置画 */
+  /* 预览里的气泡：颜色 / 圆角 / 字号直接照当前设置画（顶部预览与气泡区内嵌预览一起） */
   function paintPreview(){
     var r = Math.max(6, Math.min(28, Number(st.radius) || 18));
     var fs = num(st.fontSize, 15, 12, 22);
     var alpha = num(st.bubbleAlpha, 100, 0, 100) / 100;
     var pad = num(st.bubblePad, 18, 8, 26);
-    [[document.querySelector('.cs-pv-in'), st.inBg, st.inInk],
-     [document.querySelector('.cs-pv-out'), st.outBg, st.outInk]].forEach(function(t){
-      var el = t[0];
-      if(!el) return;
-      /* 用 CSS 变量而不是 inline 声明：用户写的气泡 CSS 才能盖过这里的颜色/圆角 */
-      el.style.setProperty('--pv-bg', withAlpha(t[1], alpha));
-      el.style.setProperty('--pv-ink', t[2]);
-      el.style.setProperty('--pv-fs', fs + 'px');
-      el.style.setProperty('--pv-r', r + 'px');
-      el.style.setProperty('--pv-pad-y', Math.max(4, Math.round(pad * 0.34)) + 'px');
-      el.style.setProperty('--pv-pad-x', Math.round(pad * 0.55) + 'px');
+    [[document.querySelectorAll('.cs-pv-in'), st.inBg, st.inInk],
+     [document.querySelectorAll('.cs-pv-out'), st.outBg, st.outInk]].forEach(function(t){
+      Array.prototype.forEach.call(t[0], function(el){
+        /* 用 CSS 变量而不是 inline 声明：用户写的气泡 CSS 才能盖过这里的颜色/圆角 */
+        el.style.setProperty('--pv-bg', withAlpha(t[1], alpha));
+        el.style.setProperty('--pv-ink', t[2]);
+        el.style.setProperty('--pv-fs', fs + 'px');
+        el.style.setProperty('--pv-r', r + 'px');
+        el.style.setProperty('--pv-pad-y', Math.max(4, Math.round(pad * 0.34)) + 'px');
+        el.style.setProperty('--pv-pad-x', Math.round(pad * 0.55) + 'px');
+      });
     });
   }
 
@@ -568,8 +741,103 @@
     }, function(){ fontCache[ref] = ''; cb(''); });
   }
 
+  /* ---------------- 气泡 CSS（兼容 mochi / 网页气泡模板） ----------------
+     mochi 的规则：只有声明时套到双方气泡；带选择器时识别 .msg-out/.msg-in、
+     .me/.friend/.message-me/.bubble 等常见类名。这里把同样的映射同时套到
+     聊天页与设置页预览，粘贴 mochi 的气泡 CSS 就能直接生效。 */
+
+  function bcClean(css){
+    return String(css || '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<\/style/gi, '<\\/style')
+      .replace(/@import[^;]+;?/gi, '')
+      .replace(/javascript\s*:/gi, '')
+      .replace(/expression\s*\(/gi, '(')
+      .trim();
+  }
+  function bcImp(decls){
+    return String(decls || '').split(';').map(function(x){ return x.trim(); }).filter(Boolean)
+      .map(function(x){ return x.replace(/\s*!important\s*$/i, '') + ' !important'; }).join(';');
+  }
+  function bcName(src, names, rep){
+    var r = String(src || '');
+    names.forEach(function(n){
+      var re = new RegExp('\\.' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\-\\w])', 'g');
+      r = r.replace(re, rep);
+    });
+    return r;
+  }
+  function bcScope(sel, scope){
+    var base = scope.trim();
+    return String(sel || '').split(',').map(function(s){
+      s = s.trim();
+      if(!s) return '';
+      /* 只有真正以 scope 开头（后面是空格 / . / : / [ 等边界）才不重复加 */
+      if(s.indexOf(base) === 0 && /^[\s.:\[>+~]|$/.test(s.charAt(base.length))) return s;
+      if(/^(body|html|:root)\b/.test(s)) return s;
+      return scope + s;
+    }).filter(Boolean).join(',');
+  }
+  function mapBubbleCss(css, scope, outRow, inRow, outBub, inBub, bub){
+    css = bcClean(css);
+    if(!css) return '';
+    function wrap(decls){
+      var d = bcImp(decls);
+      return scope + outBub + '{' + d + '}\n' + scope + inBub + '{' + d + '}';
+    }
+    if(css.indexOf('{') < 0) return wrap(css);
+    var out = '', fallback = [];
+    var re = /([^{}]*)\{([^{}]*)\}/g, m;
+    while((m = re.exec(css))){
+      var sel = m[1].trim(), decls = m[2].trim();
+      if(!decls) continue;
+      if(!sel){ out += wrap(decls) + '\n'; continue; }
+      if(/^(-?\d+\.?\d*%|from|to)$/i.test(sel)) continue;
+      /* yanio 原生写法原样保留：.msg.left / .msg.right */
+      if(/\.msg\.(left|right)(?![\w-])/.test(sel)){
+        out += bcScope(sel, scope) + '{' + decls + '}\n';
+        continue;
+      }
+      var hasBub = BC_SH.some(function(n){
+        return new RegExp('\\.' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\-\\w])').test(sel);
+      });
+      /* 先用占位符替换，最后再还原选择器：
+         否则 .msg.right 里的 .right 会被下一轮 .right → .msg.left 的映射吃掉。 */
+      var TOK = {
+        or: '__YANIO_OUT_ROW__', ir: '__YANIO_IN_ROW__',
+        ob: '__YANIO_OUT_BUB__', ib: '__YANIO_IN_BUB__', b: '__YANIO_BUB__'
+      };
+      var mapped = sel;
+      mapped = bcName(mapped, ['msg-out'], TOK.or);
+      mapped = bcName(mapped, ['msg-in'], TOK.ir);
+      mapped = bcName(mapped, ['mb.self'], TOK.ob);
+      mapped = bcName(mapped, ['mb.other'], TOK.ib);
+      mapped = bcName(mapped, BC_OUT, hasBub ? TOK.or : TOK.ob);
+      mapped = bcName(mapped, BC_IN, hasBub ? TOK.ir : TOK.ib);
+      mapped = bcName(mapped, BC_SH, TOK.b);
+      /* 模板常把气泡直接写成 .message / .msg；没有其他气泡类名时才当作气泡 */
+      if(!hasBub && /(^|[^\w-])\.(message|msg)(?![\w-])/.test(sel)){
+        mapped = bcName(mapped, ['message', 'msg'], TOK.b);
+      }
+      var mappedTokens = /__YANIO_(OUT_ROW|IN_ROW|OUT_BUB|IN_BUB|BUB)__/.test(mapped);
+      if(!mappedTokens && !/\.bubble|\.msg\.(left|right)|cs-pv-bubble/.test(mapped)){
+        if(fallback.indexOf(decls) < 0) fallback.push(decls);
+        continue;
+      }
+      mapped = mapped
+        .replace(/__YANIO_OUT_ROW__/g, outRow)
+        .replace(/__YANIO_IN_ROW__/g, inRow)
+        .replace(/__YANIO_OUT_BUB__/g, outBub)
+        .replace(/__YANIO_IN_BUB__/g, inBub)
+        .replace(/__YANIO_BUB__/g, bub);
+      out += bcScope(mapped, scope) + '{' + decls + '}\n';
+    }
+    if(!out && fallback.length) return wrap(fallback.join(';'));
+    return out;
+  }
+
   /* 自定义 CSS：字体 / 气泡各注入一段，同时命中聊天页与预览。
-     选择器带 #chat / .cs-pv 前缀，只写声明就够，不污染设置页本身。 */
+     气泡 CSS 会先按 mochi 规则映射，再同时套到 #chat 与 .cs-pv。 */
   function applyCustomCss(){
     var el = document.getElementById('cs-custom-css');
     if(!el){
@@ -597,7 +865,8 @@
     }
     var bcss = String(st.bubbleCss || '').trim();
     if(bcss){
-      css += 'body #chat .msg .bubble,body .cs-pv-bubble{' + bcss + '}';
+      css += mapBubbleCss(bcss, '#chat ', '.msg.right', '.msg.left', '.msg.right .bubble', '.msg.left .bubble', '.bubble');
+      css += mapBubbleCss(bcss, '.cs-pv ', '.cs-pv-line.out', '.cs-pv-line.in', '.cs-pv-line.out .cs-pv-bubble', '.cs-pv-line.in .cs-pv-bubble', '.cs-pv-bubble');
     }
     el.textContent = css;
   }
@@ -616,15 +885,74 @@
     applyCustomCss();
   }
 
-  function renderSwatches(){
-    var wrap = $('csSwatches');
-    if(!wrap || wrap.dataset.done) return;
-    wrap.innerHTML = PRESETS.map(function(p){
-      return '<button type="button" class="cs-swatch" data-p="' + p.id + '" title="' + p.name + '">' +
-        '<i style="background:' + p.inBg + '"></i><i style="background:' + p.outBg + '"></i></button>';
-    }).join('');
-    wrap.dataset.done = '1';
+  /* ---------------- 真实聊天页实时预览 ----------------
+     不再画假的迷你聊天：直接把本页自己（去掉副作用）嵌进设置里。
+     顶部一份、气泡区一份，点「全屏预览」再开一份大图；三份都读同一份本机数据。 */
+  function previewUrl(){
+    return location.pathname + '?preview=1';
   }
+  function makeLiveFrame(label){
+    var f = document.createElement('iframe');
+    f.title = label;
+    f.src = previewUrl();
+    f.setAttribute('loading', 'lazy');
+    f.setAttribute('scrolling', 'yes');
+    f.setAttribute('allowtransparency', 'true');
+    f.style.cssText = 'width:100%;height:100%;border:0;display:block;background:transparent';
+    return f;
+  }
+  function mountLiveFrames(){
+    if(PREVIEW) return;
+    [['csLiveTop', '真实聊天页实时预览'], ['csLiveBubble', '气泡实时预览']].forEach(function(t){
+      var box = $(t[0]);
+      if(!box || box.dataset.live) return;
+      box.dataset.live = '1';
+      var f = makeLiveFrame(t[1]);
+      box.appendChild(f);
+      liveFrames.push(f);
+    });
+  }
+  function refreshLive(){
+    if(PREVIEW) return;
+    liveFrames.forEach(function(f){
+      var w;
+      try { w = f.contentWindow; } catch(e) { return; }
+      if(w && w.YanioChatSettings && w.YanioChatSettings.refresh){
+        try { w.YanioChatSettings.refresh(); } catch(e) {}
+      }
+    });
+  }
+  function openFullPreview(){
+    if(PREVIEW) return;
+    var box = $('csFullFrame'), wrap = $('csFull');
+    if(!box || !wrap) return;
+    if(!box.firstChild) box.appendChild(makeLiveFrame('真实聊天页全屏预览'));
+    wrap.hidden = false;
+    document.body.classList.add('cs-full-open');
+    refreshLive();
+  }
+  function closeFullPreview(){
+    var wrap = $('csFull');
+    if(!wrap) return;
+    wrap.hidden = true;
+    document.body.classList.remove('cs-full-open');
+  }
+
+  /* 预览 iframe 内部也跑这份脚本：只让它应用外观，不挂设置页事件。 */
+  window.YanioChatSettings = {
+    preview: PREVIEW,
+    refresh: function(){
+      st = load();
+      applyNames();
+      applyAvatars();
+      applyBg();
+      applyBubbles();
+      applyBars();
+      applyReceipts();
+      applyLayout();
+      syncCustomUI();
+    }
+  };
 
   /* ---------------- 壁纸导入 ----------------
      原则：能原样存就不重编码（画质 1:1）；
@@ -731,11 +1059,11 @@
         });
         var i = 0;
         (function next(){
-          if(i >= cands.length){ alert('这张图处理后还是太大，本地放不下，换一张小一点的吧'); return; }
+          if(i >= cands.length){ window.Y.util.toast('这张图处理后还是太大，本地放不下，换一张小一点的吧'); return; }
           addBg(cands[i++]).then(function(ok){ if(!ok) next(); });
         })();
       };
-      img.onerror = function(){ alert('这张图片读不出来，换一张试试'); };
+      img.onerror = function(){ window.Y.util.toast('这张图片读不出来，换一张试试'); };
       img.src = src;
     };
     reader.readAsDataURL(file);
@@ -757,23 +1085,23 @@
   function readFont(file){
     if(!file) return;
     if(!/\.(ttf|otf|woff2?)$/i.test(file.name) && !/^font\//.test(file.type)){
-      alert('请选择 ttf / otf / woff / woff2 字体文件');
+      window.Y.util.toast('请选择 ttf / otf / woff / woff2 字体文件');
       return;
     }
-    if(file.size > 15 * 1024 * 1024){ alert('字体文件太大，换一个 15MB 以内的吧'); return; }
+    if(file.size > 15 * 1024 * 1024){ window.Y.util.toast('字体文件太大，换一个 15MB 以内的吧'); return; }
     var reader = new FileReader();
     reader.onload = function(){
       var data = String(reader.result || '');
-      if(!data){ alert('字体文件读取失败，请重试'); return; }
+      if(!data){ window.Y.util.toast('字体文件读取失败，请重试'); return; }
       var m = mediaStore();
       var name = 'chat-font-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
       var done = function(ref){
-        if(!commitFont(ref || data, data)) alert('字体保存失败，本机空间可能不够');
+        if(!commitFont(ref || data, data)) window.Y.util.toast('字体保存失败，本机空间可能不够');
       };
       if(m && m.put) m.put(name, data).then(done, function(){ done(data); });
       else done(data);
     };
-    reader.onerror = function(){ alert('字体文件读取失败，请重试'); };
+    reader.onerror = function(){ window.Y.util.toast('字体文件读取失败，请重试'); };
     reader.readAsDataURL(file);
   }
   function removeFont(){
@@ -786,14 +1114,21 @@
 
   /* ---------------- 面板 ---------------- */
   function open(){
-    renderSwatches();
-    applyNames();
-    applyAvatars();
-    applyBg();
-    applyBubbles();
-    applyBars();
-    applyReceipts();
-    syncCustomUI();
+    /* 兜底：任何一个 apply 抛异常都不能拦住面板弹出（否则点按钮像失灵） */
+    try {
+      mountLiveFrames();
+      refreshLive();
+      applyNames();
+      applyAvatars();
+      applyBg();
+      applyBubbles();
+      applyBars();
+      applyReceipts();
+      applyLayout();
+      syncCustomUI();
+    } catch(e) {
+      try { console.error('[chat-settings] open 时渲染出错（面板仍打开）', e); } catch(_) {}
+    }
     $('csSheet').classList.add('show');
     var body = $('csBody');
     if(body) body.scrollTop = 0;
@@ -811,18 +1146,28 @@
       setTimeout(init, 120);
       return;
     }
-    renderSwatches();
     applyNames();
     applyAvatars();
     applyBg();
     applyBubbles();
     applyBars();
     applyReceipts();
+    applyLayout();
     syncCustomUI();
 
     document.addEventListener('yanio-chat-settings', open);
     document.querySelectorAll('[data-cs-close]').forEach(function(b){ b.addEventListener('click', close); });
-    document.addEventListener('keydown', function(e){ if(e.key === 'Escape') close(); });
+    document.addEventListener('keydown', function(e){
+      if(e.key !== 'Escape') return;
+      if(!$('csFull') || $('csFull').hidden) close();
+      else closeFullPreview();
+    });
+    if($('csPvFull')) $('csPvFull').addEventListener('click', openFullPreview);
+    if($('csBubbleFull')) $('csBubbleFull').addEventListener('click', openFullPreview);
+    if($('csFullClose')) $('csFullClose').addEventListener('click', closeFullPreview);
+    if($('csFull')) $('csFull').addEventListener('click', function(e){
+      if(e.target === this) closeFullPreview();
+    });
 
     /* 分页 */
     var tabs = $('csTabs');
@@ -838,6 +1183,32 @@
         if(body) body.scrollTop = 0;
       });
     }
+
+    /* 外观子页签：布局 / 壁纸 / 气泡 / 头像 / 字体与高级 */
+    var subnav = $('csSubnav');
+    if(subnav){
+      subnav.addEventListener('click', function(e){
+        var b = e.target.closest('[data-pane]');
+        if(!b || b.classList.contains('on')) return;
+        subnav.querySelectorAll('[data-pane]').forEach(function(x){ x.classList.toggle('on', x === b); });
+        document.querySelectorAll('[data-cs-pane]').forEach(function(p){
+          p.classList.toggle('on', p.dataset.csPane === b.dataset.pane);
+        });
+        var body = $('csBody');
+        if(body) body.scrollTop = 0;
+      });
+    }
+
+    /* 折叠行：低频项（更多布局 / 壁纸位置 / 气泡配色）默认收起 */
+    [['csLayoutMore','csLayoutMoreBox'], ['csBgPosMore','csBgPosBox'], ['csColorMore','csColorBox']].forEach(function(t){
+      var btn = $(t[0]), box = $(t[1]);
+      if(btn && box) btn.addEventListener('click', function(){
+        var open = box.hidden;
+        box.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        btn.classList.toggle('open', open);
+      });
+    });
 
     /* 数据集操作：交给主聊天菜单执行 */
     document.querySelectorAll('[data-cs-act]').forEach(function(b){
@@ -866,7 +1237,15 @@
     if($('csAvaShape')) $('csAvaShape').addEventListener('click', function(e){
       var b = e.target.closest('[data-shape]');
       if(!b) return;
-      st.avatarShape = b.dataset.shape === 'circle' ? 'circle' : 'rounded';
+      st.avatarShape = b.dataset.shape === 'circle' ? 'circle' : b.dataset.shape === 'square' ? 'square' : 'rounded';
+      save(); applyAvatars();
+    });
+    if($('csAvaGlow')) $('csAvaGlow').addEventListener('click', function(){
+      st.avaGlow = st.avaGlow === false;
+      save(); applyAvatars();
+    });
+    if($('csAvaSize')) $('csAvaSize').addEventListener('input', function(){
+      st.avaSize = num(this.value, 40, 28, 56);
       save(); applyAvatars();
     });
 
@@ -920,6 +1299,42 @@
       st.receipts = st.receipts === false;
       save(); applyReceipts();
     });
+
+    /* 消息布局 / 时间轴 */
+    if($('csLayout')) $('csLayout').addEventListener('click', function(e){
+      var b = e.target.closest('[data-layout]');
+      if(!b) return;
+      st.layout = b.dataset.layout === 'stack' ? 'stack' : 'inline';
+      save(); applyLayout();
+    });
+    if($('csGroup')) $('csGroup').addEventListener('click', function(e){
+      var b = e.target.closest('[data-group]');
+      if(!b) return;
+      st.groupMin = num(b.dataset.group, 5, 0, 60);
+      save(); applyLayout();
+    });
+    if($('csTimeline')) $('csTimeline').addEventListener('click', function(){
+      st.timeline = st.timeline === false;
+      save(); applyLayout();
+    });
+    if($('csTlStyle')) $('csTlStyle').addEventListener('click', function(e){
+      var b = e.target.closest('[data-tl]');
+      if(!b) return;
+      st.tlStyle = ['pill', 'plain', 'line'].indexOf(b.dataset.tl) >= 0 ? b.dataset.tl : 'pill';
+      save(); applyLayout();
+    });
+    if($('csTimeFmt')) $('csTimeFmt').addEventListener('click', function(e){
+      var b = e.target.closest('[data-tf]');
+      if(!b) return;
+      st.timeFmt = b.dataset.tf === 'hms' ? 'hms' : 'hm';
+      save(); applyLayout();
+    });
+    if($('csMsgGap')) $('csMsgGap').addEventListener('input', function(){
+      st.msgGap = num(this.value, 19, 8, 34);
+      save(); applyLayout();
+    });
+    if($('csResetLook')) $('csResetLook').addEventListener('click', resetLook);
+    if($('csBubbleReset')) $('csBubbleReset').addEventListener('click', resetBubbles);
     if($('csHeadOp')) $('csHeadOp').addEventListener('input', function(){
       st.headOp = num(this.value, 92, 0, 100);
       save(); applyBars();
@@ -930,22 +1345,15 @@
     });
 
     /* 气泡 */
-    if($('csSwatches')) $('csSwatches').addEventListener('click', function(e){
-      var b = e.target.closest('[data-p]');
-      if(!b) return;
-      var p = PRESETS.filter(function(x){ return x.id === b.dataset.p; })[0];
-      if(!p) return;
-      st.bubbleOn = true;
-      st.inBg = p.inBg; st.inInk = p.inInk; st.outBg = p.outBg; st.outInk = p.outInk;
-      save(); applyBubbles();
-    });
     ['csInBg', 'csInInk', 'csOutBg', 'csOutInk'].forEach(function(id){
       var el = $(id);
       if(!el) return;
-      el.addEventListener('input', function(){
-        st.bubbleOn = true;
-        st[{ csInBg: 'inBg', csInInk: 'inInk', csOutBg: 'outBg', csOutInk: 'outInk' }[id]] = this.value;
-        save(); applyBubbles();
+      el.addEventListener('click', function(){
+        openColorPick(st[{ csInBg: 'inBg', csInInk: 'inInk', csOutBg: 'outBg', csOutInk: 'outInk' }[id]], function(v){
+          st.bubbleOn = true;
+          st[{ csInBg: 'inBg', csInInk: 'inInk', csOutBg: 'outBg', csOutInk: 'outInk' }[id]] = v;
+          save(); applyBubbles(); syncBubbleUI();
+        });
       });
     });
     if($('csRadius')) $('csRadius').addEventListener('input', function(){
@@ -963,9 +1371,11 @@
       st.bubblePad = num(this.value, 18, 8, 26);
       save(); applyBubbles();
     });
-    if($('csMetaInk')) $('csMetaInk').addEventListener('input', function(){
-      st.metaInk = this.value;
-      save(); applyBubbles();
+    if($('csMetaInk')) $('csMetaInk').addEventListener('click', function(){
+      openColorPick(st.metaInk || 'rgba(60,56,50,.56)', function(v){
+        st.metaInk = v;
+        save(); applyBubbles(); syncBubbleUI();
+      });
     });
     if($('csFontSize')) $('csFontSize').addEventListener('input', function(){
       st.bubbleOn = true;
@@ -984,7 +1394,7 @@
       var el = $(t[0]);
       if(!el) return;
       el.addEventListener('input', function(){
-        st[t[1]] = this.value.slice(0, 4000);
+        st[t[1]] = this.value.slice(0, t[1] === 'bubbleCss' ? 8000 : 4000);
         save();
         clearTimeout(cssTimer);
         cssTimer = setTimeout(applyCustomCss, 160);

@@ -4,19 +4,14 @@
    ============================================================ */
 
 :root{
-  --paper:#fbfcfd;
-  --paper-2:#f3f5f6;
-  --paper-3:#e9ecee;
-  --ink:#333333;
-  --ink-2:#6b6b6b;
-  --ink-3:#8c8c8c;
-  --ink-4:#a8aaac;
-  --line:#e3e4e5;
-  --hair:#eeeff0;
-  --fill:#4a4a4a;
-  --on-fill:#ffffff;
+  --paper:#fbfaf6;
+  --ink:#26241f;
+  --ink-2:#5f5c54;
+  --ink-3:#8a867c;
+  --line:#e8e5dd;
+  --hair:#f0ede6;
+  --fill:#2b2a25;
   --danger:#b3574d;
-  --accent:#8c8378;
 
   --font:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
   --font-serif:"Songti SC","STSong","Noto Serif SC",Georgia,serif;
@@ -27,17 +22,17 @@
   --bubble-r:24px;
   --bubble-tail:4px;
 
-  --shadow-card:0 1px 2px rgba(20,24,28,.04),0 10px 30px -22px rgba(20,24,28,.35);
-  --shadow-bubble:0 1px 2px rgba(20,24,28,.035);
-  --shadow-pop:0 24px 70px -28px rgba(20,24,28,.45);
+  --shadow-card:0 1px 2px rgba(38,36,31,.04),0 10px 30px -22px rgba(38,36,31,.35);
+  --shadow-bubble:0 1px 2px rgba(38,36,31,.035);
+  --shadow-pop:0 24px 70px -28px rgba(38,36,31,.45);
   --safe-b:env(safe-area-inset-bottom,0px);
   --safe-t:env(safe-area-inset-top,0px);
 
-  /* 栏后的一层极淡光雾，让玻璃有东西可以折射 */
+  /* 栏后的一层极淡光雾，让玻璃有东西可以折射（无彩色，只分冷暖明度） */
   --app-glow:
-    radial-gradient(80% 30% at 8% 0%, rgba(200,220,228,.34), transparent 72%),
-    radial-gradient(70% 26% at 96% 4%, rgba(236,225,215,.3), transparent 72%),
-    radial-gradient(95% 30% at 50% 104%, rgba(214,225,229,.38), transparent 74%);
+    radial-gradient(80% 30% at 8% 0%, rgba(232,229,222,.4), transparent 72%),
+    radial-gradient(70% 26% at 96% 4%, rgba(240,236,228,.36), transparent 72%),
+    radial-gradient(95% 30% at 50% 104%, rgba(226,223,216,.42), transparent 74%);
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -54,9 +49,9 @@ body{
   overflow:hidden;
   background:
     radial-gradient(90% 58% at 50% -12%, #ffffff 0%, rgba(255,255,255,0) 60%),
-    radial-gradient(60% 40% at 10% 20%, rgba(226,229,231,.55), transparent 70%),
-    radial-gradient(54% 36% at 94% 86%, rgba(232,231,229,.5), transparent 72%),
-    linear-gradient(180deg,#f7f8f9 0%,#eef0f1 100%);
+    radial-gradient(60% 40% at 10% 20%, rgba(231,228,221,.55), transparent 70%),
+    radial-gradient(54% 36% at 94% 86%, rgba(236,233,227,.5), transparent 72%),
+    linear-gradient(180deg,#faf9f5 0%,#f0eee8 100%);
 }
 body::after{
   content:"";
@@ -69,7 +64,7 @@ svg{display:block;flex:none}
 img{display:block;max-width:100%}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none !important}
-::selection{background:rgba(74,74,74,.16)}
+::selection{background:rgba(38,36,31,.16)}
 
 /* 滚动条：一律隐藏（仍可滚），不露灰色滚动条 */
 *{scrollbar-width:none;-ms-overflow-style:none}
@@ -94,7 +89,7 @@ h1,h2,h3,p{margin:0}
   width:100%;max-width:430px;height:100vh;height:100dvh;
   margin:0 auto;
   display:flex;flex-direction:column;
-  background:var(--app-glow),rgba(251,252,253,.66);
+  background:var(--app-glow),rgba(251,250,246,.66);
   overflow:hidden;
 }
 /* 桌面端：390 × 844 的手机比例，整体居中 */
@@ -109,7 +104,7 @@ h1,h2,h3,p{margin:0}
     border:1px solid var(--line);
     border-radius:38px;
     box-shadow:var(--shadow-pop);
-    background:var(--app-glow),rgba(251,252,253,.82);
+    background:var(--app-glow),rgba(251,250,246,.82);
     backdrop-filter:blur(14px) saturate(1.02);
   }
 }
@@ -122,25 +117,25 @@ h1,h2,h3,p{margin:0}
   transition:background .18s ease,color .18s ease,transform .18s ease;
 }
 .icon-btn svg{width:21px;height:21px}
-.icon-btn:hover{background:rgba(26,28,30,.055);color:var(--ink)}
+.icon-btn:hover{background:rgba(38,36,31,.06);color:var(--ink)}
 .icon-btn:active{transform:scale(.94)}
 
 .avatar{
   flex:none;display:grid;place-items:center;
   width:32px;height:32px;border-radius:50%;
-  color:rgba(48,52,54,.46);
+  color:rgba(44,42,37,.46);
   background:
     radial-gradient(circle at 34% 24%,rgba(255,255,255,.96) 0,rgba(255,255,255,0) 64%),
-    linear-gradient(155deg,#fbfcfc 0%,#eceeef 100%);
+    linear-gradient(155deg,#fbfaf6 0%,#ecebe5 100%);
   border:1px solid rgba(255,255,255,.8);
-  box-shadow:inset 0 0 0 1px rgba(30,32,35,.055),0 2px 6px -4px rgba(20,24,28,.35);
+  box-shadow:inset 0 0 0 1px rgba(38,36,31,.055),0 2px 6px -4px rgba(38,36,31,.35);
   overflow:hidden;
   user-select:none;
 }
 .avatar svg{width:56%;height:56%;display:block;fill:currentColor;opacity:.94}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .avatar-ta{width:40px;height:40px}
-.avatar-me{color:rgba(247,247,247,.9);background:linear-gradient(150deg,#5a5c5e,#3f4244);border-color:rgba(255,255,255,.14)}
+.avatar-me{color:rgba(247,247,247,.9);background:linear-gradient(150deg,#4a4741,#33312c);border-color:rgba(255,255,255,.14)}
 
 .day-split{
   align-self:center;
@@ -173,7 +168,7 @@ h1,h2,h3,p{margin:0}
 
 /* ---------------- 底部弹层 ---------------- */
 .sheet-root{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center}
-.sheet-root::before{content:"";position:absolute;inset:0;background:rgba(18,19,20,.32);backdrop-filter:blur(6px);animation:fadeIn .22s ease both}
+.sheet-root::before{content:"";position:absolute;inset:0;background:rgba(24,23,21,.34);backdrop-filter:blur(6px);animation:fadeIn .22s ease both}
 .sheet{
   position:relative;z-index:1;
   width:100%;max-width:440px;max-height:82dvh;
@@ -191,11 +186,11 @@ h1,h2,h3,p{margin:0}
 @keyframes sheetUp{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 @keyframes sheetIn{from{transform:translateY(8px) scale(.985);opacity:0}to{transform:none;opacity:1}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-.sheet-grip{width:38px;height:4px;border-radius:4px;background:rgba(30,32,34,.14);margin:4px auto 8px}
+.sheet-grip{width:38px;height:4px;border-radius:4px;background:rgba(38,36,31,.14);margin:4px auto 8px}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 20px 12px}
 .sheet-head b{font-size:15px;font-weight:650;letter-spacing:.01em}
 .sheet-head button{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--ink-3);font-size:20px;line-height:1}
-.sheet-head button:hover{background:rgba(20,22,24,.05)}
+.sheet-head button:hover{background:rgba(38,36,31,.06)}
 .sheet-body{padding:4px 20px 8px;overflow:auto;overscroll-behavior:contain}
 .sheet-note{padding:0 20px 10px;color:var(--ink-3);font-size:11.5px;line-height:1.7}
 
@@ -206,7 +201,7 @@ h1,h2,h3,p{margin:0}
   background:#fff;padding:10px 12px;font-size:14px;outline:none;
   transition:border-color .18s ease,box-shadow .18s ease;
 }
-.field input[type=text]:focus,.field textarea:focus{border-color:#c9ccce;box-shadow:0 0 0 3px rgba(74,74,74,.06)}
+.field input[type=text]:focus,.field textarea:focus{border-color:#d8d4cb;box-shadow:0 0 0 3px rgba(38,36,31,.06)}
 .field textarea{resize:vertical;min-height:66px;line-height:1.6}
 
 .btn{
@@ -216,10 +211,10 @@ h1,h2,h3,p{margin:0}
   font-size:13.5px;font-weight:550;
   transition:transform .16s ease,background .16s ease,border-color .16s ease;
 }
-.btn:hover{background:#f8f9fa}
+.btn:hover{background:#f8f7f3}
 .btn:active{transform:scale(.98)}
 .btn.primary{background:var(--fill);border-color:var(--fill);color:#fff}
-.btn.primary:hover{background:#3f3f3f}
+.btn.primary:hover{background:#3a3833}
 .btn.danger{color:var(--danger);border-color:rgba(179,87,77,.28)}
 .btn.block{width:100%}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;padding:8px 0}
@@ -232,7 +227,7 @@ h1,h2,h3,p{margin:0}
   border-bottom:1px solid var(--hair);
 }
 .sheet-item:last-child{border-bottom:0}
-.sheet-item:hover{background:#fafbfb}
+.sheet-item:hover{background:#faf9f5}
 .sheet-item.danger{color:var(--danger)}
 .sheet-item .grow{flex:1;min-width:0}
 .sheet-item small{display:block;margin-top:2px;color:var(--ink-3);font-size:11px}
@@ -247,7 +242,7 @@ h1,h2,h3,p{margin:0}
 }
 .toast{
   padding:9px 16px;border-radius:999px;
-  background:rgba(44,45,46,.92);color:#fff;
+  background:rgba(38,36,31,.92);color:#fff;
   font-size:12.5px;letter-spacing:.02em;
   box-shadow:0 12px 30px -16px rgba(0,0,0,.5);
   animation:toastIn .24s ease both;

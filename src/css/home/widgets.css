@@ -32,6 +32,9 @@
 .post-ava-img{position:absolute;inset:0;display:grid;place-items:center}
 .post-ava-img img{width:100%;height:100%;object-fit:cover}
 .wall-ghost{width:24px;height:24px;color:rgba(60,56,46,.34)}
+/* 夜间：头像底变深，矢量人像转浅色，外圈也从纯白转成低对比细边 */
+body.night .wall-ghost{color:rgba(246,243,236,.42)}
+body.night .post-ava{border-color:rgba(255,255,255,.16)}
 .post-handle{
   margin-top:13px;font-size:9.5px;letter-spacing:.1em;
   color:rgba(38,36,31,.42);cursor:pointer;
@@ -44,18 +47,22 @@
   font:inherit;font-size:9.5px;letter-spacing:.1em;text-align:center;
   outline:none;-webkit-appearance:none;appearance:none;
 }
+/* 每日留言：每天抽出的 2~5 张字卡，各自一枚小药丸，居中流式排列 */
 .post-quote{
-  margin:7px 0 0;max-width:286px;
-  font-family:var(--serif);font-size:11.5px;line-height:1.75;letter-spacing:.02em;
-  color:rgba(44,44,40,.82);text-align:center;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
-  overflow:hidden;
+  margin:9px auto 0;max-width:292px;
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;
+  gap:5px 6px;
 }
-.post-foot{
-  margin-top:7px;font-size:9px;letter-spacing:.06em;
-  color:rgba(38,36,31,.42);
+.post-note{
+  max-width:100%;
+  padding:3px 10px 4px;border-radius:999px;
+  background:rgba(255,255,255,.78);
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:0 1px 3px -1px rgba(52,45,34,.1),inset 0 1px 0 rgba(255,255,255,.9);
+  font-family:var(--serif);font-size:10.5px;line-height:1.55;letter-spacing:.02em;
+  color:rgba(44,44,40,.82);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-
 /* ---------------- 照片墙下方两个正方形小组件 ---------------- */
 .home-widgets{
   margin-top:clamp(12px,2.2vh,18px);
@@ -185,6 +192,31 @@
   background:rgba(255,255,255,.78);border:1px solid var(--line);
   font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;
 }
+/* 自制月历：代替浏览器原生的 date 弹层 */
+.dp{margin-top:2px}
+.dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.dp-head b{font-family:var(--serif);font-size:13.5px;font-weight:600;letter-spacing:.08em}
+.dp-nav{
+  width:30px;height:30px;border-radius:50%;
+  display:grid;place-items:center;font-size:16px;line-height:1;
+  color:var(--ink-2);background:rgba(38,36,31,.05);
+}
+.dp-nav:active{transform:scale(.92)}
+.dp-week,.dp-grid{display:grid;grid-template-columns:repeat(7,1fr)}
+.dp-week{gap:2px;margin-bottom:3px}
+.dp-week i{font-style:normal;text-align:center;padding:3px 0;font-size:9.5px;letter-spacing:.06em;color:var(--ink-3)}
+/* 固定按 6 行占位：有的月份只占 5 行，不锁行数的话翻月时弹层高度会跳，上面的翻月按钮跟着上下移动 */
+.dp-grid{gap:3px;grid-template-rows:repeat(6,minmax(36px,auto))}
+.dp-day{
+  min-height:36px;border-radius:10px;
+  font-size:11.5px;color:var(--ink-2);font-variant-numeric:tabular-nums;
+  background:rgba(255,255,255,.6);
+  transition:background .14s ease,color .14s ease,transform .12s ease;
+}
+.dp-day:active{transform:scale(.92)}
+.dp-day.today{box-shadow:inset 0 0 0 1px var(--line)}
+.dp-day.on{background:var(--ink);color:#fbfaf6;font-weight:600;box-shadow:none}
+.dp-pad{visibility:hidden}
 .w-sheet-btns{display:flex;gap:10px;margin-top:14px}
 .w-btn{
   flex:1;min-height:42px;border-radius:14px;
@@ -207,8 +239,8 @@
   .post-ava{width:48px;height:48px}
   .post-ava-me{margin-left:-12px}
   .post-handle{margin-top:11px;font-size:9px}
-  .post-quote{font-size:10.5px;line-height:1.65;margin-top:6px}
-  .post-foot{margin-top:5px;font-size:8.5px}
+  .post-quote{margin-top:7px;gap:4px 5px}
+  .post-note{font-size:10px;padding:2px 9px 3px}
   .home-widgets{margin-top:10px;gap:10px}
   .apps{margin-top:16px;gap:14px 6px}
   .w-card{padding:12px 13px 11px;border-radius:22px}

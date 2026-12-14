@@ -32,11 +32,14 @@
     } else {
       body = '<div class="fav-msgs">' + mine.map((m, i) => {
         const fromMe = m.from === 'me';
+        /* 梦角偷用我的手机发的：说话人写联系人，不写我 */
+        const byPeer = !!(m.viaPhone && fromMe);
+        const who = byPeer ? taName : (fromMe ? meName : taName);
         return '<div class="rp-card favc">' +
           '<button class="favc-main" type="button" data-fjump="' + esc(m.id) + '">' +
             '<span class="favc-top"><span class="favc-tag">我收藏的</span><span class="favc-no">NO.' + String(i + 1).padStart(3, '0') + '</span></span>' +
             '<span class="favc-quote">「' + esc(msgText(m)) + '」</span>' +
-            '<span class="favc-foot"><span>' + esc(fromMe ? meName : taName) + ' 说的 · ' + esc(dayLabel(m.at)) + '</span><span class="favc-seal">' + esc(meName.slice(0, 1)) + '</span></span>' +
+            '<span class="favc-foot"><span>' + esc(who) + ' 说的 · ' + esc(dayLabel(m.at)) + '</span><span class="favc-seal">' + esc(meName.slice(0, 1)) + '</span></span>' +
           '</button>' +
           '<button class="favc-star" type="button" data-unfavmsg="' + esc(m.id) + '" aria-label="取消收藏" title="取消收藏">★</button>' +
         '</div>';

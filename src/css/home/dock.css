@@ -1,12 +1,14 @@
 /* 底部导航栏（Dock）
-   回音同款：每一枚图标坐在一块白色圆角方块里，方块下面一行名字。
-   方块是 svg 自己撑出来的（padding 当内衬），名字是它下面的兄弟节点，
-   所以改图标大小只动 --dock-ico / --dock-pad 两枚，方块和名字各自不会跑位。
-   排版跟着桌面宫格走：左右不留内衬、列距同为 6px，四枚的中心正好压在
-   上面「聊天 / 动态 / 查手机 / 字卡库」四格的中心线上。
-   三个开关（桌面美化 · 图标 · 底栏）：外框长条 / 白方块 / 名字，都能单独关。 */
+   每一枚图标坐在一块白色圆角方块里，方块下面一行名字。
+   方块是 svg 自己撑出来的（padding 当内衬），名字是它下面的兄弟节点。
+   方块默认跟上方宫格的 .app-ic 完全同款：58px / 圆角 17px / 线描 26px，
+   中心压在上面四格的中心线上；美化里的「图标大小」走 --dock-scale（1＝同款），
+   三枚尺寸一起缩放。三个开关（桌面美化 · 图标 · 底栏）：外框长条 / 白方块 / 名字。 */
 .dock{
-  --dock-ico:26px;--dock-pad:12px;
+  --dock-scale:1;
+  --dock-tile:calc(58px * var(--dock-scale,1));
+  --dock-ico:calc(26px * var(--dock-scale,1));
+  --dock-pad:calc(16px * var(--dock-scale,1));
   margin-top:auto;
   display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
   padding:7px 0;
@@ -22,18 +24,17 @@
 }
 .dock-app{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:7px;padding:2px 0 1px;border-radius:16px;
+  gap:8px;padding:2px 0 1px;border-radius:16px;
   color:var(--decor-ic-fg,#26241f);
   transition:transform .14s ease,background .16s ease;
 }
-/* 图标＝方块本体：内容盒是图标大小，padding 把它撑成 50px 的白方块。
-   底色跟着「桌面装修 · 应用图标」那枚变量走，和桌面宫格同一份材质 */
+/* 图标＝方块本体：内容盒是图标大小，padding 把它撑成 58px 的白方块（同宫格 .app-ic） */
 .dock-app svg{
   width:var(--dock-ico);height:var(--dock-ico);
   padding:var(--dock-pad);box-sizing:content-box;
   fill:none;stroke:currentColor;
   stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
-  border-radius:19px;
+  border-radius:calc(17px * var(--dock-scale,1));
   background:var(--decor-ic,linear-gradient(150deg,rgba(255,255,255,.82),rgba(242,238,230,.55)));
   border:.67px solid rgba(255,255,255,.88);
   box-shadow:
@@ -62,14 +63,19 @@
   background:none;border-color:transparent;box-shadow:none;
 }
 .home.dock-notile .dock-app .dock-img{
-  width:50px;height:50px;border-color:transparent;box-shadow:none;
+  width:var(--dock-tile);height:var(--dock-tile);border-color:transparent;box-shadow:none;
 }
 
 /* 矮屏（≤680）：方块与名字各收一档，别把上面的应用名挤到贴住底栏 */
 @media (max-height:680px){
-  .dock{--dock-ico:22px;--dock-pad:10px;padding:6px 0;border-radius:22px}
+  .dock{
+    --dock-tile:calc(42px * var(--dock-scale,1));
+    --dock-ico:calc(22px * var(--dock-scale,1));
+    --dock-pad:calc(10px * var(--dock-scale,1));
+    padding:6px 0;border-radius:22px;
+  }
   .dock-app{gap:5px;padding:1px 0}
-  .dock-app svg{border-radius:15px}
+  .dock-app svg{border-radius:calc(15px * var(--dock-scale,1))}
 }
 .home-indicator{
   width:120px;height:4px;border-radius:4px;margin:10px auto 0;

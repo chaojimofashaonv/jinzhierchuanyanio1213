@@ -17,7 +17,7 @@
   const DEF = {
     wall: 'paper', custom: '', lightText: false,
     font: 'serif', size: 76, date: true,
-    quote: '', name: '', notif: true, quick: true
+    quote: '', name: '', notif: true, quick: true, pass: ''
   };
 
   function sys() {
@@ -63,6 +63,8 @@
 
   /* ---------------- 预览锁屏 ---------------- */
   let preview = null, previewTimer = null;
+  let previewPass = '', passMode = 'lock', passBuf = '';
+  const BETA_CODE = (window.YanioBeta && window.YanioBeta.code) || '56764398';
   function msgText(m) {
     if (!m) return '';
     if (m.kind === 'image' || m.kind === 'pic') return '[图片]';
@@ -99,6 +101,8 @@
     closePreview();
     const l = L();
     const wall = wallOf(l);
+    const gated = /^\d{4}$/.test(String(l.pass || '').trim());
+    previewPass = gated ? String(l.pass).trim() : '';
     const el = document.createElement('div');
     el.className = 'my-lock' + (wall.dark ? ' dark' : '') + (l.font === 'sans' ? ' font-sans' : '');
     el.style.setProperty('--ml-size', (Number(l.size) || 76) + 'px');
@@ -106,8 +110,8 @@
       '<div class="my-lock-wall" style="background-image:' + wall.css + '"></div>' +
       '<div class="my-lock-top">' +
         (l.date ? '<span class="my-lock-date">' + dateText() + '</span>' : '') +
-        '<span class="my-lock-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5.4" y="10.2" width="13.2" height="9.4" rx="2"/><path d="M8.4 10V7.6a3.6 3.6 0 0 1 7.2 0V10"/></svg>锁</span>' +
-        '<button class="my-lock-x" type="button" aria-label="退出预览">×</button>' +
+        '<span class="my-lock-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5.4" y="10.2" width="13.2" height="9.4" rx="2"/><path d="M8.4 10V7.6a3.6 3.6 0 0 1 7.2 0V10"/></svg>' + (gated ? '已上锁' : '锁') + '</span>' +
+        (gated ? '' : '<button class="my-lock-x" type="button" aria-label="退出预览">×</button>') +
       '</div>' +
       '<div class="my-lock-hero">' +
         '<div class="my-lock-clock">' + clockText() + '</div>' +
@@ -121,7 +125,15 @@
           '<button class="my-lock-unlock" type="button" data-ml-unlock><i></i><span>上滑解锁</span></button>' +
           (l.quick ? '<button class="my-lock-round" type="button" data-ml-app="album" aria-label="相册"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.4"/><path d="M5 17l5-5 3 3 2-2 4 4"/></svg></button>' : '') +
         '</div>' +
-        '<div class="my-lock-peek">轻轻上滑，回到桌面</div>' +
+        '<div class="my-lock-peek">' + (gated ? '上滑或点按钮，输入密码解锁' : '轻轻上滑，回到桌面') + '</div>' +
+      '</div>' +
+      '<div class="my-lock-pass" hidden data-mlp>' +
+        '<div class="mlp-card">' +
+          '<b class="mlp-title" data-mlp-title>输入锁屏密码</b>' +
+          '<div class="mlp-dots" data-mlp-dots></div>' +
+          '<div class="mlp-pad" data-mlp-pad></div>' +
+          '<button class="mlp-forgot" type="button" data-mlp-forgot>忘记密码？</button>' +
+        '</div>' +
       '</div>';
 
     document.body.appendChild(el);
@@ -138,12 +150,24 @@
     let y0 = null;
     el.addEventListener('pointerdown', function (e) { y0 = e.clientY; });
     el.addEventListener('pointerup', function (e) {
-      if (y0 != null && y0 - e.clientY > 56) closePreview();
+      if (y0 != null && y0 - e.clientY > 56) { gated ? openPass() : closePreview(); }
       y0 = null;
     });
     el.addEventListener('pointercancel', function () { y0 = null; });
     el.addEventListener('click', function (e) {
-      if (e.target.closest('[data-ml-unlock]') || e.target.closest('.my-lock-x')) { closePreview(); return; }
+      const key = e.target.closest('[data-mlp-key]');
+      if (key) { passKey(key.dataset.mlpKey); return; }
+      if (e.target.closest('[data-mlp-del]')) { passDel(); return; }
+      if (e.target.closest('[data-mlp-forgot]')) {
+        passMode = passMode === 'beta' ? 'lock' : 'beta';
+        passBuf = '';
+        paintPass();
+        return;
+      }
+      if (e.target.closest('[data-ml-unlock]') || e.target.closest('.my-lock-x')) {
+        gated ? openPass() : closePreview();
+        return;
+      }
       const app = e.target.closest('[data-ml-app]');
       if (app) {
         const id = app.dataset.mlApp;
@@ -157,11 +181,89 @@
       if (b) { try { b.focus({ preventScroll: true }); } catch (e) {} }
     }, 30);
   }
-  function onKey(e) { if (e.key === 'Escape') closePreview(); }
+
+  /* ---------------- 密码门 ---------------- */
+  function passLen() { return passMode === 'beta' ? BETA_CODE.length : previewPass.length; }
+  function passPadHtml() {
+    const del = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5.5H9.5L3 12l6.5 6.5H20a1.5 1.5 0 0 0 1.5-1.5V7A1.5 1.5 0 0 0 20 5.5z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>';
+    let h = '';
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) {
+      h += '<button class="mlp-key" type="button" data-mlp-key="' + n + '">' + n + '</button>';
+    });
+    h += '<button class="mlp-key ghost" type="button" tabindex="-1"></button>';
+    h += '<button class="mlp-key" type="button" data-mlp-key="0">0</button>';
+    h += '<button class="mlp-key" type="button" data-mlp-del aria-label="删除">' + del + '</button>';
+    return h;
+  }
+  function openPass() {
+    if (!preview || !previewPass) return;
+    passMode = 'lock';
+    passBuf = '';
+    const ov = preview.querySelector('[data-mlp]');
+    if (!ov) return;
+    ov.querySelector('[data-mlp-pad]').innerHTML = passPadHtml();
+    paintPass();
+    ov.hidden = false;
+  }
+  function paintPass() {
+    if (!preview) return;
+    const ov = preview.querySelector('[data-mlp]');
+    if (!ov) return;
+    ov.querySelector('[data-mlp-title]').textContent = passMode === 'beta' ? '输入内测口令' : '输入锁屏密码';
+    ov.querySelector('[data-mlp-forgot]').textContent = passMode === 'beta' ? '改用锁屏密码' : '忘记密码？';
+    const dots = ov.querySelector('[data-mlp-dots]');
+    let h = '';
+    for (let i = 0; i < passLen(); i++) {
+      h += '<i' + (i < passBuf.length ? ' class="full"' : '') + '></i>';
+    }
+    dots.innerHTML = h;
+  }
+  function passKey(d) {
+    if (!preview || passBuf.length >= passLen()) return;
+    passBuf += String(d);
+    paintPass();
+    if (passBuf.length === passLen()) setTimeout(checkPass, 180);
+  }
+  function passDel() {
+    if (!preview) return;
+    passBuf = passBuf.slice(0, -1);
+    paintPass();
+  }
+  function checkPass() {
+    const ok = passBuf === (passMode === 'beta' ? BETA_CODE : previewPass);
+    if (ok) {
+      const forced = passMode === 'beta';
+      closePreview();
+      toast(forced ? '内测口令已强制解锁' : '已解锁');
+      return;
+    }
+    if (!preview) return;
+    const dots = preview.querySelector('[data-mlp-dots]');
+    if (dots) dots.classList.add('err');
+    setTimeout(function () {
+      passBuf = '';
+      paintPass();
+    }, 420);
+  }
+  function onKey(e) {
+    if (!preview) return;
+    const ov = preview.querySelector('[data-mlp]');
+    if (ov && !ov.hidden) {
+      if (/^[0-9]$/.test(e.key)) { passKey(e.key); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); passDel(); return; }
+      if (e.key === 'Escape') { ov.hidden = true; passBuf = ''; }
+      return;
+    }
+    if (previewPass) return;
+    if (e.key === 'Escape') closePreview();
+  }
   function closePreview() {
     document.removeEventListener('keydown', onKey);
     if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
     if (preview) { preview.remove(); preview = null; }
+    previewPass = '';
+    passMode = 'lock';
+    passBuf = '';
   }
 
   /* ---------------- 设计页 ---------------- */
@@ -185,7 +287,7 @@
     root.className = 'yg-page pg-lock';
     el.appendChild(root);
 
-    root.innerHTML = '<div class="rp-sec yg-sec" style="--rp-accent:#7a5c7e">' +
+    root.innerHTML = '<div class="rp-sec yg-sec">' +
       H.hero('MY LOCK', '我的锁屏', '给自己的锁屏：选壁纸、调时钟、写一句话。点「预览锁屏」看效果，上滑回到桌面。') +
 
       '<div class="rp-group"><h4 class="rp-gt"><span>01</span>壁纸</h4>' +
@@ -234,6 +336,28 @@
             '<button class="rp-switch' + (l.quick ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (l.quick ? 'true' : 'false') + '" data-lk-switch="quick"><i></i></button></div>' +
           '<div class="rp-line"><span class="rp-k">深色壁纸用浅色字<small>只对你上传的图生效</small></span>' +
             '<button class="rp-switch' + (l.lightText ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (l.lightText ? 'true' : 'false') + '" data-lk-switch="lightText"><i></i></button></div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="rp-group"><h4 class="rp-gt"><span>05</span>密码</h4>' +
+        '<div class="rp-card">' +
+          '<div class="rp-line" style="margin-top:2px"><span class="rp-k">锁屏密码<small>' + (l.pass ? '已设置 · 上滑解锁要先输密码' : '4 位数字；忘记时可用内测口令强制解锁') + '</small></span>' +
+            '<div class="id-acts" style="margin:0">' +
+              '<button class="id-btn" type="button" data-lk-act="pass-edit">' + (l.pass ? '修改密码' : '设置密码') + '</button>' +
+              (l.pass ? '<button class="id-btn ghost" type="button" data-lk-act="pass-clear">清除</button>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="lk-pass-edit" hidden>' +
+            '<label class="id-field" style="margin-top:12px"><span>4 位数字<small>忘记时可用内测口令强制解锁</small></span>' +
+              '<input class="id-input" type="password" inputmode="numeric" maxlength="4" data-lk-newpass placeholder="····"></label>' +
+            '<label class="id-field" style="margin-top:10px"><span>再输一次确认</span>' +
+              '<input class="id-input" type="password" inputmode="numeric" maxlength="4" data-lk-newpass2 placeholder="····"></label>' +
+            '<div class="id-acts" style="margin-top:10px">' +
+              '<button class="id-btn" type="button" data-lk-act="pass-save">保存密码</button>' +
+              '<button class="id-btn ghost" type="button" data-lk-act="pass-cancel">取消</button>' +
+            '</div>' +
+          '</div>' +
+          '<p class="rp-hint">设密码后，预览 / 立刻锁屏时上滑要先输密码，右上角 × 也会藏起来；忘记密码就点「忘记密码」输内测口令强制打开。</p>' +
         '</div>' +
       '</div>' +
 
@@ -306,6 +430,37 @@
         save(next);
         buildLock(el);
         toast('壁纸已恢复纸白');
+      }
+      if (act.dataset.lkAct === 'pass-edit') {
+        const card = act.closest('.rp-card');
+        const ed = card.querySelector('.lk-pass-edit');
+        if (ed) {
+          ed.hidden = !ed.hidden;
+          if (!ed.hidden) { const i = ed.querySelector('[data-lk-newpass]'); if (i) i.focus(); }
+        }
+      }
+      if (act.dataset.lkAct === 'pass-cancel') {
+        const ed = act.closest('.rp-card').querySelector('.lk-pass-edit');
+        if (ed) { ed.hidden = true; ed.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+      }
+      if (act.dataset.lkAct === 'pass-clear') {
+        const next = L();
+        next.pass = '';
+        save(next);
+        buildLock(el);
+        toast('密码已清除，上滑直接解锁');
+      }
+      if (act.dataset.lkAct === 'pass-save') {
+        const card = act.closest('.rp-card');
+        const a = (card.querySelector('[data-lk-newpass]') || {}).value || '';
+        const b = (card.querySelector('[data-lk-newpass2]') || {}).value || '';
+        if (!/^\d{4}$/.test(a.trim())) { toast('请输入 4 位数字'); return; }
+        if (a.trim() !== b.trim()) { toast('两次输入不一样，再试一次'); return; }
+        const next = L();
+        next.pass = a.trim();
+        save(next);
+        buildLock(el);
+        toast('锁屏密码已设置');
       }
     });
 

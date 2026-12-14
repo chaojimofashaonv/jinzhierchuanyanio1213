@@ -84,8 +84,6 @@
 
   const SCENES = [
     { src: roomScene(), label: '房间 · 午后' },
-    { src: 'assets/chat-snow-night.webp', label: '夜里 · 霜' },
-    { src: 'assets/chat-snow.webp', label: '窗外 · 雪' },
     { src: H.scenePhoto('#e7e4dc', '#b9b4a9', '#6d665a', '#fff8e9'), label: '远处的山' },
     { src: H.scenePhoto('#dde4e5', '#a5b0b2', '#5f696b', '#ffffff'), label: '一条小路' }
   ];
@@ -195,6 +193,8 @@
               '<button type="button" class="cam-switch" id="cam-mirror" aria-pressed="false"><i></i></button></div>' +
             '<div class="cam-opt"><span>时间戳水印<em>照片角落写日期</em></span>' +
               '<button type="button" class="cam-switch" id="cam-stamp" aria-pressed="false"><i></i></button></div>' +
+            '<div class="cam-opt"><span>记住画面贴纸<em>关掉再进来还摆在原地</em></span>' +
+              '<button type="button" class="cam-switch" id="cam-keep" aria-pressed="false"><i></i></button></div>' +
             '<div class="cam-setup-scenes"><p>水印位置</p><div class="cam-scene-chips" id="cam-stamp-pos">' +
               '<button type="button" class="cam-chip" data-stamppos="br">右下</button>' +
               '<button type="button" class="cam-chip" data-stamppos="bl">左下</button>' +
@@ -221,7 +221,7 @@
             '<button type="button" data-filter="fade">褪色</button>' +
           '</div>' +
           '<div class="cam-catrow">' +
-            '<label class="cam-cat"><span>分类</span><select id="cam-cat"></select></label>' +
+            '<label class="cam-cat"><span>分类</span><button type="button" id="cam-cat" data-v=""></button></label>' +
             '<button class="cam-post" id="cam-post" type="button">发到动态</button>' +
           '</div>' +
           '<div class="cam-actions">' +
@@ -267,6 +267,7 @@
       stamp: false,             // 时间戳水印
       stampPos: 'br',           // br | bl | tr | tl
       stampStyle: 'light',      // light | dark
+      keepPlaced: false,        // 关掉相机后画面贴纸是否保留（默认每次打开清空）
       stickers: [],             // 贴纸库：[{id, ref, name, at}]
       activeId: '',             // 贴纸库里选中待用的那张
       placed: [],               // 画面里的贴纸（可多张）：[{id, ref, src, x, y, scale, rot, flip, alpha}]
@@ -403,6 +404,8 @@
       const m = $('#cam-mirror', el), s = $('#cam-stamp', el);
       if(m){ m.classList.toggle('on', state.mirrorSave); m.setAttribute('aria-pressed', state.mirrorSave ? 'true' : 'false'); }
       if(s){ s.classList.toggle('on', state.stamp); s.setAttribute('aria-pressed', state.stamp ? 'true' : 'false'); }
+      const k = $('#cam-keep', el);
+      if(k){ k.classList.toggle('on', state.keepPlaced); k.setAttribute('aria-pressed', state.keepPlaced ? 'true' : 'false'); }
       const chips = $('#cam-scene-chips', el);
       if(chips){
         chips.innerHTML = (state.live ? '<span class="cam-chip on">实时 · ' + facingLabel() + '</span>' : '') +
@@ -423,33 +426,44 @@
 
     /* ---------------- 分类 ---------------- */
     function paintCat(){
-      const sel = $('#cam-cat', el);
-      if(!sel) return;
+      const btn = $('#cam-cat', el);
+      if(!btn) return;
       const cats = Array.isArray(H.S.photoCats) ? H.S.photoCats : [];
-      const cur = sel.value && sel.value !== '__new' ? sel.value : '';
-      sel.innerHTML = '<option value="">未分类</option>' +
-        cats.map(c => '<option value="' + H.esc(c) + '">' + H.esc(c) + '</option>').join('') +
-        '<option value="__new">＋ 新建分类…</option>';
-      sel.value = cats.indexOf(cur) >= 0 ? cur : '';
+      const cur = btn.dataset.v && btn.dataset.v !== '__new' ? btn.dataset.v : '';
+      if(cur && cats.indexOf(cur) < 0){ btn.dataset.v = ''; btn.textContent = '未分类'; return; }
+      if(!btn.textContent) btn.textContent = cur || '未分类';
     }
     function pickedCat(){
-      const sel = $('#cam-cat', el);
-      if(!sel || sel.value === '__new') return '';
-      return sel.value || '';
+      const btn = $('#cam-cat', el);
+      if(!btn || btn.dataset.v === '__new') return '';
+      return btn.dataset.v || '';
     }
     function onCatChange(){
-      const sel = $('#cam-cat', el);
-      if(!sel || sel.value !== '__new') return;
-      let name = '';
-      try { name = String(window.prompt('新分类名字（最多 12 个字）', '') || '').replace(/\s+/g, ' ').trim().slice(0, 12); } catch(e){ name = ''; }
-      if(!name){ sel.value = ''; return; }
-      if(!Array.isArray(H.S.photoCats)) H.S.photoCats = [];
-      if(H.S.photoCats.indexOf(name) < 0){
-        H.S.photoCats.push(name);
-        H.save();
-      }
-      paintCat();
-      sel.value = name;
+      const btn = $('#cam-cat', el);
+      if(!btn) return;
+      const cats = Array.isArray(H.S.photoCats) ? H.S.photoCats : [];
+      const items = [{ value: '', label: '未分类' }].concat(cats.map(function(c){
+        return { value: c, label: c };
+      })).concat([{ value: '__new', label: '＋ 新建分类…' }]);
+      H.dropPick({ anchor: btn, items: items, current: btn.dataset.v || '' }).then(function(v){
+        if(v === null) return;
+        if(v === '__new'){
+          H.ask('新建分类', { placeholder: '新分类名字（最多 12 个字）', maxLen: 12 }).then(function(name){
+            name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+            if(!name){ btn.dataset.v = ''; btn.textContent = '未分类'; return; }
+            if(!Array.isArray(H.S.photoCats)) H.S.photoCats = [];
+            if(H.S.photoCats.indexOf(name) < 0){
+              H.S.photoCats.push(name);
+              H.save();
+            }
+            btn.dataset.v = name;
+            btn.textContent = name;
+          });
+          return;
+        }
+        btn.dataset.v = v;
+        btn.textContent = v || '未分类';
+      });
     }
     function updateThumb(){
       const p = H.S.photos[0];
@@ -538,15 +552,20 @@
         showScene();
       }, 6000);
       try {
-        if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('unsupported');
-        const stream = await navigator.mediaDevices.getUserMedia({
+        const constraints = {
           audio: false,
           video: {
             facingMode: state.facing === 'front' ? 'user' : { ideal: 'environment' },
             width: { ideal: 1280 },
             height: { ideal: 1280 }
           }
-        });
+        };
+        /* 宿主可接管开流（梦角手机的 iframe 拿不到权限时，借顶层页面的摄像头） */
+        const stream = typeof H.camStream === 'function'
+          ? await H.camStream(constraints)
+          : (navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+              ? await navigator.mediaDevices.getUserMedia(constraints)
+              : Promise.reject(new Error('unsupported')));
         if(seq !== startSeq || !el.isConnected || H.panel.hidden){
           stream.getTracks().forEach(t => { try { t.stop(); } catch(e){} });
           return;
@@ -786,6 +805,7 @@
           stamp: state.stamp,
           stampPos: state.stampPos,
           stampStyle: state.stampStyle,
+          keepPlaced: state.keepPlaced,
           mode: state.mode
         }));
       } catch(e) {}
@@ -862,6 +882,7 @@
       if(typeof d.stamp === 'boolean') state.stamp = d.stamp;
       if(['br', 'bl', 'tr', 'tl'].indexOf(d.stampPos) >= 0) state.stampPos = d.stampPos;
       if(d.stampStyle === 'dark' || d.stampStyle === 'light') state.stampStyle = d.stampStyle;
+      if(typeof d.keepPlaced === 'boolean') state.keepPlaced = d.keepPlaced;
       if(d.mode === 'video') state.mode = 'video';
       const z = Number(d.zoom);
       if(isFinite(z)) state.zoom = clamp(z, 1, 4);
@@ -884,8 +905,8 @@
       const want = lib.filter(s => s.id === d.activeId)[0] || lib[0];
       state.activeId = want ? want.id : '';
 
-      /* 画面里的贴纸：只存引用，进来再异步取图 */
-      state.placed = Array.isArray(d.placed)
+      /* 画面里的贴纸：只存引用，进来再异步取图；未开「记住画面贴纸」时每次进来都是空的 */
+      state.placed = (state.keepPlaced && Array.isArray(d.placed))
         ? d.placed.filter(p => p && typeof p.ref === 'string' && p.ref).map((p, i) => ({
             id: String(p.id || ('pl' + i)),
             ref: p.ref,
@@ -976,11 +997,18 @@
       } catch(e){ return []; }
     }
     function replyCfg(){
-      try { return (window.Y && window.Y.reply) ? window.Y.reply.load() : null; }
-      catch(e){ return null; }
+      try {
+        if (window.Y && window.Y.reply) {
+          const c = window.Y.reply.load();
+          return (window.Y.reply.cfgFor) ? window.Y.reply.cfgFor('chat', c) : c;
+        }
+        return null;
+      } catch(e){ return null; }
     }
     function replyDelay(cfg){
-      const min = cfg ? cfg.pace.min : 2, max = cfg ? cfg.pace.max : 6;
+      const pace = (cfg && window.Y && window.Y.reply && window.Y.reply.paceFor)
+        ? window.Y.reply.paceFor('chat', cfg) : (cfg && cfg.pace);
+      const min = pace ? pace.min : 2, max = pace ? pace.max : 6;
       const span = Math.max(0, max - min);
       return clamp((min + Math.random() * span) * 1000, 900, 3600);
     }
@@ -1400,15 +1428,18 @@
     }
 
     /* ---------------- 预览 / 保存 / 发送 ---------------- */
+    function camLabel(key, fallback){
+      return typeof H.camLabel === 'function' ? (H.camLabel(key, fallback) || fallback) : fallback;
+    }
     function paintReview(){
       const save = review.querySelector('[data-act="save"]');
       const send = review.querySelector('[data-act="send"]');
       const retake = review.querySelector('[data-act="retake"]');
       save.classList.toggle('done', state.saved);
       send.classList.toggle('done', state.sent);
-      save.innerHTML = (state.saved ? icon('check') : '') + (state.saved ? '已保存' : '保存到相册');
-      send.innerHTML = (state.sent ? icon('check') : '') + (state.sent ? '已发送' : '发送给 TA');
-      retake.textContent = (state.saved || state.sent) ? '返回相机' : '重拍';
+      save.innerHTML = (state.saved ? icon('check') : '') + camLabel('save', state.saved ? '已保存' : '保存到相册');
+      send.innerHTML = (state.sent ? icon('check') : '') + camLabel('send', state.sent ? '已发送' : '发送给 TA');
+      retake.textContent = (state.saved || state.sent) ? camLabel('retake', '返回相机') : camLabel('retakeIdle', '重拍');
     }
     function showReview(){
       closeSheet();
@@ -1417,14 +1448,8 @@
       shotImg.src = state.shot.src;
       capInput.value = '';
       markFilter('none');
-      const sel = $('#cam-cat', el);
-      if(sel){
-        const cats = Array.isArray(H.S.photoCats) ? H.S.photoCats : [];
-        sel.innerHTML = '<option value="">未分类</option>' +
-          cats.map(c => '<option value="' + H.esc(c) + '">' + H.esc(c) + '</option>').join('') +
-          '<option value="__new">＋ 新建分类…</option>';
-        sel.value = '';
-      }
+      const btn = $('#cam-cat', el);
+      if(btn){ btn.dataset.v = ''; btn.textContent = '未分类'; paintCat(); }
       paintReview();
     }
     function closeReview(){
@@ -1533,6 +1558,13 @@
       btn.disabled = true;
       const dataUrl = state.shot.src;
       const caption = capValue() || (state.shot.together ? '合照' : '');
+      /* 宿主可接管发送（梦角手机里以 TA 的身份把照片发到聊天） */
+      if(typeof H.camSend === 'function'){
+        try { await H.camSend({ src: dataUrl, text: caption }); state.sent = true; paintReview(); H.toast(camLabel('sentToast', '已发送 · 去聊天看看')); }
+        catch(e){ H.toast('发送失败，请重试'); }
+        btn.disabled = false;
+        return;
+      }
       const id = 'cam-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       let ref = dataUrl;
       try {
@@ -1640,7 +1672,7 @@
     });
     $('#cam-post', el).addEventListener('click', postShot);
     const catSel = $('#cam-cat', el);
-    if(catSel) catSel.addEventListener('change', onCatChange);
+    if(catSel) catSel.addEventListener('click', onCatChange);
     capInput.addEventListener('keydown', e => {
       if(e.key === 'Enter'){ e.preventDefault(); capInput.blur(); }
     });
@@ -1751,6 +1783,12 @@
       paintSetup();
       saveCam();
       H.toast(state.stamp ? '拍照会带上时间戳' : '时间戳已关闭');
+    });
+    $('#cam-keep', el).addEventListener('click', () => {
+      state.keepPlaced = !state.keepPlaced;
+      paintSetup();
+      saveCam();
+      H.toast(state.keepPlaced ? '下次打开保留画面贴纸' : '下次打开清空画面贴纸');
     });
     $('#cam-scene-chips', el).addEventListener('click', e => {
       const b = e.target.closest('[data-scene]');

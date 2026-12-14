@@ -236,7 +236,16 @@
     due.sort(function (a, b) { return a.due - b.due; });
     let changed = false;
     due.forEach(function (ev) {
-      try { if (apply(ev)) changed = true; } catch (e) {}
+      try {
+        if (apply(ev)) {
+          changed = true;
+          if (ev.kind === 'post') {
+            try { window.Y && window.Y.system && window.Y.system.notify && window.Y.system.notify('social', '新动态', ev.by + ' 发了一条动态'); } catch (e) {}
+          } else if (ev.kind === 'comment' && ev.to) {
+            try { window.Y && window.Y.system && window.Y.system.notify && window.Y.system.notify('social', '动态回复', ev.by + ' 回了你一句'); } catch (e) {}
+          }
+        }
+      } catch (e) {}
     });
     save();
     schedule();
@@ -373,6 +382,29 @@
     if (!isFinite(n)) return def;
     return Math.max(lo, Math.min(hi, Math.round(n)));
   }
+  /* 截图那一刻「我」的在线状态 / 心情：梦角手机里点开聊天看到的就是这份 */
+  function captureMeLook() {
+    try {
+      const all = JSON.parse(localStorage.getItem('yanio.status.state.v1') || '{}') || {};
+      const me = all && all.me && typeof all.me === 'object' ? all.me : {};
+      const chat = me.chat && String(me.chat.text || '').trim() ? me.chat : null;
+      const mood = me.mood && String(me.mood.text || '').trim() ? me.mood : null;
+      return {
+        meChatText: chat ? String(chat.text).slice(0, 12) : '在线',
+        meChatTone: chat && chat.tone ? String(chat.tone).slice(0, 12) : 'online',
+        meMoodEmoji: mood ? Array.from(String(mood.emoji || '')).slice(0, 4).join('') : '',
+        meMoodText: mood ? String(mood.text).slice(0, 8) : ''
+      };
+    } catch (e) {
+      return { meChatText: '在线', meChatTone: 'online', meMoodEmoji: '', meMoodText: '' };
+    }
+  }
+  function captureMeHandle() {
+    try {
+      const ui = JSON.parse(localStorage.getItem('yanio.x.ui.v1') || '{}') || {};
+      return String(ui.handle || '').replace(/^@+/, '').trim().slice(0, 24);
+    } catch (e) { return ''; }
+  }
   function captureLook() {
     let st = {};
     try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) {}
@@ -386,7 +418,7 @@
     let bg = idx >= 0 && idx < list.length ? String(list[idx] || '') : '';
     /* dataURL 壁纸可能很大，别把 localStorage 撑爆；mref 引用很短，正常存 */
     if (bg.length > 260000) bg = '';
-    return {
+    return Object.assign(captureMeLook(), {
       bgRef: bg,
       bgX: num2(st.bgX, 50, 0, 100),
       bgY: num2(st.bgY, 50, 0, 100),
@@ -406,8 +438,18 @@
       fontFile: String(st.fontFile || ''),
       fontCss: String(st.fontCss || '').slice(0, 4000),
       bubbleCss: String(st.bubbleCss || '').slice(0, 4000),
-      meName: String(p.me || st.me || '用户').trim() || '用户'
-    };
+      meName: pickMeName(p.me, st.me),
+      meHandle: captureMeHandle()
+    });
+  }
+  /* 我的昵称：聊天档案里可能还留着默认的「用户」，这时用形象页 / 通讯录改过的名字 */
+  function pickMeName(a, b) {
+    a = String(a || '').trim();
+    b = String(b || '').trim();
+    const custom = function (v) { return v && v !== '用户' && v !== '我' && v !== '序' && v !== 'yanio'; };
+    if (custom(a)) return a.slice(0, 16);
+    if (custom(b)) return b.slice(0, 16);
+    return (a || b || '用户').slice(0, 16);
   }
 
   /* ---------------- 截图存进 TA 手机相册 ----------------
@@ -498,19 +540,39 @@
       '<circle cx="20" cy="15" r="7.5"/>' +
       '<path d="M7 34c1.2-6.6 6.4-10 13-10s11.8 3.4 13 10z"/></g>';
   }
+  /* 状态圆点颜色，和聊天页 st-dot 的色板一致（SVG 里只能写死颜色） */
+  function svgToneColor(tone) {
+    switch (String(tone || '')) {
+      case 'busy': return '#ef8a7f';
+      case 'away': return '#e8c766';
+      case 'connecting': return '#e8c766';
+      case 'later': return '#e8c766';
+      case 'dnd': return '#e08f8f';
+      case 'rest': return '#cfd6c6';
+      case 'invisible': return '#9aa0a1';
+      case 'offline': return '#9aa0a1';
+      case 'justnow': return '#5fbf6f';
+      default: return '#5fbf6f';
+    }
+  }
   function buildShotSvg(shot) {
     if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return '';
     const look = shot.look && typeof shot.look === 'object' ? shot.look : {};
+    const src = shot.source === 'sms' ? 'sms' : shot.source === 'dm' ? 'dm' : 'chat';
+    const isChat = src === 'chat';
     const W = 390, H = 585;
-    const bg = svgLookBg(look);
+    const bg = isChat ? svgLookBg(look) : '';
     const hasBg = !!bg;
     const alpha = Math.max(0, Math.min(100, Number(look.bubbleAlpha) || 100)) / 100;
-    const fs = Math.max(12, Math.min(15, Number(look.fontSize) || 15));
-    const padX = Math.max(9, Math.min(16, Math.round((Number(look.bubblePad) || 18) * 0.72)));
-    const padY = Math.max(7, Math.min(12, Math.round(padX * 0.7)));
+    const fs = isChat ? Math.max(12, Math.min(15, Number(look.fontSize) || 15)) : 14;
+    const padX = isChat ? Math.max(9, Math.min(16, Math.round((Number(look.bubblePad) || 18) * 0.72))) : 14;
+    const padY = isChat ? Math.max(7, Math.min(12, Math.round(padX * 0.7))) : 9;
     const lineH = Math.round(fs * 1.45);
-    const maxTextW = 250, metaH = 15, gap = 12, ava = 28;
+    const maxTextW = isChat ? 250 : 292;
+    const metaH = 15, gap = isChat ? 12 : 8, ava = 28;
+    const contentTop = src === 'chat' ? 96 : src === 'sms' ? 98 : 82;
     const name = String(look.meName || '用户');
+    const handle = String(look.meHandle || '').trim();
     const st = (function () {
       try { return JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) { return {}; }
     })();
@@ -521,38 +583,67 @@
 
     let out = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">';
     out += '<defs><linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f0f0f0"/><stop offset="1" stop-color="#eaeaea"/></linearGradient>' +
-      '<clipPath id="avaClip"><rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '"/></clipPath></defs>';
+      '<clipPath id="avaClip"><rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '"/></clipPath>' +
+      '<clipPath id="avaClipDm"><circle cx="16" cy="16" r="16"/></clipPath></defs>';
     out += bg
       ? '<image href="' + xmlEsc(bg) + '" x="0" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>'
-      : '<rect width="' + W + '" height="' + H + '" fill="url(#paper)"/>';
+      : '<rect width="' + W + '" height="' + H + '" fill="' + (isChat ? 'url(#paper)' : '#ffffff') + '"/>';
 
     /* 顶栏：截图里不画返回键 */
-    if (hasBg) {
-      out += '<rect x="0" y="0" width="' + W + '" height="56" fill="rgba(246,246,245,.9)"/>' +
-        '<rect x="0" y="55" width="' + W + '" height="1" fill="rgba(0,0,0,.06)"/>';
+    if (!isChat || hasBg) {
+      const barH = src === 'sms' ? 52 : 56;
+      out += '<rect x="0" y="0" width="' + W + '" height="' + barH + '" fill="' +
+        (isChat ? 'rgba(246,246,245,.9)' : src === 'sms' ? 'rgba(249,249,249,.97)' : '#ffffff') + '"/>' +
+        '<rect x="0" y="' + (barH - 1) + '" width="' + W + '" height="1" fill="' +
+        (isChat ? 'rgba(0,0,0,.06)' : 'rgba(60,60,67,.16)') + '"/>';
     }
-    const nameW = Math.max(44, svgTextW(name, 15));
-    const gx = Math.round((W - (ava + 9 + nameW)) / 2);
-    out += '<g transform="translate(' + gx + ' 13)">' +
-      '<rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '" fill="rgba(255,255,255,.9)" stroke="rgba(255,255,255,.95)"/>';
-    if (meAva) {
-      out += '<image href="' + xmlEsc(meAva) + '" x="0" y="0" width="' + ava + '" height="' + ava +
-        '" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClip)"/>';
-    } else out += svgPerson(2, 2, ava - 4);
-    out += '</g>';
-    out += '<text x="' + (gx + ava + 9) + '" y="28" font-family="Songti SC,SimSun,serif" font-size="15" fill="#26241f">' + xmlEsc(name) + '</text>';
-    out += '<circle cx="' + (gx + ava + 12) + '" cy="40" r="2.5" fill="#5fbf6f"/>';
-    out += '<text x="' + (gx + ava + 19) + '" y="43" font-family="sans-serif" font-size="9" fill="rgba(38,36,31,.56)">在线</text>';
+    if (src === 'sms') {
+      /* 短信：iOS 信息那种居中标题，没有在线状态 */
+      out += '<text x="' + (W / 2) + '" y="33" text-anchor="middle" font-family="-apple-system,SF Pro Text,Helvetica,sans-serif" font-size="15" font-weight="600" fill="#000000">' + xmlEsc(name) + '</text>';
+    } else if (src === 'dm') {
+      /* 私信：黑X 左对齐的头像 + 昵称 + @用户名 */
+      out += '<g transform="translate(16 12)">' +
+        '<circle cx="16" cy="16" r="16" fill="rgba(207,217,222,.9)"/>';
+      if (meAva) out += '<image href="' + xmlEsc(meAva) + '" x="0" y="0" width="32" height="32" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClipDm)"/>';
+      else out += svgPerson(5, 5, 22);
+      out += '</g>';
+      out += '<text x="58" y="26" font-family="-apple-system,SF Pro Text,Helvetica,sans-serif" font-size="14" font-weight="700" fill="#0f1419">' + xmlEsc(name) + '</text>';
+      out += '<text x="58" y="43" font-family="sans-serif" font-size="11" fill="rgba(83,100,113,.95)">' + xmlEsc('@' + (handle || name)) + '</text>';
+    } else {
+      const nameW = Math.max(44, svgTextW(name, 15));
+      const gx = Math.round((W - (ava + 9 + nameW)) / 2);
+      out += '<g transform="translate(' + gx + ' 13)">' +
+        '<rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '" fill="rgba(255,255,255,.9)" stroke="rgba(255,255,255,.95)"/>';
+      if (meAva) {
+        out += '<image href="' + xmlEsc(meAva) + '" x="0" y="0" width="' + ava + '" height="' + ava +
+          '" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClip)"/>';
+      } else out += svgPerson(2, 2, ava - 4);
+      out += '</g>';
+      out += '<text x="' + (gx + ava + 9) + '" y="28" font-family="Songti SC,SimSun,serif" font-size="15" fill="#26241f">' + xmlEsc(name) + '</text>';
+      /* 真实在线状态 + 心情（截图时存下来的，不是写死的「在线」） */
+      const chatText = String(look.meChatText || '在线');
+      const moodText = String(look.meMoodText || '');
+      out += '<circle cx="' + (gx + ava + 12) + '" cy="40" r="2.5" fill="' + svgToneColor(look.meChatTone) + '"/>';
+      out += '<text x="' + (gx + ava + 19) + '" y="43" font-family="sans-serif" font-size="9" fill="rgba(38,36,31,.56)">' + xmlEsc(chatText) + '</text>';
+      if (moodText) {
+        const mw = Math.round(svgTextW(chatText, 9)) + 8;
+        out += '<text x="' + (gx + ava + 19 + mw) + '" y="43" font-family="sans-serif" font-size="9" fill="rgba(38,36,31,.56)">' +
+          xmlEsc((look.meMoodEmoji || '') + ' ' + moodText) + '</text>';
+      }
+    }
 
-    /* 日期 */
-    const dateText = svgDay(shot.at) + ' ' + svgTime(shot.at);
-    const dateW = Math.round(svgTextW(dateText, 10)) + 22;
-    const dx = Math.round((W - dateW) / 2);
-    out += '<rect x="' + dx + '" y="66" width="' + dateW + '" height="21" rx="10.5" fill="' +
-      (hasBg ? 'rgba(255,255,255,.5)' : 'rgba(36,36,32,.24)') + '" stroke="' +
-      (hasBg ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.14)') + '"/>';
-    out += '<text x="' + (dx + dateW / 2) + '" y="80" text-anchor="middle" font-family="sans-serif" font-size="10" letter-spacing="1" fill="' +
-      (hasBg ? 'rgba(38,36,31,.6)' : 'rgba(255,255,255,.72)') + '">' + xmlEsc(dateText) + '</text>';
+    /* 日期：聊天 / 短信居中给一个，私信不画 */
+    if (src !== 'dm') {
+      const dateText = svgDay(shot.at) + ' ' + svgTime(shot.at);
+      const dateW = Math.round(svgTextW(dateText, 10)) + 22;
+      const dx = Math.round((W - dateW) / 2);
+      const light = hasBg || !isChat;
+      out += '<rect x="' + dx + '" y="66" width="' + dateW + '" height="21" rx="10.5" fill="' +
+        (light ? 'rgba(255,255,255,.5)' : 'rgba(36,36,32,.24)') + '" stroke="' +
+        (light ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.14)') + '"/>';
+      out += '<text x="' + (dx + dateW / 2) + '" y="80" text-anchor="middle" font-family="sans-serif" font-size="10" letter-spacing="1" fill="' +
+        (light ? 'rgba(38,36,31,.6)' : 'rgba(255,255,255,.72)') + '">' + xmlEsc(dateText) + '</text>';
+    }
 
     /* 先算每条高度，再从最新一条往上装，装不下就丢掉更早的 */
     let rows = shot.msgs.slice(-6).map(function (m) {
@@ -574,7 +665,7 @@
       const w = Math.min(maxTextW, Math.ceil(tw) + padX * 2);
       return { mine: mine, kind: 'text', lines: lines, w: w, h: lines.length * lineH + padY * 2, fs: fs, at: Number(m && m.at) || Date.now() };
     });
-    const avail = H - 96 - 24;
+    const avail = H - contentTop - 24;
     let total = 0;
     const keep = [];
     for (let i = rows.length - 1; i >= 0; i--) {
@@ -584,34 +675,51 @@
       keep.unshift(rows[i]);
     }
     rows = keep;
-    let y = Math.max(96, H - 24 - total);
+    let y = Math.max(contentTop, H - 24 - total);
     rows.forEach(function (r) {
-      const bx = r.mine ? 48 : W - 48 - r.w;
-      const ax = r.mine ? 14 : W - 14 - ava;
-      const avaImg = r.mine ? meAva : peerAva;
-      out += '<g transform="translate(' + ax + ' ' + (y + 2) + ')">' +
-        '<rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '" fill="rgba(255,255,255,.9)" stroke="rgba(255,255,255,.95)"/>';
-      if (avaImg) {
-        out += '<image href="' + xmlEsc(avaImg) + '" x="0" y="0" width="' + ava + '" height="' + ava +
-          '" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClip)"/>';
-      } else out += svgPerson(2, 2, ava - 4);
-      out += '</g>';
+      const edge = isChat ? 48 : 14;
+      const bx = r.mine ? edge : W - edge - r.w;
+      if (isChat) {
+        const ax = r.mine ? 14 : W - 14 - ava;
+        const avaImg = r.mine ? meAva : peerAva;
+        out += '<g transform="translate(' + ax + ' ' + (y + 2) + ')">' +
+          '<rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '" fill="rgba(255,255,255,.9)" stroke="rgba(255,255,255,.95)"/>';
+        if (avaImg) {
+          out += '<image href="' + xmlEsc(avaImg) + '" x="0" y="0" width="' + ava + '" height="' + ava +
+            '" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClip)"/>';
+        } else out += svgPerson(2, 2, ava - 4);
+        out += '</g>';
+      }
 
-      const bfill = look.bubbleOn ? svgColor(r.mine ? (look.inBg || 'rgba(255,255,255,.9)') : (look.outBg || 'rgba(240,236,226,.94)'), alpha)
-        : (r.mine ? 'rgba(255,255,255,.96)' : 'rgba(255,255,255,.9)');
-      const bink = look.bubbleOn ? (r.mine ? (look.inInk || '#26241f') : (look.outInk || '#26241f')) : '#1c1b18';
+      let bfill, bink, rx, bstroke;
+      if (src === 'sms') {
+        /* 梦角手机上：我的消息是左边灰色，梦角回的是右边蓝色 */
+        bfill = r.mine ? '#e5e5ea' : '#248bf5';
+        bink = r.mine ? '#000000' : '#ffffff';
+        rx = 18; bstroke = 'none';
+      } else if (src === 'dm') {
+        bfill = r.mine ? '#eff3f4' : '#1d9bf0';
+        bink = r.mine ? '#0f1419' : '#ffffff';
+        rx = 18; bstroke = 'none';
+      } else {
+        bfill = look.bubbleOn ? svgColor(r.mine ? (look.inBg || 'rgba(255,255,255,.9)') : (look.outBg || 'rgba(240,236,226,.94)'), alpha)
+          : (r.mine ? 'rgba(255,255,255,.96)' : 'rgba(255,255,255,.9)');
+        bink = look.bubbleOn ? (r.mine ? (look.inInk || '#26241f') : (look.outInk || '#26241f')) : '#1c1b18';
+        rx = (r.kind === 'voice' || r.kind === 'image') ? 16 : (look.bubbleOn ? Math.max(8, Math.min(28, Number(look.radius) || 18)) : 18);
+        bstroke = 'rgba(255,255,255,.6)';
+      }
       if (r.kind === 'sticker') {
         out += '<text x="' + (r.mine ? bx : bx + r.w) + '" y="' + (y + 24) + '" text-anchor="' +
           (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="26">' + xmlEsc(r.lines[0]) + '</text>';
       } else {
-        const rx = (r.kind === 'voice' || r.kind === 'image') ? 16 : (look.bubbleOn ? Math.max(8, Math.min(28, Number(look.radius) || 18)) : 18);
         out += '<rect x="' + bx + '" y="' + y + '" width="' + r.w + '" height="' + r.h + '" rx="' + rx +
-          '" fill="' + bfill + '" stroke="rgba(255,255,255,.6)"/>';
+          '" fill="' + bfill + '" stroke="' + bstroke + '"/>';
         if (r.kind === 'image') {
           out += '<rect x="' + (bx + 6) + '" y="' + (y + 6) + '" width="' + (r.w - 12) + '" height="' + (r.h - 12) +
-            '" rx="12" fill="rgba(210,207,200,.9)"/>';
+            '" rx="12" fill="' + (isChat ? 'rgba(210,207,200,.9)' : 'rgba(255,255,255,.35)') + '"/>';
           out += '<text x="' + (bx + r.w / 2) + '" y="' + (y + r.h / 2 + 4) +
-            '" text-anchor="middle" font-family="sans-serif" font-size="11" letter-spacing="1" fill="rgba(38,36,31,.4)">图片</text>';
+            '" text-anchor="middle" font-family="sans-serif" font-size="11" letter-spacing="1" fill="' +
+            (isChat ? 'rgba(38,36,31,.4)' : bink) + '">图片</text>';
         } else {
           const tx = bx + padX, ty = y + padY + fs;
           out += '<text font-family="sans-serif" font-size="' + fs + '" fill="' + bink + '">';
@@ -621,9 +729,10 @@
           out += '</text>';
         }
       }
-      const meta = svgTime(r.at || shot.at) + ' ' + (r.mine ? '已读' : '已送达');
+      const meta = isChat ? (svgTime(r.at || shot.at) + ' ' + (r.mine ? '已读' : '已送达')) : svgTime(r.at || shot.at);
       out += '<text x="' + (r.mine ? bx + 4 : bx + r.w - 4) + '" y="' + (y + r.h + 12) + '" text-anchor="' +
-        (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="9" letter-spacing=".5" fill="rgba(60,56,50,.56)">' +
+        (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="9" letter-spacing=".5" fill="' +
+        (isChat ? 'rgba(60,56,50,.56)' : 'rgba(60,60,67,.6)') + '">' +
         xmlEsc(meta) + '</text>';
       y += r.h + metaH + gap;
     });
@@ -643,15 +752,17 @@
     if (!Array.isArray(arr)) arr = [];
     const at = Number(ev.due) || Date.now();
     if (arr.some(function (x) { return x && x.shotAt === at && x.shotSrc === ev.shot.source; })) return false;
+    const shotSrc = ev.shot.source === 'sms' ? 'sms' : ev.shot.source === 'dm' ? 'dm' : 'chat';
+    const who = (ev.shot.look && ev.shot.look.meName) || myName();
     arr.unshift({
       id: H.uid('ps'),
       album: '截图',
-      name: '聊天截图',
-      note: '和' + ((ev.shot.look && ev.shot.look.meName) || myName()) + '的聊天',
+      name: shotSrc === 'sms' ? '短信截图' : shotSrc === 'dm' ? '私信截图' : '聊天截图',
+      note: '和' + who + (shotSrc === 'sms' ? '的短信' : shotSrc === 'dm' ? '的私信' : '的聊天'),
       at: at,
       src: src,
       shotAt: at,
-      shotSrc: ev.shot.source || 'chat'
+      shotSrc: shotSrc
     });
     if (arr.length > 24) arr = arr.slice(0, 24);
     try {

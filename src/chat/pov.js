@@ -3,12 +3,19 @@
    保留原生输入栏（发出去算梦角说的），右上角「草稿」打开字卡库抽出的未发送内容。 */
 (function () {
   var POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
-  if (!POV) return;
+  if (!POV || window.YANIO_PREVIEW) return;
 
   document.body.classList.add('pov-ta');
 
   var profile = null;
-  try { profile = window.Y && window.Y.chat ? window.Y.chat.profile() : null; } catch (e) {}
+  try {
+    if (window.Y && window.Y.chat && window.Y.chat.profile) profile = window.Y.chat.profile();
+    /* 聊天视图自己没加载 chat-data，直接读聊天档案补上「我」和联系人 */
+    if (!profile) {
+      var doc = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      if (doc && doc.profile) profile = doc.profile;
+    }
+  } catch (e) {}
   var myName = (profile && profile.me) ? String(profile.me) : '你';
   var phoneId = (profile && profile.id) ? String(profile.id) : 'ta';
 
@@ -69,11 +76,14 @@
     }
   }
 
-  /* ---------- 消息换边 ---------- */
+  /* ---------- 消息换边 ----------
+     viaPhone（拿对方手机发）也按数据账号摆位：from:ta 存的是联系人账号，
+     在联系人手机里就是本机发的 → 翻到右边（联系人侧）、联系人头像；
+     from:me 存的是我账号 → 翻到左边。小标「由谁发送」在 core 里按真实按键人写好，
+     这里不再改，避免把「由用户发送」错写成顶栏名字。 */
   function flipMessage(el) {
     if (!el || el.nodeType !== 1 || !el.classList || !el.classList.contains('msg')) return;
     if (el.dataset.povFlipped === '1') return;
-    if (el.dataset.povKeep === '1') return;      // 在手机上以梦角身份发的，保持在右边
     var wasRight = el.classList.contains('right');
     el.classList.toggle('right', !wasRight);
     el.classList.toggle('left', wasRight);

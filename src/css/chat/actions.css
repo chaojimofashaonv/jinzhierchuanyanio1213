@@ -1,15 +1,16 @@
 /* ---------------- 消息长按操作：菜单 / 多选 / 引用条 ---------------- */
 
 /* ---------- 长按操作：贴着消息上方的小气泡 ---------- */
+/* 不做入场动画：iframe / 后台页里 transition 可能一直停在首帧，菜单会看不见 */
 .ma-pop{
   position:fixed;left:0;top:0;z-index:150;
-  opacity:0;
-  transition:opacity .14s ease;
 }
-.ma-pop.show{opacity:1}
 .ma-card{
   position:absolute;
-  display:flex;align-items:stretch;gap:2px;
+  display:flex;align-items:stretch;justify-content:center;gap:2px;
+  flex-wrap:wrap;
+  width:max-content;
+  max-width:calc(100vw - 16px);
   padding:5px;
   border-radius:16px;
   background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(246,243,236,.92));
@@ -18,12 +19,7 @@
   -webkit-backdrop-filter:blur(20px) saturate(1.5);
   backdrop-filter:blur(20px) saturate(1.5);
   color:#2a2823;
-  transform:scale(.94);
-  transform-origin:50% 100%;
-  transition:transform .16s cubic-bezier(.22,.82,.3,1);
 }
-.ma-pop.show .ma-card{transform:none}
-.ma-pop.below .ma-card{transform-origin:50% 0}
 .ma-card button{
   display:flex;flex-direction:column;align-items:center;gap:4px;
   width:58px;padding:8px 4px 7px;
@@ -139,7 +135,7 @@
 /* 引用条占了高度：给消息区多留一点底部空间，最后一条不被挡住 */
 .app.quoting .chat{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 
-@media (max-width:374px){
+@media (max-width:400px){
   .ma-card button{width:52px;font-size:10px}
   .ms-bar{gap:8px;padding:7px 8px 7px 12px}
   .ms-acts button{padding:6px 10px}

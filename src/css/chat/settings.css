@@ -80,14 +80,14 @@ body.no-receipts .chat .meta > .receipt{display:none}
   font-size:12px;letter-spacing:.03em;color:#8a867c;
 }
 
-/* 分页：桌面设置里那种浅灰药片轨道，选中项浮成白片 */
+/* 分页：与桌面【设置】同款 —— 半透明白轨道叠纸面，选中项浮成白片 */
 .cs-tabs{
   flex:none;display:flex;gap:3px;
   position:relative;z-index:2;
   margin:10px 14px 0;padding:3px;border-radius:12px;
-  background:#f0f0ee;
-  border:1px solid rgba(38,36,31,.05);
-  box-shadow:inset 0 1px 2px rgba(20,24,30,.04);
+  background:rgba(255,255,255,.58);
+  border:1px solid rgba(38,36,31,.06);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95);
 }
 .cs-tab{
   flex:1;position:relative;height:30px;border-radius:9px;
@@ -108,6 +108,32 @@ body.no-receipts .chat .meta > .receipt{display:none}
 .cs-sec{display:none}
 .cs-sec.on{display:block}
 
+/* 外观二级页签：一排可横滑的小 chips，分 5 类；pane 随 chips 切换 */
+.cs-subnav{
+  display:flex;gap:7px;margin:14px 4px 0;
+  overflow-x:auto;scrollbar-width:none;
+}
+.cs-subnav::-webkit-scrollbar{display:none}
+.cs-subnav button{
+  flex:none;padding:6px 14px;border-radius:999px;
+  font:inherit;font-size:11px;letter-spacing:.06em;
+  color:#8a867c;background:#f4f3f1;
+  border:1px solid rgba(38,36,31,.07);
+  cursor:pointer;transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.cs-subnav button.on{
+  color:#f4f2ec;background:linear-gradient(180deg,#3b3932,#211f1b);
+  border-color:transparent;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.16), inset 0 -1px 1px rgba(0,0,0,.2);
+}
+.cs-pane{display:none}
+.cs-pane.on{display:block;animation:csIn .38s cubic-bezier(.22,.82,.3,1) both}
+
+/* 折叠行：低频项默认收起，点开箭头转向 */
+.cs-fold .cs-fold-arrow{transition:transform .18s ease}
+.cs-fold.open .cs-fold-arrow{transform:rotate(90deg)}
+.cs-folds > * + *{border-top:1px solid rgba(38,36,31,.055)}
+
 /* 每页页首：小字眉题 + 衬线大标题 + 说明（同桌面设置 rp-hero） */
 .cs-hero{padding:22px 4px 2px}
 .cs-hero-k{
@@ -125,15 +151,12 @@ body.no-receipts .chat .meta > .receipt{display:none}
 }
 .cs-hero-p{margin:0;font-size:10.5px;line-height:1.7;color:#8a867c;letter-spacing:.01em}
 
-/* 分组标题：衬线 + 宽字距 + 一条向右淡出的细线，滚动时吸顶 */
+/* 分组标题：衬线 + 宽字距 + 一条向右淡出的细线，跟内容一起滚（不吸顶） */
 .cs-gt{
-  position:sticky;top:0;z-index:3;
   display:flex;align-items:baseline;gap:8px;
   margin:0;padding:8px 4px 7px;
   font-family:var(--serif);font-size:11.5px;font-weight:600;letter-spacing:.22em;
   color:#8a867c;
-  background:linear-gradient(180deg,rgba(247,247,247,.97),rgba(247,247,247,.84));
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
 .cs-gt::after{
   content:"";flex:1;height:1px;margin-left:6px;align-self:center;
@@ -235,9 +258,31 @@ body.no-receipts .chat .meta > .receipt{display:none}
 #app.ava-me .avatar-xu svg,
 #app.ava-me .avatar-xu i{display:none}
 
-/* 头像形状：默认保留原来的圆角方形，切圆形时消息与顶栏一起变 */
+/* 头像形状：圆角 / 圆形 / 方形，消息、顶栏与预览一起变 */
 body.ava-round .chat .msg .avatar,
-body.ava-round .peer .avatar{border-radius:50%}
+body.ava-round .peer .avatar,
+body.ava-round .cs-pv-av,
+body.ava-round .cs-ava{border-radius:50%}
+body.ava-square .chat .msg .avatar,
+body.ava-square .peer .avatar,
+body.ava-square .cs-pv-av,
+body.ava-square .cs-ava{border-radius:0}
+
+/* 头像大小：只改消息头像，顶栏保持 36 */
+body .chat .msg .avatar{
+  width:var(--cs-ava-size,40px);height:var(--cs-ava-size,40px);
+}
+body .chat .msg .avatar i{font-size:calc(var(--cs-ava-size,40px) * .45)}
+
+/* 头像光影：关掉白色描边、内高光与投影，透明 PNG 不再有一圈白光 */
+body.ava-glow-off .chat .msg .avatar,
+body.ava-glow-off .peer .avatar,
+body.ava-glow-off .cs-pv-av,
+body.ava-glow-off .cs-ava{
+  border-color:transparent;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
 
 .cs-textin{
   flex:1;min-width:0;max-width:150px;
@@ -246,12 +291,54 @@ body.ava-round .peer .avatar{border-radius:50%}
 }
 .cs-textin::placeholder{color:rgba(38,36,31,.3)}
 
-.cs-colorin{
-  flex:none;width:32px;height:26px;padding:0;border:0;border-radius:8px;
-  background:none;overflow:hidden;cursor:pointer;
+/* 取色按钮：点开自制色板（代替浏览器原生取色面板） */
+.cs-colorbtn{
+  flex:none;width:32px;height:26px;padding:0;border-radius:8px;cursor:pointer;
+  border:1px solid rgba(0,0,0,.12);background:#fff;
 }
-.cs-colorin::-webkit-color-swatch-wrapper{padding:0}
-.cs-colorin::-webkit-color-swatch{border:1px solid rgba(0,0,0,.12);border-radius:8px}
+.cs-colorbtn:active{transform:scale(.94)}
+
+/* 自制色板弹层：12 色格 + 色号输入，纸白卡 */
+.cs-color-sheet{
+  position:fixed;inset:0;z-index:130;
+  display:flex;align-items:center;justify-content:center;padding:22px;
+  background:rgba(20,20,18,.4);animation:csFade .18s ease both;
+}
+@keyframes csFade{from{opacity:0}to{opacity:1}}
+.cs-color-card{
+  width:min(300px,100%);
+  background:#fbfaf6;border:1px solid rgba(38,36,31,.08);border-radius:16px;
+  box-shadow:0 26px 64px -32px rgba(20,24,30,.5);
+  padding:14px 16px;animation:csPop .18s ease both;
+}
+@keyframes csPop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.cs-color-head{
+  display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;
+}
+.cs-color-head b{font-size:12.5px;font-weight:600;letter-spacing:.08em;color:#26241f}
+.cs-color-x{
+  width:26px;height:26px;border-radius:50%;
+  font-size:14px;line-height:1;color:#8a867c;background:rgba(38,36,31,.05);
+}
+.cs-color-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+.cs-color-sw{
+  height:30px;border-radius:8px;cursor:pointer;
+  border:1px solid rgba(0,0,0,.12);
+}
+.cs-color-sw.on{box-shadow:0 0 0 2px #fbfaf6,0 0 0 3.5px #2b2a25}
+.cs-color-row{display:flex;gap:8px;margin-top:12px}
+.cs-color-hex{
+  flex:1;min-width:0;padding:7px 10px;
+  border:1px solid rgba(38,36,31,.16);border-radius:10px;outline:none;
+  background:#fff;color:#26241f;font-size:12px;font-family:inherit;
+  letter-spacing:.04em;text-transform:lowercase;
+}
+.cs-color-hex:focus{border-color:rgba(38,36,31,.4)}
+.cs-color-ok{
+  flex:none;padding:7px 16px;border-radius:999px;cursor:pointer;
+  background:#2b2a25;border-color:#2b2a25;color:#fbfaf6;
+  font-size:12px;font-family:inherit;
+}
 
 /* 壁纸图库：横向缩略图，点图切换，× 删除（可撤销） */
 .cs-bggal{padding:10px 14px 12px}
@@ -333,26 +420,25 @@ body.ava-round .peer .avatar{border-radius:50%}
   align-items:center;gap:10px;min-height:46px;padding:10px 14px;
 }
 .cs-slider span{font-size:12px;color:#5f5c54;white-space:nowrap}
-.cs-slider input{width:100%;min-width:0;accent-color:#3b3932}
+.cs-slider input{
+  width:100%;min-width:0;height:18px;
+  -webkit-appearance:none;appearance:none;background:none;cursor:pointer;
+}
+.cs-slider input::-webkit-slider-runnable-track{
+  height:4px;border-radius:999px;background:rgba(38,36,31,.14);
+}
+.cs-slider input::-webkit-slider-thumb{
+  -webkit-appearance:none;width:15px;height:15px;margin-top:-5.5px;border-radius:50%;
+  background:#2b2a25;border:0;
+}
+.cs-slider input::-moz-range-track{height:4px;border-radius:999px;background:rgba(38,36,31,.14)}
+.cs-slider input::-moz-range-thumb{width:15px;height:15px;border:0;border-radius:50%;background:#2b2a25}
 .cs-slider b{
   text-align:right;font-size:10px;font-weight:500;color:#8a867c;
   font-variant-numeric:tabular-nums;
 }
 
-/* 预设气泡色 */
-.cs-swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 14px}
-.cs-swatch{
-  position:relative;height:42px;border-radius:11px;overflow:hidden;
-  background:#f4f3f1;border:1px solid rgba(38,36,31,.07);
-  transition:box-shadow .16s ease,transform .12s ease;
-}
-.cs-swatch:active{transform:scale(.97)}
-.cs-swatch.on{box-shadow:0 0 0 2px rgba(180,115,131,.55)}
-.cs-swatch i{position:absolute;left:7px;right:7px;height:9px;border-radius:5px;display:block}
-.cs-swatch i:first-child{top:8px}
-.cs-swatch i:last-child{bottom:8px}
-
-/* ---------------- 实时预览（迷你聊天页） ----------------
+/* ---------------- 实时预览（真实聊天页） ----------------
    背景、栏位透明度、气泡颜色/圆角/字号都跟着上面的控件走；
    自定义 CSS 也会命中这里的 .cs-pv-bubble / .cs-pv-time。 */
 .cs-pv{margin-top:12px}
@@ -423,6 +509,107 @@ body.ava-round .cs-pv-av{border-radius:50%}
   width:5px;height:5px;border-radius:50%;background:#b47383;
   box-shadow:0 0 0 3px rgba(180,115,131,.11);
 }
+.cs-pv-open{
+  margin-left:auto;padding:3px 9px;border-radius:999px;
+  font-size:9px;letter-spacing:.04em;color:#8a867c;
+  background:rgba(255,255,255,.9);border:1px solid rgba(38,36,31,.08);
+}
+.cs-pv-open:active{background:rgba(38,36,31,.06)}
+
+/* ---------------- 真实聊天页 iframe ----------------
+   预览里跑的就是本页 ?preview=1：真实消息 / 头像 / 壁纸 / 气泡，
+   设置写入同一份 localStorage，iframe 靠 storage 事件即时跟上。 */
+.cs-live{position:relative;overflow:hidden}
+.cs-live iframe{width:100%;height:100%;border:0;display:block;background:transparent}
+.cs-pv-screen.cs-live{
+  height:212px;border-radius:18px;
+  background:linear-gradient(180deg,#f6f5f1 0%,#efeee9 100%);
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:
+    0 18px 36px -32px rgba(20,24,30,.55),
+    0 2px 6px -5px rgba(20,24,30,.16),
+    inset 0 1px 0 rgba(255,255,255,.98);
+}
+.cs-bubble-pv.cs-live{
+  display:block;height:190px;padding:0;margin:0;
+  border-radius:16px;border:1px solid rgba(38,36,31,.07);
+  background:linear-gradient(180deg,#f7f6f2 0%,#f1f0eb 100%);
+}
+.cs-bubble-pv.cs-live .cs-bubble-pv-cap{
+  z-index:3;padding:5px 9px;border-radius:0 0 10px 0;
+  background:rgba(255,255,255,.86);
+}
+.cs-bubble-open{position:absolute;right:8px;top:6px;z-index:3}
+
+/* 全屏真实预览 */
+.cs-full{
+  position:fixed;inset:0;z-index:200;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(18,18,17,.72);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+}
+.cs-full[hidden]{display:none}
+.cs-full-frame{
+  width:min(100vw,430px);height:min(100dvh,932px);
+  overflow:hidden;background:#f6f5f1;
+  box-shadow:0 30px 80px -40px rgba(0,0,0,.7);
+}
+@media (min-width:520px){.cs-full-frame{border-radius:24px}}
+.cs-full-x{
+  position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top));right:12px;
+  width:34px;height:34px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:20px;line-height:1;color:#fbfaf6;
+  background:rgba(38,36,31,.6);border:1px solid rgba(255,255,255,.16);
+}
+.cs-full-tip{
+  position:absolute;left:50%;transform:translateX(-50%);
+  bottom:calc(10px + env(safe-area-inset-bottom));
+  padding:4px 12px;border-radius:999px;
+  font-size:10px;letter-spacing:.08em;color:#f4f2ec;
+  background:rgba(38,36,31,.52);
+  pointer-events:none;
+}
+body.cs-full-open{overflow:hidden}
+
+/* ---------------- 预览页只读：保留真实排版，拦掉交互 ----------------
+   不隐藏消息与栏位，只取消可写入口，保证看到的就是真实聊天页。 */
+html.chat-preview #moreBtn,
+html.chat-preview #plusBtn,
+html.chat-preview #emojiBtn,
+html.chat-preview #voiceBtn,
+html.chat-preview #voiceHold,
+html.chat-preview #jump,
+html.chat-preview #composer,
+html.chat-preview .peer-name,
+html.chat-preview .peer .avatar,
+html.chat-preview .msg,
+html.chat-preview .sys-line.can-open,
+html.chat-preview .cs-sheet,
+html.chat-preview .cs-backdrop,
+html.chat-preview #toast-root{pointer-events:none!important}
+html.chat-preview .cs-sheet{display:none!important}
+html.chat-preview #jump{display:none!important}
+
+/* 气泡区里的内嵌预览：滚到气泡设置时也能直接看到效果 */
+.cs-bubble-pv{
+  position:relative;
+  display:flex;flex-direction:column;gap:8px;
+  margin:0;padding:26px 14px 14px;
+  background:linear-gradient(180deg,#f7f6f2 0%,#f1f0eb 100%);
+  border-bottom:1px solid rgba(38,36,31,.055);
+}
+.cs-bubble-pv-cap{
+  position:absolute;left:14px;top:9px;
+  display:flex;align-items:center;gap:6px;
+  font-size:8.5px;letter-spacing:.1em;color:#8a867c;
+}
+.cs-bubble-pv-cap i{
+  width:5px;height:5px;border-radius:50%;background:#b47383;
+  box-shadow:0 0 0 3px rgba(180,115,131,.11);
+}
+.cs-bubble-pv .cs-pv-col{max-width:78%}
+.cs-bubble-pv .cs-pv-time{font-size:8px}
 
 /* 自定义 CSS 输入 */
 .cs-arearow{display:block;padding:12px 14px}
@@ -451,6 +638,89 @@ body[data-bubble="on"] .msg .bubble:not(.card):not(.list):not(.voice):not(.typin
 
 /* 时间 / 回执颜色：留空时沿用原来的淡墨色 */
 body #chat .meta{color:var(--cs-meta,rgba(60,56,50,.56))}
+
+/* ---------------- 消息布局 / 同段合并 / 时间轴 ----------------
+   设置写在 yanio.chat.style.v1，body 上的类由 core.js 统一挂。 */
+
+/* 上下：头像在上、气泡在下；左右各自贴边，气泡尾巴仍朝头像一侧 */
+body.layout-stack .chat .msg{
+  flex-direction:column;align-items:flex-start;gap:5px;
+}
+body.layout-stack .chat .msg.right{
+  flex-direction:column;align-items:flex-end;
+}
+body.layout-stack .chat .msg .avatar{margin-top:0}
+body.layout-stack .chat .msg .body{max-width:80%}
+body.layout-stack .chat .msg.right .body{align-items:flex-end}
+
+/* 同段合并：连续同侧消息收成一组，头像只留第一条 */
+body:not(.layout-stack) .chat .msg.grp-cont .avatar{visibility:hidden}
+body.layout-stack .chat .msg.grp-cont .avatar{display:none}
+body .chat .msg.grp-cont{margin-bottom:var(--grp-gap,7px)}
+body .chat .msg.grp-cont.grp-last{margin-bottom:var(--msg-gap,19px)}
+/* 组内消息不重复时间 / 回执：只在组尾留一次；带发送标识、收藏星或心率的仍然保留 */
+body .chat .msg.grp-first.grp-has-next .meta{display:none}
+body .chat .msg.grp-cont .meta{display:none}
+body .chat .msg.grp-cont.grp-last .meta,
+body .chat .msg.grp-cont .meta:has(.via-mark),
+body .chat .msg.grp-cont .meta:has(.yf-ta),
+body .chat .msg.grp-cont .meta:has(.yf-mine),
+body .chat .msg.grp-cont .meta:has(.hr),
+body .chat .msg.grp-first.grp-has-next .meta:has(.via-mark),
+body .chat .msg.grp-first.grp-has-next .meta:has(.yf-ta),
+body .chat .msg.grp-first.grp-has-next .meta:has(.yf-mine),
+body .chat .msg.grp-first.grp-has-next .meta:has(.hr){display:flex}
+/* 组内只带心率的消息：心率要正常显示，时间 / 回执照旧只留组尾一份（组尾本身仍显示） */
+body .chat .msg.grp-cont:not(.grp-last) .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .mtime,
+body .chat .msg.grp-cont:not(.grp-last) .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .receipt,
+body .chat .msg.grp-first.grp-has-next .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .mtime,
+body .chat .msg.grp-first.grp-has-next .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .receipt{display:none}
+
+/* 时间轴：隐藏 / 极简 / 细线 */
+body.tl-plain .chat .date-chip,
+body.tl-line .chat .date-chip{
+  color:#8a867c;
+  background:none;border-color:transparent;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.tl-plain .chat .date-chip{text-shadow:none}
+body.tl-line .chat .date-chip{
+  display:flex;align-items:center;gap:12px;
+  width:auto;margin-left:2px;margin-right:2px;
+  padding:4px 0;letter-spacing:.16em;
+}
+body.tl-line .chat .date-chip::before,
+body.tl-line .chat .date-chip::after{
+  content:"";flex:1;height:1px;
+  background:linear-gradient(90deg,rgba(38,36,31,.16),rgba(38,36,31,0));
+}
+body.tl-line .chat .date-chip::after{
+  background:linear-gradient(270deg,rgba(38,36,31,.16),rgba(38,36,31,0));
+}
+/* 放在样式规则之后：同等权重下「隐藏」才能盖过 tl-line 的 display:flex */
+body.no-timeline .chat .date-chip{display:none}
+
+/* 预览：日期胶囊 + 上下布局 */
+.cs-pv-chip{
+  width:max-content;margin:0 auto 1px;padding:2px 8px;border-radius:999px;
+  font-size:8px;letter-spacing:.08em;color:rgba(38,36,31,.55);
+  background:rgba(36,36,32,.12);
+}
+body.tl-plain .cs-pv-chip{background:none;color:#8a867c}
+body.tl-line .cs-pv-chip{
+  display:flex;align-items:center;gap:6px;
+  width:auto;margin:0 0 1px;padding:0;
+  background:none;color:#8a867c;
+}
+body.tl-line .cs-pv-chip::before,
+body.tl-line .cs-pv-chip::after{
+  content:"";flex:1;height:1px;background:rgba(38,36,31,.14);
+}
+body.no-timeline .cs-pv-chip{display:none}
+body.layout-stack .cs-pv-line{flex-direction:column;align-items:flex-start;gap:4px}
+body.layout-stack .cs-pv-line.out{align-items:flex-end}
+body.layout-stack .cs-pv-line .cs-pv-av{order:-1}
+body.layout-stack .cs-pv-col{max-width:82%}
 
 /* 桌面预览：面板居中成一块手机大小的卡片 */
 @media (min-width:520px) and (min-height:640px){

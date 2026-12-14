@@ -251,7 +251,7 @@
     if (!chatBooted) { chatBooted = true; return; }
     if (!fresh.length) return;
     fresh.sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).forEach(function (m) {
-      if (m.from !== 'me' || isForwarded(m)) return;
+      if (m.from !== 'me' || m.viaPhone || isForwarded(m)) return;
       if (!hasContent(payload(m))) return;
       const s = load();
       if (!s.fwd.chat || !ready(s) || !won(s.fwd.pct)) return;
@@ -265,6 +265,7 @@
 
   H.relay = {
     KEY: KEY,
+    DEFAULTS: clone(DEFAULTS),
     load: load,
     save: save,
     reset: reset,

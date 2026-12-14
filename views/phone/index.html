@@ -8,20 +8,23 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="format-detection" content="telephone=no,address=no,email=no">
 <title>梦角的手机 · yanio</title>
-<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-chat.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261216b">
-<link rel="stylesheet" href="../../src/css/phone/app-moments.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-calls.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-album.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-browser.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/app-favs.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261214l">
-<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261216a">
-<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261216c">
+<link rel="icon" type="image/svg+xml" href="../../assets/icons/yanio-favicon.svg">
+<link rel="apple-touch-icon" href="../../assets/icons/png/yanio-square-180.png">
+<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/app-chat.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261214v">
+<link rel="stylesheet" href="../../src/css/phone/app-moments.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/app-calls.css?v=20261216r">
+<link rel="stylesheet" href="../../src/css/phone/app-album.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/home/camera.css?v=20261217a">
+<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261217a">
+<link rel="stylesheet" href="../../src/css/phone/app-browser.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/app-favs.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261216o">
+<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261216q">
 <script>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
@@ -44,7 +47,6 @@
 </script>
 <style>
 #app,.home-return{display:none !important}
-#phone-close{display:none !important}
 </style>
 </head>
 <body>
@@ -64,10 +66,9 @@
       <div class="phone-status" id="phone-status"></div>
       <div class="phone-body" id="phone-body"></div>
       <div class="phone-home-bar" id="phone-home-bar" aria-hidden="true"></div>
-      <div class="island" aria-hidden="true"><i></i><b></b></div>
+      <button class="phone-close" id="phone-close" type="button" aria-label="关掉手机">×</button>
     </div>
   </div>
-  <button class="phone-close" id="phone-close" type="button" aria-label="关掉手机">×</button>
 </div>
 
 <input type="file" id="file-txt" accept=".txt,text/plain" multiple hidden>
@@ -77,27 +78,30 @@
 <div class="toast-root" id="toast-root" aria-live="polite"></div>
 <div class="sheet-root" id="sheet-root" hidden></div>
 
-<script src="../../src/shared/config.js?v=20261214l"></script>
-<script src="../../src/shared/util.js?v=20261214l"></script>
-<script src="../../src/shared/linkcard.js?v=20261214l"></script>
-<script src="../../src/shared/store.js?v=20261214l"></script>
-<script src="../../src/shared/art.js?v=20261214l"></script>
-<script src="../../src/shared/materials.js?v=20261214l"></script>
-<script src="../../src/phone/chat-data.js?v=20261214l"></script>
-<script src="../../src/phone/data.js?v=20261214l"></script>
-<script src="../../src/phone/apps/registry.js?v=20261214l"></script>
-<script src="../../src/phone/apps/shared.js?v=20261215a"></script>
-<script src="../../src/phone/apps/chat.js?v=20261214l"></script>
-<script src="../../src/phone/apps/sms.js?v=20261216b"></script>
-<script src="../../src/phone/apps/moments.js?v=20261214l"></script>
-<script src="../../src/phone/apps/calls.js?v=20261214l"></script>
-<script src="../../src/phone/apps/album.js?v=20261214l"></script>
-<script src="../../src/phone/apps/camera.js?v=20261214l"></script>
-<script src="../../src/phone/apps/browser.js?v=20261214l"></script>
-<script src="../../src/phone/apps/weather.js?v=20261214l"></script>
-<script src="../../src/phone/apps/favs.js?v=20261214l"></script>
-<script src="../../src/phone/ui.js?v=20261214l"></script>
-<script src="../../src/phone/boot.js?v=20261214l"></script>
-<script src="../../src/shared/mobile.js?v=20261216a"></script>
+<script src="../../src/shared/config.js?v=20261216o"></script>
+<script src="../../src/shared/util.js?v=20261216r"></script>
+<script src="../../src/shared/linkcard.js?v=20261216o"></script>
+<script src="../../src/shared/store.js?v=20261216o"></script>
+<script src="../../src/shared/art.js?v=20261216o"></script>
+<script src="../../src/shared/materials.js?v=20261216t"></script>
+<script src="../../src/phone/chat-data.js?v=20261216o"></script>
+<script src="../../src/phone/data.js?v=20261216o"></script>
+<script src="../../src/phone/apps/registry.js?v=20261216o"></script>
+<script src="../../src/phone/apps/shared.js?v=20261216q"></script>
+<script src="../../src/phone/apps/chat.js?v=20261216o"></script>
+<script src="../../src/phone/apps/sms.js?v=20261214w"></script>
+<script src="../../src/phone/apps/moments.js?v=20261216o"></script>
+<script src="../../src/phone/apps/calls.js?v=20261216u"></script>
+<script src="../../src/phone/apps/album.js?v=20261216o"></script>
+<!-- 桌面相机共用同一份实现：先装宿主适配层，再载入相机本体，最后才是手机里的薄壳应用 -->
+<script src="../../src/phone/cam-host.js?v=20261217c"></script>
+<script src="../../src/home/camera.js?v=20261217c"></script>
+<script src="../../src/phone/apps/camera.js?v=20261217a"></script>
+<script src="../../src/phone/apps/browser.js?v=20261216o"></script>
+<script src="../../src/phone/apps/weather.js?v=20261216o"></script>
+<script src="../../src/phone/apps/favs.js?v=20261216o"></script>
+<script src="../../src/phone/ui.js?v=20261216o"></script>
+<script src="../../src/phone/boot.js?v=20261216o"></script>
+<script src="../../src/shared/mobile.js?v=20261216o"></script>
 </body>
 </html>

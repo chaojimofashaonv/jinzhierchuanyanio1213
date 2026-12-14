@@ -13,6 +13,23 @@
     if (H.contact) return H.contact();
     return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
   }
+  /* 我自己的昵称 / 头像：和桌面设置「形象」、通讯录共用同一份 */
+  function myName() {
+    try { if (H.identity && H.identity.name) return H.identity.name('me'); } catch (e) {}
+    const c = contact();
+    return String(c.me || '').trim() || '用户';
+  }
+  function myAvatar() {
+    try { if (H.identity && H.identity.avatar) return H.identity.avatar('me') || ''; } catch (e) {}
+    return '';
+  }
+  /* 通讯录里给联系人单独起的称呼（yanio.chat.style.v1 的 smsName），空着就跟随聊天昵称 */
+  function smsNameRaw() {
+    try {
+      const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {};
+      return String(st.smsName || '').trim();
+    } catch (e) { return ''; }
+  }
   function durText(sec) {
     sec = Math.max(0, Number(sec) || 0);
     return Math.floor(sec / 60) + '′' + pad(sec % 60) + '″';
@@ -20,10 +37,6 @@
   function sameName(a, b) {
     return String(a == null ? '' : a).trim().toLowerCase() ===
       String(b == null ? '' : b).trim().toLowerCase();
-  }
-  function firstChar(s) {
-    const a = Array.from(String(s || '').trim());
-    return a.length ? a[0] : '·';
   }
   function prettyDial(d) {
     return String(d || '').replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -37,6 +50,23 @@
     if (d.toDateString() === y.toDateString()) return '昨天';
     if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '/' + d.getDate();
     return d.getFullYear() + '/' + (d.getMonth() + 1);
+  }
+  /* 今天只留时刻，别写成「13:48 13:48」；更早的日期补上时刻 */
+  function whenText(ts) {
+    const d = new Date(ts || Date.now());
+    if (d.toDateString() === new Date().toDateString()) return hm(ts);
+    return dayStamp(ts) + ' ' + hm(ts);
+  }
+  /* 通话记录的时间轴精确到秒 */
+  function hms(ts) {
+    const d = new Date(ts || Date.now());
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  /* 联系人的默认头像：统一用中性人形矢量，不写名字首字 */
+  function personIcon() {
+    const U = window.Y && window.Y.util;
+    if (U && typeof U.personIcon === 'function') return U.personIcon();
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
   }
 
   /* ---------------- 表情 ---------------- */
@@ -127,10 +157,12 @@
 
   /* ---------------- 通话面板 ---------------- */
   let lastTab = 'recent';
+  let contactView = 'list';
   let dialCache = '';
 
   function buildCalls(el) {
-    const c = contact();
+    /* 改名后要重新取一次，所以用 let */
+    let c = contact();
     el.innerHTML =
       '<div class="calls-app">' +
         '<div class="calls-pane" id="calls-pane"></div>' +
@@ -187,10 +219,42 @@
     }
 
     function drawContacts() {
+      const av = myAvatar();
+      /* 通讯录列表：我的名片 + 联系人；点联系人再进详情 */
+      if (contactView !== 'detail') {
+        pane.innerHTML =
+          '<div class="calls-scroll contact-scroll">' +
+            '<div class="contact-sec">我的名片</div>' +
+            /* 这里直接改自己的昵称，聊天 / 短信 / 截图都会跟着变 */
+            '<div class="contact-me">' +
+              '<span class="contact-me-ava"' + (av ? ' style="background-image:url(\'' + esc(av) + '\')"' : '') + '>' +
+                (av ? '' : personIcon()) + '</span>' +
+              '<div class="contact-me-main">' +
+                '<span class="contact-me-k">我 · 本机</span>' +
+                '<input class="contact-me-input" id="contact-me-name" type="text" maxlength="12" value="' + esc(myName()) + '" placeholder="用户" aria-label="我的昵称" enterkeyhint="done">' +
+                '<small class="contact-me-hint">短信截图、聊天里对方看到的名字</small>' +
+              '</div>' +
+            '</div>' +
+            '<div class="contact-sec">联系人</div>' +
+            '<div class="contact-list">' +
+              '<button class="contact-row" type="button" data-open-contact>' +
+                '<span class="contact-row-ava">' + personIcon() + '</span>' +
+                '<span class="contact-row-main">' +
+                  '<b class="contact-row-name">' + esc(c.name) + '</b>' +
+                  '<small class="contact-row-sub">手机 ' + esc(c.number) + '</small>' +
+                '</span>' +
+                '<span class="contact-row-chev" aria-hidden="true">›</span>' +
+              '</button>' +
+            '</div>' +
+            '<p class="calls-foot">点联系人查看名片、发短信或呼叫。</p>' +
+          '</div>';
+        return;
+      }
       pane.innerHTML =
         '<div class="calls-scroll contact-scroll">' +
+          '<button class="contact-back" type="button" data-contact-back>‹ 通讯录</button>' +
           '<div class="contact-card">' +
-            '<span class="contact-ava">' + esc(firstChar(c.name)) + '</span>' +
+            '<span class="contact-ava">' + personIcon() + '</span>' +
             '<h2 class="contact-name">' + esc(c.name) + '</h2>' +
             '<div class="contact-quick">' +
               '<button class="qbtn sms" type="button" data-qact="sms">' + IC.sms + '<span>短信</span></button>' +
@@ -199,8 +263,13 @@
             '</div>' +
           '</div>' +
           '<div class="contact-group">' +
+            '<label class="contact-line contact-name-field">' +
+              '<span>通讯录昵称</span>' +
+              '<input class="contact-line-input" id="contact-sms-name" type="text" maxlength="12" value="' + esc(smsNameRaw()) + '" placeholder="跟随聊天昵称" aria-label="通讯录昵称" enterkeyhint="done">' +
+            '</label>' +
             '<div class="contact-line"><span>手机</span><b>' + esc(c.number) + '</b></div>' +
           '</div>' +
+          '<p class="calls-foot">通讯录昵称只改短信 / 通话 / 私信里的称呼，留空就跟随聊天里 TA 的名字。</p>' +
           '<p class="calls-foot">通话里不能打字；按住说话或切到点按发送，' + esc(c.name) + '会用主字卡回你。</p>' +
         '</div>';
     }
@@ -256,11 +325,24 @@
     tabbar.addEventListener('click', function (e) {
       const b = e.target.closest('[data-ctab]');
       if (!b) return;
+      if (b.dataset.ctab === 'contacts') contactView = 'list';
       lastTab = b.dataset.ctab;
       draw();
     });
 
     pane.addEventListener('click', function (e) {
+      const openContact = e.target.closest('[data-open-contact]');
+      if (openContact) {
+        contactView = 'detail';
+        drawContacts();
+        return;
+      }
+      const contactBack = e.target.closest('[data-contact-back]');
+      if (contactBack) {
+        contactView = 'list';
+        drawContacts();
+        return;
+      }
       const logBtn = e.target.closest('[data-log]');
       if (logBtn) {
         const rec = (H.S.calls || []).find(function (x) { return x && x.id === logBtn.dataset.log; });
@@ -289,7 +371,10 @@
       if (key) {
         const v = key.dataset.key;
         if (v === 'del') dial = dial.slice(0, -1);
-        else if (dial.length < MAX_DIAL) dial += v;
+        else if (dial.length < MAX_DIAL) {
+          dial += v;
+          try { if (window.Y && window.Y.util) window.Y.util.dialTone(v); } catch (err) {}
+        }
         dialCache = dial;
         drawDial();
         return;
@@ -305,6 +390,58 @@
       if (e.target.closest('[data-fill-contact]')) {
         dial = c.digits; dialCache = dial;
         drawDial();
+      }
+    });
+
+    /* 通讯录里直接改我的昵称：和设置「形象 → 我的昵称」是同一份（会收进昵称库） */
+    function saveMyName(input) {
+      if (!input) return;
+      const v = String(input.value || '').trim().slice(0, 12) || '用户';
+      if (H.identity && H.identity.setName) {
+        H.identity.setName('me', v);
+      } else {
+        try {
+          const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {};
+          st.me = v;
+          localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st));
+          const d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+          if (d && d.profile) {
+            d.profile.me = v;
+            localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+          }
+        } catch (err) {}
+      }
+      H.toast('我的昵称已设为「' + v + '」');
+      drawContacts();
+    }
+    /* 联系人的通讯录昵称：空着就跟随聊天里 TA 的名字 */
+    function saveContactName(input) {
+      if (!input) return;
+      const v = String(input.value || '').trim().slice(0, 12);
+      if (H.identity && H.identity.setName) {
+        H.identity.setName('sms', v);
+      } else {
+        try {
+          const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {};
+          st.smsName = v;
+          localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st));
+        } catch (err) {}
+      }
+      c = contact();
+      H.toast(v ? '通讯录昵称已改为「' + v + '」' : '通讯录昵称已跟随聊天昵称');
+      drawContacts();
+    }
+    pane.addEventListener('change', function (e) {
+      const target = e.target && e.target.closest ? e.target : null;
+      if (!target) return;
+      if (target.id === 'contact-me-name') { saveMyName(target); return; }
+      if (target.id === 'contact-sms-name') saveContactName(target);
+    });
+    pane.addEventListener('keydown', function (e) {
+      if (!e.target) return;
+      if ((e.target.id === 'contact-me-name' || e.target.id === 'contact-sms-name') && e.key === 'Enter') {
+        e.preventDefault();
+        e.target.blur();
       }
     });
 
@@ -436,6 +573,7 @@
 
   function startCall(mode) {
     if (call) return;
+    stopVoice();
     const c = contact();
     call = {
       mode: mode === 'video' ? 'video' : 'voice',
@@ -536,10 +674,14 @@
     const stick = liveAtBottom(box);
     const row = document.createElement('div');
     row.className = 'cl-row ' + (from === 'me' ? 'me' : 'ta');
-    const b = document.createElement('div');
+    const b = document.createElement(from === 'me' ? 'button' : 'div');
     if (from === 'me') {
+      const secs = Math.max(1, Math.round(Number(data && data.dur) || 1));
+      b.type = 'button';
       b.className = 'cl-bubble voice';
-      b.innerHTML = '<span class="cl-vico">▶</span><b>语音</b><em>0:' + pad((data && data.dur) || 1) + '</em>';
+      b.dataset.voice = String(secs);
+      b.setAttribute('aria-label', '播放语音 0:' + pad(secs));
+      b.innerHTML = '<span class="cl-vico">▶</span><b>语音</b><em>0:' + pad(secs) + '</em>';
     } else {
       b.className = 'cl-bubble';
       b.textContent = (data && data.text) || '';
@@ -629,9 +771,47 @@
     });
   }
 
+  /* ---------------- 语音气泡回放 ----------------
+     通话没有存真实录音，点一下用一段同样长度的合成声回放，
+     气泡上给出进度；再点一下停止。 */
+  let voicePlay = null;
+  function stopVoice() {
+    if (!voicePlay) return;
+    clearInterval(voicePlay.timer);
+    try { if (voicePlay.audio && voicePlay.audio.stop) voicePlay.audio.stop(); } catch (e) {}
+    const el = voicePlay.el;
+    if (el) {
+      el.classList.remove('is-playing');
+      el.style.removeProperty('--p');
+      const ic = el.querySelector('.cl-vico');
+      if (ic) ic.textContent = '▶';
+    }
+    voicePlay = null;
+  }
+  function playVoice(el) {
+    if (!el) return;
+    const secs = Math.max(0.6, Number(el.dataset.voice) || 1);
+    if (voicePlay && voicePlay.el === el) { stopVoice(); return; }
+    stopVoice();
+    const ic = el.querySelector('.cl-vico');
+    if (ic) ic.textContent = '❚❚';
+    el.classList.add('is-playing');
+    el.style.setProperty('--p', '0');
+    const audio = (window.Y && window.Y.util && window.Y.util.voiceNote)
+      ? window.Y.util.voiceNote(secs) : null;
+    const started = Date.now();
+    const timer = setInterval(function () {
+      const p = Math.min(1, (Date.now() - started) / (secs * 1000));
+      el.style.setProperty('--p', String(p));
+      if (p >= 1) stopVoice();
+    }, 80);
+    voicePlay = { el: el, timer: timer, audio: audio };
+  }
+
   /* ---------------- 通话记录详情：打完电话能回看刚刚说了什么 ---------------- */
   function openCallLog(rec, fresh) {
     if (!rec || call) return;
+    stopVoice();
     const c = contact();
     const modeText = rec.mode === 'video' ? '视频通话' : '语音通话';
     const typ = rec.type === 'in' ? '已接' : rec.type === 'miss' ? '未接来电' : '已拨';
@@ -641,10 +821,12 @@
       rows = '<p class="cl-empty">这次通话没有留下语音消息。</p>';
     } else {
       list.forEach(function (x) {
-        const time = hm(x.at);
+        const time = hms(x.at);
         if (x.from === 'me') {
+          const secs = Math.max(1, Math.round(Number(x.dur) || 1));
           rows += '<div class="cl-row me">' +
-              '<div class="cl-bubble voice"><span class="cl-vico">▶</span><b>语音</b><em>0:' + pad(x.dur || 1) + '</em></div>' +
+              '<button type="button" class="cl-bubble voice" data-voice="' + secs + '" aria-label="播放语音 0:' + pad(secs) + '">' +
+                '<span class="cl-vico">▶</span><b>语音</b><em>0:' + pad(secs) + '</em></button>' +
               '<time>' + esc(time) + '</time>' +
             '</div>';
         } else {
@@ -664,9 +846,9 @@
         '</div>' +
         '<div class="call-log-card">' +
           '<div class="cl-person">' +
-            '<span class="cl-ava">' + esc(firstChar(rec.name)) + '</span>' +
+            '<span class="cl-ava">' + personIcon() + '</span>' +
             '<div class="cl-who"><b>' + esc(rec.name) + '</b>' +
-              '<span>' + esc(typ) + ' · ' + esc(dayStamp(rec.at)) + ' ' + esc(hm(rec.at)) + '</span></div>' +
+              '<span>' + esc(typ) + ' · ' + esc(whenText(rec.at)) + '</span></div>' +
             '<button type="button" class="cl-redial" data-log-call="' + esc(rec.name) + '" data-mode="' + esc(rec.mode || 'voice') + '">' + IC.phone + '回拨</button>' +
           '</div>' +
           '<div class="cl-list">' + rows + '</div>' +
@@ -680,6 +862,7 @@
 
   function closeCallLog() {
     if (call) return;
+    stopVoice();
     layer.innerHTML = '';
     layer.hidden = true;
     document.body.classList.remove('in-call');
@@ -698,6 +881,7 @@
     clearTimeout(recordTimer); recordTimer = null;
     clearInterval(recordTick); recordTick = null;
     clearTimeout(startTimer); startTimer = null;
+    stopVoice();
     if (window.YanioSystem && window.YanioSystem.ringStop) {
       try { window.YanioSystem.ringStop(); } catch (e) {}
     }
@@ -720,6 +904,11 @@
   }
 
   layer.addEventListener('click', function (e) {
+    const vb = e.target.closest('[data-voice]');
+    if (vb) {
+      playVoice(vb);
+      return;
+    }
     if (e.target.closest('#call-live-more')) {
       liveToBottom();
       return;

@@ -2,6 +2,9 @@
 .fav-msg-list{display:flex;flex-direction:column;gap:8px}
 .fav-msg{padding:12px 13px;border-radius:15px;background:var(--p-card);border:1px solid var(--p-hair)}
 .fav-msg-top{display:flex;justify-content:space-between;align-items:center;font-size:8.5px;color:var(--p-ink-3);letter-spacing:.04em}
-.fav-msg-top button{color:#b59a62;font-size:12px;line-height:1;padding:2px}
+.fav-msg-top button{color:var(--p-ink);font-size:12px;line-height:1;padding:2px}
 .fav-msg-quote{margin-top:7px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
 .fav-msg-foot{margin-top:8px;font-size:8.5px;color:var(--p-ink-3)}
+
+.fav-msg-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fav-by{font-style:normal;font-size:8.5px;color:#b59a62;letter-spacing:.02em}

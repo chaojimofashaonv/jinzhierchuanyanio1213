@@ -7,23 +7,27 @@
 (function(){
   "use strict";
 
+  /* 真实预览只读：不开表情面板 */
+  if(window.YANIO_PREVIEW) return;
+
   const btn = document.getElementById('emojiBtn');
   if(!btn) return;
   const app = document.getElementById('app') || document.body;
 
-  const BUILTIN = [
-    { name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
-    { name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
-    { name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
-    { name: '颜文字', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
+  /* 左侧只放这四类，和桌面「字卡库」的分类保持一致；
+     分类里的分组（字卡库的 group）在右侧网格里做小标题 */
+  const CATS = [
+    { key: 'kao', name: '颜文字', kind: 'text', path: 'import.颜文字' },
+    { key: 'emoji', name: 'emoji', kind: 'emoji', path: 'import.emoji' },
+    { key: 'sticker', name: '表情包', kind: 'sticker', path: 'import.表情包' },
+    { key: 'image', name: '图片', kind: 'image', path: 'import.图片' }
   ];
 
-  /* 桌面「字卡库 → 自行添加字卡」里的四类表情来源 */
-  const PATHS = [
-    { path: 'import.表情包', label: '表情包', kind: 'sticker' },
-    { path: 'import.emoji', label: 'emoji', kind: 'emoji' },
-    { path: 'import.颜文字', label: '颜文字', kind: 'text' },
-    { path: 'import.图片', label: '图片', kind: 'image' }
+  const BUILTIN = [
+    { cat: 'emoji', name: '常用', items: ['😊', '🥰', '😳', '🥺', '😴', '😭', '😏', '🤔', '😮', '😌', '😆', '🙈', '😤', '🫠', '😵‍💫', '🤍'], kind: 'emoji' },
+    { cat: 'emoji', name: '小猫', items: ['🐈', '🐈‍⬛', '😺', '😻', '🐾', '🐟', '🫧', '🌙', '🎀', '🧶'], kind: 'emoji' },
+    { cat: 'emoji', name: '夜晚', items: ['🌙', '⭐️', '☁️', '❄️', '🫧', '🍂', '☕️', '💭', '🌿', '🕯️'], kind: 'emoji' },
+    { cat: 'kao', name: '常用', items: ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)', '(๑>؂<๑)', '(۶•̀ᴗ•́)۶'], kind: 'text' }
   ];
 
   function esc(s){
@@ -55,56 +59,76 @@
     return '';
   }
 
-  function buildPacks(){
-    const packs = [];
-    const map = {};
-    const order = [];
-    function add(name, list){
-      name = String(name || '表情包').trim() || '表情包';
-      if(!map[name]){ map[name] = []; order.push(name); }
-      const bag = map[name];
-      (list || []).forEach(function(it){
-        if(!it || (!it.text && !it.src)) return;
-        const key = (it.src || '') + '|' + (it.text || '');
-        if(bag.some(function(x){ return (x.src || '') + '|' + (x.text || '') === key; })) return;
-        bag.push(it);
-      });
+  function buildCats(){
+    const cats = CATS.map(function(c){
+      return { key: c.key, name: c.name, kind: c.kind, groups: [], count: 0 };
+    });
+    const byKey = {};
+    cats.forEach(function(c){ byKey[c.key] = c; });
+
+    function add(cat, group, item){
+      if(!cat || !item || (!item.text && !item.src)) return;
+      const name = String(group || '').trim() || '未分组';
+      let bag = null;
+      for(let i = 0; i < cat.groups.length; i++){
+        if(cat.groups[i].name === name){ bag = cat.groups[i]; break; }
+      }
+      if(!bag){ bag = { name: name, items: [] }; cat.groups.push(bag); }
+      const key = (item.src || '') + '|' + (item.text || '');
+      if(bag.items.some(function(x){ return (x.src || '') + '|' + (x.text || '') === key; })) return;
+      bag.items.push(item);
+      cat.count++;
     }
 
     const M = window.Y && window.Y.materials;
     const id = materialId();
     if(M && M.pool){
       try { if(M.invalidate) M.invalidate(); } catch(e) {}
-      PATHS.forEach(function(p){
+      CATS.forEach(function(cat){
         let cards = [];
-        try { cards = M.pool(id, p.path) || []; } catch(e) { cards = []; }
+        try { cards = M.pool(id, cat.path) || []; } catch(e) { cards = []; }
         cards.forEach(function(card){
           if(!card) return;
           const text = String(card.text || card.title || card.name || '').trim();
           const src = String(card.src || '').trim();
           if(!text && !src) return;
-          const group = String(card.group || '').trim() || p.label;
-          add(group, [{
-            kind: src ? 'image' : p.kind,
+          add(byKey[cat.key], card.group, {
+            kind: src ? 'image' : cat.kind,
             src: src,
             text: text || (src ? '表情包' : '')
-          }]);
+          });
         });
       });
     }
 
     BUILTIN.forEach(function(pack){
-      add(pack.name, pack.items.map(function(t){
-        return { kind: pack.kind === 'text' ? 'text' : 'emoji', text: t };
-      }));
+      pack.items.forEach(function(t){
+        add(byKey[pack.cat], pack.name, {
+          kind: pack.kind === 'text' ? 'text' : 'emoji',
+          text: t
+        });
+      });
     });
 
-    order.forEach(function(name){ packs.push({ name: name, items: map[name] }); });
-    return packs;
+    return cats;
+  }
+
+  function emptyHtml(key){
+    if(key === 'sticker'){
+      return '<div class="stk-empty"><b>还没有表情包</b><span>去桌面「字卡库 → 自行添加字卡」，选「表情包」上传图片，这里就会出现。</span></div>';
+    }
+    if(key === 'image'){
+      return '<div class="stk-empty"><b>还没有图片</b><span>在字卡库「图片」分类里加的字卡，会出现在这里。</span></div>';
+    }
+    if(key === 'kao'){
+      return '<div class="stk-empty"><b>还没有颜文字</b><span>在字卡库「颜文字」分类里加一张，就会出现在这里。</span></div>';
+    }
+    return '<div class="stk-empty"><b>还没有 emoji</b><span>在字卡库「emoji」分类里加一个 emoji，就会出现在这里。</span></div>';
   }
 
   let sheet = null, packsEl = null, gridEl = null, titleEl = null, countEl = null;
-  let packs = [];
+  let cats = [];
+  let flat = [];
   let active = 0;
 
   function ensure(){
@@ -121,7 +145,7 @@
         '<button type="button" class="stk-x" aria-label="关闭表情包">×</button>' +
       '</header>' +
       '<div class="stk-body">' +
-        '<nav class="stk-packs" aria-label="表情包分组"></nav>' +
+        '<nav class="stk-packs" aria-label="表情分类"></nav>' +
         '<div class="stk-main">' +
           '<div class="stk-title"><b></b><span></span></div>' +
           '<div class="stk-grid"></div>' +
@@ -147,8 +171,7 @@
     gridEl.addEventListener('click', function(e){
       const b = e.target.closest('.stk-item');
       if(!b) return;
-      const pack = packs[active];
-      const item = pack && pack.items[Number(b.dataset.i)];
+      const item = flat[Number(b.dataset.i)];
       if(!item) return;
       sendItem(item);
       b.classList.remove('pop');
@@ -184,32 +207,49 @@
   }
 
   function draw(){
-    const pack = packs[active];
-    packsEl.innerHTML = packs.map(function(p, i){
+    const cat = cats[active];
+    packsEl.innerHTML = cats.map(function(c, i){
       return '<button type="button" class="stk-pack' + (i === active ? ' on' : '') + '" data-pack="' + i + '">' +
-        '<b>' + esc(p.name) + '</b><span>' + p.items.length + '</span></button>';
+        '<b>' + esc(c.name) + '</b><span>' + c.count + '</span></button>';
     }).join('');
 
-    if(!pack){
-      titleEl.textContent = '表情包';
+    flat = [];
+    if(!cat){
+      titleEl.textContent = '表情';
       countEl.textContent = '';
-      gridEl.innerHTML = '<div class="stk-empty"><b>还没有表情</b><span>去桌面「字卡库」上传几张表情包，这里就会显示。</span></div>';
+      gridEl.innerHTML = '<div class="stk-empty"><b>还没有表情</b><span>去桌面「字卡库」上传表情包，这里就会显示。</span></div>';
       return;
     }
-    titleEl.textContent = pack.name;
-    countEl.textContent = pack.items.length + ' 张';
-    gridEl.innerHTML = pack.items.map(function(it, i){
-      let inner = '';
-      if(it.src){
-        const fast = directSrc(it.src);
-        inner = '<img' + (fast ? ' src="' + esc(fast) + '"' : ' data-ref="' + esc(it.src) + '"') + ' alt="" loading="lazy">';
-      } else {
-        const txt = String(it.text || '');
-        const cls = it.kind === 'text' ? ' kao' : (txt.length > 2 && !/^\p{Extended_Pictographic}/u.test(txt) ? ' small' : '');
-        inner = '<span class="stk-txt' + cls + '">' + esc(txt) + '</span>';
+    titleEl.textContent = cat.name;
+    countEl.textContent = cat.count + ' 张';
+    if(!cat.count){
+      gridEl.innerHTML = emptyHtml(cat.key);
+      return;
+    }
+
+    const groups = cat.groups.filter(function(g){ return g.items.length; });
+    const showGroup = groups.length > 1;
+    let html = '';
+    groups.forEach(function(g){
+      if(showGroup){
+        html += '<div class="stk-gtitle"><b>' + esc(g.name) + '</b><span>' + g.items.length + '</span></div>';
       }
-      return '<button type="button" class="stk-item" data-i="' + i + '" aria-label="发送表情">' + inner + '</button>';
-    }).join('');
+      g.items.forEach(function(it){
+        const i = flat.length;
+        flat.push(it);
+        let inner = '';
+        if(it.src){
+          const fast = directSrc(it.src);
+          inner = '<img' + (fast ? ' src="' + esc(fast) + '"' : ' data-ref="' + esc(it.src) + '"') + ' alt="" loading="lazy">';
+        } else {
+          const txt = String(it.text || '');
+          const cls = it.kind === 'text' ? ' kao' : (txt.length > 2 && !/^\p{Extended_Pictographic}/u.test(txt) ? ' small' : '');
+          inner = '<span class="stk-txt' + cls + '">' + esc(txt) + '</span>';
+        }
+        html += '<button type="button" class="stk-item" data-i="' + i + '" aria-label="发送表情">' + inner + '</button>';
+      });
+    });
+    gridEl.innerHTML = html;
     resolveImages(gridEl);
     gridEl.scrollTop = 0;
   }
@@ -228,12 +268,23 @@
     }
   }
 
+  /* 默认打开 emoji 分类；没有 emoji 时退回第一个有内容的分类 */
+  function defaultCat(){
+    for(let i = 0; i < cats.length; i++){
+      if(cats[i].key === 'emoji' && cats[i].count) return i;
+    }
+    for(let i = 0; i < cats.length; i++){
+      if(cats[i].count) return i;
+    }
+    return 0;
+  }
+
   function open(){
     const C = window.YanioChat;
     try { if(C && C.inVoiceMode && C.inVoiceMode()) C.exitVoiceMode(); } catch(e) {}
     ensure();
-    packs = buildPacks();
-    active = 0;
+    cats = buildCats();
+    active = defaultCat();
     draw();
     sheet.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
@@ -263,6 +314,13 @@
     e.preventDefault();
     toggle();
   });
+
+  /* 点到面板外面（聊天区、输入框、空白）就收起；表情按钮本身交给 toggle */
+  document.addEventListener('pointerdown', function(e){
+    if(!sheet || sheet.hidden || !sheet.classList.contains('show')) return;
+    if(sheet.contains(e.target) || btn.contains(e.target)) return;
+    close();
+  }, true);
 
   window.YanioEmojiPanel = {
     open: open,
