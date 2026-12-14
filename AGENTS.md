@@ -87,7 +87,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | `yanio.status.cfg.v1` | 梦角换我状态的直接 / 申请概率与冷却（桌面设置「监视」） |
 | `yanio.phone.v1.<charId>` | TA 的手机数据 |
 | `yanio.phone.shots.v1.<charId>` | TA 手机里的聊天截图（SVG 图片 + 时间 + 来源；查手机→相册→「截图」合并显示） |
-| `yanio.materials.v1.<charId>` | 素材库（文字/图片元数据；查手机侧只留 `unsent/search/moments/photos` 四类，其余应用走真实数据） |
+| `yanio.materials.v1.<charId>` | 素材库（文字/图片元数据；查手机侧只留 `unsent/search/moments/photos` 四类，其余应用走真实数据；小库照旧写 localStorage，超过 1MB 或配额写不下时整份落 IndexedDB `yanio-materials`，原键只留 36 字节标记） |
 | `yanio.camera.v1` | 相机合照贴纸（图片引用 + 位置 + 大小；可选 `keepPlaced` 是否保留画面贴纸，默认清空） |
 | `yanio.decor.v1` | 桌面装修（壁纸 / 小组件背景 / 应用图标 / 玻璃与文字颜色） |
 | `yanio.system.v1` | 控制中心设置（音效总开关/音量/按事件 `sound.ev.*`：TA 发来、我发出、点按、拨号按键、语音来电、视频来电，各含 `on/preset/custom`（拨号按键实际走 DTMF 双音）；后台保活 `keep.on/at`（切后台静音 WebAudio）；通知弹窗 `notify.on/banner/msg/call/social/sound/dur`；MiniMax `voice.on/key/group/host/model/voice/speed/pitch/emotion/emo(auto|neutral|happy|sad)/q(hd|lite)/voices`；夜间模式 `night.on/level`；免打扰 `dnd.on/mode(ask/auto/off)/nightOn/by/askedDay`；我的锁屏 `lock`（壁纸/时钟/文案/通知/快捷键）；诊断错误记录） |
@@ -98,6 +98,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | `yanio.x.social.cfg.v1` | 动态设置（发圈节奏 / 点赞 / 评论 / emoji 概率；`privateAccount` 私密账号、`defaultVisibility` 默认可见范围、`shotEnabled/shotChatProb/shotSmsProb/shotDmProb` 截图开关与概率、`shotCooldownMin/shotDailyMax/shotMinSec/shotMaxSec` 节奏、`shotAlbumEnabled/shotAlbumProb` 截图存 TA 相册开关与概率） |
 | `yanio.beta.v1` | 内测资格（`unlocked` / `at`）与公告已读版号（`seenVersion` / `seenAt`）；版号变化会重新弹公告 |
 | IndexedDB `yanio-media` | 导入的图片二进制 |
+| IndexedDB `yanio-materials` | 大字卡库/素材库兜底（内容与 `yanio.materials.v1.<charId>` 同构） |
 
 ### 临时键（可丢弃，丢了不影响数据）
 

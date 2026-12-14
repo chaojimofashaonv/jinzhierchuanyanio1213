@@ -93,6 +93,7 @@
           '<h4 class="rp-gt"><span>02</span>存储占用</h4>' +
           '<div class="rp-card store-card">' +
             '<div class="rp-line"><span class="rp-k">浏览器数据（文字）</span><b id="d-ls">…</b></div>' +
+            '<div class="rp-line"><span class="rp-k">字卡库（IndexedDB）</span><b id="d-matidb">…</b></div>' +
             '<div class="rp-line"><span class="rp-k">导入的图片（IndexedDB）</span><b id="d-idb">…</b></div>' +
             '<div class="rp-line"><span class="rp-k">整站已用 / 配额</span><b id="d-quota">…</b></div>' +
             '<div class="rp-line"><span class="rp-k">持久存储</span><b id="d-persist">…</b></div>' +
@@ -127,6 +128,7 @@
       const lsEl = $('#d-ls', el);
       const list = $('#d-list', el);
       const idb = $('#d-idb', el);
+      const matidb = $('#d-matidb', el);
       const quota = $('#d-quota', el);
       const persist = $('#d-persist', el);
       /* 面板可能在 await 期间被换掉：元素先取齐，取不到就说明这一页已经关了 */
@@ -139,6 +141,13 @@
             return '<div class="store-item"><span>' + esc(labelOf(r.k)) + '</span><i>' + fmt(r.bytes) + '</i></div>';
           }).join('')
         : '<div class="store-item"><span>还没有数据</span><i>0 B</i></div>';
+
+      if (matidb) {
+        try {
+          const r2 = await S.materialsStats();
+          matidb.textContent = !r2.ok ? '读不到' : (r2.count ? fmt(r2.bytes) + ' · ' + r2.count + ' 项' : '还没有字卡库');
+        } catch (e) { matidb.textContent = '读不到'; }
+      }
 
       try {
         const r = await S.media.stats();

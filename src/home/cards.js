@@ -172,6 +172,12 @@
       if(!M || !M.ready) return;
       M.ready.then(function(){ if(wrap.isConnected) draw(); }, function(){});
     })();
+    /* 素材库在 IndexedDB 兜底时，启动读取完再画一次 */
+    window.addEventListener('yanio-material-ready', function(){
+      if(!wrap.isConnected) return;
+      if(MAT && MAT.invalidate) MAT.invalidate();
+      draw();
+    }, { once: true });
 
     function statusGroupOff(kind){ return kind === 'chat' ? SD.chatGroup : SD.moodGroup; }
     function statusCardOff(kind, id){ return !!(kind === 'chat' ? SD.chatCards[id] : SD.moodCards[id]); }
@@ -305,12 +311,23 @@
     }
     function groupChips(path, buckets, total, current, manage){
       if(buckets.length < 2 && !(manage && buckets.length)) return '';
+      function chip(b){
+        return '<button class="lib-app' + ((current || 'all') === b.name ? ' on' : '') + '" type="button" ' +
+          'data-gpath="' + esc(path) + '" data-gname="' + esc(b.name) + '">' +
+          esc(b.name === 'all' ? '全部' : b.name) + ' · ' + b.count + '</button>';
+      }
+      /* 分组很多时不再铺开全部药丸（铺满几行反而找不到目标）：只留 全部 + 当前组 + 搜索入口 */
+      if(manage && buckets.length > 8){
+        const all = { name: 'all', count: total };
+        const cur = (current && current !== 'all') ? buckets.filter(function(b){ return b.name === current; })[0] : null;
+        return '<div class="lib-apps lib-groups"><span class="lib-gtag">分组</span>' + chip(all) +
+          (cur ? chip(cur) : '') +
+          '<button class="lib-app lib-gmbtn" type="button" data-gpick="' + esc(path) + '">选分组 · ' + buckets.length + '</button>' +
+          '<button class="lib-app lib-gmbtn" type="button" data-gmanage="' + esc(path) + '">管理</button>' +
+          '</div>';
+      }
       return '<div class="lib-apps lib-groups"><span class="lib-gtag">分组</span>' +
-        [{ name: 'all', count: total }].concat(buckets).map(function(b){
-          return '<button class="lib-app' + ((current || 'all') === b.name ? ' on' : '') + '" type="button" ' +
-            'data-gpath="' + esc(path) + '" data-gname="' + esc(b.name) + '">' +
-            esc(b.name === 'all' ? '全部' : b.name) + ' · ' + b.count + '</button>';
-        }).join('') +
+        [{ name: 'all', count: total }].concat(buckets).map(chip).join('') +
         (manage ? '<button class="lib-app lib-gmbtn" type="button" data-gmanage="' + esc(path) + '">管理</button>' : '') +
         '</div>';
     }
@@ -828,7 +845,7 @@
       const ta = $('#fs-add-text', ov);
       if(ta) ta.focus();
     }
-    function commitFullAdd(){
+    async function commitFullAdd(){
       if(!MAT) return;
       const pick = fsPick();
       const ta = $('#fs-add-text', wrap);
@@ -846,7 +863,7 @@
         batch.push({ path: pick.path, item: item });
       });
       if(!batch.length){ H.toast('这些字卡都已经在分类里了'); return; }
-      const wr = MAT.addTextBatch(mid, batch);
+      const wr = await MAT.addTextBatchAsync(mid, batch);
       catFilter = pick.path;
       hidePreview();
       draw();
@@ -1126,6 +1143,52 @@
       if(first && !groups.length) first.focus();
     }
 
+    /* ---------------- 分组选择弹层（组多时：可搜索的精准定位） ---------------- */
+    let gpPath = '';
+    function hideGroupPick(){
+      wrap.querySelectorAll('.lib-modal .gp-card').forEach(function(m){ m.parentElement.remove(); });
+    }
+    function closeGroupPick(){ gpPath = ''; hideGroupPick(); }
+    function groupPickRows(path, q){
+      if(!MAT) return '';
+      const all = MAT.imported(mid, path);
+      const buckets = unionBuckets(path, groupBuckets(all));
+      const cur = groupFilter[path] || 'all';
+      const norm = String(q || '').trim().toLowerCase();
+      const rows = [{ name: 'all', label: '全部', count: all.length }].concat(buckets.map(function(b){
+        return { name: b.name, label: b.name, count: b.count };
+      })).filter(function(x){ return !norm || String(x.label).toLowerCase().indexOf(norm) >= 0; });
+      if(!rows.length) return '<div class="lib-empty">没有匹配的分组</div>';
+      return rows.map(function(x){
+        return '<button class="gp-row' + (x.name === cur ? ' on' : '') + '" type="button" ' +
+          'data-gpick-path="' + esc(path) + '" data-gpick-set="' + esc(x.name) + '">' +
+          '<span class="gp-nm">' + esc(x.label) + '</span><span class="gp-ct">' + x.count + ' 张</span></button>';
+      }).join('');
+    }
+    function paintGroupPickList(q){
+      const list = $('.gp-list', wrap);
+      if(list) list.innerHTML = groupPickRows(gpPath, q);
+    }
+    function openGroupPick(path){
+      if(!MAT) return;
+      gpPath = path;
+      hideGroupPick();
+      const all = MAT.imported(mid, path);
+      const buckets = unionBuckets(path, groupBuckets(all));
+      const label = MAT.pathLabel(path) || path;
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card gp-card">' +
+        '<header><b>选择分组</b><span>' + esc(label) + ' · ' + buckets.length + ' 个分组</span></header>' +
+        '<div class="gp-search"><input type="search" class="id-input" id="gp-q" placeholder="搜索分组名…" autocomplete="off"></div>' +
+        '<div class="pv-list gp-list">' + groupPickRows(path, '') + '</div>' +
+        '<footer><span class="rp-hint">分组多时直接搜名字</span><button class="id-btn" type="button" data-gpick-close>取消</button></footer>' +
+        '</div>';
+      wrap.appendChild(ov);
+      const inp = $('#gp-q', ov);
+      if(inp) inp.addEventListener('input', function(){ paintGroupPickList(inp.value); });
+    }
+
     async function commitImport(parsed){
       const store = window.Y && window.Y.store;
       const total = parsed.reduce(function(s, p){ return s + p.items.length; }, 0);
@@ -1166,6 +1229,7 @@
         return true;
       }
       let lastYieldAt = { done: 0, ts: 0 };
+      let mediaFail = false;
       for(const p of parsed){
         for(const x of p.items){
           const item = x.item || {};
@@ -1182,12 +1246,15 @@
             } else {
               /* 备份里的 data: 图片一律转存 IndexedDB，字卡只留 mref，不撑爆 localStorage。
                  必须 force：小图以前会内联 dataURL 留在字卡 JSON 里，几千张就把配额顶满，
-                 整次 save 失败 → 显示「已导入 N 张」但列表 0 张、刷新即空。 */
-              if(hadImg && store && store.media && store.media.put){
+                 整次 save 失败 → 显示「已导入 N 张」但列表 0 张、刷新即空。
+                 IDB 不可用/写失败时不能把 dataURL 原样塞回去，直接中止并如实报错。 */
+              if(hadImg){
+                if(!(store && store.media && store.media.put && store.media.isRef)){ mediaFail = true; break; }
                 try {
                   const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-                  item.src = await store.media.put(name, item.src, true) || item.src;
-                } catch(e){}
+                  item.src = await store.media.put(name, item.src, true);
+                } catch(e){ mediaFail = true; break; }
+                if(!store.media.isRef(item.src)){ mediaFail = true; break; }
               }
               addedKeys[key] = 1;
               batch.push({ path: x.path, item: item });
@@ -1203,19 +1270,24 @@
             lastYieldAt = { done: done, ts: performance.now() };
           }
         }
+        if(mediaFail) break;
+      }
+      if(mediaFail){
+        MAT.invalidate();
+        throw new Error('MEDIA_FAIL');
       }
       if(pendingStatus.chat.length) statusWrite(STATUS_CHAT_KEY, statusRead(STATUS_CHAT_KEY).concat(pendingStatus.chat));
       if(pendingStatus.mood.length) statusWrite(STATUS_MOOD_KEY, statusRead(STATUS_MOOD_KEY).concat(pendingStatus.mood));
       let saved = true;
       if(batch.length){
-        const wr = MAT.addTextBatch(mid, batch);
+        const wr = await MAT.addTextBatchAsync(mid, batch, { name: '字卡 JSON 导入', count: added });
         saved = !!(wr && wr.saved);
-      }
-      if(saved && added && MAT){
+      } else if(added && MAT){
         const d = MAT.load(mid);
         d.imports.push({ name: '字卡 JSON 导入', count: added, at: Date.now() });
         d.imports = d.imports.slice(-40);
-        if(!MAT.save(mid)) MAT.invalidate();
+        saved = await MAT.saveAsync(mid);
+        if(!saved) MAT.invalidate();
       }
       notifyStatus();
       src = 'added';
@@ -1229,7 +1301,9 @@
       }
       H.toast(added ? '已导入 ' + added + ' 张字卡' : '没有新的字卡');
       } catch(e) {
-        H.toast('导入出错了，请重试');
+        H.toast(e && e.message === 'MEDIA_FAIL'
+          ? '图片没能存进本地（浏览器存储不可用或空间不足），这次导入没有保存'
+          : '导入出错了，请重试', 4200);
       } finally {
         prog.done();
         committing = false;
@@ -1320,6 +1394,20 @@
         pendingParsed = null;
         hidePreview();
         if(list) commitImport(list);
+        return;
+      }
+
+      /* 分组选择弹层（组多时） */
+      const gpo = e.target.closest('[data-gpick]');
+      if(gpo){ openGroupPick(gpo.dataset.gpick); return; }
+      if(e.target.closest('[data-gpick-close]')){ closeGroupPick(); return; }
+      const gps = e.target.closest('[data-gpick-set]');
+      if(gps){
+        const path = gps.dataset.gpickPath;
+        groupFilter[path] = gps.dataset.gpickSet;
+        limits[path] = 0;
+        closeGroupPick();
+        draw();
         return;
       }
 

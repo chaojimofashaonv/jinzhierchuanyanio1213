@@ -1,5 +1,9 @@
 # yanio 协作日志
 
+- 2026-12-15 拉取更新加进度框：拉新版入口并按清单逐件下载，顶部显示「正在更新 vX」与「已到 N/M 件 %」，失败可再试，拉齐自动带构建重开。改 `home/notice.js`、`css/home/notice.css`、`version.json`、三入口（build 20261215b）；check-site 绿，Chrome 实测 7 项过。
+- 2026-12-15 字卡库分组多时改为检索式：自行添加分类的分组超过 8 组时，分组条只留「全部 + 当前组 + 选分组 · N + 管理」，点「选分组」弹可搜索的纸卡列表（按组名即时过滤，点行切组并收起）；小组照旧铺开。改 `home/cards.js`、`css/home/cards.css`；check-site 全绿，390×844 实测 14 组时条子只两枚、搜「10」命中「测试分组10」并切到该组 1 张。
+- 2026-12-15 修字卡库导 JSON 仍报空间不足：素材库超过 localStorage 配额改落 IndexedDB `yanio-materials`，小库照旧走原键，启动自动迁移旧大库与图片兜底键；备份导出/导入同步兼容。改 `shared/{store,materials}.js`、`home/{cards,widgets,storage}.js`、三入口、version.json，build 20261215a；check-site 全绿，无头 Chrome 16 项全过（localStorage 写满导入、刷新、备份恢复、旧库迁移、图片 mref）。
+
 - 2026-12-14 桌面补未读角标（聊天/动态/短信图标右上角数字，参考 mochi 纸白胶囊；动态含通知+私信+联系人新动态）；动态/短信/私信横幅可点进对应页，发圈文案带预览；修「私信读过一次后新消息不再算未读」。改 `home/{badges,moments,social,control,notice}.js`、`css/home/{shell,dock}.css`、`index.html`、`FILEMAP.md`，build 20261214x；check-site 全绿，Chrome 实测三类角标出现/打开清零与横幅跳转，0 报错。
 
 - 2026-12-14 通知弹窗拆成前台横幅 / 后台系统通知（均默认开启；后台走 `sw.js` 的 `reg.showNotification`，点通知回聊天并支持 `#chat` 深链）；信息诊断新增屏幕诊断（屏幕/视口/安全区/横向溢出/键盘让位）与全屏屏幕测试图；清掉字卡库 / 气泡 CSS 提示里的其它站名。改 `home/control.js`、`sw.js`、`index.html`、`css/home/control.css`、`home/cards.js`、`views/chat/index.html`、`FILEMAP.md`。本机默认也注册 SW 但不带 `local=1`（离线缓存仍只在 `?sw=1` 时开）；check-site 全绿；本地实测 SW 就绪、后台通知调用、点击回聊天、390×844 无溢出、夜间档正常。

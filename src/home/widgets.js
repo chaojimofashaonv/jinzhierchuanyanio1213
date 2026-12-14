@@ -743,6 +743,9 @@
       paintPost();
     }
   });
+  /* 素材库（今日留言）在 IndexedDB 读进内存 / 字卡改动后重画一次 */
+  window.addEventListener('yanio-material-ready', function () { paintPost(); }, { once: true });
+  window.addEventListener('yanio-materials-updated', function () { paintPost(); });
   window.addEventListener('focus', function () {
     paintWall();
     paintPost();

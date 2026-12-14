@@ -395,7 +395,10 @@
 
   M.load = function (id) {
     if (cache && cacheId === id) return cache;
-    const raw = S.materials(id);
+    let raw = S.materials(id);
+    /* S.materials 在 IndexedDB 兜底时返回内存对象，这里克隆一份再改：
+       保存失败回滚 / invalidate 之后不会被改到未保存的缓存 */
+    if (raw) { try { raw = JSON.parse(JSON.stringify(raw)); } catch (e) { raw = null; } }
     cache = {
       v: 2,
       text: raw && raw.text && typeof raw.text === 'object' ? raw.text : {},
@@ -440,7 +443,18 @@
     return S.saveMaterials(id, cache);
   };
 
+  /* 批量导入等需要如实知道落盘结果的场景用异步版：
+     localStorage 写不下会自动落 IndexedDB，等写完再返回 true/false。 */
+  M.saveAsync = function (id) {
+    if (!cache) return Promise.resolve(false);
+    return S.saveMaterialsAsync(id, cache);
+  };
+
   M.invalidate = function () { cache = null; cacheId = ''; };
+
+  /* IDB 素材读进内存 / 别的视图改了素材库：丢掉本页缓存，下次 M.load 重读 */
+  window.addEventListener('yanio-material-ready', function () { M.invalidate(); });
+  window.addEventListener('yanio-materials-updated', function () { M.invalidate(); });
 
   /* ---------- 读取内置 + 导入 ---------- */
   function getDef(path) {
@@ -1294,8 +1308,7 @@
   /* 批量导入：整个列表只 save / invalidate 一次，避免逐条全量序列化卡住。
      返回 { added, saved }：saved=false 表示配额/存储写失败，内存已经回滚到落盘那份，
      调用方不能再说「已导入」（否则刷新后整本消失＝用户看到的「莫名其妙清空」）。 */
-  M.addTextBatch = function (id, items) {
-    const d = M.load(id);
+  function appendTextBatch(d, items) {
     let n = 0;
     (items || []).forEach((x) => {
       if (!x || !x.path || !x.item) return;
@@ -1303,10 +1316,30 @@
       d.text[x.path].push(Object.assign({ id: U.uid('m'), at: Date.now() }, x.item));
       n++;
     });
+    return n;
+  }
+
+  M.addTextBatch = function (id, items) {
+    const d = M.load(id);
+    const n = appendTextBatch(d, items);
     if (!n) return { added: 0, saved: true };
     const saved = !!M.save(id);
     M.invalidate();
     return { added: n, saved: saved };
+  };
+
+  /* 异步版：等 IndexedDB 兜底真正写完再返回，JSON 导入用这个拿准确 saved */
+  M.addTextBatchAsync = async function (id, items, note) {
+    const d = M.load(id);
+    const n = appendTextBatch(d, items);
+    if (!n) return { added: 0, saved: true };
+    if (note) {
+      d.imports.push({ name: note.name || '字卡 JSON 导入', count: note.count || n, at: Date.now() });
+      d.imports = d.imports.slice(-40);
+    }
+    const saved = await M.saveAsync(id);
+    M.invalidate();
+    return { added: n, saved: !!saved };
   };
 
   /* ---------- 分组管理 ----------

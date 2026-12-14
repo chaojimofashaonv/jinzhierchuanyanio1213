@@ -110,13 +110,334 @@
     return S.save(K.phone(id), data);
   };
 
-  /* ---------- 素材 ---------- */
+  /* ---------- 素材 ----------
+     localStorage 每个源只有约 5MB，整站聊天 / 手机 / 桌面都挤在里面；
+     字卡库一多（几千张字卡或旧版内联图片）setItem 就会 QuotaExceeded，
+     用户看到「存储空间不足」其实不是手机本地空间不足。
+     这里改成 IndexedDB 兜底：
+     · 小的素材库仍然照旧同步写 localStorage（兼容旧数据与旧备份）；
+     · 超过阈值或 localStorage 写不下时写 IndexedDB，原键里只留 ~30B 标记；
+     · 启动时把 IDB 里的素材读进内存，M.load 保持同步可用；
+     · 旧版本残留在 localStorage 的大素材会在启动时迁去 IDB 释放配额。 */
+  const MAT_LS_MAX = 500000; // 字符数；约 1MB UTF-16，超过就只走 IndexedDB
+  const MDB_NAME = 'yanio-materials';
+  const MDB_STORE = 'materials';
+  const matMem = new Map();
+  const matDirty = new Set();
+  let mdbPromise = null;
+  let matHydrated = false;
+  let matReady = null;
+
+  function openMDB() {
+    if (mdbPromise) return mdbPromise;
+    mdbPromise = new Promise((resolve) => {
+      if (!('indexedDB' in window)) return resolve(null);
+      let req;
+      try { req = indexedDB.open(MDB_NAME, 1); }
+      catch (e) { return resolve(null); }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(MDB_STORE)) db.createObjectStore(MDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    });
+    return mdbPromise;
+  }
+
+  function isMatMarker(v) {
+    return !!(v && typeof v === 'object' && v.__yanio_idb);
+  }
+
+  function readLocalMaterials(id) {
+    try {
+      const raw = localStorage.getItem(K.materials(id));
+      if (raw == null) return { state: 'none' };
+      const d = JSON.parse(raw);
+      if (isMatMarker(d)) return { state: 'marker' };
+      return { state: 'local', data: d };
+    } catch (e) {
+      return { state: 'none' };
+    }
+  }
+
+  function matMarker() {
+    return '{"__yanio_idb":1,"at":' + Date.now() + '}';
+  }
+
+  function writeMatMarker(id) {
+    try {
+      localStorage.setItem(K.materials(id), matMarker());
+      return true;
+    } catch (e) {
+      try {
+        localStorage.removeItem(K.materials(id));
+        localStorage.setItem(K.materials(id), matMarker());
+        return true;
+      } catch (e2) { return false; }
+    }
+  }
+
+  function matPing(id) {
+    try { window.dispatchEvent(new CustomEvent('yanio-materials-updated', { detail: { id: id } })); } catch (e) {}
+  }
+
+  function idbReadAll() {
+    return openMDB().then(function (db) {
+      if (!db) return [];
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MDB_STORE, 'readonly');
+          const st = tx.objectStore(MDB_STORE);
+          const out = [];
+          const req = st.openCursor();
+          req.onsuccess = function () {
+            const cur = req.result;
+            if (!cur) return resolve(out);
+            out.push({ id: String(cur.key), val: cur.value });
+            cur.continue();
+          };
+          req.onerror = function () { resolve(out); };
+        } catch (e) { resolve([]); }
+      });
+    });
+  }
+
+  function idbReadOne(id) {
+    return openMDB().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MDB_STORE, 'readonly');
+          const r = tx.objectStore(MDB_STORE).get(id);
+          r.onsuccess = function () { resolve(r.result == null ? null : r.result); };
+          r.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+
+  function idbWrite(id, json) {
+    return openMDB().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MDB_STORE, 'readwrite');
+          tx.objectStore(MDB_STORE).put(json, id);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+
+  function idbDelete(id) {
+    return openMDB().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MDB_STORE, 'readwrite');
+          tx.objectStore(MDB_STORE).delete(id);
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { resolve(); };
+          tx.onabort = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    });
+  }
+
+  function hydrateMaterials() {
+    if (matReady) return matReady;
+    matReady = (async function () {
+      try {
+        /* 1) 旧版本留在 localStorage 的超大素材库先搬进 IDB 腾配额 */
+        const migrate = [];
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || k.indexOf('yanio.materials.v1.') !== 0) continue;
+            const raw = localStorage.getItem(k) || '';
+            if (raw.length <= MAT_LS_MAX) continue;
+            let okJson = false;
+            try {
+              const d = JSON.parse(raw);
+              okJson = !!d && typeof d === 'object' && !isMatMarker(d);
+            } catch (e) {}
+            if (okJson) migrate.push({ id: k.slice('yanio.materials.v1.'.length) || 'ta', raw: raw, key: k });
+          }
+        } catch (e) {}
+        for (const m of migrate) {
+          if (matDirty.has(m.id)) continue;
+          if (await idbWrite(m.id, m.raw)) {
+            writeMatMarker(m.id);
+            let d = null;
+            try { d = JSON.parse(m.raw); } catch (e) {}
+            if (d) matMem.set(m.id, d);
+          }
+        }
+        /* 2) 把 IDB 里的素材读进内存（localStorage 里仍是完整 JSON 的以它为准） */
+        const rows = await idbReadAll();
+        for (const row of rows) {
+          const id = row.id;
+          const loc = readLocalMaterials(id);
+          if (loc.state === 'local') {
+            if (!matDirty.has(id)) {
+              matMem.set(id, loc.data);
+              await idbDelete(id);
+            }
+            continue;
+          }
+          if (matDirty.has(id)) continue;
+          let data = null;
+          try { data = typeof row.val === 'string' ? JSON.parse(row.val) : row.val; } catch (e) {}
+          if (data && typeof data === 'object') {
+            matMem.set(id, data);
+            if (loc.state === 'none') {
+              try { localStorage.setItem(K.materials(id), matMarker()); } catch (e) {}
+            }
+          }
+        }
+      } catch (e) {}
+      matHydrated = true;
+      matDirty.clear();
+      try { window.dispatchEvent(new CustomEvent('yanio-material-ready')); } catch (e) {}
+    })();
+    return matReady;
+  }
+  S.materialsReady = hydrateMaterials();
+
   S.materials = function (id) {
-    return S.load(K.materials(id), null);
+    id = id || 'ta';
+    const loc = readLocalMaterials(id);
+    if (loc.state === 'local') {
+      matMem.set(id, loc.data);
+      return loc.data;
+    }
+    if (matMem.has(id)) return matMem.get(id);
+    return null;
   };
+
+  S.materialsStats = async function () {
+    try { await S.materialsReady; } catch (e) {}
+    const db = await openMDB();
+    if (!db) return { ok: false, count: 0, bytes: 0 };
+    return new Promise(function (resolve) {
+      try {
+        const tx = db.transaction(MDB_STORE, 'readonly');
+        const req = tx.objectStore(MDB_STORE).openCursor();
+        let count = 0, bytes = 0;
+        req.onsuccess = function () {
+          const cur = req.result;
+          if (!cur) return resolve({ ok: true, count: count, bytes: bytes });
+          const v = cur.value;
+          bytes += typeof v === 'string' ? v.length * 2 : (v && v.size) || 0;
+          count++;
+          cur.continue();
+        };
+        req.onerror = function () { resolve({ ok: false, count: 0, bytes: 0 }); };
+      } catch (e) { resolve({ ok: false, count: 0, bytes: 0 }); }
+    });
+  };
+
+  async function saveMaterialsToIdb(id, json, prev) {
+    try {
+      const ready = matReady || hydrateMaterials();
+      try { await ready; } catch (e) {}
+      const ok = await idbWrite(id, json);
+      if (!ok) throw new Error('idb');
+      /* 释放 localStorage：把旧的大 JSON 换成几十字节标记 */
+      writeMatMarker(id);
+      return true;
+    } catch (e) {
+      if (prev !== undefined) matMem.set(id, prev);
+      else matMem.delete(id);
+      return false;
+    }
+  }
+
   S.saveMaterials = function (id, data) {
-    return S.save(K.materials(id), data);
+    id = id || 'ta';
+    if (!data || typeof data !== 'object') data = {};
+    matDirty.add(id);
+    const prev = matMem.has(id) ? matMem.get(id) : undefined;
+    matMem.set(id, data);
+    let json;
+    try { json = JSON.stringify(data); }
+    catch (e) { U.toast('本地存储空间不足，这次没有保存成功'); return false; }
+    if (json.length <= MAT_LS_MAX) {
+      try {
+        localStorage.setItem(K.materials(id), json);
+        idbDelete(id);
+        matPing(id);
+        return true;
+      } catch (e) {}
+    }
+    saveMaterialsToIdb(id, json, prev).then(function (ok) {
+      if (ok) matPing(id);
+      else { try { U.toast('本地存储空间不足，这次没有保存成功'); } catch (e) {} }
+    });
+    return true;
   };
+
+  S.saveMaterialsAsync = async function (id, data) {
+    id = id || 'ta';
+    if (!data || typeof data !== 'object') data = {};
+    matDirty.add(id);
+    const prev = matMem.has(id) ? matMem.get(id) : undefined;
+    matMem.set(id, data);
+    let json;
+    try { json = JSON.stringify(data); }
+    catch (e) { return false; }
+    if (json.length <= MAT_LS_MAX) {
+      try {
+        localStorage.setItem(K.materials(id), json);
+        await idbDelete(id);
+        matPing(id);
+        return true;
+      } catch (e) {}
+    }
+    let ok = await saveMaterialsToIdb(id, json, prev);
+    if (!ok) {
+      /* 最终兜底：IDB 被禁用时再试一次直接写 localStorage */
+      try {
+        localStorage.setItem(K.materials(id), json);
+        matMem.set(id, data);
+        matPing(id);
+        ok = true;
+      } catch (e) {}
+    }
+    return ok;
+  };
+
+  /* 其它视图 / iframe 改了素材库：同步内存并从 IDB 取最新副本 */
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('storage', function (e) {
+      if (!e.key || e.key.indexOf('yanio.materials.v1.') !== 0) return;
+      const id = e.key.slice('yanio.materials.v1.'.length) || 'ta';
+      if (e.newValue == null) {
+        matMem.delete(id);
+        matPing(id);
+        return;
+      }
+      let d = null;
+      try { d = JSON.parse(e.newValue); } catch (err) {}
+      if (isMatMarker(d)) {
+        const ready = matReady || hydrateMaterials();
+        ready.catch(function () {}).then(function () { return idbReadOne(id); }).then(function (val) {
+          let data = null;
+          try { data = typeof val === 'string' ? JSON.parse(val) : val; } catch (err) {}
+          if (data && typeof data === 'object') matMem.set(id, data);
+          else matMem.delete(id);
+          matPing(id);
+        });
+        return;
+      }
+      if (d && typeof d === 'object') matMem.set(id, d);
+      matPing(id);
+    });
+  }
 
   /* ---------- 偏好 ---------- */
   S.prefs = function () {
@@ -156,6 +477,7 @@
     ready: Promise.resolve(),
     boot() {
       const p = (async () => {
+        try { if (S.materialsReady) await S.materialsReady; } catch (e) {}
         const db = await openDB();
         if (!db) return;
         try {
@@ -179,6 +501,33 @@
             };
             keysReq.onerror = () => resolve({});
           });
+          /* 旧版 localStorage 图片兜底键（yanio.media.*）：IDB 可用就搬进 IDB 腾配额 */
+          try {
+            const fallbackKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.indexOf('yanio.media.') === 0) fallbackKeys.push(k);
+            }
+            for (const k of fallbackKeys) {
+              const name = k.slice('yanio.media.'.length);
+              const data = localStorage.getItem(k);
+              if (!name || !data) continue;
+              if (!blobs[name]) {
+                const ok = await new Promise((resolve) => {
+                  try {
+                    const tx = db.transaction(DB_STORE, 'readwrite');
+                    tx.objectStore(DB_STORE).put(data, name);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                    tx.onabort = () => resolve(false);
+                  } catch (e) { resolve(false); }
+                });
+                if (!ok) continue;
+                blobs[name] = data;
+              }
+              try { localStorage.removeItem(k); } catch (e) {}
+            }
+          } catch (e) {}
           Object.keys(blobs).forEach((name) => {
             const data = blobs[name];
             if (!data) return;
@@ -209,9 +558,15 @@
             tx.objectStore(DB_STORE).put(dataUrl, name);
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error('abort'));
           });
           return 'mref:' + name;
-        } catch (e) {}
+        } catch (e) {
+          /* 字卡库批量导入必须落 IDB：别偷偷塞回 localStorage 顶爆配额 */
+          if (force) throw e;
+        }
+      } else if (force) {
+        throw new Error('IndexedDB 不可用');
       }
       try {
         localStorage.setItem('yanio.media.' + name, dataUrl);
@@ -349,19 +704,40 @@
   }
 
   S.exportAll = async function () {
+    try { if (S.materialsReady) await S.materialsReady; } catch (e) {}
     const ls = {};
     const refs = {};
+    const takeRaw = function (k, raw) {
+      ls[k] = raw;
+      /* 图片兜底键本身就是 dataURL，不用再解析引用 */
+      if (k.indexOf('yanio.media.') !== 0) {
+        try { walkRefs(JSON.parse(raw), refs); } catch (e) {}
+      }
+    };
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k || k.indexOf('yanio.') !== 0) continue;
-        const raw = localStorage.getItem(k);
+        let raw = localStorage.getItem(k);
         if (raw == null) continue;
-        ls[k] = raw;
-        /* 图片兜底键本身就是 dataURL，不用再解析引用 */
-        if (k.indexOf('yanio.media.') !== 0) {
-          try { walkRefs(JSON.parse(raw), refs); } catch (e) {}
+        /* 素材库大数据存在 IDB，localStorage 只有标记：导出时还原成完整 JSON，
+           这样旧备份导入与新备份导出仍是同一份数据结构。 */
+        if (k.indexOf('yanio.materials.v1.') === 0) {
+          let marker = false;
+          try { marker = isMatMarker(JSON.parse(raw)); } catch (e) {}
+          if (marker) {
+            const id = k.slice('yanio.materials.v1.'.length) || 'ta';
+            if (!matMem.has(id)) continue;
+            raw = JSON.stringify(matMem.get(id));
+          }
         }
+        takeRaw(k, raw);
+      }
+      /* 标记键可能因 localStorage 满了没写进去：IDB 里有内存副本的也带上 */
+      for (const [id, data] of matMem) {
+        const k = K.materials(id);
+        if (k in ls) continue;
+        try { takeRaw(k, JSON.stringify(data)); } catch (e) {}
       }
     } catch (e) {}
     const media = {};
@@ -381,6 +757,7 @@
 
   S.importAll = async function (payload) {
     if (!payload || payload.app !== 'yanio') throw new Error('不是 yanio 的备份文件');
+    try { if (S.materialsReady) await S.materialsReady; } catch (e) {}
     if (payload.media && typeof payload.media === 'object') {
       for (const name of Object.keys(payload.media)) {
         await S.media.put(name, payload.media[name]);
@@ -393,6 +770,20 @@
         const v = payload.ls[k];
         if (typeof k === 'string' && k.indexOf('yanio.') === 0 && typeof v === 'string') keep[k] = v;
       });
+      /* 素材库单独走 saveMaterialsAsync：大数据落 IDB，不再撞 localStorage 配额 */
+      const matIds = new Set();
+      for (const k of Object.keys(keep)) {
+        if (k.indexOf('yanio.materials.v1.') !== 0) continue;
+        let parsed = null;
+        try { parsed = JSON.parse(keep[k]); } catch (e) {}
+        if (parsed && typeof parsed === 'object' && !isMatMarker(parsed)) {
+          const id = k.slice('yanio.materials.v1.'.length) || 'ta';
+          const ok = await S.saveMaterialsAsync(id, parsed);
+          if (!ok) throw new Error('本地存储空间不足，导入没有完成');
+          matIds.add(id);
+          delete keep[k];
+        }
+      }
       Object.keys(keep).forEach((k) => {
         try { localStorage.setItem(k, keep[k]); }
         catch (e) { throw new Error('本地存储空间不足，导入没有完成'); }
@@ -401,10 +792,24 @@
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k.indexOf('yanio.') === 0 && !(k in keep)) dead.push(k);
+          if (!k || k.indexOf('yanio.') !== 0) continue;
+          if (k.indexOf('yanio.materials.v1.') === 0) {
+            const id = k.slice('yanio.materials.v1.'.length) || 'ta';
+            if (matIds.has(id)) continue;
+            dead.push(k);
+            continue;
+          }
+          if (!(k in keep)) dead.push(k);
         }
       } catch (e) {}
       dead.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+      /* 素材库 IDB 里备份没有的也删掉，避免旧数据复活 */
+      for (const id of Array.from(matMem.keys())) {
+        if (matIds.has(id)) continue;
+        matMem.delete(id);
+        try { await idbDelete(id); } catch (e) {}
+      }
+      matPing('');
       return null;
     }
     /* v1：按字段合并 */
@@ -412,13 +817,14 @@
     const id = chat && chat.profile ? chat.profile.id : 'ta';
     if (chat) S.saveChat(chat);
     if (payload.phone) S.savePhone(id, payload.phone);
-    if (payload.materials) S.saveMaterials(id, payload.materials);
+    if (payload.materials) await S.saveMaterialsAsync(id, payload.materials);
     if (payload.prefs) S.savePrefs(payload.prefs);
     return id;
   };
 
-  /* ---------- 全部清空：本机 yanio.* 键 + 媒体库 ---------- */
+  /* ---------- 全部清空：本机 yanio.* 键 + 媒体库 + 素材库 IDB ---------- */
   S.wipeAll = async function () {
+    try { if (S.materialsReady) await S.materialsReady; } catch (e) {}
     const keys = [];
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -427,6 +833,22 @@
       }
     } catch (e) {}
     keys.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+    matMem.clear();
+    matDirty.clear();
+    try {
+      const mdb = await openMDB();
+      if (mdb) {
+        await new Promise((resolve) => {
+          try {
+            const tx = mdb.transaction(MDB_STORE, 'readwrite');
+            tx.objectStore(MDB_STORE).clear();
+            tx.oncomplete = resolve;
+            tx.onerror = () => resolve();
+            tx.onabort = () => resolve();
+          } catch (e) { resolve(); }
+        });
+      }
+    } catch (e) {}
     try {
       const db = await openDB();
       if (db) {
@@ -443,6 +865,7 @@
     } catch (e) {}
     memUrl.clear();
     memRaw.clear();
+    matPing('');
     return keys.length;
   };
 
@@ -450,7 +873,10 @@
     S.remove(K.phone(id));
   };
   S.wipeMaterials = function (id) {
+    id = id || 'ta';
     S.remove(K.materials(id));
+    matMem.delete(id);
+    idbDelete(id);
   };
 
   Y.store = S;
