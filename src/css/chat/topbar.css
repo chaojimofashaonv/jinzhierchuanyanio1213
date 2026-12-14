@@ -1,0 +1,180 @@
+/* ---------------- 顶栏 ---------------- */
+.topbar{
+  position:absolute;top:0;left:0;right:0;z-index:20;
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;gap:10px;
+  padding:calc(12px + env(safe-area-inset-top)) 16px 10px;
+  pointer-events:none;
+  transition:background .22s ease,border-color .22s ease;
+}
+.topbar > *{pointer-events:auto}
+/* 自定义壁纸：顶栏是一条真正的半透明栏（mochi 同款），不是整片白色渐变。
+   不透明度由设置里的「顶栏不透明度」控制；壁纸延伸到栏位时值为 0。 */
+.app.has-bg .topbar{
+  background:var(--cs-head-bg,rgba(246,246,245,.92));
+  border-bottom:1px solid rgba(0,0,0,.06);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
+  backdrop-filter:blur(16px) saturate(160%);
+}
+/* 栏位全透明时给名字与状态一圈纸色柔光，深色壁纸也不糊 */
+.app.bars-clear .peer-name,
+.app.bars-clear .peer-status{text-shadow:0 0 7px rgba(255,255,255,.9),0 0 2px rgba(255,255,255,.95)}
+.back{justify-self:start}
+.more{justify-self:end}
+
+.pill{
+  height:38px;border-radius:19px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  color:rgba(32,31,27,.8);text-decoration:none;
+  background:
+    linear-gradient(112deg,rgba(255,255,255,.52) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.24) 100%),
+    linear-gradient(150deg,rgba(255,255,255,.78),rgba(242,239,232,.5));
+  border:1px solid rgba(255,255,255,.8);
+  box-shadow:0 8px 22px -10px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);
+  backdrop-filter:blur(20px) saturate(160%);
+  transition:transform .18s ease, background .2s ease;
+}
+.pill:active{transform:scale(.965)}
+.back{padding:0 14px 0 11px;font-size:12.5px;letter-spacing:.08em}
+.back svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.more{width:46px;padding:0;gap:3px}
+.more i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.8}
+
+.peer{justify-self:center;display:flex;align-items:center;gap:9px;min-width:0;position:relative}
+.peer .avatar{width:31px;height:31px;border-radius:9px;font-size:13px}
+.peer-meta{min-width:0;text-align:left}
+.peer-name{
+  width:max-content;max-width:100%;
+  font-family:var(--serif);
+  font-size:15px;line-height:1.15;letter-spacing:.14em;
+  color:rgba(252,250,244,.96);
+  text-shadow:0 1px 4px rgba(0,0,0,.32);
+  transition:color .2s ease, opacity .2s ease;
+}
+.peer-name.name-on{cursor:pointer}
+@media (hover:hover){.peer-name.name-on:hover{opacity:.82}}
+.peer-name.name-on:focus-visible{outline:1px solid rgba(255,255,255,.5);outline-offset:4px;border-radius:7px}
+.peer-name.pulse{animation:namePulse .55s ease}
+@keyframes namePulse{
+  0%,100%{transform:scale(1);opacity:1}
+  40%{transform:scale(1.06);opacity:.7}
+  70%{transform:scale(.99)}
+}
+.peer-status{
+  display:flex;align-items:center;gap:5px;
+  margin-top:2px;font-size:9px;letter-spacing:.08em;
+  color:rgba(255,255,255,.62);
+  white-space:nowrap;
+  transition:color .3s ease;
+}
+.peer-status i{
+  width:5px;height:5px;border-radius:50%;
+  background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9);
+  transition:background .3s ease, box-shadow .3s ease;
+}
+.peer-status.typing{color:#ffc3d4}
+.peer-status.typing i{background:var(--pink);box-shadow:0 0 9px rgba(243,154,181,.9);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
+
+/* ---------------- 联系人状态（聊天状态 + 心情） ---------------- */
+.peer-status{cursor:pointer;max-width:100%;overflow:hidden;font-size:10px;letter-spacing:.04em}
+.peer-status:focus-visible{outline:1px solid rgba(255,255,255,.5);outline-offset:3px;border-radius:6px}
+.peer-status .st-mood{display:inline-flex;align-items:center;gap:3px;min-width:0}
+.peer-status .st-emoji{font-size:10px;line-height:1}
+.peer-status .st-mood-text{overflow:hidden;text-overflow:ellipsis}
+i.st-dot{width:6px;height:6px;flex:none;border-radius:50%;background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9)}
+i.st-dot.tone-online{background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9)}
+i.st-dot.tone-justnow{background:transparent;box-shadow:inset 0 0 0 1.5px #aee3b4}
+i.st-dot.tone-connecting{background:#e8c766;box-shadow:0 0 7px rgba(232,199,102,.85);animation:pulse 1.4s ease-in-out infinite}
+i.st-dot.tone-busy{background:#ef8a7f;box-shadow:0 0 7px rgba(239,138,127,.9)}
+i.st-dot.tone-away{background:#e8c766;box-shadow:0 0 7px rgba(232,199,102,.8)}
+i.st-dot.tone-later{background:transparent;box-shadow:inset 0 0 0 1.5px #e8c766}
+i.st-dot.tone-invisible,i.st-dot.tone-offline{background:#9aa0a1;box-shadow:0 0 6px rgba(154,160,161,.5)}
+i.st-dot.tone-dnd{background:transparent;box-shadow:inset -2px -1px 0 0 #e08f8f}
+i.st-dot.tone-rest{background:transparent;box-shadow:inset -2px -1px 0 0 #d8dcd0}
+.peer-status.typing .st-dot{display:none}
+
+/* 状态详情面板 */
+.st-sheet{position:absolute;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:0 14px calc(18px + env(safe-area-inset-bottom));border-radius:inherit;overflow:hidden}
+.st-sheet[hidden]{display:none}
+.st-backdrop{position:absolute;inset:0;background:rgba(6,9,13,.52);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+.st-panel{
+  position:relative;width:100%;max-width:400px;border-radius:24px;padding:18px 18px 16px;
+  background:linear-gradient(160deg,rgba(42,44,40,.98),rgba(18,20,18,1));
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 34px 70px -26px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.1);
+  color:rgba(252,250,244,.94);
+}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.st-head b{font-family:var(--serif);font-size:15px;font-weight:500;letter-spacing:.12em}
+.st-close{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:rgba(255,255,255,.5);font-size:18px;line-height:1}
+.st-close:hover{background:rgba(255,255,255,.08);color:#fff}
+.st-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.st-row:last-of-type{border-bottom:0}
+.st-k{font-size:11px;letter-spacing:.08em;color:rgba(255,255,255,.46)}
+.st-v{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:rgba(255,255,255,.9)}
+.st-v .st-dot{width:6px;height:6px;border-radius:50%}
+.st-note{margin-top:10px;padding:10px 12px;border-radius:13px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);font-size:10.5px;line-height:1.7;color:rgba(255,255,255,.52)}
+.st-go{width:100%;height:40px;margin-top:12px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);color:rgba(255,255,255,.9);font-size:12px;letter-spacing:.06em}
+.st-go:active{transform:scale(.985)}
+
+/* ---------------- 状态面板：我的状态 / 用字卡换 ---------------- */
+.st-panel{max-height:86vh;overflow-y:auto;scrollbar-width:none}
+.st-panel::-webkit-scrollbar{display:none}
+.st-sec-t{
+  margin:14px 0 4px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);
+  font-size:9.5px;letter-spacing:.12em;color:rgba(255,255,255,.42);
+}
+.st-sec-t:first-of-type{margin-top:4px;padding-top:0;border-top:0}
+.st-go.ghost{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:rgba(255,255,255,.62)}
+.st-go-me{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.28);color:#fff}
+.st-gt{
+  margin:14px 0 7px;font-family:var(--serif);font-size:12px;font-weight:500;
+  letter-spacing:.14em;color:rgba(255,255,255,.72);
+}
+.st-lab{margin:9px 0 6px;font-size:10px;letter-spacing:.08em;color:rgba(255,255,255,.42)}
+.st-chips{
+  display:flex;flex-wrap:wrap;gap:6px;
+  max-height:132px;overflow-y:auto;padding:2px 1px 4px;
+  scrollbar-width:none;
+}
+.st-chips::-webkit-scrollbar{display:none}
+.st-chip{
+  display:inline-flex;align-items:center;gap:5px;
+  max-width:100%;padding:6px 10px;border-radius:999px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
+  color:rgba(255,255,255,.76);font-size:11.5px;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.st-chip:active{transform:scale(.97)}
+.st-chip.on{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.34);color:#fff}
+.st-chip .st-dot{width:5px;height:5px;flex:none}
+.st-chip-emoji{font-size:12px;line-height:1}
+.st-chip.mood{gap:4px}
+.st-me-preview{
+  display:flex;align-items:center;gap:5px;
+  margin-top:6px;padding:10px 12px;border-radius:14px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);
+  font-size:11px;letter-spacing:.04em;color:rgba(255,255,255,.66);
+  overflow:hidden;
+}
+.st-me-preview .st-chat{color:rgba(255,255,255,.78)}
+.st-me-preview .st-mood{display:inline-flex;align-items:center;gap:3px}
+.st-me-preview .st-emoji{font-size:11px;line-height:1}
+.st-me-preview .st-mood-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-me-fields{display:flex;flex-direction:column;gap:7px;margin-top:4px}
+.st-input{
+  width:100%;height:38px;padding:0 12px;border-radius:12px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  color:#fff;font-family:inherit;font-size:12.5px;outline:none;
+}
+.st-input::placeholder{color:rgba(255,255,255,.32)}
+.st-input:focus{border-color:rgba(255,255,255,.3)}
+.st-emoji-in{width:80px}
+.st-req-p{
+  margin:10px 2px 15px;font-size:12px;line-height:1.7;
+  color:rgba(255,255,255,.66);
+}
+.st-req-actions{display:flex;gap:8px}
+.st-req-actions .st-go{flex:1;margin-top:0}

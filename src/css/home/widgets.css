@@ -1,0 +1,225 @@
+/* ================= 桌面小组件：情侣留言卡 / 天气 / 纪念日 ================= */
+
+/* ---------------- 情侣留言卡（长方形） ---------------- */
+.home-wall{
+  flex:none;position:relative;
+  margin-top:clamp(18px,3.4vh,30px);
+  display:flex;flex-direction:column;align-items:center;
+  padding:16px 18px 14px;border-radius:26px;text-align:center;
+  background:linear-gradient(152deg,rgba(255,255,255,.8),rgba(244,240,232,.52));
+  border:1px solid rgba(255,255,255,.84);
+  box-shadow:
+    0 16px 38px -26px rgba(52,45,34,.45),
+    inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(18px) saturate(1.12);
+  backdrop-filter:blur(18px) saturate(1.12);
+}
+.post-stage{
+  position:relative;display:flex;align-items:center;justify-content:center;
+}
+.post-ava{
+  position:relative;flex:none;width:54px;height:54px;padding:0;
+  border-radius:50%;overflow:hidden;
+  background:linear-gradient(150deg,#ffffff,#f1f0ed);
+  border:2px solid rgba(255,255,255,.95);
+  box-shadow:
+    0 10px 22px -16px rgba(50,44,34,.6),
+    inset 0 0 0 1px rgba(38,36,31,.04);
+  transition:transform .16s ease;
+}
+.post-ava-me{margin-left:-14px;z-index:2}
+.post-ava:active{transform:scale(.94)}
+.post-ava-img{position:absolute;inset:0;display:grid;place-items:center}
+.post-ava-img img{width:100%;height:100%;object-fit:cover}
+.wall-ghost{width:24px;height:24px;color:rgba(60,56,46,.34)}
+.post-handle{
+  margin-top:13px;font-size:9.5px;letter-spacing:.1em;
+  color:rgba(38,36,31,.42);cursor:pointer;
+}
+@media (hover:hover){.post-handle:hover{color:rgba(38,36,31,.62)}}
+.post-handle-edit{
+  width:136px;max-width:100%;padding:2px 6px 1px;
+  border:0;border-bottom:1px solid rgba(38,36,31,.22);border-radius:0;
+  background:transparent;color:rgba(38,36,31,.72);
+  font:inherit;font-size:9.5px;letter-spacing:.1em;text-align:center;
+  outline:none;-webkit-appearance:none;appearance:none;
+}
+.post-quote{
+  margin:7px 0 0;max-width:286px;
+  font-family:var(--serif);font-size:11.5px;line-height:1.75;letter-spacing:.02em;
+  color:rgba(44,44,40,.82);text-align:center;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;
+}
+.post-foot{
+  margin-top:7px;font-size:9px;letter-spacing:.06em;
+  color:rgba(38,36,31,.42);
+}
+
+/* ---------------- 照片墙下方两个正方形小组件 ---------------- */
+.home-widgets{
+  margin-top:clamp(12px,2.2vh,18px);
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;
+}
+.w-card{
+  position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
+  padding:14px 15px 13px;border-radius:24px;text-align:left;
+  background:
+    radial-gradient(120% 90% at 18% -8%, rgba(255,255,255,.92), rgba(255,255,255,0) 62%),
+    linear-gradient(152deg,rgba(255,255,255,.8),rgba(242,239,232,.5));
+  border:1px solid rgba(255,255,255,.86);
+  box-shadow:
+    0 18px 40px -28px rgba(52,45,34,.42),
+    inset 0 1px 0 rgba(255,255,255,.98),
+    inset 0 0 0 1px rgba(38,36,31,.02);
+  -webkit-backdrop-filter:blur(20px) saturate(1.15);
+  backdrop-filter:blur(20px) saturate(1.15);
+  transition:transform .16s ease;
+}
+/* 很淡的纸面颗粒，让白玻璃不是一块死白 */
+.w-card::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;
+  opacity:.035;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  background-size:120px 120px;
+}
+.w-card > *{position:relative;z-index:1}
+.w-card:active{transform:scale(.975)}
+.w-kicker{
+  display:flex;align-items:center;gap:6px;max-width:100%;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font-size:10px;letter-spacing:.08em;color:rgba(38,36,31,.58);
+}
+.w-kicker > span:last-child{overflow:hidden;text-overflow:ellipsis}
+.w-cal-kicker{width:100%;justify-content:space-between}
+.w-cal-kicker em{font-style:normal;font-size:9px;letter-spacing:.06em;color:rgba(38,36,31,.36);font-variant-numeric:tabular-nums}
+/* 右上角天气图标水印：完整落在卡片内，不裁切 */
+.w-wm{
+  position:absolute;right:8px;top:8px;z-index:0!important;
+  width:62px;height:62px;opacity:.07;color:#2b2822;pointer-events:none;
+}
+.w-wm .w-icon{width:100%;height:100%;color:inherit}
+.w-wmain{display:flex;align-items:center;gap:9px;margin-top:2px}
+.w-temp{
+  font-size:36px;font-weight:200;line-height:1;letter-spacing:-.02em;
+  color:#2b2822;font-variant-numeric:tabular-nums;
+}
+.w-icon{width:30px;height:30px;flex:none;color:rgba(60,56,46,.78)}
+.w-bottom{width:100%;display:flex;flex-direction:column;gap:5px}
+.w-wfoot{
+  width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+  font-size:10.5px;letter-spacing:.04em;color:rgba(38,36,31,.68);
+}
+.w-wfoot em{font-style:normal;color:rgba(38,36,31,.46);font-variant-numeric:tabular-nums}
+.w-meta{
+  font-size:8.5px;line-height:1.35;letter-spacing:.02em;
+  color:rgba(38,36,31,.42);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.w-day{
+  margin-top:-2px;font-size:42px;font-weight:200;line-height:.92;
+  letter-spacing:-.03em;color:#2b2822;font-variant-numeric:tabular-nums;
+}
+.w-cfoot{
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:10.5px;letter-spacing:.03em;color:rgba(38,36,31,.66);
+}
+.w-bar{
+  display:block;width:100%;height:3px;border-radius:3px;
+  background:rgba(38,36,31,.07);overflow:hidden;
+}
+.w-bar i{
+  display:block;width:0;height:100%;border-radius:inherit;
+  background:linear-gradient(90deg,rgba(38,36,31,.2),rgba(38,36,31,.42));
+  transition:width .45s cubic-bezier(.22,.82,.3,1);
+}
+
+/* ---------------- 小弹层（换照片 / 纪念日） ---------------- */
+.w-sheet{
+  position:absolute;inset:0;z-index:70;
+  display:flex;align-items:flex-end;
+  background:rgba(34,31,26,.2);
+  -webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);
+  animation:wFade .18s ease both;
+}
+.w-sheet.out{animation:wFadeOut .16s ease both}
+@keyframes wFade{from{opacity:0}to{opacity:1}}
+@keyframes wFadeOut{from{opacity:1}to{opacity:0}}
+.w-sheet-card{
+  width:100%;padding:18px 20px calc(20px + var(--safe-b));
+  border-radius:26px 26px 0 0;color:var(--ink);
+  background:rgba(252,251,247,.97);
+  box-shadow:0 -20px 54px -34px rgba(0,0,0,.5);
+  animation:wUp .24s cubic-bezier(.22,.82,.3,1) both;
+}
+@keyframes wUp{from{transform:translateY(22px)}to{transform:none}}
+.w-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.w-sheet-head b{font-family:var(--serif);font-size:15px;font-weight:600;letter-spacing:.1em}
+.w-sheet-x{
+  width:30px;height:30px;flex:none;border-radius:50%;
+  display:grid;place-items:center;font-size:17px;line-height:1;
+  color:rgba(38,36,31,.6);background:rgba(38,36,31,.05);
+}
+.w-sheet-note{margin:10px 0 12px;font-size:11.5px;line-height:1.8;color:var(--ink-3)}
+.w-sheet-acts{display:flex;gap:10px;margin:14px 0 4px}
+.w-choice{
+  flex:1;min-height:42px;border-radius:14px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.7);border:1px solid var(--line);
+  font-size:12.5px;color:var(--ink-2);
+}
+.w-sheet-sub{margin:16px 0 8px;font-size:10.5px;letter-spacing:.12em;color:var(--ink-3)}
+.w-album{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:6px;
+  max-height:132px;overflow-y:auto;padding-bottom:2px;
+}
+.w-thumb{
+  aspect-ratio:1/1;border-radius:10px;overflow:hidden;
+  background:#e8e4da;border:1px solid rgba(38,36,31,.06);
+}
+.w-thumb img{width:100%;height:100%;object-fit:cover}
+.w-empty{padding:14px 2px;font-size:11.5px;color:var(--ink-3)}
+.w-date{
+  width:100%;min-height:44px;padding:0 12px;border-radius:14px;
+  background:rgba(255,255,255,.78);border:1px solid var(--line);
+  font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.w-sheet-btns{display:flex;gap:10px;margin-top:14px}
+.w-btn{
+  flex:1;min-height:42px;border-radius:14px;
+  background:var(--ink);color:#fbfaf6;font-size:12.5px;font-weight:600;
+}
+.w-btn.ghost{background:rgba(255,255,255,.7);color:var(--ink-2);border:1px solid var(--line);font-weight:500}
+.w-city-list{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;margin-top:10px}
+.w-city{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;min-height:38px;padding:0 12px;border-radius:12px;
+  background:rgba(255,255,255,.72);border:1px solid var(--line);
+  font-size:12px;color:var(--ink-2);text-align:left;
+}
+.w-city em{font-style:normal;font-size:10px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w-city-empty{padding:10px 2px;font-size:11px;color:var(--ink-3)}
+
+/* 矮屏：收一收照片墙与间距，保证正方形小组件不把 Dock 顶出去 */
+@media (max-height:760px){
+  .home-wall{margin-top:16px;padding:13px 15px 12px}
+  .post-ava{width:48px;height:48px}
+  .post-ava-me{margin-left:-12px}
+  .post-handle{margin-top:11px;font-size:9px}
+  .post-quote{font-size:10.5px;line-height:1.65;margin-top:6px}
+  .post-foot{margin-top:5px;font-size:8.5px}
+  .home-widgets{margin-top:10px;gap:10px}
+  .apps{margin-top:16px;gap:14px 6px}
+  .w-card{padding:12px 13px 11px;border-radius:22px}
+  .w-temp{font-size:30px}
+  .w-day{font-size:34px}
+  .w-meta{font-size:8px}
+}
+
+/* 更矮的窗口（桌面里缩到 700 以下）：图标与文字再收一档 */
+@media (max-height:700px){
+  .home-wall{margin-top:12px;padding:11px 14px 10px}
+  .post-ava{width:42px;height:42px}
+  .post-ava-me{margin-left:-10px}
+  

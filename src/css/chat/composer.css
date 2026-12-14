@@ -1,0 +1,133 @@
+/* ---------------- 底栏 ---------------- */
+.composer-wrap{
+  position:absolute;left:0;right:0;bottom:0;z-index:20;
+  padding:14px 16px calc(16px + env(safe-area-inset-bottom));
+  background:none;border:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  pointer-events:none;
+}
+/* 有壁纸时，输入栏底下垫一条从透明到纸白的渐变（「输入栏不透明度」控制浓度），
+   壁纸延伸到栏位时值为 0，完全不挡图。 */
+.app.has-bg .composer-wrap{
+  background:linear-gradient(180deg,
+    rgba(246,246,245,0) 0%,
+    var(--cs-input-bg-mid,rgba(246,246,245,.38)) 42%,
+    var(--cs-input-bg,rgba(246,246,245,.92)) 100%);
+}
+.composer{
+  pointer-events:auto;
+  display:flex;align-items:center;gap:6px;
+  height:52px;padding:0 8px;
+  border-radius:999px;
+  background:
+    linear-gradient(112deg,rgba(255,255,255,.52) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.24) 100%),
+    linear-gradient(150deg,rgba(255,255,255,.8),rgba(242,239,232,.52));
+  border:1px solid rgba(255,255,255,.82);
+  box-shadow:
+    0 10px 26px -14px rgba(0,0,0,.55),
+    inset 0 1px 0 rgba(255,255,255,.96),
+    inset 0 -1px 0 rgba(255,255,255,.4);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);
+  backdrop-filter:blur(20px) saturate(160%);
+  transition:border-color .2s ease,box-shadow .2s ease;
+}
+.composer:focus-within{
+  border-color:rgba(255,255,255,.9);
+  box-shadow:0 12px 30px -14px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.98);
+}
+.icon-btn{
+  flex:none;width:32px;height:36px;border-radius:50%;
+  display:grid;place-items:center;
+  color:rgba(32,31,27,.8);
+  font-size:17px;line-height:1;
+  transition:background .16s ease, color .16s ease, transform .12s ease;
+}
+.icon-btn svg{width:20px;height:20px;stroke-width:1.6}
+.icon-btn:active{transform:scale(.92)}
+@media (hover:hover){.icon-btn:hover{background:rgba(32,31,27,.06);color:#23221e}}
+.composer-input{
+  flex:1;min-width:0;height:40px;
+  background:none;border:0;outline:0;
+  padding:0 10px;
+  color:#26241f;
+  font-family:inherit;font-size:14.5px;letter-spacing:.01em;
+}
+.composer-input::placeholder{color:rgba(38,36,31,.45);font-size:13.5px}
+
+/* ---------------- 语音模式：输入框换成「按住说话」 ---------------- */
+.voice-hold{
+  display:none;flex:1;min-width:0;height:40px;margin:0 2px;
+  align-items:center;justify-content:center;
+  border-radius:999px;
+  font-family:inherit;font-size:13.5px;letter-spacing:.08em;
+  color:rgba(38,36,31,.78);
+  background:rgba(38,36,31,.055);
+  border:1px solid rgba(38,36,31,.06);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  transition:background .16s ease,color .16s ease,transform .12s ease;
+}
+.composer.voice-on .composer-input{display:none}
+.composer.voice-on .voice-hold{display:flex}
+.voice-hold:active,.voice-hold.rec{
+  background:rgba(192,90,121,.14);
+  color:#a3455f;
+  border-color:rgba(192,90,121,.22);
+}
+.voice-hold.rec{animation:voiceHoldPulse 1.1s ease-in-out infinite}
+@keyframes voiceHoldPulse{50%{box-shadow:0 0 0 5px rgba(192,90,121,.07)}}
+
+/* ---------------- 录音浮层 ---------------- */
+.rec-hud{
+  position:absolute;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));
+  z-index:66;transform:translateX(-50%);
+  pointer-events:none;
+  animation:recIn .18s ease both;
+}
+.rec-hud[hidden]{display:none}
+@keyframes recIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.rec-card{
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  min-width:168px;padding:14px 20px 12px;
+  border-radius:20px;
+  background:rgba(24,24,22,.82);
+  border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(18px) saturate(150%);
+  backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:0 20px 44px -22px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.16);
+  transition:background .16s ease,border-color .16s ease;
+}
+.rec-bars{display:flex;align-items:center;gap:3px;height:26px}
+.rec-bars i{
+  width:3px;height:5px;border-radius:2px;
+  background:rgba(255,255,255,.72);
+  animation:recBar .9s ease-in-out infinite alternate;
+}
+.rec-bars i:nth-child(2n){animation-delay:-.18s}
+.rec-bars i:nth-child(3n){animation-delay:-.34s}
+.rec-bars i:nth-child(4n){animation-delay:-.5s}
+.rec-bars i:nth-child(5n){animation-delay:-.66s}
+@keyframes recBar{from{height:5px}to{height:24px}}
+.rec-time{font-size:12px;font-weight:500;letter-spacing:.08em;color:rgba(255,255,255,.92);font-variant-numeric:tabular-nums}
+.rec-hint{font-size:10.5px;letter-spacing:.04em;color:rgba(255,255,255,.52)}
+.rec-hud.cancel .rec-card{background:rgba(96,26,26,.86);border-color:rgba(255,138,128,.34)}
+.rec-hud.cancel .rec-bars i{background:rgba(255,168,158,.88);animation-play-state:paused}
+.rec-hud.cancel .rec-hint{color:rgba(255,178,168,.9)}
+body.recording .chat{pointer-events:none}
+
+@media (max-width:374px){
+  .chat{padding-left:14px;padding-right:14px}
+  .msg .body{max-width:80%}
+  .bubble.card{width:250px}
+  .composer-wrap{padding-left:12px;padding-right:12px}
+  .back{padding-right:11px}
+  .peer-name{font-size:14px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+  }
+  .snow{display:none}
+}

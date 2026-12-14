@@ -1,0 +1,99 @@
+/* 统计 / 存储与数据 · 版式与颜色跟桌面「设置」同一套 */
+
+/* ---------------- 统计 ---------------- */
+.pg-stats{--rp-accent:#8a6a5e}
+.pg-stats .rp-group{margin-top:18px}
+.pg-stats .rp-group:first-of-type{margin-top:14px}
+.pg-stats .rp-card{margin-top:8px;padding:13px 14px}
+.pg-stats .rp-fields{display:flex;flex-direction:column;gap:8px}
+
+.stat-grid{gap:7px}
+.stat{padding:10px 12px 11px}
+.stat b{
+  display:block;font-family:var(--serif);font-size:24px;font-weight:600;
+  line-height:1.1;letter-spacing:.01em;color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.stat span{display:block;margin-top:4px;font-size:9.5px;letter-spacing:.06em;color:var(--ink-3)}
+
+/* 近七天柱状 */
+.st-bars{
+  display:grid;grid-template-columns:repeat(7,1fr);
+  gap:6px;align-items:end;
+  height:132px;padding:4px 2px 0;
+  border-bottom:1px solid rgba(38,36,31,.07);
+}
+.st-day{
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  height:100%;gap:4px;
+}
+.st-day .st-n{
+  font-size:8.5px;line-height:1.2;color:var(--ink-3);
+  font-variant-numeric:tabular-nums;
+}
+.st-day i{
+  display:block;width:64%;max-width:22px;min-height:2px;
+  border-radius:8px 8px 3px 3px;
+  background:linear-gradient(180deg,#d3b6a8,#b47383);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45);
+  transition:height .3s cubic-bezier(.22,.82,.3,1);
+}
+.st-day.zero i{background:rgba(38,36,31,.08);box-shadow:none}
+.st-day em{
+  margin-top:2px;font-style:normal;font-size:8px;letter-spacing:.02em;
+  color:var(--ink-3);white-space:nowrap;
+}
+
+/* 行内读数 */
+.st-v{
+  flex:none;max-width:62%;text-align:right;
+  font-weight:500;color:var(--ink);
+  font-size:11.5px;line-height:1.5;letter-spacing:.01em;
+  font-variant-numeric:tabular-nums;
+}
+.st-long{margin-top:10px}
+.st-sub{
+  font-size:9.5px;letter-spacing:.12em;color:var(--ink-3);
+  margin:0 0 7px;
+}
+.st-chars{display:flex;flex-wrap:wrap;gap:6px}
+.st-char{
+  display:inline-flex;align-items:baseline;gap:4px;
+  min-height:28px;padding:3px 9px;border-radius:999px;
+  background:#f7f7f6;border:1px solid rgba(38,36,31,.055);
+  font-family:var(--serif);font-size:15px;color:var(--ink);
+}
+.st-char i{
+  font-style:normal;font-size:8.5px;color:var(--ink-3);
+  font-family:var(--sans);font-variant-numeric:tabular-nums;
+}
+
+/* ---------------- 存储与数据 ---------------- */
+.pg-storage{--rp-accent:#5f7f6e}
+.pg-storage .rp-hero{padding:0 4px 2px}
+.pg-storage .rp-group{margin-top:18px}
+.pg-storage .rp-group:first-of-type{margin-top:14px}
+.pg-storage .rp-card{margin-top:8px;padding:13px 14px}
+.pg-storage .rp-fields{display:flex;flex-direction:column;gap:8px}
+
+.store-card .rp-line:first-child{margin-top:0;padding-top:0;border-top:0}
+.store-card .rp-line b{
+  flex:none;font-weight:500;color:var(--ink);
+  font-variant-numeric:tabular-nums;letter-spacing:.01em;
+  font-size:12px;
+}
+.store-list{
+  margin-top:10px;padding:6px 10px 4px;border-top:1px dashed rgba(38,36,31,.09);
+  border-radius:10px;background:#f7f7f6;
+}
+.store-item{
+  display:flex;justify-content:space-between;gap:10px;padding:4px 0;
+  font-size:11px;line-height:1.5;color:var(--ink-3);
+}
+.store-item span{min-width:0}
+.store-item i{flex:none;font-style:normal;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.store-foot{display:flex;justify-content:flex-end;margin-top:10px}
+
+.pg-storage .data-actions,
+.pg-storage .data-danger{flex-direction:row;flex-wrap:wrap}
+.pg-storage .data-danger + .rp-hint{margin-top:10px}

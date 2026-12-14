@@ -1,0 +1,413 @@
+/* 通话浮层：参考 iOS 通话
+   深色背景 + 圆形半透明按钮 + 底部红色挂断 */
+.call-layer{
+  position:absolute;inset:0;z-index:60;overflow:hidden;
+  color:#fff;background:#101114;
+  animation:callFade .28s ease both;
+}
+@keyframes callFade{from{opacity:0}to{opacity:1}}
+
+.call-screen{position:absolute;inset:0;overflow:hidden}
+.call-screen::before{
+  content:"";position:absolute;inset:-22%;pointer-events:none;
+  background:
+    radial-gradient(46% 38% at 50% 16%,rgba(140,158,190,.34),transparent 72%),
+    radial-gradient(56% 44% at 6% 90%,rgba(96,116,146,.28),transparent 70%),
+    radial-gradient(44% 38% at 96% 78%,rgba(146,128,152,.18),transparent 70%);
+  filter:blur(14px);
+  animation:callAurora 18s ease-in-out infinite alternate;
+}
+.call-screen[data-mode="video"]::before{
+  background:
+    radial-gradient(50% 42% at 50% 20%,rgba(126,146,176,.36),transparent 72%),
+    radial-gradient(58% 46% at 8% 96%,rgba(80,96,124,.3),transparent 70%),
+    radial-gradient(46% 40% at 94% 82%,rgba(120,112,138,.2),transparent 70%);
+}
+@keyframes callAurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1.02)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.07)}
+}
+.call-screen::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,rgba(8,9,12,.4),transparent 24%,transparent 54%,rgba(8,9,12,.9));
+}
+
+/* ---------------- 画面 ---------------- */
+.call-stage{
+  position:absolute;left:0;right:0;top:0;bottom:264px;z-index:1;
+  display:flex;align-items:center;justify-content:center;
+  padding:0 20px;
+}
+.remote-wrap{
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+  transform:translateY(-2%);
+  transition:transform .3s ease;
+}
+.remote-ava{
+  position:relative;width:126px;height:126px;border-radius:50%;
+  display:grid;place-items:center;flex:none;
+  background:
+    radial-gradient(circle at 50% 28%,rgba(255,255,255,.2),rgba(255,255,255,.035) 62%),
+    rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:
+    0 28px 60px -26px rgba(0,0,0,.9),
+    inset 0 1px 0 rgba(255,255,255,.2);
+  transition:width .32s ease,height .32s ease,border-radius .32s ease;
+}
+.remote-emoji{
+  font-size:62px;line-height:1;
+  filter:drop-shadow(0 10px 22px rgba(0,0,0,.4));
+  transition:transform .2s ease;
+}
+.call-screen[data-mode="video"] .remote-wrap{transform:translateY(-2%)}
+.call-screen[data-mode="video"] .remote-ava{
+  width:min(58vw,224px);height:min(38vh,250px);border-radius:22px;
+}
+.call-screen[data-mode="video"] .remote-emoji{font-size:82px}
+
+.speak-ring{
+  position:absolute;inset:-14px;border-radius:inherit;
+  border:1px solid rgba(210,225,245,.32);opacity:0;pointer-events:none;
+}
+.speak-ring.r2{inset:-28px;border-color:rgba(210,225,245,.16)}
+.call-screen[data-speaking="true"] .speak-ring{animation:speakPulse 1.5s ease-out infinite}
+.call-screen[data-speaking="true"] .speak-ring.r2{animation-delay:.45s}
+@keyframes speakPulse{
+  0%{opacity:.55;transform:scale(.94)}
+  72%{opacity:0;transform:scale(1.08)}
+  100%{opacity:0;transform:scale(1.08)}
+}
+.call-screen[data-speaking="true"] .remote-emoji{animation:talkBounce .7s ease-in-out infinite alternate}
+@keyframes talkBounce{from{transform:scale(1)}to{transform:scale(1.05)}}
+
+.call-wave{
+  display:flex;align-items:flex-end;gap:3px;height:14px;
+  margin-top:-2px;opacity:.75;
+}
+.call-wave i{
+  width:3px;height:5px;border-radius:2px;
+  background:rgba(205,222,242,.6);
+  transition:height .2s ease;
+}
+.call-wave i:nth-child(2){height:8px}
+.call-wave i:nth-child(3){height:12px}
+.call-wave i:nth-child(4){height:7px}
+.call-wave i:nth-child(5){height:4px}
+.call-screen[data-speaking="true"] .call-wave i{animation:callWave .9s ease-in-out infinite}
+.call-wave i:nth-child(2){animation-delay:.12s}
+.call-wave i:nth-child(3){animation-delay:.24s}
+.call-wave i:nth-child(4){animation-delay:.36s}
+.call-wave i:nth-child(5){animation-delay:.48s}
+@keyframes callWave{
+  0%,100%{height:5px}
+  50%{height:14px}
+}
+.call-screen[data-mode="video"] .call-wave{display:none}
+.call-info{text-align:center;min-width:180px}
+.call-name{
+  display:block;font-family:var(--sans);font-size:30px;font-weight:500;
+  letter-spacing:0;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.45);
+  line-height:1.2;
+}
+.call-status{
+  display:block;margin-top:6px;font-size:15px;
+  color:rgba(255,255,255,.68);
+}
+.call-time{
+  display:block;margin-top:2px;font-size:15px;
+  color:rgba(255,255,255,.8);font-variant-numeric:tabular-nums;
+}
+
+/* ---------------- 我的小窗 ---------------- */
+.call-self{
+  position:absolute;right:16px;top:calc(18px + var(--safe-t));z-index:3;
+  width:90px;height:116px;border-radius:18px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:rgba(255,255,255,.12);
+  border:1px solid rgba(255,255,255,.16);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:0 16px 36px -20px rgba(0,0,0,.8);
+  transition:background .2s ease;
+}
+.self-emoji{font-size:38px;line-height:1;transition:opacity .2s ease}
+.call-self b{font-size:9.5px;letter-spacing:.2em;color:rgba(255,255,255,.6);font-weight:500}
+.call-self[data-cam="off"]{background:rgba(10,12,16,.72)}
+.call-self[data-cam="off"] .self-emoji{opacity:.16}
+.call-screen[data-mode="voice"] .call-self{display:none}
+
+/* ---------------- 通话消息（可上下滑动回看） ---------------- */
+.call-live{
+  position:absolute;left:0;right:0;
+  bottom:calc(288px + var(--safe-b));z-index:4;
+  display:flex;flex-direction:column;align-items:center;
+  padding:0 20px;pointer-events:none;
+}
+.call-live-list{
+  width:100%;max-width:330px;
+  max-height:min(30vh,248px);
+  display:flex;flex-direction:column;gap:8px;
+  overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  pointer-events:auto;
+  padding:12px 2px 4px;
+  scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 22%);
+  mask-image:linear-gradient(180deg,transparent 0,#000 22%);
+}
+.call-live-list::-webkit-scrollbar{display:none}
+.call-live-list:empty{display:none}
+.call-live-list .cl-row{animation:liveIn .22s ease both}
+@keyframes liveIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* 我和 TA 用同一套气泡，只有左右和缺口不一样 */
+.call-live-list .cl-row .cl-bubble,
+.call-live-list .cl-row.ta .cl-bubble,
+.call-live-list .cl-row.me .cl-bubble{
+  color:#fff;
+  background:rgba(24,26,30,.62);
+  border:1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+}
+.call-live-list .cl-row.ta .cl-bubble{border-top-left-radius:6px}
+.call-live-list .cl-row.me .cl-bubble{border-top-right-radius:6px}
+.call-live-list .cl-bubble.voice .cl-vico{background:rgba(255,255,255,.22);color:#fff}
+.call-live-list .cl-bubble.voice em{color:rgba(255,255,255,.6)}
+
+/* 有消息时把头像/画面让到上方，中间整块留给可回看的消息 */
+.call-screen[data-msgs="true"] .call-stage{align-items:flex-start;padding-top:calc(38px + var(--safe-t))}
+.call-screen[data-msgs="true"] .call-name{font-size:26px}
+.call-screen[data-msgs="true"][data-mode="video"] .remote-ava{width:min(54vw,200px);height:min(23vh,186px)}
+.call-screen[data-msgs="true"][data-mode="video"] .remote-emoji{font-size:68px}
+.call-live-more{
+  margin-top:6px;pointer-events:auto;
+  height:28px;padding:0 13px;border-radius:999px;
+  font-size:11px;letter-spacing:.02em;color:rgba(255,255,255,.86);
+  background:rgba(28,30,36,.82);
+  border:1px solid rgba(255,255,255,.16);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:0 10px 24px -14px rgba(0,0,0,.9);
+}
+.call-live-more:active{background:rgba(52,55,64,.9)}
+
+/* ---------------- 控制区 ---------------- */
+.call-pad{
+  position:absolute;left:0;right:0;bottom:0;z-index:5;
+  padding:18px 20px calc(18px + var(--safe-b));
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+  background:linear-gradient(180deg,transparent,rgba(10,11,14,.5) 36%,rgba(10,11,14,.92));
+}
+.call-mini-row{display:flex;justify-content:center;gap:24px;width:100%}
+.cbtn{
+  width:66px;display:flex;flex-direction:column;align-items:center;gap:7px;
+  color:rgba(255,255,255,.82);
+}
+.cbtn-ic{
+  width:60px;height:60px;border-radius:50%;
+  display:grid;place-items:center;
+  background:rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.1);
+  transition:background .16s ease,color .16s ease,transform .12s ease;
+}
+.cbtn:active .cbtn-ic{transform:scale(.93)}
+.cbtn.on .cbtn-ic{background:#fff;color:#15171b;border-color:transparent}
+.cbtn-ic svg{
+  width:25px;height:25px;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.cbtn-lb{font-size:11px;letter-spacing:.02em;color:rgba(255,255,255,.68);white-space:nowrap}
+
+.talk-btn{
+  width:100%;max-width:290px;height:48px;border-radius:24px;
+  position:relative;overflow:hidden;touch-action:none;
+  background:rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.16);
+  color:rgba(255,255,255,.92);font-size:14px;letter-spacing:.12em;
+  transition:background .16s ease,border-color .16s ease;
+}
+.talk-btn:active,.talk-btn.rec{
+  background:rgba(255,69,58,.32);border-color:rgba(255,140,130,.5);
+}
+.talk-btn.rec{animation:talkGlow 1.2s ease-in-out infinite}
+@keyframes talkGlow{50%{box-shadow:0 0 0 8px rgba(255,90,80,.08)}}
+
+/* 说话方式：按住 / 点按 */
+.call-talk-col{
+  width:100%;max-width:300px;
+  display:flex;flex-direction:column;align-items:center;gap:9px;
+}
+.talk-mode{
+  display:inline-flex;padding:3px;
+  border-radius:999px;
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.08);
+}
+.talk-mode button{
+  padding:5px 15px;border-radius:999px;
+  font-size:11px;letter-spacing:.04em;
+  color:rgba(255,255,255,.52);
+  transition:background .16s ease,color .16s ease;
+}
+.talk-mode button.on{
+  background:rgba(255,255,255,.92);
+  color:#16181c;font-weight:600;
+}
+
+.call-hang-row{display:flex;justify-content:center;margin-top:2px}
+.hang{
+  width:66px;height:66px;border-radius:50%;
+  display:grid;place-items:center;background:#ff3b30;color:#fff;
+  box-shadow:0 18px 34px -14px rgba(255,59,48,.75);
+  transition:transform .12s ease,background .16s ease;
+}
+.hang:active{transform:scale(.94);background:#e5352b}
+.hang svg{
+  width:29px;height:29px;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+
+/* ---------------- 表情选择 ---------------- */
+.call-expr{
+  position:absolute;left:0;right:0;bottom:0;z-index:7;
+  padding:20px 20px calc(26px + var(--safe-b));
+  background:rgba(28,28,30,.94);
+  -webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);
+  border-top:1px solid rgba(255,255,255,.1);
+  border-radius:22px 22px 0 0;
+  box-shadow:0 -20px 50px -24px rgba(0,0,0,.8);
+  animation:exprUp .22s ease both;
+}
+@keyframes exprUp{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.call-expr h4{
+  margin:0 0 14px;font-size:11px;letter-spacing:.14em;
+  color:rgba(255,255,255,.5);font-weight:500;text-align:center;
+}
+.expr-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.expr-item{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:11px 4px;border-radius:14px;
+  background:rgba(255,255,255,.06);border:1px solid transparent;
+  transition:background .14s ease,border-color .14s ease;
+}
+.expr-item b{font-size:21px;font-weight:400;line-height:1}
+.expr-item span{font-size:9.5px;color:rgba(255,255,255,.55)}
+.expr-item.on{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28)}
+
+/* ---------------- 通话记录详情 ---------------- */
+.call-log{
+  position:absolute;inset:0;z-index:9;
+  display:flex;flex-direction:column;
+  padding:calc(16px + var(--safe-t)) 16px calc(20px + var(--safe-b));
+  background:
+    radial-gradient(60% 46% at 50% 0%,rgba(126,146,176,.22),transparent 70%),
+    linear-gradient(180deg,#121317 0%,#0a0b0e 100%);
+  animation:callFade .24s ease both;
+}
+.call-log-head{
+  position:relative;flex:none;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  padding:6px 44px 14px;
+}
+.call-log-head > b{font-size:16px;font-weight:600;letter-spacing:.04em;color:#fff}
+.call-log-head > span{font-size:11.5px;color:rgba(255,255,255,.48);letter-spacing:.04em}
+.cl-close{
+  position:absolute;right:0;top:0;
+  width:36px;height:36px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:22px;line-height:1;color:rgba(255,255,255,.66);
+  background:rgba(255,255,255,.08);
+  transition:background .16s ease,color .16s ease;
+}
+.cl-close:active{background:rgba(255,255,255,.16);color:#fff}
+.call-log-card{
+  flex:1;min-height:0;
+  display:flex;flex-direction:column;
+  border-radius:22px;overflow:hidden;
+  background:rgba(255,255,255,.055);
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 26px 60px -36px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.08);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+}
+.cl-person{
+  flex:none;display:flex;align-items:center;gap:11px;
+  padding:14px 15px;
+  border-bottom:1px solid rgba(255,255,255,.07);
+}
+.cl-ava{
+  flex:none;width:44px;height:44px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:17px;font-weight:600;color:#12141a;
+  background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+}
+.cl-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cl-who b{
+  font-size:15.5px;font-weight:500;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cl-who span{font-size:11px;color:rgba(255,255,255,.44);font-variant-numeric:tabular-nums}
+.cl-redial{
+  flex:none;display:inline-flex;align-items:center;gap:5px;
+  height:32px;padding:0 13px;border-radius:999px;
+  font-size:12px;font-weight:600;color:#0c1220;
+  background:#7fb0ff;
+  box-shadow:0 10px 20px -12px rgba(127,176,255,.8);
+  transition:transform .12s ease,background .16s ease;
+}
+.cl-redial:active{transform:scale(.95);background:#a3c8ff}
+.cl-redial svg{width:13px;height:13px;fill:currentColor;stroke:none}
+.cl-list{
+  flex:1;min-height:0;overflow-y:auto;
+  display:flex;flex-direction:column;gap:11px;
+  padding:14px 14px 20px;
+  scrollbar-width:none;
+}
+.cl-list::-webkit-scrollbar{display:none}
+.cl-row{display:flex;flex-direction:column;gap:4px;max-width:84%}
+.cl-row.me{align-self:flex-end;align-items:flex-end}
+.cl-row.ta{align-self:flex-start;align-items:flex-start}
+.cl-bubble{
+  padding:9px 14px;border-radius:17px;
+  font-size:13.5px;line-height:1.55;
+  word-break:break-word;
+}
+.cl-row.ta .cl-bubble{
+  color:#fff;background:rgba(255,255,255,.11);
+  border:1px solid rgba(255,255,255,.08);
+  border-top-left-radius:6px;
+}
+.cl-row.me .cl-bubble{
+  color:#fff;background:rgba(255,255,255,.13);
+  border:1px solid rgba(255,255,255,.1);
+  border-top-right-radius:6px;
+}
+.cl-bubble.voice{
+  display:inline-flex;align-items:center;gap:8px;
+  min-width:132px;padding:9px 13px;
+}
+.cl-vico{
+  width:20px;height:20px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:8px;line-height:1;color:#fff;
+  background:rgba(255,255,255,.22);
+}
+.cl-bubble.voice b{font-size:12px;font-weight:600;letter-spacing:.06em}
+.cl-bubble.voice em{
+  margin-left:auto;font-style:normal;font-size:10px;
+  color:rgba(255,255,255,.58);font-variant-numeric:tabular-nums;
+}
+.cl-row time{font-size:9.5px;letter-spacing:.05em;color:rgba(255,255,255,.32);font-variant-numeric:tabular-nums}
+.cl-row.me time{color:rgba(255,255,255,.4)}
+.cl-empty{
+  margin:26px 12px;text-align:center;
+  font-size:12px;line-height:1.7;color:rgba(255,255,255,.4);
+}
+
+@media (prefers-reduced-motion: reduce){
+  .call-layer,.call-screen::before,.call-screen[data-speaking="true"] .remote-emoji,
+  .call-screen[data-speaking="true"] .speak-ring,.talk-btn.rec{animation:none!important}
+}
+
+/* 通话中的轻提示往上让一点，别压住挂断键 */
+.in-call .toast{bottom:calc(136px + var(--safe-b))}

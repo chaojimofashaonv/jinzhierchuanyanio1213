@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f0f0f0">
+<meta name="description" content="yanio · 蓝黑夜里的极光与字卡。">
+<meta name="format-detection" content="telephone=no,address=no,email=no">
+<title>yanio · 聊天</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/icons/yanio-favicon.svg">
+<link rel="apple-touch-icon" href="../../assets/icons/png/yanio-square-180.png">
+
+<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261216b">
+<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261216b">
+<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261216c">
+<script>
+/* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
+(function(){
+  function apply(on){
+    document.documentElement.classList.toggle('night', !!on);
+    try { document.documentElement.style.colorScheme = on ? 'dark' : 'light'; } catch(e) {}
+  }
+  function read(){
+    try {
+      var s = JSON.parse(localStorage.getItem('yanio.system.v1') || 'null');
+      apply(!!(s && s.night && s.night.on));
+    } catch(e) { apply(false); }
+  }
+  read();
+  window.addEventListener('storage', function(e){ if(e && e.key === 'yanio.system.v1') read(); });
+  window.addEventListener('message', function(e){
+    if(e && e.data && e.data.type === 'yanio:night') apply(!!e.data.on);
+  });
+})();
+</script>
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <!-- ================= 背景 ================= -->
+  <div class="scene" aria-hidden="true">
+    <div class="sky"></div>
+    <div class="user-bg" id="userBg" aria-hidden="true"></div>
+    <div class="glow moon" data-depth="-7"></div>
+    <div class="glow warm" data-depth="11"></div>
+    <div class="glow cool" data-depth="6"></div>
+    <div class="haze haze-a"></div>
+    <div class="haze haze-b"></div>
+
+    <svg class="svg-defs" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="brSoft" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.15"/>
+        </filter>
+        <g id="branchArt">
+          <g filter="url(#brSoft)" fill="none" stroke="#44443e" stroke-linecap="round">
+            <path d="M-40 670 C 35 600 55 528 120 462 C 168 414 205 390 252 352 C 294 318 314 286 334 234 C 348 198 364 184 396 166" stroke-width="5" opacity=".36"/>
+            <path d="M120 462 C 172 446 204 406 228 362 C 240 340 246 328 252 316" stroke-width="3" opacity=".28"/>
+            <path d="M252 352 C 300 360 332 338 368 308" stroke-width="3" opacity=".26"/>
+            <path d="M334 234 C 366 246 400 234 430 203" stroke-width="2.6" opacity=".22"/>
+            <path d="M186 508 C 234 500 268 474 300 440" stroke-width="2.6" opacity=".2"/>
+            <path d="M58 612 C 96 590 116 560 134 522" stroke-width="2.4" opacity=".18"/>
+            <path d="M334 234 C 320 198 330 172 352 148" stroke-width="2.2" opacity=".18"/>
+          </g>
+          <g filter="url(#brSoft)" fill="#f8f7f2">
+            <!-- 大团柔光 -->
+            <circle cx="110" cy="470" r="30" opacity=".1"/>
+            <circle cx="252" cy="358" r="34" opacity=".09"/>
+            <circle cx="366" cy="300" r="26" opacity=".08"/>
+            <circle cx="424" cy="190" r="22" opacity=".07"/>
+            <circle cx="82" cy="548" r="34" opacity=".08"/>
+            <!-- 花簇 A -->
+            <circle cx="124" cy="424" r="7" opacity=".88"/>
+            <circle cx="141" cy="418" r="5" opacity=".72"/>
+            <circle cx="150" cy="436" r="6" opacity=".64"/>
+            <circle cx="120" cy="444" r="5" opacity=".6"/>
+            <circle cx="136" cy="451" r="4.5" opacity=".55"/>
+            <circle cx="155" cy="447" r="3.5" opacity=".45"/>
+            <!-- 花簇 B -->
+            <circle cx="227" cy="321" r="8" opacity=".9"/>
+            <circle cx="245" cy="314" r="5" opacity=".7"/>
+            <circle cx="254" cy="330" r="6" opacity=".64"/>
+            <circle cx="224" cy="340" r="5" opacity=".55"/>
+            <circle cx="242" cy="347" r="4" opacity=".5"/>
+            <circle cx="258" cy="342" r="3" opacity=".4"/>
+            <!-- 花簇 C -->
+            <circle cx="356" cy="288" r="7" opacity=".8"/>
+            <circle cx="374" cy="281" r="5" opacity=".64"/>
+            <circle cx="383" cy="298" r="6" opacity=".6"/>
+            <circle cx="354" cy="307" r="4.5" opacity=".5"/>
+            <circle cx="371" cy="314" r="4" opacity=".45"/>
+            <!-- 花簇 D -->
+            <circle cx="418" cy="168" r="6" opacity=".7"/>
+            <circle cx="435" cy="161" r="4.5" opacity=".58"/>
+            <circle cx="443" cy="177" r="5" opacity=".55"/>
+            <circle cx="416" cy="186" r="4" opacity=".45"/>
+            <circle cx="432" cy="192" r="3.5" opacity=".4"/>
+            <!-- 花簇 E -->
+            <circle cx="289" cy="410" r="6" opacity=".7"/>
+            <circle cx="306" cy="404" r="4.5" opacity=".58"/>
+            <circle cx="315" cy="419" r="5" opacity=".54"/>
+            <circle cx="287" cy="428" r="4" opacity=".45"/>
+            <circle cx="303" cy="436" r="3.5" opacity=".4"/>
+            <!-- 细雪点 -->
+            <circle cx="175" cy="390" r="2" opacity=".42"/>
+            <circle cx="205" cy="355" r="2.4" opacity=".36"/>
+            <circle cx="275" cy="300" r="2" opacity=".3"/>
+            <circle cx="390" cy="250" r="2" opacity=".35"/>
+            <circle cx="345" cy="340" r="2" opacity=".3"/>
+            <circle cx="95" cy="470" r="2.5" opacity=".35"/>
+            <circle cx="452" cy="206" r="2" opacity=".3"/>
+            <circle cx="320" cy="260" r="1.8" opacity=".3"/>
+            <circle cx="262" cy="392" r="1.8" opacity=".3"/>
+            <circle cx="300" cy="200" r="1.6" opacity=".25"/>
+            <circle cx="160" cy="320" r="1.7" opacity=".25"/>
+          </g>
+        </g>
+      </defs>
+    </svg>
+
+    <svg class="branch branch-a" viewBox="0 0 640 660" preserveAspectRatio="xMinYMax meet" data-depth="5" aria-hidden="true"><use href="#branchArt"/></svg>
+    <svg class="branch branch-b" viewBox="0 0 640 660" preserveAspectRatio="xMinYMax meet" data-depth="9" aria-hidden="true"><use href="#branchArt"/></svg>
+    <div class="snow" id="snow" aria-hidden="true"></div>
+  </div>
+
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="top-scrim" aria-hidden="true"></div>
+
+  <!-- ================= 顶栏 ================= -->
+  <header class="topbar">
+    <a class="pill back" href="../../index.html" aria-label="返回主页">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      <span>yanio</span>
+    </a>
+
+    <div class="peer">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="peer-meta">
+        <div class="peer-name">联系人</div>
+        <div class="peer-status" id="status" role="button" tabindex="0" aria-label="查看联系人状态" title="查看状态详情"><i class="st-dot tone-online"></i><span>在线</span> <span class="st-mood"><span class="st-emoji">😊</span><span class="st-mood-text">开心</span></span></div>
+      </div>
+    </div>
+
+    <button class="pill more" id="moreBtn" type="button" aria-label="聊天设置" title="聊天设置">
+      <i></i><i></i><i></i>
+    </button>
+  </header>
+  <div class="chat-menu" id="chatMenu" hidden>
+    <button type="button" data-chat-act="clear">清空聊天</button>
+    <button type="button" data-chat-act="restore">恢复示例对话</button>
+  </div>
+
+  <!-- ================= 聊天 ================= -->
+  <main class="chat" id="chat" aria-label="聊天记录" aria-live="polite">
+
+    <div class="date-chip">昨天 22:55</div>
+
+    <article class="msg left">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">你那边也下雪了吗？</div>
+        <div class="meta">
+          <span>22:55:41</span>          <span class="receipt">已读</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="msg right">
+      <span class="avatar avatar-xu" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">信还在路上。雪先到了。</div>
+        <div class="meta"><span>22:56:08</span><span class="receipt">已读</span></div>
+      </div>
+    </article>
+
+    <article class="msg left">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble card">
+          <div class="card-top">
+            <span class="card-label">随机字卡 · 抽取</span>
+            <span class="card-no">NO.003</span>
+          </div>
+          <div class="card-quote">把话存进纸里，<br>等它自己到。</div>
+          <div class="card-foot">
+            <span>共 128 张 · 抽到第 3 次</span>
+            <span class="card-seal" aria-hidden="true">言</span>
+          </div>
+        </div>
+        <div class="meta">
+          <span>22:57:36</span>          <span class="receipt">已读</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="msg right">
+      <span class="avatar avatar-xu" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">你抽到了我的句子。</div>
+        <div class="meta"><span>22:58:12</span><span class="receipt">已读</span></div>
+      </div>
+    </article>
+
+    <article class="msg left">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">字卡库里只有这一张，借我用一下。</div>
+        <div class="meta"><span>22:59:27</span><span class="receipt">已读</span></div>
+      </div>
+    </article>
+
+    <div class="date-chip">今天 13:26</div>
+
+    <article class="msg left">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">白色的猫…蓝色的猫</div>
+        <div class="meta">
+          <span>13:26:14</span>          <span class="receipt">已读</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="msg right">
+      <span class="avatar avatar-xu" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">柔和的水汽是小猫气味</div>
+        <div class="meta"><span>13:27:32</span><span class="receipt">已读</span></div>
+      </div>
+    </article>
+
+    <article class="msg left">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">Neko程序加载中…60%</div>
+        <div class="meta">
+          <span>13:28:05</span>          <span class="receipt">已读</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="msg right">
+      <span class="avatar avatar-xu" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble list">
+          <div class="list-row">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3c-4.8-2.9-8-5.6-9.1-8.4A4.8 4.8 0 0 1 12 6.9a4.8 4.8 0 0 1 9.1 5c-1.1 2.8-4.3 5.5-9.1 8.4Z"/></svg>
+            <span>二匹の猫に変わった</span>
+          </div>
+          <div class="list-row">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3c-4.8-2.9-8-5.6-9.1-8.4A4.8 4.8 0 0 1 12 6.9a4.8 4.8 0 0 1 9.1 5c-1.1 2.8-4.3 5.5-9.1 8.4Z"/></svg>
+            <span>ミントスノーキャップ</span>
+          </div>
+        </div>
+        <div class="meta"><span>13:29:47</span><span class="receipt">已读</span></div>
+      </div>
+    </article>
+
+    <article class="msg left">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble voice">
+          <button class="play" type="button" aria-label="播放语音" aria-pressed="false">
+            <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+            <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>
+          </button>
+          <span class="wave" aria-hidden="true"></span>
+          <span class="dur">0:23</span>
+        </div>
+        <div class="meta">
+          <span>13:30:21</span>          <span class="receipt">已读</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="msg right">
+      <span class="avatar avatar-xu" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble">循环播放中。</div>
+        <div class="meta"><span>13:31:03</span><span class="receipt">已送达</span></div>
+      </div>
+    </article>
+
+    <article class="msg left typing" id="typing" aria-hidden="true">
+      <span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>
+      <div class="body">
+        <div class="bubble typing-bubble"><span></span><span></span><span></span></div>
+      </div>
+    </article>
+
+  </main>
+
+  <button class="jump" id="jump" type="button" aria-label="回到最新消息">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    <span>最新</span>
+  </button>
+
+  <!-- ================= 输入 ================= -->
+  <div class="composer-wrap">
+    <form class="composer" id="composer" autocomplete="off">
+      <button class="icon-btn" id="voiceBtn" type="button" aria-label="语音">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 10.5v3M9.5 7v10M14 9.5v5M18.5 11.5v1"/></svg>
+      </button>
+      <input class="composer-input" id="input" type="text" placeholder="对ta说些什么…" aria-label="输入消息" maxlength="200" enterkeyhint="send">
+      <button class="voice-hold" id="voiceHold" type="button" aria-label="按住说话">按住 说话</button>
+      <button class="icon-btn" id="emojiBtn" type="button" aria-label="表情">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.6 14.2c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="9.3" cy="10" r=".95" fill="currentColor"/><circle cx="14.7" cy="10" r=".95" fill="currentColor"/></svg>
+      </button>
+      <button class="icon-btn" id="plusBtn" type="button" aria-label="发送图片" title="发送图片">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5.5v13M5.5 12h13"/></svg>
+      </button>
+    </form>
+    <input type="file" id="chatImg" accept="image/*" hidden>
+  </div>
+
+  <!-- ================= 聊天设置 ================= -->
+  <div class="cs-backdrop" id="csBackdrop"></div>
+  <section class="cs-sheet" id="csSheet" role="dialog" aria-modal="true" aria-label="聊天设置">
+    <div class="cs-head">
+      <button class="cs-back" type="button" data-cs-close aria-label="返回">‹</button>
+      <b>聊天设置</b>
+      <button class="cs-done-text" type="button" data-cs-close>完成</button>
+    </div>
+    <div class="cs-tabs" id="csTabs" role="tablist">
+      <button class="cs-tab on" type="button" role="tab" data-cs-tab="beauty">美化</button>
+      <button class="cs-tab" type="button" role="tab" data-cs-tab="feature">功能</button>
+      <button class="cs-tab" type="button" role="tab" data-cs-tab="data">数据</button>
+    </div>
+    <div class="cs-body" id="csBody">
+
+      <!-- ============ 美化 ============ -->
+      <section class="cs-sec on" data-cs-sec="beauty">
+        <div class="cs-hero">
+          <span class="cs-hero-k">APPEARANCE</span>
+          <h3 class="cs-hero-t">聊天外观</h3>
+          <p class="cs-hero-p">壁纸、栏位与气泡。改动只存在本机，调完立即生效。</p>
+        </div>
+        <div class="cs-pv">
+          <div class="cs-pv-screen">
+            <div class="cs-pv-bg" id="csPvBg"></div>
+            <div class="cs-pv-head"><b id="csPvName">联系人</b><i>···</i></div>
+            <div class="cs-pv-body">
+              <div class="cs-pv-line in">
+                <span class="cs-pv-av" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
+                <div class="cs-pv-col">
+                  <div class="cs-pv-bubble cs-pv-in">在的，怎么了？</div>
+                  <span class="cs-pv-time">13:14</span>
+                </div>
+              </div>
+              <div class="cs-pv-line out">
+                <div class="cs-pv-col">
+                  <div class="cs-pv-bubble cs-pv-out">今天风有点大。</div>
+                  <span class="cs-pv-time">13:15 · 已送达</span>
+                </div>
+                <span class="cs-pv-av me" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
+              </div>
+            </div>
+            <div class="cs-pv-composer"><span>对ta说些什么…</span></div>
+          </div>
+          <div class="cs-pv-cap"><i></i>实时预览 · 改哪里看哪里</div>
+        </div>
+        <div class="cs-gt">聊天壁纸</div>
+        <div class="cs-group">
+          <div class="cs-bgprev" id="csBgPrev"><span id="csBgCap">默认 · 素白</span></div>
+          <div class="cs-bggal" id="csBgGal" hidden>
+            <div class="cs-bggal-hd">
+              <span>壁纸图库 <b id="csBgGalCount">0</b></span>
+              <button class="cs-bggal-undo" type="button" id="csBgGalUndo" hidden>撤销删除</button>
+            </div>
+            <div class="cs-bggal-grid" id="csBgGalGrid"></div>
+          </div>
+          <button class="cs-row" type="button" id="csBgUp">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></i>
+            <span class="cs-txt">上传聊天壁纸<em>透明的 PNG 也照原样显示，不再发黑</em></span>
+            <b class="cs-val" id="csBgVal">默认</b>
+          </button>
+          <button class="cs-row" type="button" id="csBgRm" hidden>
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></i>
+            <span class="cs-txt">移除聊天壁纸<em>回到默认的素白背景</em></span>
+          </button>
+          <div class="cs-row static">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/><path d="M3 9h2M19 9h2M3 15h2M19 15h2"/></svg></i>
+            <span class="cs-txt">壁纸铺满方式<em>铺满裁剪 / 完整显示 / 平铺 / 拉伸填满</em></span>
+          </div>
+          <div class="cs-seg pad" id="csFit">
+            <button type="button" data-fit="cover">铺满</button><button type="button" data-fit="contain">完整</button><button type="button" data-fit="tile">平铺</button><button type="button" data-fit="stretch">拉伸</button>
+          </div>
+          <div class="cs-slider"><span>水平位置</span><input type="range" id="csBgX" min="0" max="100" step="1" value="50"><b id="csBgXVal">50%</b></div>
+          <div class="cs-slider"><span>垂直位置</span><input type="range" id="csBgY" min="0" max="100" step="1" value="50"><b id="csBgYVal">50%</b></div>
+          <div class="cs-slider"><span>缩放</span><input type="range" id="csBgScale" min="100" max="300" step="5" value="100"><b id="csBgScaleVal">100%</b></div>
+          <button class="cs-row" type="button" id="csBarsFull" role="switch" aria-checked="false">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M3 16h18" opacity=".55"/></svg></i>
+            <span class="cs-txt">壁纸延伸到顶栏 / 输入栏<em>打开后栏位变透明，壁纸一直铺到屏幕上下边缘</em></span>
+            <span class="cs-switch" id="csBarsFullSw" aria-hidden="true"><i></i></span>
+          </button>
+        </div>
+
+        <div class="cs-gt">顶栏 / 输入栏</div>
+        <div class="cs-group">
+          <div class="cs-slider"><span>顶栏不透明度</span><input type="range" id="csHeadOp" min="0" max="100" step="1" value="92"><b id="csHeadOpVal">92%</b></div>
+          <div class="cs-slider"><span>输入栏不透明度</span><input type="range" id="csInputOp" min="0" max="100" step="1" value="92"><b id="csInputOpVal">92%</b></div>
+        </div>
+
+        <div class="cs-gt">气泡</div>
+        <div class="cs-group">
+          <div class="cs-swatches" id="csSwatches"></div>
+          <label class="cs-row static"><span class="cs-txt">对方气泡颜色</span><input class="cs-colorin" type="color" id="csInBg"></label>
+          <label class="cs-row static"><span class="cs-txt">对方文字颜色</span><input class="cs-colorin" type="color" id="csInInk"></label>
+          <label class="cs-row static"><span class="cs-txt">我的气泡颜色</span><input class="cs-colorin" type="color" id="csOutBg"></label>
+          <label class="cs-row static"><span class="cs-txt">我的文字颜色</span><input class="cs-colorin" type="color" id="csOutInk"></label>
+          <label class="cs-row static"><span class="cs-txt">时间 / 回执颜色</span><input class="cs-colorin" type="color" id="csMetaInk"></label>
+          <div class="cs-slider"><span>圆角</span><input type="range" id="csRadius" min="6" max="28" step="1"><b id="csRadiusVal">18px</b></div>
+          <div class="cs-slider"><span>底色浓度</span><input type="range" id="csBubbleAlpha" min="0" max="100" step="1" value="100"><b id="csBubbleAlphaVal">100%</b></div>
+          <div class="cs-slider"><span>内边距</span><input type="range" id="csBubblePad" min="8" max="26" step="1" value="18"><b id="csBubblePadVal">18px</b></div>
+          <div class="cs-slider"><span>字号</span><input type="range" id="csFontSize" min="12" max="22" step="1" value="15"><b id="csFontSizeVal">15px</b></div>
+          <label class="cs-row static"><span class="cs-txt">聊天字体<em>font-family 名称，留空＝跟随系统</em></span><input class="cs-textin" id="csFontFamily" type="text" maxlength="60" placeholder="跟随系统"></label>
+          <button class="cs-row" type="button" id="csFontUp">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h14M7 16l5-11 5 11M9.2 12h5.6"/></svg></i>
+            <span class="cs-txt">上传字体文件<em>ttf / otf / woff / woff2，存本机</em></span>
+            <b class="cs-val" id="csFontFileVal">默认</b>
+          </button>
+          <button class="cs-row" type="button" id="csFontRm" hidden>
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
+            <span class="cs-txt">移除自定义字体<em>回到字体名 / 系统字体</em></span>
+          </button>
+        </div>
+
+        <div class="cs-gt">自定义 CSS</div>
+        <div class="cs-group">
+          <label class="cs-arearow">
+            <span class="cs-txt">字体 CSS<em>只填声明，不用写选择器；边写边生效</em></span>
+            <textarea class="cs-cssin" id="csFontCss" rows="3" spellcheck="false" placeholder='font-family:"Microsoft YaHei";letter-spacing:.02em;'></textarea>
+          </label>
+          <label class="cs-arearow">
+            <span class="cs-txt">气泡 CSS<em>写 background / border-radius 会盖过上面的颜色与圆角</em></span>
+            <textarea class="cs-cssin" id="csBubbleCss" rows="3" spellcheck="false" placeholder="box-shadow:0 2px 8px rgba(0,0,0,.12);"></textarea>
+          </label>
+        </div>
+        <div class="cs-note">自定义 CSS 同时作用于聊天页与上方实时预览；只写声明，不要写选择器。</div>
+      </section>
+
+      <!-- ============ 功能 ============ -->
+      <section class="cs-sec" data-cs-sec="feature">
+        <div class="cs-hero">
+          <span class="cs-hero-k">CHAT</span>
+          <h3 class="cs-hero-t">聊天功能</h3>
+          <p class="cs-hero-p">头像与昵称会同步到桌面、手机；消息回执只影响聊天页的显示。</p>
+        </div>
+        <div class="cs-gt">头像</div>
+        <div class="cs-group">
+          <button class="cs-row" type="button" id="csAvaPeerUp">
+            <span class="cs-ava" id="csAvaPeerPrev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
+            <span class="cs-txt">联系人头像<em>选一张图片，自动按正方形铺满</em></span>
+            <b class="cs-val" id="csAvaPeerVal">默认</b>
+          </button>
+          <button class="cs-row" type="button" id="csAvaPeerRm" hidden>
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
+            <span class="cs-txt">恢复默认头像<em>移除自定义图片，回到人形占位</em></span>
+          </button>
+          <button class="cs-row" type="button" id="csAvaMeUp">
+            <span class="cs-ava" id="csAvaMePrev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
+            <span class="cs-txt">我的头像<em>出现在顶栏和我发出的消息旁</em></span>
+            <b class="cs-val" id="csAvaMeVal">默认</b>
+          </button>
+          <button class="cs-row" type="button" id="csAvaMeRm" hidden>
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
+            <span class="cs-txt">恢复默认头像<em>移除自定义图片，回到人形占位</em></span>
+          </button>
+          <div class="cs-row static">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/></svg></i>
+            <span class="cs-txt">头像形状<em>圆角方形 / 圆形，消息与顶栏一起变</em></span>
+          </div>
+          <div class="cs-seg pad" id="csAvaShape">
+            <button type="button" data-shape="rounded">圆角</button><button type="button" data-shape="circle">圆形</button>
+          </div>
+        </div>
+
+        <div class="cs-gt">昵称</div>
+        <div class="cs-group">
+          <label class="cs-row static"><span class="cs-txt">联系人昵称</span><input class="cs-textin" id="csPeer" type="text" maxlength="12" placeholder="联系人"></label>
+          <label class="cs-row static"><span class="cs-txt">我的昵称</span><input class="cs-textin" id="csMe" type="text" maxlength="12" placeholder="用户"></label>
+        </div>
+        <div class="cs-note">昵称会同时写入现有聊天记录；桌面与手机读取的是同一份数据。</div>
+
+        <div class="cs-gt">消息回执</div>
+        <div class="cs-group">
+          <button class="cs-row" type="button" id="csReceipts" role="switch" aria-checked="true">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l4.2 4.2L20 6.8"/><path d="M4 6.2h6.4"/></svg></i>
+            <span class="cs-txt">显示已读 / 已送达<em>关闭后消息只留时间，不再显示回执</em></span>
+            <span class="cs-switch on" id="csReceiptsSw" aria-hidden="true"><i></i></span>
+          </button>
+        </div>
+        <div class="cs-note">只影响聊天页的显示，消息内容与对方记录不变。</div>
+      </section>
+
+      <!-- ============ 数据 ============ -->
+      <section class="cs-sec" data-cs-sec="data">
+        <div class="cs-hero">
+          <span class="cs-hero-k">DATA</span>
+          <h3 class="cs-hero-t">聊天数据</h3>
+          <p class="cs-hero-p">清空或恢复示例对话；聊天内容保存在本机 yanio.chat.v1。</p>
+        </div>
+        <div class="cs-gt">聊天记录</div>
+        <div class="cs-group">
+          <button class="cs-row" type="button" data-cs-act="clear">
+            <i class="cs-ico danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></i>
+            <span class="cs-txt danger">清空聊天<em>示例对话会一起清掉，背景与美化保留</em></span>
+            <b>›</b>
+          </button>
+          <button class="cs-row" type="button" data-cs-act="restore">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
+            <span class="cs-txt">恢复示例对话<em>只重置聊天内容，不动美化设置</em></span>
+            <b>›</b>
+          </button>
+        </div>
+      </section>
+
+    </div>
+    <input type="file" id="csBgFile" accept="image/*" hidden>
+    <input type="file" id="csAvaPeerFile" accept="image/*" hidden>
+    <input type="file" id="csAvaMeFile" accept="image/*" hidden>
+    <input type="file" id="csFontFile" accept=".ttf,.otf,.woff,.woff2,font/*" hidden>
+  </section>
+
+  <div class="grain" aria-hidden="true"></div>
+</div>
+
+<script src="../../src/shared/config.js?v=20261214l"></script>
+<script src="../../src/shared/util.js?v=20261214l"></script>
+<script src="../../src/shared/linkcard.js?v=20261214l"></script>
+<script src="../../src/shared/store.js?v=20261214l"></script>
+<script src="../../src/shared/reply.js?v=20261214l"></script>
+<script src="../../src/shared/status-config.js?v=20261214l"></script>
+<script src="../../src/shared/materials.js?v=20261214l"></script>
+<script src="../../src/chat/core.js?v=20261216b"></script>
+<script src="../../src/chat/status.js?v=20261214l"></script>
+<script src="../../src/chat/favorites.js?v=20261216b"></script>
+<script src="../../src/chat/actions.js?v=20261214l"></script>
+<script src="../../src/chat/settings.js?v=20261214l"></script>
+<script src="../../src/chat/stickers.js?v=20261214l"></script>
+<script src="../../src/chat/pov.js?v=20261214l"></script>
+<script src="../../src/shared/mobile.js?v=20261216a"></script>
+<script>
+/* 视图中：返回桌面 */
+(function(){
+  var pov = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
+  function embedded(){ try { return window.parent && window.parent !== window; } catch(e){ return false; } }
+  document.addEventListener('click', function(e){
+    var a = e.target.closest('a.back');
+    if(!a) return;
+    if(embedded()){
+      e.preventDefault();
+      window.parent.postMessage(pov ? 'yanio:phone-home' : 'yanio:home', '*');
+    }
+  }, true);
+})();
+</script>
+</body>
+</html>

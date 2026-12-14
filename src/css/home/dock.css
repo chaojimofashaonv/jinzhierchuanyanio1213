@@ -1,0 +1,77 @@
+/* 底部导航栏（Dock）
+   回音同款：每一枚图标坐在一块白色圆角方块里，方块下面一行名字。
+   方块是 svg 自己撑出来的（padding 当内衬），名字是它下面的兄弟节点，
+   所以改图标大小只动 --dock-ico / --dock-pad 两枚，方块和名字各自不会跑位。
+   排版跟着桌面宫格走：左右不留内衬、列距同为 6px，四枚的中心正好压在
+   上面「聊天 / 动态 / 查手机 / 字卡库」四格的中心线上。
+   三个开关（桌面美化 · 图标 · 底栏）：外框长条 / 白方块 / 名字，都能单独关。 */
+.dock{
+  --dock-ico:26px;--dock-pad:12px;
+  margin-top:auto;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+  padding:7px 0;
+  border-radius:26px;
+  background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.46));
+  border:1px solid rgba(0,0,0,.045);
+  box-shadow:
+    0 10px 26px -20px rgba(0,0,0,.2),
+    0 1px 2px rgba(0,0,0,.03),
+    inset 0 1px 0 rgba(255,255,255,.6);
+  -webkit-backdrop-filter:blur(18px) saturate(1.15);
+  backdrop-filter:blur(18px) saturate(1.15);
+}
+.dock-app{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:7px;padding:2px 0 1px;border-radius:16px;
+  color:var(--decor-ic-fg,#26241f);
+  transition:transform .14s ease,background .16s ease;
+}
+/* 图标＝方块本体：内容盒是图标大小，padding 把它撑成 50px 的白方块。
+   底色跟着「桌面装修 · 应用图标」那枚变量走，和桌面宫格同一份材质 */
+.dock-app svg{
+  width:var(--dock-ico);height:var(--dock-ico);
+  padding:var(--dock-pad);box-sizing:content-box;
+  fill:none;stroke:currentColor;
+  stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
+  border-radius:19px;
+  background:var(--decor-ic,linear-gradient(150deg,rgba(255,255,255,.82),rgba(242,238,230,.55)));
+  border:.67px solid rgba(255,255,255,.88);
+  box-shadow:
+    0 0 0 .67px rgba(0,0,0,.055),
+    0 2px 8px rgba(0,0,0,.045),
+    inset 0 1px 0 rgba(255,255,255,.92);
+}
+/* 名字默认收起来（只留白方块）；桌面美化 · 图标 · 底栏打开后才落在方块下面 */
+.dock-app span{
+  display:none;
+  font-size:11.5px;font-weight:500;line-height:1;letter-spacing:0;
+  color:inherit;white-space:nowrap;
+}
+.home.dock-label .dock-app span{display:block}
+.dock-app:active{transform:scale(.94)}
+.dock-app:active svg{transform:scale(.96)}
+@media (hover:hover){.dock-app:hover{background:rgba(38,36,31,.035)}}
+
+/* 开关①：外框长条关掉——四枚直接浮在壁纸 / 桌面上，只留图标与投影 */
+.home.dock-noframe .dock{
+  background:none;border-color:transparent;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+/* 开关②：白方块关掉——只留线描图标本身 */
+.home.dock-notile .dock-app svg{
+  background:none;border-color:transparent;box-shadow:none;
+}
+.home.dock-notile .dock-app .dock-img{
+  width:50px;height:50px;border-color:transparent;box-shadow:none;
+}
+
+/* 矮屏（≤680）：方块与名字各收一档，别把上面的应用名挤到贴住底栏 */
+@media (max-height:680px){
+  .dock{--dock-ico:22px;--dock-pad:10px;padding:6px 0;border-radius:22px}
+  .dock-app{gap:5px;padding:1px 0}
+  .dock-app svg{border-radius:15px}
+}
+.home-indicator{
+  width:120px;height:4px;border-radius:4px;margin:10px auto 0;
+  background:rgba(255,255,255,.42);
+}

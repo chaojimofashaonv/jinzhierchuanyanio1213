@@ -1,0 +1,421 @@
+/* yanio · 手机外壳：锁屏 / 桌面 / 状态栏 / 路由 */
+(function () {
+  const Y = window.Y;
+  const U = Y.util;
+  const A = Y.art;
+  const PD = Y.phoneData;
+  const S = Y.store;
+  const $ = U.$;
+
+  const UIX = {
+    open: false,
+    unlocked: false,
+    app: '',
+    ctx: {},
+    page: 0,
+    hadUnread: false,
+    clockTimer: null
+  };
+
+  /* 桌面只有 9 个应用：聊天 / 短信 / 动态 / 通话时长 / 相册 / 相机 / 搜索记录 / 天气 / 收藏 */
+  const GRID = [
+    ['chat', 'sms', 'moments'],
+    ['calls', 'album', 'camera'],
+    ['browser', 'weather', 'favs']
+  ];
+  const META = {
+    chat: { label: '聊天', ico: 'chat' },
+    sms: { label: '短信', ico: 'sms' },
+    moments: { label: '动态', ico: 'moments' },
+    calls: { label: '通话', ico: 'call' },
+    album: { label: '相册', ico: 'album' },
+    camera: { label: '相机', ico: 'camera' },
+    browser: { label: '浏览器', ico: 'browser' },
+    weather: { label: '天气', ico: 'sun' },
+    favs: { label: '收藏', ico: 'fav' }
+  };
+
+  function data() { return PD.get(); }
+  function profile() { return Y.chat.profile(); }
+
+  /* ---------------- 适配 ---------------- */
+  function fit() {
+    const dev = $('#device');
+    if (!dev) return;
+    if (window.innerWidth <= 640) {
+      dev.style.transform = '';
+      return;
+    }
+    const s = Math.min(1, (window.innerHeight - 38) / 844, (window.innerWidth - 40) / 390);
+    dev.style.transform = 'translate(-50%, -50%) scale(' + (s > 0.4 ? s : 0.4) + ')';
+  }
+
+  /* ---------------- 状态栏 ---------------- */
+  function batteryHtml(b) {
+    return '<span class="ps-batt"><i style="width:' + U.clamp(Number(b) || 0, 0, 100) + '%"></i></span>';
+  }
+  const WIFI = '<svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1.2 4.2a10.8 10.8 0 0 1 13.6 0M3.9 7a6.8 6.8 0 0 1 8.2 0M6.7 9.7a2.9 2.9 0 0 1 2.6 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".9" fill="currentColor"/></svg>';
+  const SIGNAL = '<svg viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="7" width="3" height="5" rx="1" fill="currentColor"/><rect x="4.6" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="9.2" y="2.8" width="3" height="9.2" rx="1" fill="currentColor"/><rect x="13.8" y=".8" width="3" height="11.2" rx="1" fill="currentColor"/></svg>';
+
+  /* 主页态：左上是 yanio 字标，右上只剩 Wi-Fi / 电量 / 数字，和主页一致；
+     锁屏态不再重复显示状态栏时刻（大时钟已经够了）。 */
+  function statusBar(mode) {
+    const d = data();
+    const el = $('#phone-status');
+    if (!el || !d) return;
+    const home = mode === 'home';
+    const lock = mode === 'lock';
+    el.classList.toggle('ps-home', home);
+    el.innerHTML = (home
+        ? '<span class="ps-brand">yanio</span>'
+        : lock ? '<span class="ps-brand ps-lockmark">yanio</span>'
+        : '<span class="ps-time">' + U.clock() + '</span>') +
+      '<span class="ps-icons">' +
+      (home ? '' : SIGNAL) +
+      WIFI +
+      batteryHtml(d.battery) +
+      (home ? '<span class="ps-num">' + U.clamp(Number(d.battery) || 0, 0, 100) + '</span>' : '') +
+      '</span>';
+  }
+
+  function theme() {
+    const d = data();
+    if (!d) return;
+    const screen = $('#phone-screen');
+    screen.dataset.theme = d.theme === 'dark' ? 'dark' : 'light';
+    screen.dataset.wall = String(d.wall || 1);
+  }
+
+  /* ---------------- 锁屏 ---------------- */
+  function notifIcon(app) {
+    const m = META[app] || META.album;
+    return A.icon(m.ico);
+  }
+
+  function notifications(d) {
+    const list = (d.notifications || []).slice(0, 3);
+    if (!list.length) return '<div class="notif-empty">没有新的通知。</div>';
+    return list.map((n) => '<div class="notif" data-notif-app="' + U.esc(n.app) + '" role="button" tabindex="0">' +
+      '<span class="n-ico">' + notifIcon(n.app) + '</span>' +
+      '<span class="n-main"><b>' + U.esc(n.title) + '</b><span>' + U.esc(n.text) + '</span></span>' +
+      '<time class="n-time">' + U.hm(n.at) + '</time>' +
+      '</div>').join('');
+  }
+
+  function renderLock() {
+    document.body.classList.remove('in-app');
+    const p = profile();
+    const d = data();
+    const date = new Date();
+    const wd = '日一二三四五六'[date.getDay()];
+    const today = U.todayKey();
+    const caught = d.caught.day === today ? d.caught.n : 0;
+    const peeks = d.peeks ? '已经解锁过 ' + d.peeks + ' 次' : '锁屏很安静';
+    const pname = String((p && p.name) || '').trim();
+    const owner = (d.phoneName && d.phoneName.indexOf('联系人') < 0) ? d.phoneName : ((pname && pname !== '联系人' && pname !== 'TA' ? pname : '梦角') + '的手机');
+    $('#phone-body').innerHTML =
+      '<div class="lock">' +
+      '<div class="lock-top">' +
+        '<span class="lock-date">' + (date.getMonth() + 1) + ' 月 ' + date.getDate() + ' 日 · 周' + wd + '</span>' +
+        '<span class="lock-chip">' + A.icon('lock') + '已锁定</span>' +
+      '</div>' +
+      '<div class="lock-hero">' +
+        '<div class="lock-clock">' + U.clock() + '</div>' +
+        '<div class="lock-owner">' + U.esc(owner) + '</div>' +
+        '<div class="lock-sub"><i></i><span>' + U.esc(peeks) + (caught ? ' · 今天被察觉 ' + caught + ' 次' : '') + '</span></div>' +
+      '</div>' +
+      '<div class="lock-notifs">' + notifications(d) + '</div>' +
+      '<div class="lock-bottom">' +
+        '<button class="lock-apply" type="button" data-apply>申请看手机</button>' +
+        '<div class="lock-actions">' +
+          '<button class="lock-round" type="button" data-lock-app="camera" aria-label="相机">' + A.icon('camera') + '</button>' +
+          '<button class="unlock-pill" type="button" data-unlock><i></i><span>偷偷进入手机</span></button>' +
+          '<button class="lock-round" type="button" data-lock-app="album" aria-label="相册">' + A.icon('album') + '</button>' +
+        '</div>' +
+        '<div class="lock-peek">' + (d.peeks ? '梦角把手机放在桌上 · 上滑偷看' : '锁屏很安静 · 上滑偷看') + '</div>' +
+      '</div>' +
+      '</div>';
+    bindLock();
+    statusBar('lock');
+  }
+
+  function applyPhone() {
+    if (Math.random() < 0.62) {
+      UIX.unlocked = true;
+      renderHome();
+      U.toast('梦角把手机递给了你');
+    } else {
+      U.toast('梦角把手机收了回去');
+    }
+  }
+
+  function bindLock() {
+    const swipe = document.querySelector('.lock');
+    let y0 = 0;
+    let active = false;
+    if (swipe) {
+      swipe.addEventListener('pointerdown', (e) => { y0 = e.clientY; active = true; });
+      swipe.addEventListener('pointerup', (e) => {
+        if (active && y0 - e.clientY > 26) unlock();
+        active = false;
+      });
+      swipe.addEventListener('pointercancel', () => { active = false; });
+    }
+    document.querySelectorAll('[data-apply]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyPhone();
+      });
+    });
+    document.querySelectorAll('[data-lock-app]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const app = el.dataset.lockApp;
+        unlock(true);
+        setTimeout(() => go(app), 220);
+      });
+    });
+    document.querySelectorAll('[data-notif-app]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const app = el.dataset.notifApp;
+        unlock(true);
+        setTimeout(() => go(app), 220);
+      });
+    });
+  }
+
+  /* ---------------- 桌面 ---------------- */
+  function tile(key, dock) {
+    const m = META[key];
+    if (!m) return '';
+    const dot = key === 'chat' && UIX.hadUnread;
+    return '<button class="tile' + (dock ? ' dock-tile' : '') + '" type="button" data-app="' + key + '" aria-label="' + U.esc(m.label) + '">' +
+      '<span class="tile-ico">' + A.icon(m.ico) + '</span>' +
+      '<span class="tile-label">' + U.esc(m.label) + '</span>' +
+      (dot ? '<i class="tile-dot"></i>' : '') + '</button>';
+  }
+
+  function renderHome() {
+    document.body.classList.remove('in-app');
+    const grid = GRID.map((row) => '<div class="grid">' + row.map((k) => tile(k, false)).join('') + '</div>').join('');
+    $('#phone-body').innerHTML =
+      '<div class="home-wrap">' +
+      '<div class="home-clock" id="home-clock">' + U.clock() + '</div>' +
+      '<div class="home-apps">' + grid + '</div>' +
+      '</div>';
+    bindHome();
+    statusBar('home');
+  }
+
+  function bindHome() {
+    $('#phone-body').querySelectorAll('[data-app]').forEach((el) => {
+      el.addEventListener('click', () => go(el.dataset.app));
+    });
+  }
+
+  /* ---------------- 应用路由 ---------------- */
+  function appHeader(res) {
+    return '<header class="app-head">' +
+      '<button class="app-back" type="button" data-app-back aria-label="返回">' + A.icon('back') + '</button>' +
+      '<div class="app-head-main"><div class="app-title">' + U.esc(res.title || '') + '</div>' +
+      (res.sub ? '<div class="app-sub">' + U.esc(res.sub) + '</div>' : '') + '</div>' +
+      (res.right ? '<div class="app-action-wrap">' + res.right + '</div>' : '') +
+      '</header>';
+  }
+
+  function hasInner(ctx) {
+    return !!(ctx && (ctx.view || ctx.album));
+  }
+
+  function stopApp() {
+    const apps = Y.phoneApps;
+    if (apps && typeof apps.stop === 'function') apps.stop(UIX.app, UIX.ctx);
+  }
+
+  function renderApp() {
+    const key = UIX.app;
+    const apps = Y.phoneApps;
+    if (!apps || typeof apps.render !== 'function') {
+      $('#phone-body').innerHTML = '<div class="app-wrap">' + appHeader({ title: META[key] ? META[key].label : key }) + '<div class="app-body"><div class="app-empty">这个应用还没有准备好。</div></div></div>';
+      return;
+    }
+    const ctx = UIX.ctx;
+    if (!ctx.tab) ctx.tab = '';
+    const res = apps.render(key, ctx, data()) || { title: '', body: '' };
+    document.body.classList.add('in-app');
+    $('#phone-body').innerHTML = '<div class="app-wrap' + (res.bare ? ' bare' : '') + '">' +
+      (res.bare ? '' : appHeader(res)) +
+      '<div class="app-body" id="app-body">' + (res.body || '') + '</div></div>';
+    const bodyEl = $('#app-body');
+    const rerender = () => { renderApp(); };
+    if (typeof apps.bind === 'function') apps.bind(key, ctx, bodyEl, rerender, data());
+    S.media.hydrate(bodyEl);
+    const back = $('#phone-body').querySelector('[data-app-back]');
+    if (back) back.addEventListener('click', appBack);
+    statusBar();
+  }
+
+  function appBack() {
+    const ctx = UIX.ctx;
+    if (ctx.view) {
+      const v = ctx.view;
+      ctx.view = '';
+      if (v === 'photo' || v === 'album') { ctx.album = ''; ctx.photo = ''; }
+      if (v === 'search') ctx.search = '';
+      renderApp();
+      return;
+    }
+    if (ctx.album) { ctx.album = ''; renderApp(); return; }
+    goHome();
+  }
+
+  function goHome() {
+    stopApp();
+    UIX.app = '';
+    UIX.ctx = {};
+    renderHome();
+  }
+
+  function go(app, patch) {
+    if (!app) return;
+    if (UIX.app && UIX.app !== app) stopApp();
+    UIX.app = app;
+    /* patch 让别的应用带着参数进来（例：聊天里的链接卡 → 手机浏览器直接打开网址） */
+    UIX.ctx = patch && typeof patch === 'object' ? patch : {};
+    renderApp();
+    const disc = PD.maybeDiscover(app);
+    if (disc) setTimeout(() => U.toast(disc), 900);
+  }
+
+  /* 链接卡点开：手机里没有联网浏览器，只把这次打开记进 TA 的搜索记录 */
+  if (Y.links && typeof Y.links.setOpener === 'function') {
+    Y.links.setOpener(function (url) {
+      const d = PD.get();
+      if (d && Array.isArray(d.search)) {
+        d.search.push({ id: U.uid('se'), cat: '网页', q: url, note: '在手机里打开过', at: Date.now() });
+        if (d.search.length > Y.config.cap.search) d.search.length = Y.config.cap.search;
+        PD.save();
+        go('browser');
+        U.toast('已记进 TA 的搜索记录');
+        return true;
+      }
+      return false;
+    });
+  }
+
+  /* ---------------- 解锁 / 开关 ---------------- */
+  function unlock(fromNotif) {
+    if (!UIX.unlocked) {
+      UIX.unlocked = true;
+      const r = PD.onUnlock();
+      if (r && r.caught) {
+        setTimeout(() => U.toast('梦角好像察觉了'), 1100);
+      }
+      if (!UIX.hinted && window.innerWidth <= 640) {
+        UIX.hinted = true;
+        setTimeout(() => U.toast('点按底部横条可以收起手机'), 2100);
+      }
+    }
+    renderHome();
+  }
+
+  function openPhone() {
+    const p = Y.chat.profile();
+    PD.ensure(p);
+    UIX.open = true;
+    UIX.unlocked = false;
+    UIX.app = '';
+    UIX.ctx = {};
+    UIX.page = 0;
+    const msgs = Y.chat.messages();
+    const last = msgs[msgs.length - 1];
+    UIX.hadUnread = !!(last && last.from === 'ta' && last.at > (data().lastOpen || 0));
+    const layer = $('#phone-layer');
+    layer.hidden = false;
+    document.body.style.overflow = 'hidden';
+    theme();
+    fit();
+    renderLock();
+    startClock();
+    setTimeout(() => {
+      const c = $('#phone-close');
+      if (c) c.focus({ preventScroll: true });
+    }, 30);
+  }
+
+  function closePhone() {
+    stopApp();
+    UIX.open = false;
+    UIX.app = '';
+    const layer = $('#phone-layer');
+    if (layer) layer.hidden = true;
+    document.body.style.overflow = '';
+    stopClock();
+  }
+
+  function startClock() {
+    stopClock();
+    UIX.clockTimer = setInterval(() => {
+      const t = $('.ps-time');
+      if (t) t.textContent = U.clock();
+      const c = $('.lock-clock');
+      if (c) c.textContent = U.clock();
+      const h = $('#home-clock');
+      if (h) h.textContent = U.clock();
+    }, 15000);
+  }
+  function stopClock() {
+    if (UIX.clockTimer) { clearInterval(UIX.clockTimer); UIX.clockTimer = null; }
+  }
+
+  function render() {
+    const d = data();
+    if (!d) return;
+    theme();
+    if (!UIX.unlocked) renderLock();
+    else if (UIX.app) renderApp();
+    else renderHome();
+  }
+
+  /* ---------------- 事件 ---------------- */
+  function bindShell() {
+    $('#phone-layer').addEventListener('click', (e) => {
+      if (e.target.closest('[data-close-phone]')) { closePhone(); return; }
+      const u = e.target.closest('[data-unlock]');
+      if (u) { unlock(); return; }
+    });
+    $('#phone-close').addEventListener('click', closePhone);
+
+    $('#phone-home-bar').addEventListener('click', () => {
+      if (!UIX.open) return;
+      if (UIX.app) { goHome(); return; }
+      if (UIX.unlocked) { closePhone(); }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!UIX.open) return;
+      if (e.key === 'Escape') {
+        if (Y.ui.isOpen()) return;
+        if (Y.cards && Y.cards.isOpen()) return;
+        if (UIX.app) goHome();
+        else closePhone();
+      }
+    });
+
+    window.addEventListener('resize', U.debounce(fit, 120));
+  }
+
+  const API = {
+    open: openPhone,
+    close: closePhone,
+    isOpen: () => UIX.open,
+    render,
+    go,
+    goHome,
+    state: UIX,
+    meta: META
+  };
+
+  Y.phoneUI = API;
+  document.addEventListener('DOMContentLoaded', bindShell);
+})();

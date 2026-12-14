@@ -1,0 +1,57 @@
+:root{
+  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Yu Gothic",system-ui,-apple-system,sans-serif;
+  --serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","Yu Mincho","SimSun",serif;
+  --ink:#26241f;
+  --ink-2:#5f5c54;
+  --ink-3:#8a867c;
+  --paper:#fbfaf6;
+  --line:rgba(38,36,31,.1);
+  --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* 滚动条：全局隐藏（仍可滚），不露灰色滚动条 */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{width:0;height:0;display:none}
+*::-webkit-scrollbar-thumb,*::-webkit-scrollbar-track{background:transparent}
+html,body{height:100%}
+body{
+  margin:0;overflow:hidden;color:#f6f3ec;font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;
+  background:#10110e;
+  display:grid;place-items:center;
+}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+img{display:block;max-width:100%}
+[hidden]{display:none!important}
+svg{display:block}
+
+.home{
+  position:relative;width:100%;max-width:430px;height:100vh;height:100dvh;
+  overflow:hidden;isolation:isolate;
+  background:#050a13;
+}
+/* 回音主页那种手机框：390 × 844，细边框 + 圆角 + 很浅的投影 */
+@media (min-width:520px) and (min-height:640px){
+  body{
+    background:
+      radial-gradient(150% 66% at 32% -6%, hsl(210,4%,96.4%) 0%, hsla(210,4%,96.4%,0) 100%),
+      linear-gradient(180deg, hsl(210,6%,88%) 0%, hsl(210,6.5%,85.2%) 100%);
+  }
+  .home{
+    width:390px;
+    height:min(844px, calc(100dvh - 62px));
+    border:0;
+    border-radius:38px;
+    box-shadow:
+      0 10px 26px -16px rgba(18,22,30,.14),
+      0 26px 64px -44px rgba(18,22,30,.14);
+  }
+  /* 细边框必须盖在内容上：留在 .home 上会被深色底染色，浅色面板就露出黑边 */
+  .home::after{
+    content:"";position:absolute;inset:0;z-index:90;
+    border:1px solid rgba(16,24,32,.07);
+    border-radius:inherit;pointer-events:none;
+  }
+}

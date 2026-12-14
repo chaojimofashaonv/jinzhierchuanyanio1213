@@ -1,0 +1,218 @@
+/* ============================================================
+   yanio · 我的锁屏（设计页 + 全屏预览）
+   设计页沿用桌面设置的纸卡；预览是一块盖住整页的锁屏。
+   ============================================================ */
+
+/* ---------------- 设计页 ---------------- */
+.pg-lock{--rp-accent:#7a5c7e}
+.pg-lock .rp-group{margin-top:18px}
+.pg-lock .rp-group:first-of-type{margin-top:14px}
+.pg-lock .rp-card{margin-top:8px;padding:13px 14px}
+.pg-lock .rp-seg{margin-top:2px}
+.pg-lock .rp-line{margin-top:10px}
+
+.my-wall-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+}
+.my-wall{
+  position:relative;height:74px;border-radius:14px;
+  overflow:hidden;
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+  transition:transform .14s ease,box-shadow .16s ease,border-color .16s ease;
+}
+.my-wall:active{transform:scale(.97)}
+.my-wall.on{
+  border-color:transparent;
+  box-shadow:0 0 0 2px rgba(180,115,131,.6),0 8px 18px -14px rgba(40,36,28,.5);
+}
+.my-wall span{
+  position:absolute;left:8px;bottom:6px;
+  font-size:8.5px;letter-spacing:.06em;
+  color:rgba(38,36,31,.7);
+  text-shadow:0 1px 4px rgba(255,255,255,.6);
+}
+.my-wall.dark span{color:rgba(255,255,255,.78);text-shadow:0 1px 5px rgba(0,0,0,.45)}
+
+/* ---------------- 预览：整页锁屏 ---------------- */
+.my-lock{
+  position:fixed;inset:0;z-index:400;
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  color:#26241f;
+  touch-action:none;
+  transform:translateY(0);
+  transition:transform .3s cubic-bezier(.22,.9,.28,1),opacity .3s ease;
+  -webkit-user-select:none;user-select:none;
+}
+.my-lock.dark{color:#f3f1ea}
+.my-lock-wall{
+  position:absolute;inset:0;z-index:0;
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+}
+.my-lock::after{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 32%,transparent 68%,rgba(0,0,0,.1));
+}
+.my-lock.dark::after{
+  background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 36%,transparent 64%,rgba(0,0,0,.38));
+}
+
+.my-lock-top{
+  position:relative;z-index:2;
+  display:flex;align-items:center;gap:9px;
+  padding:calc(17px + var(--safe-t)) 22px 0;
+  font-size:10.5px;font-weight:600;letter-spacing:.13em;
+  opacity:.78;
+}
+.my-lock-chip{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:3px 8px;border-radius:999px;
+  background:rgba(255,255,255,.3);
+  font-size:9px;letter-spacing:.06em;font-weight:500;
+}
+.my-lock.dark .my-lock-chip{background:rgba(255,255,255,.12)}
+.my-lock.dark .my-lock-chip svg{color:rgba(255,255,255,.8)}
+.my-lock-chip svg{width:10px;height:10px}
+.my-lock-x{
+  margin-left:auto;
+  width:30px;height:30px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:18px;line-height:1;
+  color:inherit;opacity:.55;
+  background:rgba(255,255,255,.28);
+  border:1px solid rgba(255,255,255,.35);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  transition:transform .14s ease,opacity .16s ease;
+}
+.my-lock.dark .my-lock-x{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
+.my-lock-x:active{transform:scale(.9);opacity:.9}
+
+.my-lock-hero{
+  position:relative;z-index:2;
+  padding:0 24px;
+  margin-top:clamp(30px,10vh,76px);
+}
+.my-lock-clock{
+  font-family:var(--serif);
+  font-size:var(--ml-size,76px);
+  font-weight:500;line-height:.95;
+  letter-spacing:.01em;
+  font-variant-numeric:tabular-nums;
+  color:inherit;
+}
+.my-lock.font-sans .my-lock-clock{font-family:var(--sans);font-weight:300;letter-spacing:-.02em}
+.my-lock-name{
+  position:relative;
+  margin-top:14px;padding-top:12px;
+  font-size:12.5px;letter-spacing:.14em;
+  opacity:.72;
+}
+.my-lock-name::before{
+  content:"";position:absolute;left:1px;top:0;
+  width:26px;height:1px;background:currentColor;opacity:.28;
+}
+.my-lock-quote{
+  margin:12px 0 0;max-width:270px;
+  font-family:var(--serif);font-size:13px;line-height:1.75;
+  letter-spacing:.03em;opacity:.8;
+}
+
+.my-lock-notifs{
+  position:relative;z-index:2;
+  margin-top:auto;
+  display:flex;flex-direction:column;gap:8px;
+  padding:18px 22px 14px;
+}
+.my-lock-notif{
+  display:flex;align-items:flex-start;gap:9px;
+  padding:11px 12px;border-radius:17px;
+  background:rgba(255,255,255,.52);
+  border:1px solid rgba(255,255,255,.55);
+  box-shadow:0 12px 26px -24px rgba(0,0,0,.5);
+  -webkit-backdrop-filter:blur(20px) saturate(1.05);
+  backdrop-filter:blur(20px) saturate(1.05);
+}
+.my-lock.dark .my-lock-notif{
+  background:rgba(30,31,34,.56);
+  border-color:rgba(255,255,255,.13);
+}
+.my-lock-nico{
+  flex:none;width:31px;height:31px;border-radius:9px;
+  display:grid;place-items:center;
+  background:rgba(255,255,255,.5);
+  color:inherit;
+}
+.my-lock.dark .my-lock-nico{background:rgba(255,255,255,.1)}
+.my-lock-nico svg{width:16px;height:16px;opacity:.75}
+.my-lock-ntx{flex:1;min-width:0;line-height:1.35}
+.my-lock-ntx b{display:block;font-size:10.5px;font-weight:650;letter-spacing:.02em;opacity:.72}
+.my-lock-ntx span{
+  display:block;margin-top:1px;font-size:10.5px;
+  overflow:hidden;text-overflow:ellipsis;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  opacity:.9;
+}
+.my-lock-notif time{
+  flex:none;font-size:8.5px;opacity:.5;
+  font-variant-numeric:tabular-nums;
+}
+.my-lock-empty{
+  padding:12px 14px;border-radius:16px;
+  font-size:10px;letter-spacing:.04em;opacity:.55;
+  background:rgba(255,255,255,.3);
+  border:1px dashed rgba(38,36,31,.14);
+}
+.my-lock.dark .my-lock-empty{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)}
+
+.my-lock-bottom{
+  position:relative;z-index:2;
+  padding:0 22px calc(20px + var(--safe-b));
+}
+.my-lock-acts{display:flex;align-items:center;gap:10px}
+.my-lock-round{
+  flex:none;width:46px;height:46px;border-radius:50%;
+  display:grid;place-items:center;
+  color:inherit;
+  background:rgba(255,255,255,.38);
+  border:1px solid rgba(255,255,255,.45);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:0 8px 20px -18px rgba(0,0,0,.45);
+  transition:transform .14s ease;
+}
+.my-lock.dark .my-lock-round{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}
+.my-lock-round:active{transform:scale(.92)}
+.my-lock-round svg{width:19px;height:19px;opacity:.78}
+.my-lock-unlock{
+  flex:1;min-width:0;height:46px;
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  border-radius:999px;
+  background:rgba(255,255,255,.38);
+  border:1px solid rgba(255,255,255,.45);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  color:inherit;
+  font-size:11.5px;letter-spacing:.1em;
+  box-shadow:0 8px 20px -18px rgba(0,0,0,.45);
+  transition:transform .14s ease;
+}
+.my-lock.dark .my-lock-unlock{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}
+.my-lock-unlock:active{transform:scale(.98)}
+.my-lock-unlock i{
+  position:relative;width:6px;height:6px;border-radius:50%;
+  background:currentColor;opacity:.55;
+}
+.my-lock-unlock i::after{
+  content:"";position:absolute;inset:-5px;border-radius:50%;
+  border:1px solid currentColor;opacity:.35;
+  animation:mlPulse 2.5s ease-out infinite;
+}
+@keyframes mlPulse{0%{transform:scale(.6);opacity:.5}70%,100%{transform:scale(1.4);opacity:0}}
+.my-lock-peek{
+  margin-top:10px;text-align:center;
+  font-size:9px;letter-spacing:.07em;opacity:.5;
+}
+
+@media (prefers-reduced-motion:reduce){
+  .my-lock,.my-lock-unlock i::after{transition:none;animation:none}
+}

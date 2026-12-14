@@ -1,0 +1,26 @@
+/* ============================================================
+   聊天 · 真机适配层（参考 序字卡 viewport.js / mochi mobile-adapt.js）
+   键盘让位 / iOS 输入放大 / 触屏手感。桌面 390 手机框不变。
+   加载顺序：排在聊天功能样式之后（night.css 是主题层，另算）。
+   ============================================================ */
+
+:root{--kb:0px}
+
+@media (hover:none),(pointer:coarse){
+  html,body{overscroll-behavior:none}
+  body{touch-action:manipulation}
+  /* iOS 对字号 < 16px 的输入框会在聚焦时放大整页。
+     序字卡 / mochi 是把输入框换成 contenteditable 绕开；这里输入框少，直接统一 16px 更稳。 */
+  input:not([type=file]):not([type=range]):not([type=checkbox]):not([type=radio]),
+  textarea,
+  select{font-size:16px !important}
+  .msg img,.bubble img,.avatar img{-webkit-touch-callout:none}
+  /* 滚动时不再给每颗日期胶囊实时算背景模糊（安卓上很吃帧） */
+  .date-chip,.chat-more{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(36,36,32,.4)}
+  /* 背景 24 片雪一直在动，真机滚消息时纯属浪费帧 */
+  .snow{display:none}
+}
+
+/* 键盘弹起：输入栏抬到键盘上方，消息区同步让出这块高度 */
+.composer-wrap{bottom:var(--kb,0px)}
+.chat{padding-bottom:calc(106px + env(safe-area-inset-bottom) + var(--kb,0px))}

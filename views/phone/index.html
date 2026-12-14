@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f0f0f0">
+<meta name="description" content="yanio · 梦角的手机">
+<meta name="format-detection" content="telephone=no,address=no,email=no">
+<title>梦角的手机 · yanio</title>
+<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-chat.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261216b">
+<link rel="stylesheet" href="../../src/css/phone/app-moments.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-calls.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-album.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-browser.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/app-favs.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261214l">
+<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261216a">
+<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261216c">
+<script>
+/* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
+(function(){
+  function apply(on){
+    document.documentElement.classList.toggle('night', !!on);
+    try { document.documentElement.style.colorScheme = on ? 'dark' : 'light'; } catch(e) {}
+  }
+  function read(){
+    try {
+      var s = JSON.parse(localStorage.getItem('yanio.system.v1') || 'null');
+      apply(!!(s && s.night && s.night.on));
+    } catch(e) { apply(false); }
+  }
+  read();
+  window.addEventListener('storage', function(e){ if(e && e.key === 'yanio.system.v1') read(); });
+  window.addEventListener('message', function(e){
+    if(e && e.data && e.data.type === 'yanio:night') apply(!!e.data.on);
+  });
+})();
+</script>
+<style>
+#app,.home-return{display:none !important}
+#phone-close{display:none !important}
+</style>
+</head>
+<body>
+<div class="brand" aria-hidden="true">
+  <b>yanio</b>
+  <span>像一条没有发出的消息。</span>
+</div>
+
+<div class="phone-layer" id="phone-layer" hidden>
+  <div class="phone-backdrop" data-close-phone></div>
+  <div class="device" id="device" role="dialog" aria-modal="true" aria-label="梦角的手机">
+    <span class="device-btn device-btn-1" aria-hidden="true"></span>
+    <span class="device-btn device-btn-2" aria-hidden="true"></span>
+    <span class="device-btn device-btn-3" aria-hidden="true"></span>
+    <div class="phone-screen" id="phone-screen" data-theme="light">
+      <div class="phone-wall" id="phone-wall" aria-hidden="true"></div>
+      <div class="phone-status" id="phone-status"></div>
+      <div class="phone-body" id="phone-body"></div>
+      <div class="phone-home-bar" id="phone-home-bar" aria-hidden="true"></div>
+      <div class="island" aria-hidden="true"><i></i><b></b></div>
+    </div>
+  </div>
+  <button class="phone-close" id="phone-close" type="button" aria-label="关掉手机">×</button>
+</div>
+
+<input type="file" id="file-txt" accept=".txt,text/plain" multiple hidden>
+<input type="file" id="file-phone-image" accept="image/*" multiple hidden>
+<input type="file" id="file-data" accept=".json,application/json" hidden>
+
+<div class="toast-root" id="toast-root" aria-live="polite"></div>
+<div class="sheet-root" id="sheet-root" hidden></div>
+
+<script src="../../src/shared/config.js?v=20261214l"></script>
+<script src="../../src/shared/util.js?v=20261214l"></script>
+<script src="../../src/shared/linkcard.js?v=20261214l"></script>
+<script src="../../src/shared/store.js?v=20261214l"></script>
+<script src="../../src/shared/art.js?v=20261214l"></script>
+<script src="../../src/shared/materials.js?v=20261214l"></script>
+<script src="../../src/phone/chat-data.js?v=20261214l"></script>
+<script src="../../src/phone/data.js?v=20261214l"></script>
+<script src="../../src/phone/apps/registry.js?v=20261214l"></script>
+<script src="../../src/phone/apps/shared.js?v=20261215a"></script>
+<script src="../../src/phone/apps/chat.js?v=20261214l"></script>
+<script src="../../src/phone/apps/sms.js?v=20261216b"></script>
+<script src="../../src/phone/apps/moments.js?v=20261214l"></script>
+<script src="../../src/phone/apps/calls.js?v=20261214l"></script>
+<script src="../../src/phone/apps/album.js?v=20261214l"></script>
+<script src="../../src/phone/apps/camera.js?v=20261214l"></script>
+<script src="../../src/phone/apps/browser.js?v=20261214l"></script>
+<script src="../../src/phone/apps/weather.js?v=20261214l"></script>
+<script src="../../src/phone/apps/favs.js?v=20261214l"></script>
+<script src="../../src/phone/ui.js?v=20261214l"></script>
+<script src="../../src/phone/boot.js?v=20261214l"></script>
+<script src="../../src/shared/mobile.js?v=20261216a"></script>
+</body>
+</html>

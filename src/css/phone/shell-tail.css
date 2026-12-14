@@ -1,0 +1,44 @@
+/* 小屏 / 全屏手机 */
+@media (max-width:640px){
+  .phone-layer{display:flex;align-items:stretch;justify-content:stretch}
+  .device{position:relative;left:auto;top:auto;transform:none !important;width:100%;height:100%;height:100dvh;padding:0;border-radius:0;box-shadow:none;animation:none}
+  .device-btn{display:none}
+  .phone-screen{border-radius:0}
+  .island{top:9px}
+  .lock{padding-bottom:calc(30px + var(--safe-b))}
+  .phone-status{height:calc(46px + var(--safe-t));padding-top:var(--safe-t)}
+  .phone-home-bar{bottom:calc(7px + var(--safe-b))}
+  .home-wrap{padding-bottom:calc(22px + var(--safe-b))}
+  /* 全屏时返回键让开状态栏，别压住电量 */
+  .yanio-home-btn{top:calc(54px + var(--safe-t));right:12px;width:34px;height:34px}
+}
+
+.viewer-stage img,.viewer-stage svg{width:100%;height:auto;max-height:100%;border-radius:8px;object-fit:contain}
+
+/* ---------------- 浏览器：真实联网搜索 ---------------- */
+.web-search{display:flex;gap:7px;margin:0 0 10px}
+.web-input{
+  flex:1;min-width:0;height:36px;padding:0 13px;border-radius:999px;
+  border:1px solid var(--p-line);background:var(--p-card-solid);
+  color:var(--p-ink);font-size:12.5px;font-family:inherit;outline:none;
+  -webkit-appearance:none;appearance:none;
+}
+.web-input::placeholder{color:var(--p-ink-3)}
+.web-input:focus{border-color:rgba(0,0,0,.24)}
+.web-go{
+  flex:none;height:36px;padding:0 15px;border-radius:999px;border:0;
+  background:var(--p-ink);color:var(--p-paper);
+  font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;
+}
+.web-go:active{transform:scale(.97)}
+.web-address{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.web-back{display:inline-flex;align-items:center;gap:1px;color:var(--p-ink-2);font-size:11px;cursor:pointer}
+.web-back svg{width:16px;height:16px}
+.web-host{flex:1;min-width:0;font-size:10px;color:var(--p-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.web-open{flex:none;font-size:10.5px;color:var(--p-ink-2);border:1px solid var(--p-line);padding:3px 9px;border-radius:999px}
+.web-frame{display:block;width:100%;height:600px;border:1px solid var(--p-line);border-radius:14px;background:#fff}
+.web-retry{
+  margin-top:12px;padding:6px 14px;border-radius:999px;
+  border:1px solid var(--p-line);background:var(--p-card);
+  color:var(--p-ink-2);font-size:11px;font-family:inherit;cursor:pointer;
+}

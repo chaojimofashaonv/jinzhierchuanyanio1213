@@ -1,0 +1,107 @@
+# yanio 协作日志
+
+> 追加式记录，新条目写在最上面；每条 ≤100 字：日期、改了什么、哪些文件、自测结果。
+> 规则与文件归属见根目录 `AGENTS.md`，这里只记变更。
+
+- 2026-12-14 工程化：git 初始化 + .gitignore/.gitattributes/.nojekyll（_legacy、.zcode 不入库，统一 LF）；新增 tools/check-site.py 与 CI；日志拆到本文件；改 AGENTS/README。
+- 2026-12-16 真机适配（参考序字卡 viewport.js / mochi mobile-adapt）：新增 shared/mobile.js（量键盘写 --kb、iframe 广播）+ 三入口 mobile.css（16px 防 iOS 放大、键盘让位、横屏可滚）+ manifest；改三入口；320/360/390/横屏/1440 通过。
+- 2026-12-14 通话消息：单行字幕改可上下滑动列表（能回看、回到最新），有消息时头像上让，我和 TA 同一套深色气泡；改 calls.js、calls-overlay.css、index；390/1440 通过。
+- 2026-12-14 内测公告：桌面纸卡+顶栏胶囊+口令56764398；版号v0.1.0 读 version.json 检查/拉取更新；新增 notice.*/version.json，改 index、FILEMAP；390/1440 通过。
+- 2026-12-14 聊天状态：点头像看双方状态；我的状态可用联系人字卡/手动输入换；梦角按设置概率直接换或弹窗申请；新增设置「状态」页与 yanio.status.cfg.v1；改 status/pov/settings/status-config/css；390 通过。
+- 2026-12-15 截图卡片去掉左上返回键；截图可按概率再存进 TA 手机「截图」相册（SVG 图片），相册合并读取；桌面设置动态页加相册概率；改 social/moments/shared/settings/config/css；390 通过。
+- 2026-12-14 动态截图卡去掉仿手机底边：取消固定 9:13.5、删 home 横条，按聊天内容自然收尾；改 moments.js/css；390 暗/亮通过。
+- 2026-12-14 动态：头像/昵称可点进联系人主页（发私信/关注）；设置→资料可改头像/昵称/@用户名/背景图/简介（x.ui.v1 可选字段）；改 moments.js/css、FILEMAP；390/1440 通过。
+- 2026-12-14 聊天梦角视角：草稿移到顶栏右侧并从字卡库抽；恢复原生底栏，可用梦角身份发消息（存 from:ta），28% 被抓包写通知/草稿；短信/通话/动态头像统一聊天矢量。
+- 2026-12-15 截图卡片改原生聊天页：按 TA 手机 POV 聊天 UI 画，套用我的壁纸/气泡/头像/字号/字体（截图时存美化快照），去掉自制标签与页脚；改 social/moments/moments.css；390 通过。
+- 2026-12-15 数据→统计（条数/字数/近七天/类型）；存储与导入导出搬进下拉「数据」；控制中心加夜间/全屏/免打扰/我的锁屏（12 格）。新增 storage、lockscreen+css；改 data/control/contacts/index；390/1440 通过。
+- 2026-12-15 装修界面改白玻璃（工具条/面板/蒙版）；底栏四格与宫格对齐，外框长条、白方块、名字三开关存 decor.v1 dock.*。改 decor.js/css、dock.css、index；390/1440 通过。
+- 2026-12-14 查手机改原生对面视角：聊天嵌 views/chat?pov=ta+草稿，短信/通话/动态用原生 iMessage/iOS/黑X；相机黑屏自动模拟+桌面相机兜底+导入；相册收用户图/字卡；锁屏申请/偷看；去状态栏。
+- 2026-12-14 桌面留言改从字卡库抽取（主字卡优先，其次聊天回复分类；每日固定一张）；改 widgets.js；390 自测通过。
+- 2026-12-14 聊天美化补：字体文件上传（ttf/otf/woff 存 mref）、头像圆/方、壁纸图库多张切换+删除撤销。改 views/chat、chat/settings.js/css；刷新自测通过。
+- 2026-12-14 动态加私密账号 / 发帖仅联系人可见；聊天·短信·私信文字按概率被 TA 截图发动态，概率与冷却进设置「动态」；改 moments-config、social、moments、sms、settings、css；390/1280 通过。
+- 2026-12-14 字卡库/相册/收藏/数据/浏览器改「设置」纸卡版式：编号分组、白卡、药丸开关、衬线标题；core 加 H.hero；改五个面板 js/css；390/1440 截图自测通过。
+- 2026-12-14 桌面控制中心：顶栏横条/下滑开八格（音效·铃声·保活·通知·MiniMax·美化·锁屏·诊断），功能页用设置纸卡；铃声接通即停、新消息桌面横幅；TA 锁屏改衬线大时钟。改 index、home/control+css、calls、phone/ui+shell；390/1440 通过。
+- 2026-12-14 自动更换摘要不再截断：去掉 40% 宽度上限，窄屏折行且不拆「头像 + 昵称」；改 settings.css/js、index 版本号；320/360/390 通过。
+- 2026-12-14 撤掉短信贴纸；＋改聊天页表情包浮层（内置+字卡库），点一下直接发；旧 emoji 贴纸按普通消息显示。改 sms.js/css、index，删 sms-stickers.js/assets；390 通过。
+- 2026-12-14 设置页分组标题去掉吸顶灰带（原 sticky + 半透明灰底，一滚就盖住卡片）；改 settings.css、index 版本号；390 滚动/页签跳转自测通过。
+- 2026-12-14 聊天美化补底色浓度、气泡内边距、时间/回执颜色；预览与真实聊天同步且刷新保留。改 views/chat、chat/settings.js/css；自测通过。
+- 2026-12-14 面板返回键改实心纸白+细描边+微投影（原半透明暖灰铺在白顶栏上像灰渍）；改 panel.css、index 版本号；390/1440 及数据/相册/通话/短信/相机自测通过。
+- 2026-12-14 聊天美化补 mochi 式实时预览：迷你聊天页跟着壁纸/栏位/气泡变；字号滑杆、聊天字体、字体 CSS、气泡 CSS 即时套用。改 views/chat、chat/settings.js/css；刷新自测通过。
+- 2026-12-14 情侣卡 @ 改读动态昵称（x.ui.v1.name，默认 yanio），点昵称就地改名，动态主页同步；改 widgets.js/css、moments.js、index；390 通过。
+- 2026-12-14 聊天设置「默认 · 回音纸面」改叫「默认 · 素白」，移除壁纸文案同步；改 views/chat、chat/settings.js；截图验过。
+- 2026-12-14 情侣卡无头像时不显示人像：头像容器的 empty 类撞上面板 .empty 的 46px 内边距被撑高裁剪；改 wall-empty；改 widgets.js、index；390 通过。
+- 2026-12-14 天气卡去掉地名/状态圆点，天气水印移入卡内保持原灰度，纪念日右上改年份，统一白底色；城市仍在搜索/定位面板；改 index、widgets.*；390 自测通过。
+- 2026-12-14 短信贴纸：来源改字卡库 emoji；新增自建分组/透明底上传（新 sms-stickers.js + `yanio.stickers.v1`），我和联系人共用；贴到气泡后装进独立小气泡外框。改 sms.js/css、index；390 自测通过。
+- 2026-12-14 查手机重做：只留聊天/短信/动态（对面视角）、通话时长、搜索记录、相册、相机、随机天气、TA 收藏；相机照只存 TA 相册，分享后在聊天长按存我的相册。改 views/phone、phone/*、chat/actions、home/core、art；390/1440 通过。
+- 2026-12-14 形象补自动轮换：我/TA 概率+最短/最长分钟，到点从头像/昵称库换；昵称库自动收集；聊天设置改合并写防丢；改 settings、chat/settings、css；390/1440 通过。
+- 2026-12-14 设置新增「形象」：头像和昵称库，改我/联系人头像昵称与通讯录昵称，上传自动收进库；改 home/settings+css、contacts、moments、chat/settings；390/1440 通过。
+- 2026-12-14 顶栏时钟接上 home-time；情侣卡去标签/引号；天气接 Open-Meteo 实时（城市搜索/定位、湿度风速、水印），纪念日加里程碑进度；改 index、clock、widgets.*；390/640/1440 通过。
+- 2026-12-14 桌面 Dock 去文字只留图标（补 aria-label）；顶栏改回音式：左小灰字标、右时刻+信号条+电池；改 index、dock/shell/shell-light.css；390/1440 通过。
+- 2026-12-14 聊天设置按桌面设置重做（纸面/白卡/衬线分组/药片开关）；功能页加已读·已送达回执开关。改 views/chat、chat/settings.js/css、core.js；自测通过。
+- 2026-12-14 桌面装修按 mochi 做：长按桌面出顶部工具条，点图标换图、点卡片设背景；壁纸（上传/相册/6 预设）、组件背景、12 应用图标、玻璃与文字透明度颜色。新增 home/decor.js+css，改 index、widgets、data；390/1440 通过。
+- 2026-12-14 桌面「动态」图标改黑X 的 X 形单线（与同行同 1.6 描边；实心版太粗已换）；仅改 index.html；390 截图自测通过。
+- 2026-12-14 短信贴纸改图片贴纸（assets/stickers 手绘 8 张）；拖到气泡贴右上角外面不盖文字，点开拷贝/移除。改 sms.js/css；390 自测通过。
+- 2026-12-14 收藏只留我收藏的，去掉 TA 页签；TA 收藏改去查手机→聊天→TA 收藏看，面板加跳转按钮。改 home/favorites.js+css、index.html。390/1280 自测通过。
+- 2026-12-14 桌面去时钟；顶部情侣留言卡（双头像·@动态昵称·TA 每日留言）下接天气、纪念日方块，再排应用；新 home/widgets.js+css，改 index、clock、core、data；390/1440 自测通过。
+- 2026-12-14 录像入口改到快门上方「拍照/录像」切换，录制时取景框红框+REC 计时，状态提示开始/停止；改 home/camera+camera.css；390 录像入相册自测通过。
+- 2026-12-14 跨页转发保留原生内容：图片/GIF/表情包/语音/网页卡按原类型转，聊天/短信/私信都能原生渲染；改 relay、chat/actions、sms、moments 及两份 css；长按/监视转发自测通过。
+- 2026-12-14 相机补全：多贴纸同屏与手势（缩放/旋转/翻转/透明/置顶）、连拍、定时取消、滤镜、发动态、水印位置/颜色、10s 录像、快捷键；相册支持视频与滤镜/裁切另存。改 home/camera,album,moments+css；390/1440 通过。
+- 2026-12-14 动态：回复写进评论（可回某条），TA 回我评论并出通知；改 moments/social/settings、moments-config、moments.css；390 自测通过。
+- 2026-12-14 聊天语音真录（按住存 IndexedDB 可回放，无麦转模拟）；表情按钮开半屏表情浮层（新 stickers.*）；通话加按住/点按切换并把消息存入记录、挂断可回看。改 chat/core、views/chat、home/calls+css；390/1440 通过。
+- 2026-12-14 一起看：原生全屏铺满（失败回退 body）、控件独立顶栏/行不再压 B 站 UI、自动播放、沙箱防跳转、重播、竖屏可切；改 home/browser.*；390/1440 通过。
+- 2026-12-14 移除动态私信 Requests / 陌生账号：加清理迁移，删 xreq-* 会话、请求与未读记录；保留搜索/图片/GIF/已读；改 moments.js+css；自测通过。
+- 2026-12-13 短信按开源 iMessage 气泡/尾巴 CSS 重做；贴纸面板改原生结构（顶部贴纸包+网格，去标题/搜索）。改 sms.js、sms.css；390 拖贴/菜单自测通过。
+- 2026-12-13 相机合照改贴纸库：一次传多张、点选/删除/持久化（旧单贴纸自动迁移），新增「我自己放」与按联系人名「问 TA 一起拍」。改 home/camera、camera.css；390 批量/切换/删除/刷新自测通过。
+- 2026-12-13 跨线：TA 手机聊天里网址也出可点链接卡，点开走手机自己的浏览器；改 phone/apps/chat、ui（go 带 ctx）、app-chat.css、views/phone 引 shared/linkcard；390 自测通过。
+- 2026-12-13 跨线：TA 不再发自生成占位风景图；仅字卡库「图片」有真图才发，空库回落文字。改 src/chat/core.js（删 scenePhoto、加 pickImageCard）；1280 实测通过。
+- 2026-12-13 浏览器加「一起看」：B 站官方播放器 + 联系人弹幕 + 边看边聊，消息落聊天记录；改 home/browser.*；390/1440 通过。
+- 2026-12-13 私信补图片/GIF 真发送（mref/动画 SVG）、已读回执、列表搜索、Requests（接受/删除）；改 moments,sms+css；自测通过。
+- 2026-12-13 字卡库分类可折叠：点分组标题收起/展开（带箭头）；自行添加按 group 分组筛选，超大分类每页 80 张+显示更多。改 home/cards.js+css；浏览器自测通过。
+- 2026-12-13 跨线：聊天/短信/私信自动把文字里的网址渲染成可点链接卡，点开走站内浏览器；新增 shared/linkcard.js，改 chat/core、sms、moments、browser、index 及三处 css；390 自测通过。
+- 2026-12-13 换标签页图标：index.html 与 views/chat 的内联深色 y 改为 assets/icons/yanio-favicon.svg + apple-touch；改两处入口 HTML，HTTP 200 验过。
+- 2026-12-13 浏览器加 B 站：BV/av/链接直接开官方播放器卡（标题/UP/播放/封面），b站+关键词走 B 站搜索页；分享正式标题与原链接。改 home/browser.*；390/1440 通过。
+- 2026-12-13 短信/私信回话取卡：自行添加七类全进随机池，不按关键词；图片/表情包带图发图片，其余发文字；无卡才抽内置 reply。改 contacts,sms；浏览器验过图片气泡/刷新。
+- 2026-12-13 字卡库「自行添加」新增「清空全部」：一次清聊天字卡+聊天状态+心情，带确认弹层；预设与图片素材库不动。改 src/home/cards.js；浏览器自测通过。
+- 2026-12-13 动态私信按原生黑X补：会话头头像/蓝V/@handle、全圆角气泡、输入栏图片/GIF/表情；改 moments.js+css；自测通过。
+- 2026-12-13 三页消息互转：聊天/短信/私信长按转发，监视概率+主动消息设置进桌面设置；新增 relay.js，改 contacts,sms,moments,settings,chat/actions、index；自测通过。
+- 2026-12-13 品牌：白主题应用图标，图标内直接排英文 yanio（纸白+墨色，Georgia Bold 转 path），含方图/纯白与 16–1024 PNG、总览图；新增 assets/icons/。
+- 2026-12-13 动态社交：联系人发圈/点赞/评论按言字卡朋友圈设置口径（新 shared/moments-config.js，桌面设置新增「动态」页签）；改 home/social,moments,settings+css、data、index、FILEMAP；390/1440 通过。
+- 2026-12-13 联系人打通：聊天资料自动开进短信/动态私信，私信可回话+打字气泡，闲置主动发+手动戳；改 contacts,sms,moments+css；自测通过。
+- 2026-12-13 跨线：通话/短信改 iOS：页签、大标题、拨号键盘、iMessage 气泡/尾巴/已送达/贴纸抽屉（可拖到消息贴住）/状态栏。改 calls+sms js/css、panel.css、index.html、clock.js；390/1440 通过。
+- 2026-12-13 跨线：字卡库表情包/图片补本地上传（压缩存 IndexedDB，缩略图与聊天 mref 即时显示）。改 home/cards、chat/core、home/cards.css；390 上传/发送/刷新自测通过。
+- 2026-12-13 桌面顶栏：字标 14/600、Wi‑Fi 补圆点、电池改 SVG 26×12、数字 10px 等宽，左右 22px 与间距对齐。改 index.html、shell.css、shell-light.css；390/1440 通过。
+- 2026-12-13 聊天设置加我和联系人头像：上传/恢复默认，压缩成小图存 style.v1，顶栏与消息头像同步；改 chat/settings.js、views/chat/index.html、css/chat/settings.css；390/1440 通过。
+- 2026-12-13 聊天：读最新即前面全已读，静默提示收掉；联系人收藏改 30 秒~5 分钟延迟，偶尔翻旧消息补星。改 chat/core.js、favorites.js+css；390 实测通过。
+- 2026-12-13 聊天：拍一拍系统话去粉色改中性胶囊；撤回时把心率从被撤回消息搬到系统话右侧，不再跟着消失。改 chat/core.js、messages.css、settings.css；390 自测通过。
+- 2026-12-13 相机：图改存 IndexedDB（迁移、删图回收），拍后选分类、设置持久化；新增变焦/曝光/AE-AF 锁定/镜像/水印/场景；合照接主字卡。改 home/camera,album,moments,core、camera.css、shared/store(加 media.remove)；390/1440 通过。
+- 2026-12-13 聊天：「回到最新」圆钮由深色玻璃改白玻璃+深灰箭头，和默认页统一；改 css/chat/messages.css；390 截图自测通过。
+- 2026-12-13 聊天：长按菜单与撤回详情改成贴着消息上方的小气泡（不再整页弹出），撤回系统话去虚线/黄框，× 去焦点黄圈。改 chat/actions.js+css、core.js、messages.css；390/1440 通过。
+- 2026-12-13 跨线：相机照片/网页卡改为按 at 从存储统一渲染，清空过也不再隐藏；缺地址图片保留占位；手机聊天补 kind:image。改 chat/core+favorites、phone/apps/chat、home/favorites；清空/刷新/相机/分享自测通过。
+- 2026-12-13 动态补成完整黑X：底栏主页/搜索/通知/私信/我+设置+发帖弹层，明暗双主题记住偏好；改 home/moments.js+css、core.js；逐页自测通过。
+- 2026-12-13 聊天：长按/右键消息出菜单（引用/收藏/多选/删除），多选可批量收藏删除；引用条随下条发出。改 chat/actions.js+actions.css、core.js、favorites.js+css、views/chat/index.html；390/1440 通过。
+- 2026-12-13 浏览器回到站内搜索：直接嵌手机版神马结果，不走代理/不跳转，保留发给 TA；撤掉 serve.py。改 home/browser.*、AGENTS/README/FILEMAP；自测通过。
+- 2026-12-13 相册删默认雪景（老数据迁移）；新增分类/链接批量导入，照片可改分类或删除；字卡库图片/相册分类与手机素材也支持链接导入。改 home/core,album,cards、materials、phone/data,manage,apps/album,shared、chat/core 及相关 css；390/1440 通过。
+- 2026-12-13 查手机桌面按主页重做：yanio 字标+大时钟+两行四列+Dock，去小组件与分页，12 应用全保留；改 phone/ui.js、shell.css、shell-tail.css、boot.js；390/1440 自测通过。
+- 2026-12-13 跨线：三视图滚动条全局隐藏（仍可滚、不再露灰条）。改 home/tokens.css、panel.css、chat/{base,settings,messages}.css、phone/base.css；自测通过。
+- 2026-12-13 聊天记录持久化：chat 视图读写 yanio.chat.v1（进页按存储渲染，发/收都落库，含字卡/语音/图片）；favorites 改合并写、phone/chat-data 先读再写。改 chat/core.js、chat/favorites.js、phone/chat-data.js；刷新/清空/恢复自测通过。
+- 2026-12-13 聊天顶栏：去掉遮罩层，改让 .chat 从顶栏下沿（60px+safe）开始，消息滚动即被裁掉；头像恢复原白玻璃。改 css/chat/messages.css；390/1440 通过。
+- 2026-12-13 跨线：联系人回话改读字卡库「自行添加→聊天」主字卡（颜文字/emoji/表情包/拍一拍同源）；发消息即出正在输入。改 chat/core.js、views/chat/index.html 补 shared、FILEMAP；自测通过。
+- 2026-12-13 跨线：浏览器改神马手机搜索+固定手机宽度，新增「发给 TA」网页卡（落聊天 kind:card+url）。改 home/browser.*、chat/core.js+messages.css、index.html（掀开回底）；390/1440 通过。
+- 2026-12-13 聊天：已读不回不再出现「正在输入」动画，回执转未读后直接落静默提示。改 src/chat/core.js；自测通过。
+- 2026-12-13 动态页改黑X深色时间线：深色顶栏/推荐关注分栏/发帖器/帖子卡与转赞评藏；改 home/moments.js+css、core.js；390 帧自测通过。
+- 2026-12-13 查收藏链路：TA 收藏我发的消息正常（聊天★、桌面 TA 收藏、手机 TA 收藏、刷新后均在）；补 chat 视图漏引 config.js（Y 未初始化控制台报错）。改 views/chat/index.html；自测 0 报错。
+- 2026-12-13 相机：新增 3:4/1:1/4:3/16:9 比例与可见取景框；新增和 TA 合照（上传贴纸、申请入镜、拖动/缩放、合成保存发送）；新键 yanio.camera.v1；自测通过。
+- 2026-12-13 通话/短信视觉重做：通话空状态/通讯录卡/最近分组/圆形拨号键；短信墨绿发出+暖白收到+细线时间。改 calls,sms+css；390/1440 通过。
+- 2026-12-13 联系人号码固定 520；删桌面通话预设记录（k1-k4 迁移清理、SEED.calls 置空）。改 home/contacts,calls,sms,core；390/1440 通过。
+- 2026-12-13 聊天：已读不回时我的回执显示「未读」；撤回系统话可点开看原文弹层。改 chat/core.js、messages.css；自测通过。
+- 2026-12-13 短信按真短信重做：去头像、顶栏联系人名+8位号码、左右分组气泡/居中时间/蓝色发出。改 home/contacts,sms + sms.css；390/1440 通过。
+- 2026-12-13 相机重做：src/home/camera.js+camera.css，实时/模拟取景、导入图片、前后切换、闪光/定时/网格、预览保存/发送/备注；390/1440 自测通过。
+- 2026-12-13 主线跨线：chat/core+favorites 挂载并保留 cam-* 照片（清空同时删除）；phone/chat-data 仅照片时补示例对话；发送/刷新/清空自测通过。
+- 2026-12-13 聊天美化改 mochi 式分页（美化/功能/数据）；壁纸透明不压黑、小图原图直存，补铺满/位置/缩放/栏位透明度；顶栏白雾改半透明栏。文件 views/chat/index.html、chat/settings.js、css/chat/{settings,shell,topbar,composer}.css；390/1440 自测通过。
+- 2026-12-13 设置页：去掉个人资料块，面板改桌面默认白；回复设置改卡片旋钮板；聊天引用块去掉竖线。文件 home/settings.*、panel.css、chat/messages.css；自测通过。
+- 2026-12-13 通话/短信重做：通讯录仅联系人+拨号；语音/视频通话（按住说话、双方表情、主字卡回话）；短信单线按聊天节奏回复。改 home/contacts,calls,sms+css、index.html；390/1440 通过。
+- 2026-12-13 主线：桌面设置新增回复设置（参考序字卡九项）；聊天接入节奏/已读不回/拼句/拍一拍/整条媒体/颜文字/引用/撤回；图片单张无气泡。文件 shared/reply.js、home/settings.*、chat/core.js、messages/topbar.css；逐项自测通过。
+- 2026-12-13 修聊天打开闪屏：iframe load 后再显示；聊天改浅色底、去掉整屏淡入。改 index.html、chat/shell.css、home/views.css；390/1280 自测通过。
+- 2026-12-13 主线：桌面「数据」补查看存储/完整备份导入导出/清空所有数据；shared store 加 v2 备份、wipeAll、media.stats；phone/manage 文案同步；自测通过。
+- 2026-12-13 收藏：聊天只显示单个联系人星标；桌面收藏默认 TA；手机文案同步（chat/favorites、home/favorites、phone/apps/chat）。
+- 2026-12-13 主线：拆分桌面/聊天/手机为三视图 + 一功能一文件；手机 12 应用独立；无构建；本地验证通过。

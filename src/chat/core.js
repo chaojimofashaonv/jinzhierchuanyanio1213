@@ -1,0 +1,1805 @@
+(function(){
+  "use strict";
+
+  const chat = document.getElementById('chat');
+  const typing = document.getElementById('typing');
+  const status = document.getElementById('status');
+  let statusText = status.querySelector('span');
+  const form = document.getElementById('composer');
+  const input = document.getElementById('input');
+  const jump = document.getElementById('jump');
+  const POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- 背景：细雪 ---------- */
+  const snow = document.getElementById('snow');
+  if(!reduced){
+    for(let i = 0; i < 24; i++){
+      const flake = document.createElement('i');
+      const size = (Math.random() * 1.7 + 0.9).toFixed(1);
+      flake.style.left = (Math.random() * 100).toFixed(2) + '%';
+      flake.style.width = size + 'px';
+      flake.style.height = size + 'px';
+      flake.style.opacity = (Math.random() * .4 + .18).toFixed(2);
+      flake.style.animationDuration = (Math.random() * 16 + 14).toFixed(1) + 's';
+      flake.style.animationDelay = (-Math.random() * 30).toFixed(1) + 's';
+      snow.appendChild(flake);
+    }
+  }
+
+  /* ---------- 背景：轻微视差 ---------- */
+  if(!reduced && window.matchMedia('(hover:hover)').matches){
+    const layers = Array.from(document.querySelectorAll('[data-depth]'));
+    let raf = null, px = 0, py = 0;
+    window.addEventListener('pointermove', function(e){
+      px = (e.clientX / window.innerWidth - .5) * 2;
+      py = (e.clientY / window.innerHeight - .5) * 2;
+      if(raf) return;
+      raf = requestAnimationFrame(function(){
+        layers.forEach(function(el){
+          const d = Number(el.dataset.depth) || 0;
+          el.style.translate = (px * d).toFixed(2) + 'px ' + (py * d).toFixed(2) + 'px';
+        });
+        raf = null;
+      });
+    }, {passive:true});
+  }
+
+  /* ---------- 语音波形 ---------- */
+  const heights = [38,62,88,52,74,100,58,34,80,94,56,30,68,86,46,28,62,84,50,26,42,20];
+  function fillWave(wave){
+    heights.forEach(function(h, i){
+      const bar = document.createElement('i');
+      bar.style.height = (4 + h * 0.17).toFixed(1) + 'px';
+      bar.style.setProperty('--i', i);
+      wave.appendChild(bar);
+    });
+  }
+  document.querySelectorAll('.wave').forEach(fillWave);
+
+  /* ---------- 工具 ---------- */
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function clock(ts){
+    const d = ts ? new Date(ts) : new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function scrollBottom(smooth){
+    chat.scrollTo({top: chat.scrollHeight, behavior: (smooth && !reduced) ? 'smooth' : 'auto'});
+  }
+
+  function setStatus(text, isTyping){
+    if(isTyping){
+      status.classList.add('typing');
+      status.innerHTML = '<i class="st-dot"></i><span></span>';
+      statusText = status.querySelector('span');
+      statusText.textContent = text;
+      return;
+    }
+    status.classList.remove('typing');
+    if(window.YanioStatus && window.YanioStatus.render){
+      window.YanioStatus.render();
+    }else{
+      status.innerHTML = '<i class="st-dot tone-online"></i><span>在线</span>';
+      statusText = status.querySelector('span');
+    }
+  }
+
+  function nearBottom(){
+    return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 130;
+  }
+
+
+  /* ---------- 心率 ----------
+     只出现在联系人发来的消息里（左侧 .msg.left），与昵称无关。显示节奏不做固定间隔，而是两层随机：
+     1. 每次出现后，随机隐藏 12–78 秒（偏向短隐藏，偶尔安静一段）；
+     2. 隐藏结束后，每条消息再临时抽一次 12%–60% 的显示概率。
+     所以有时两条连着出现，有时连续几条都没有。 */
+  const HR_RANGES = [
+    [60, 75, .15, '平静、放松'],
+    [76, 90, .25, '日常陪伴、轻微心动'],
+    [91, 105, .25, '害羞、紧张、心动'],
+    [106, 120, .20, '明显激动、亲密互动'],
+    [121, 135, .09, '强烈心动、情绪兴奋'],
+    [136, 150, .05, '非常激动、强烈情绪波动'],
+    [151, 160, .01, '短暂的高峰状态']
+  ];
+  const HR_HIDE_MIN = 12 * 1000;
+  const HR_HIDE_MAX = 78 * 1000;
+  const HR_REVEAL_MIN = .12;
+  const HR_REVEAL_SPAN = .48;
+  let hrNextAt = 0;
+
+  function drawHr(){
+    let r = Math.random();
+    for(let i = 0; i < HR_RANGES.length; i++){
+      const row = HR_RANGES[i];
+      if(r < row[2]) return { bpm: row[0] + Math.floor(Math.random() * (row[1] - row[0] + 1)), status: row[3] };
+      r -= row[2];
+    }
+    return { bpm: 68, status: '平静、放松' };
+  }
+
+  function hrNode(hr){
+    const el = document.createElement('span');
+    el.className = 'hr';
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', '心率 ' + hr.bpm + ' BPM，' + hr.status);
+    el.title = hr.bpm + ' BPM · ' + hr.status;
+    el.style.setProperty('--beat', (60 / hr.bpm).toFixed(2) + 's');
+    el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3c-4.8-2.9-8-5.6-9.1-8.4A4.8 4.8 0 0 1 12 6.9a4.8 4.8 0 0 1 9.1 5c-1.1 2.8-4.3 5.5-9.1 8.4Z"/></svg><b>' + hr.bpm + '</b>';
+    return el;
+  }
+
+  function attachHr(article, at, force){
+    if(!article || article.querySelector('.hr')) return;
+    if(!force){
+      if(at < hrNextAt) return;
+      // 每条消息现抽一次显示概率，不做固定值
+      if(Math.random() > HR_REVEAL_MIN + Math.random() * HR_REVEAL_SPAN) return;
+    }
+    const meta = article.querySelector('.meta');
+    const time = meta && meta.firstElementChild;
+    if(!time) return;
+    const sep = time.nextElementSibling;
+    const heart = hrNode(drawHr());
+    if(sep && sep.classList.contains('sep')){
+      sep.after(heart, sep.cloneNode(true));
+    }else{
+      const s1 = document.createElement('span'); s1.className = 'sep'; s1.textContent = '·';
+      time.after(s1, heart, s1.cloneNode(true));
+    }
+    // 出现后进入暂隐，隐藏时长本身也随机
+    hrNextAt = at + HR_HIDE_MIN + Math.pow(Math.random(), 1.5) * (HR_HIDE_MAX - HR_HIDE_MIN);
+  }
+
+  function staticTime(article, hhmm){
+    const parts = hhmm.split(':');
+    const d = new Date();
+    d.setHours(Number(parts[0]), Number(parts[1]), Number(parts[2] || 0), 0);
+    let node = article.previousElementSibling;
+    while(node && !node.classList.contains('date-chip')) node = node.previousElementSibling;
+    const label = node ? node.textContent : '';
+    if(label.indexOf('昨天') >= 0) d.setDate(d.getDate() - 1);
+    else if(label.indexOf('前天') >= 0) d.setDate(d.getDate() - 2);
+    return d.getTime();
+  }
+
+  function decorateHearts(){
+    // 心率属于联系人，只落在联系人发来的消息上（左侧），不按昵称判断
+    const list = Array.from(chat.querySelectorAll('article.msg.left')).filter(function(el){ return el.id !== 'typing'; });
+    list.forEach(function(article, i){
+      const time = article.querySelector('.meta > span');
+      if(!time) return;
+      // 最新一条固定带上当前心率，保证打开页面就能看到；其余按间隔与概率出现
+      attachHr(article, staticTime(article, time.textContent), i === list.length - 1);
+    });
+  }
+  decorateHearts();
+
+  /* ---------- 语音播放 ----------
+     真实录下来的语音带 audio（mref / dataURL），点播放按原声走；
+     TA 发的语音和旧记录没有音频，就用波形动画模拟同样时长。 */
+  let voiceAudio = null;
+  let voiceSimTimer = null;
+  let voicePlaySeq = 0;
+
+  function resetVoiceUi(){
+    Array.prototype.forEach.call(chat.querySelectorAll('.bubble.voice.playing'), function(v){
+      v.classList.remove('playing');
+      const p = v.querySelector('.play');
+      if(p){
+        p.setAttribute('aria-pressed', 'false');
+        p.setAttribute('aria-label', '播放语音');
+      }
+    });
+  }
+  function stopVoicePlay(){
+    voicePlaySeq++;
+    if(voiceAudio){
+      try { voiceAudio.pause(); } catch(e) {}
+      voiceAudio = null;
+    }
+    if(voiceSimTimer){ clearTimeout(voiceSimTimer); voiceSimTimer = null; }
+    resetVoiceUi();
+  }
+  function simVoicePlay(dur){
+    voiceSimTimer = setTimeout(function(){
+      voiceSimTimer = null;
+      resetVoiceUi();
+    }, Math.min(20, Math.max(1, Number(dur) || 4)) * 1000);
+  }
+  async function playVoice(voice, play){
+    if(!voice || !play) return;
+    const wasPlaying = voice.classList.contains('playing');
+    stopVoicePlay();
+    if(wasPlaying) return;
+    const seq = voicePlaySeq;
+    voice.classList.add('playing');
+    play.setAttribute('aria-pressed', 'true');
+    play.setAttribute('aria-label', '暂停语音');
+    const dur = Number(voice.dataset.dur) || 4;
+    const ref = voice.dataset.audio || '';
+    if(ref){
+      const src = await camSrc({ src: ref });
+      if(seq !== voicePlaySeq || !voice.classList.contains('playing')) return;
+      if(src){
+        try {
+          voiceAudio = new Audio(src);
+          voiceAudio.onended = stopVoicePlay;
+          voiceAudio.onerror = function(){ stopVoicePlay(); simVoicePlay(dur); };
+          const pr = voiceAudio.play();
+          if(pr && pr.catch) pr.catch(function(){
+            if(seq !== voicePlaySeq) return;
+            voiceAudio = null;
+            simVoicePlay(dur);
+          });
+          return;
+        } catch(e) {
+          voiceAudio = null;
+        }
+      }
+    }
+    simVoicePlay(dur);
+  }
+
+  document.addEventListener('click', function(e){
+    const recall = e.target.closest('.sys-line.can-open');
+    if(recall){
+      openRecall(recall.__yanioItem, recall);
+      return;
+    }
+    const play = e.target.closest('.voice .play');
+    if(play){
+      playVoice(play.closest('.voice'), play);
+    }
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    const recall = e.target.closest('.sys-line.can-open');
+    if(!recall) return;
+    e.preventDefault();
+    openRecall(recall.__yanioItem, recall);
+  });
+
+  /* ============================================================
+     回复设置：参考序字卡的回话规则，参数从桌面「设置」读
+     ============================================================ */
+  const FALLBACK = {
+    pace: { min: 2, max: 10, bubbles: 3 },
+    name: { on: true, mode: 'fast' },
+    rn: { on: true, pct: 20, tipOn: true, tipPct: 35 },
+    multi: { on: true, pct: 38, min: 2, max: 5, rand: true, syms: ['，', '。', '！', '？', '……', '——'] },
+    poke: { on: true, pct: 10 },
+    media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8 },
+    kao: { on: true, pct: 5 },
+    quote: { on: true, pct: 30, selfPct: 15 },
+    recall: { on: true, pct: 25, refixPct: 35 }
+  };
+  function replyCfg(){
+    try {
+      if(window.Y && window.Y.reply) return window.Y.reply.load();
+    } catch(e) {}
+    return FALLBACK;
+  }
+  function roll(p){ return p > 0 && Math.random() * 100 < p; }
+  function span(a, b){
+    a = Number(a) || 0;
+    b = Number(b);
+    if(!isFinite(b) || b < a) b = a;
+    return a + Math.random() * (b - a);
+  }
+  function pickOne(list){ return list[Math.floor(Math.random() * list.length)]; }
+  function escHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  /* ---------- 字卡库：桌面「字卡库 → 自行添加字卡 → 聊天」 ----------
+     联系人优先用字卡库里的卡回话（含用户自己加的）；字卡库模块没加载时才退回内置短句。 */
+  function matId(){
+    try {
+      const d = JSON.parse(localStorage.getItem('yanio.chat.v1'));
+      return (d && d.profile && d.profile.id) || 'ta';
+    } catch(e) { return 'ta'; }
+  }
+  function dedupe(list){
+    const seen = {};
+    return list.filter(function(t){
+      const s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
+      if(!s || seen[s]) return false;
+      seen[s] = 1;
+      return true;
+    }).map(function(t){ return String(t).replace(/\s+/g, ' ').trim(); });
+  }
+  function matPool(paths){
+    const M = window.Y && window.Y.materials;
+    if(!M || !M.pool) return [];
+    let out = [];
+    try {
+      /* 桌面刚添加的字卡，聊天页（iframe 常驻）立刻能读到 */
+      if(M.invalidate) M.invalidate();
+      const id = matId();
+      (Array.isArray(paths) ? paths : [paths]).forEach(function(path){
+        M.pool(id, path).forEach(function(x){
+          const t = x && (x.text || x.title || x.name);
+          if(t) out.push(String(t));
+        });
+      });
+    } catch(e) { out = []; }
+    return dedupe(out);
+  }
+  function cardOr(paths, fallback){
+    const pool = matPool(paths);
+    return pool.length ? pickOne(pool) : fallback;
+  }
+  /* 取字卡对象：导入的图片字卡带 src 时，聊天里直接发真实图片 */
+  function pickMatItem(paths){
+    const M = window.Y && window.Y.materials;
+    if(!M || !M.pool) return null;
+    let out = [];
+    try {
+      if(M.invalidate) M.invalidate();
+      const id = matId();
+      (Array.isArray(paths) ? paths : [paths]).forEach(function(path){
+        M.pool(id, path).forEach(function(x){ if(x) out.push(x); });
+      });
+    } catch(e) { out = []; }
+    return out.length ? out[Math.floor(Math.random() * out.length)] : null;
+  }
+  /* 只取真正带图片地址的字卡：字卡库里没有图，就不发图（不再生成占位风景图） */
+  function pickImageCard(paths){
+    const M = window.Y && window.Y.materials;
+    if(!M || !M.pool) return null;
+    let out = [];
+    try {
+      if(M.invalidate) M.invalidate();
+      const id = matId();
+      (Array.isArray(paths) ? paths : [paths]).forEach(function(path){
+        M.pool(id, path).forEach(function(x){ if(x && x.src) out.push(x); });
+      });
+    } catch(e) { out = []; }
+    return out.length ? out[Math.floor(Math.random() * out.length)] : null;
+  }
+
+  /* 短句字卡池：拼句、引用、媒体都从这里取 */
+  const BANKS = {
+    idle: ['嗯，我在。', '你说。', '我听着。', '刚刚在想事情。', '慢慢说，不着急。', '在的。'],
+    warm: ['记得吃点东西。', '别熬太晚。', '出门加件衣服。', '手冷就揣兜里。', '今晚早点睡。', '照顾好自己。'],
+    snow: ['窗外又下雪了。', '风比昨天大。', '路上慢一点。', '雪落在窗台上。', '天色暗得早。', '回来暖一暖。'],
+    miss: ['我也想你。', '今天也想过你。', '你在，我就在。', '再靠近一点。', '别走太远。', '有点想见你。'],
+    food: ['吃了吗。', '别只喝咖啡。', '楼下那家还开着。', '给你留了热的。', '记得吃饱。', '去吃点东西。'],
+    work: ['先把手头的事做完。', '累了就歇一会儿。', '别跟自己较劲。', '我等你。', '下班再说。', '不差这一会儿。'],
+    mood: ['不开心就说出来。', '我在听。', '不用一个人扛。', '先深呼吸。', '会好一点的。', '我陪着你。'],
+    night: ['晚安。', '早点睡。', '梦里见。', '灯我给你留着。', '明天再说也可以。', '睡吧，我在。'],
+    photo: ['好看。', '拍得真好。', '这张像你。', '我也看到了。', '存下来了。', '再多发一张。'],
+    poetic: ['把话存进纸里。', '等它自己到。', '信还在路上。', '雪先到了。', '有些话不必说完。', '让风替你带过去。']
+  };
+  const RULES = [
+    { k: ['晚安', '睡了', '困', '睡觉', '好梦'], b: 'night' },
+    { k: ['累', '忙', '加班', '辛苦', '烦'], b: 'work' },
+    { k: ['想', '喜欢', '爱', '心动', '贴贴'], b: 'miss' },
+    { k: ['冷', '降温', '下雨', '天气', '风', '雪'], b: 'snow' },
+    { k: ['吃', '饿', '饭', '咖啡', '奶茶'], b: 'food' },
+    { k: ['照片', '图', '拍', '好看'], b: 'photo' },
+    { k: ['难受', '不开心', '生气', '难过', '哭'], b: 'mood' },
+    { k: ['谢谢', '感谢', '在吗', '在干嘛', '干嘛'], b: 'idle' }
+  ];
+  const KAOMOJI = ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)'];
+  const EMOJIS = ['🌙', '☕️', '❄️', '🐈', '🫧', '🌿', '🍂', '💭'];
+  const STICKERS = ['🐈', '🌙', '☁️', '🫧', '🍂', '☕️', '🐟', '🪿'];
+  const QUIET_LINES = ['对方未读', '消息被阻挡 · 需要静心等待', '对方还没有看到', '那头安静了下来'];
+
+  function bankFor(text){
+    const s = String(text || '');
+    for(let i = 0; i < RULES.length; i++){
+      if(RULES[i].k.some(function(k){ return s.indexOf(k) >= 0; })) return RULES[i].b;
+    }
+    return Math.random() < .35 ? 'poetic' : 'idle';
+  }
+  /* 内置短句 → 字卡库里的对应分类（自行添加的卡也挂在同一路径下） */
+  const BANK_PATHS = {
+    night: ['reply.晚安'],
+    work: ['reply.工作', 'reply.累了'],
+    miss: ['reply.想你'],
+    snow: ['reply.天气'],
+    food: ['reply.吃饭'],
+    photo: ['reply.照片'],
+    mood: ['reply.难过'],
+    idle: ['reply.疑问', 'reply.闲聊', 'reply.通用'],
+    poetic: ['reply.通用'],
+    warm: ['reply.通用']
+  };
+  function cardSource(bank){
+    /* 「字卡库 → 自行添加字卡 → 聊天」里的主字卡就是 TA 回话用的卡，有就优先用 */
+    const main = matPool(['import.主字卡']);
+    if(main.length) return main;
+    return matPool(BANK_PATHS[bank] || BANK_PATHS.idle);
+  }
+  function pickCards(bank, n){
+    const base = cardSource(bank);
+    const pool = (base.length ? base : (BANKS[bank] || BANKS.idle)).slice();
+    const out = [];
+    let bag = pool.slice();
+    while(out.length < n){
+      if(!bag.length) bag = pool.slice();
+      const i = Math.floor(Math.random() * bag.length);
+      out.push(bag.splice(i, 1)[0]);
+    }
+    return out;
+  }
+  function joinCards(parts, cfg){
+    const list = parts.filter(function(x){ return x !== '' && x != null; });
+    if(list.length <= 1) return list.join('');
+    const ends = '，。！？…—、；：';
+    let out = String(list[0]);
+    for(let i = 1; i < list.length; i++){
+      let sym = ' ';
+      if(cfg.multi.rand && cfg.multi.syms.length) sym = pickOne(cfg.multi.syms);
+      const prev = out.slice(-1);
+      if(sym !== ' ' && sym !== '\n' && ends.indexOf(prev) >= 0) sym = ' ';
+      out += sym + String(list[i]);
+    }
+    return out;
+  }
+  function chooseQuote(cfg, mine, ta){
+    if(!cfg.quote.on || !roll(cfg.quote.pct)) return null;
+    if(ta && roll(cfg.quote.selfPct)) return { from: 'ta', text: String(ta).slice(0, 60) };
+    if(mine) return { from: 'me', text: String(mine).slice(0, 60) };
+    return null;
+  }
+  function rollMedia(cfg){
+    if(!cfg.media.on) return null;
+    const m = cfg.media;
+    if(roll(m.sticker)){
+      const card = pickMatItem('import.表情包');
+      if(card && card.src) return { kind: 'image', src: String(card.src), text: card.text || '表情' };
+      return { kind: 'sticker', text: card ? card.text : pickOne(STICKERS) };
+    }
+    if(roll(m.image)){
+      const card = pickImageCard('import.图片');
+      if(card) return { kind: 'image', src: String(card.src), text: card.text || '' };
+      return null;
+    }
+    if(roll(m.voice)) return { kind: 'voice', dur: 2 + Math.floor(Math.random() * 8) };
+    if(roll(m.emoji)) return { kind: 'emoji', text: cardOr('import.emoji', pickOne(EMOJIS)) };
+    return null;
+  }
+  function composeOne(cfg, bank, quote){
+    const med = rollMedia(cfg);
+    if(med) return med;
+    const n = (cfg.multi.on && roll(cfg.multi.pct))
+      ? cfg.multi.min + Math.floor(Math.random() * Math.max(1, cfg.multi.max - cfg.multi.min + 1))
+      : 1;
+    const item = { kind: 'text', text: joinCards(pickCards(bank, n), cfg) };
+    if(quote) item.quote = quote;
+    if(cfg.kao.on && roll(cfg.kao.pct)) item.kao = cardOr('import.颜文字', pickOne(KAOMOJI));
+    return item;
+  }
+  function composeBatch(cfg, job){
+    let count = 1 + Math.floor(Math.random() * Math.max(1, cfg.pace.bubbles));
+    if(job.cap) count = Math.min(count, job.cap);
+    const bank = bankFor(job.text || lastMineText);
+    const quote = chooseQuote(cfg, lastMineQuote, lastTaQuote);
+    const out = [];
+    for(let i = 0; i < count; i++) out.push(composeOne(cfg, bank, i === 0 ? quote : null));
+    return out;
+  }
+
+  /* ---------- 队列 ---------- */
+  const queue = [];
+  let draining = false;
+  let lastMineText = '';
+  let lastTaText = '';
+  let lastMineQuote = '';
+  let lastTaQuote = '';
+  let silentRun = 0;
+  let silentCount = 0;
+  let turnSeq = 0;
+
+  function quoteName(from){
+    if(from === 'me') return '你';
+    var el = document.querySelector('.peer-name');
+    var name = el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    return name || 'TA';
+  }
+
+  function makeMine(text, at, quote){
+    const now = clock(at);
+    const article = document.createElement('article');
+    article.className = 'msg right enter';
+    article.dataset.own = 'true';
+    if(POV) article.dataset.povKeep = '1';
+    article.innerHTML =
+      (POV ? AVA_TA : AVA_ME) +
+      '<div class="body">' +
+        '<div class="bubble"></div>' +
+        '<div class="meta"><span>' + now + '</span><span class="receipt">已送达</span></div>' +
+      '</div>';
+    const bubble = article.querySelector('.bubble');
+    if(quote && quote.text){
+      const q = document.createElement('div');
+      q.className = 'msg-quote';
+      const who = document.createElement('b');
+      who.textContent = quoteName(quote.from);
+      const txt = document.createElement('span');
+      txt.textContent = quote.text;
+      q.appendChild(who);
+      q.appendChild(txt);
+      bubble.appendChild(q);
+      const body = document.createElement('span');
+      body.className = 'txt';
+      body.textContent = text;
+      bubble.appendChild(body);
+    }else{
+      bubble.textContent = text;
+    }
+    decorateLink(article, text);
+    return article;
+  }
+
+  /* 文字里有网址：补一张可点的链接卡。只做渲染，消息文字照旧存，链接仍在 text 里 */
+  function decorateLink(article, text){
+    const L = window.Y && window.Y.links;
+    if(!L || !text) return;
+    const url = L.first(text);
+    if(!url) return;
+    const body = article.querySelector('.body');
+    const meta = body && body.querySelector('.meta');
+    if(!body || !meta) return;
+    const card = L.html(url);
+    if(!card) return;
+    meta.insertAdjacentHTML('beforebegin', card);
+    /* 整条只发了网址：文字气泡收起来，只留卡片（和微信一样） */
+    if(!L.split(text).rest){
+      const b = body.querySelector('.bubble');
+      if(b && !b.querySelector('.msg-quote')) b.classList.add('bubble-link-only');
+    }
+  }
+
+  const AVA_TA = '<span class="avatar avatar-yan" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>';
+  const AVA_ME = '<span class="avatar avatar-xu" aria-hidden="true"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg></span>';
+
+  function voiceInner(dur, audio){
+    const n = Math.max(1, Math.round(Number(dur) || 4));
+    return '<div class="bubble voice" data-dur="' + n + '"' +
+        (audio ? ' data-audio="' + escHtml(audio) + '"' : '') + '>' +
+      '<button class="play" type="button" aria-label="播放语音" aria-pressed="false">' +
+        '<svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>' +
+        '<svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>' +
+      '</button>' +
+      '<span class="wave" aria-hidden="true"></span>' +
+      '<span class="dur">0:' + String(Math.min(59, n)).padStart(2, '0') + '</span>' +
+    '</div>';
+  }
+
+  function textInner(item){
+    var quote = '';
+    if(item.quote){
+      quote = '<div class="msg-quote"><b>' + escHtml(quoteName(item.quote.from)) + '</b>' +
+        '<span>' + escHtml(item.quote.text) + '</span></div>';
+    }
+    return '<div class="bubble">' + quote +
+      '<span class="txt">' + escHtml(item.text) + '</span>' +
+      (item.kao ? '<span class="kao">' + escHtml(item.kao) + '</span>' : '') +
+    '</div>';
+  }
+
+  function makeMsg(side, item){
+    const at = Number(item.at) || Date.now();
+    const now = clock(at);
+    const article = document.createElement('article');
+    article.className = 'msg ' + (side === 'me' ? 'right' : 'left') + ' enter';
+    if(side === 'me') article.dataset.own = 'true';
+    /* 图片与表情包不写进收藏数据层（那边只认文字/字卡/语音，空条目会亮成一片空白） */
+    if(item.kind === 'image' || item.kind === 'sticker') article.dataset.yfReady = '1';
+    let inner = '';
+    let pendingImg = '';
+    if(item.kind === 'image'){
+      /* 地址还没取到（IndexedDB 里的 mref）时先不写 src，避免 <img src=""> 请求当前页 */
+      const raw = String(item.src || '');
+      const pic = /^mref:/.test(raw) ? mediaSrcSync(raw) : raw;
+      if(raw && !pic && /^mref:/.test(raw)) pendingImg = raw;
+      inner = '<figure class="msg-pic"><img' + (pic ? ' src="' + escHtml(pic) + '"' : '') +
+        (item.lazy ? ' loading="lazy"' : '') + ' decoding="async" alt="图片"></figure>';
+    } else if(item.kind === 'sticker'){
+      inner = '<div class="msg-sticker" role="img" aria-label="表情">' + escHtml(item.text) + '</div>';
+    } else if(item.kind === 'emoji'){
+      inner = '<div class="bubble emoji-only">' + escHtml(item.text) + '</div>';
+    } else if(item.kind === 'voice'){
+      inner = voiceInner(item.dur, item.audio);
+    } else if(item.kind === 'card'){
+      const c = item.card || {};
+      const note = c.note ? '<div class="card-note">' + escHtml(c.note) + '</div>' : '';
+      const body =
+        '<div class="card-top"><span class="card-label">' + escHtml(c.label || '随机字卡 · 抽取') + '</span>' +
+          '<span class="card-no">' + escHtml(c.no || '') + '</span></div>' +
+        '<div class="card-quote">' + escHtml(c.quote || item.text || '').replace(/\n/g, '<br>') + '</div>' + note +
+        '<div class="card-foot"><span>' + escHtml(c.foot || '') + '</span>' +
+          '<span class="card-seal" aria-hidden="true">' + escHtml(c.seal || '言') + '</span></div>';
+      /* 浏览器分享来的网页：整张卡就是链接，点开在站内浏览器打开 */
+      if(item.url && /^https?:\/\//i.test(String(item.url))){
+        inner = '<a class="bubble card link" data-lcard="' + escHtml(item.url) + '" href="' + escHtml(item.url) + '" target="_blank" rel="noopener noreferrer">' + body + '</a>';
+      } else {
+        inner = '<div class="bubble card">' + body + '</div>';
+      }
+    } else {
+      inner = textInner(item);
+    }
+    const meta = '<div class="meta"><span>' + now + '</span>' +
+      (side === 'me' ? '<span class="receipt">已送达</span>' : '<span class="receipt">已读</span>') + '</div>';
+    article.innerHTML = (side === 'me' ? AVA_ME : AVA_TA) +
+      '<div class="body">' + inner + meta + '</div>';
+    /* 普通文字里的网址：自动补链接卡（存进记录以后再进页面也照样出） */
+    if(!item.kind || item.kind === 'text') decorateLink(article, item.text);
+    if(pendingImg){
+      camSrc({ src: pendingImg }).then(function(src){
+        if(!src) return;
+        const img = article.querySelector('.msg-pic img');
+        if(img) img.src = src;
+      });
+    }
+    if(item.kind === 'voice') fillWave(article.querySelector('.wave'));
+    if(side === 'ta') attachHr(article, Date.now());
+    return article;
+  }
+
+  function makeReply(item){
+    if(typeof item === 'string') item = { kind: 'text', text: item };
+    return makeMsg('ta', item);
+  }
+
+  function makeMineImage(src, at){
+    return makeMsg('me', { kind: 'image', src: src, at: at });
+  }
+
+  function sysEl(text, cls){
+    const el = document.createElement('div');
+    el.className = 'sys-line' + (cls ? ' ' + cls : '');
+    el.innerHTML = '<span>' + escHtml(text) + '</span>';
+    return el;
+  }
+
+  /* 回执按「读到哪儿」算：TA 读到最新一条，就等于读完了它前面的全部消息。
+     以前只翻最后一条，才会出现下面已读、上面还挂着未读的对不上。 */
+  function markPending(text){
+    const receipts = chat.querySelectorAll('.msg.right[data-own="true"] .receipt');
+    for(let i = 0; i < receipts.length; i++){
+      const r = receipts[i];
+      if(r.textContent === '已送达' || r.textContent === '未读') r.textContent = text;
+    }
+  }
+  /* 「对方未读」这类静默提示：TA 后来读到了就不成立，一并收掉 */
+  function dropQuietLines(){
+    Array.prototype.slice.call(chat.querySelectorAll('.sys-line')).forEach(function(el){
+      if(el.classList.contains('recall') || el.classList.contains('poke')) return;
+      if(QUIET_LINES.indexOf((el.textContent || '').trim()) >= 0) el.remove();
+    });
+  }
+  function markLastRead(){
+    markPending('已读');
+    dropQuietLines();
+  }
+  function markLastUnread(){ markPending('未读'); }
+
+  function showTyping(){
+    typing.classList.add('show');
+    typing.setAttribute('aria-hidden', 'false');
+    setStatus('正在输入…', true);
+    if(nearBottom()) scrollBottom(true);
+  }
+  function hideTyping(){
+    typing.classList.remove('show');
+    typing.setAttribute('aria-hidden', 'true');
+  }
+
+  function shouldSilent(cfg){
+    return !!(cfg.rn.on && silentRun === 0 && roll(cfg.rn.pct));
+  }
+
+  function deliverItem(item){
+    const stick = nearBottom();
+    const el = makeReply(item);
+    chat.insertBefore(el, typing);
+    el.__yanioItem = item;
+    /* 收到的每条都写进 yanio.chat.v1：刷新、手机端、桌面收藏读的是同一份 */
+    recordMessage('ta', item, el);
+    if(item.kind === 'text' || item.kind === 'emoji'){
+      lastTaText = item.text;
+      lastTaQuote = item.text;
+    }
+    if(stick) scrollBottom(true);
+    return el;
+  }
+
+  function maybeRecall(cfg, batch, seq){
+    if(!cfg.recall.on || !batch.length || !roll(cfg.recall.pct)) return;
+    const target = batch[batch.length - 1];
+    const again = roll(cfg.recall.refixPct);
+    setTimeout(function(){
+      if(!target.isConnected || seq !== turnSeq) return;
+      const sys = sysEl('对方撤回了一条消息', 'recall');
+      sys.__yanioItem = target.__yanioItem || null;
+      sys.classList.add('can-open');
+      sys.setAttribute('role', 'button');
+      sys.setAttribute('tabindex', '0');
+      sys.setAttribute('title', '点击查看撤回的消息');
+      sys.setAttribute('aria-label', '对方撤回了一条消息，点击查看');
+      /* 心率挂在被撤回那条消息的 meta 里：先摘出来，换完再放回系统话右侧，别跟着一起消失 */
+      const hr = target.querySelector('.hr');
+      target.parentNode.replaceChild(sys, target);
+      if(hr) sys.appendChild(hr);
+      if(!again) return;
+      setTimeout(function(){
+        if(seq !== turnSeq) return;
+        const now = replyCfg();
+        const one = composeOne(now, bankFor(lastMineText), null);
+        const stick = nearBottom();
+        const el = makeReply(one);
+        chat.insertBefore(el, typing);
+        if(one.kind === 'text' || one.kind === 'emoji'){
+          lastTaText = one.text;
+          lastTaQuote = one.text;
+        }
+        if(stick) scrollBottom(true);
+      }, 600 + Math.random() * 1200);
+    }, 1500 + Math.random() * 2000);
+  }
+
+  /* ---------- 撤回的消息：点系统话看原文 ---------- */
+  function recallBody(item){
+    if(!item) return '<p class="rc-empty">这条内容已经取不回来了。</p>';
+    if(item.kind === 'image'){
+      return '<figure class="rc-pic"><img src="' + escHtml(item.src) + '" alt="撤回的图片"></figure>';
+    }
+    if(item.kind === 'sticker'){
+      return '<div class="rc-sticker" role="img" aria-label="撤回的表情">' + escHtml(item.text) + '</div>';
+    }
+    if(item.kind === 'emoji'){
+      return '<div class="rc-emoji">' + escHtml(item.text) + '</div>';
+    }
+    if(item.kind === 'voice'){
+      return '<div class="rc-voice"><span class="rc-voice-ic">▶</span><b>语音</b><em>0:' +
+        String(item.dur || 4).padStart(2, '0') + '</em></div>';
+    }
+    var quote = '';
+    if(item.quote){
+      quote = '<div class="rc-quote"><b>' + (item.quote.from === 'me' ? '你' : 'TA') + '</b>' +
+        '<span>' + escHtml(item.quote.text) + '</span></div>';
+    }
+    return '<div class="rc-bubble">' + quote +
+      '<span class="rc-text">' + escHtml(item.text) + '</span>' +
+      (item.kao ? '<span class="kao">' + escHtml(item.kao) + '</span>' : '') +
+    '</div>';
+  }
+
+  /* 撤回的消息：贴着那行系统话上方弹出小气泡，不再铺一整页 */
+  function openRecall(item, anchor){
+    if(!item || document.querySelector('.rc-pop')) return;
+    const host = document.createElement('div');
+    host.className = 'rc-pop';
+    host.innerHTML =
+      '<div class="rc-card" role="dialog" aria-label="撤回的消息">' +
+        '<div class="rc-head"><b>撤回的消息</b>' +
+          '<button type="button" class="rc-x" data-rc-close aria-label="关闭">×</button></div>' +
+        '<div class="rc-body">' + recallBody(item) + '</div>' +
+        '<p class="rc-note">对方撤回了一条消息，你还是看到了。</p>' +
+        '<i class="rc-arrow" aria-hidden="true"></i>' +
+      '</div>';
+    document.body.appendChild(host);
+    const card = host.querySelector('.rc-card');
+    card.style.maxHeight = Math.min(window.innerHeight - 24, 380) + 'px';
+    placeRecall(host, anchor || chat);
+    requestAnimationFrame(function(){ host.classList.add('show'); });
+    const x = host.querySelector('.rc-x');
+    if(x) x.focus();
+
+    function onKey(e){
+      if(e.key === 'Escape') close();
+    }
+    function outside(e){
+      if(!e.target.closest('.rc-pop')) close();
+    }
+    function close(){
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', outside, true);
+      chat.removeEventListener('scroll', close);
+      if(host.parentNode) host.parentNode.removeChild(host);
+    }
+    host.addEventListener('click', function(e){
+      if(e.target.closest('[data-rc-close]')) close();
+    });
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', outside, true);
+    chat.addEventListener('scroll', close, { passive: true });
+  }
+  function placeRecall(host, anchor){
+    const card = host.querySelector('.rc-card');
+    const arrow = host.querySelector('.rc-arrow');
+    const r = anchor.getBoundingClientRect();
+    const w = card.offsetWidth, h = card.offsetHeight;
+    let left = r.left + r.width / 2 - w / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    let top = r.top - h - 12;
+    let below = false;
+    if(top < 8){
+      top = Math.max(8, Math.min(r.bottom + 12, window.innerHeight - h - 8));
+      below = true;
+    }
+    card.style.left = left + 'px';
+    card.style.top = top + 'px';
+    if(arrow){
+      const ax = Math.max(14, Math.min(r.left + r.width / 2 - left, w - 14));
+      arrow.style.left = ax + 'px';
+    }
+    host.classList.toggle('below', below);
+  }
+
+  async function respond(job){
+    const cfg = replyCfg();
+    const isName = job.type === 'name';
+    if(isName && !cfg.name.on) return;
+    const fast = isName && cfg.name.mode === 'fast';
+
+    let waitMs = fast ? 260 + Math.random() * 520 : span(cfg.pace.min, cfg.pace.max) * 1000;
+    const silent = !isName && !fast && shouldSilent(cfg);
+    const poke = !isName && !fast && !silent && cfg.poke.on && roll(cfg.poke.pct);
+    if(silent || poke) waitMs = Math.min(waitMs, 4200);
+    /* 先去「正在输入…」，第一条也带输入动画（已读不回不显示输入） */
+    if(!silent) showTyping();
+    await wait(Math.max(220, waitMs));
+    if(isName && !replyCfg().name.on){ hideTyping(); return; }
+
+    if(silent){
+      /* 已读不回：不出现「正在输入…」，回执转未读后直接落一行静默提示 */
+      markLastUnread();
+      await wait(760 + Math.random() * 620);
+      const line = (cfg.rn.tipOn && silentCount > 0 && roll(cfg.rn.tipPct))
+        ? pickOne(QUIET_LINES) : QUIET_LINES[0];
+      const stick = nearBottom();
+      chat.insertBefore(sysEl(line), typing);
+      if(stick) scrollBottom(true);
+      silentRun = 1;
+      silentCount++;
+      setStatus('yanio · 在线', false);
+      return;
+    }
+
+    if(poke){
+      markLastRead();
+      await typingFor(420, 420);
+      const pokeCard = cardOr('import.拍一拍', '');
+      const stickPoke = nearBottom();
+      chat.insertBefore(sysEl(pokeCard ? '对方拍了拍你 · ' + pokeCard : '对方拍了拍你', 'poke'), typing);
+      if(stickPoke) scrollBottom(true);
+      silentRun = 0;
+      setStatus('yanio · 在线', false);
+      return;
+    }
+
+    silentRun = 0;
+    markLastRead();
+
+    const items = composeBatch(cfg, { text: job.text || lastMineText, cap: fast ? 1 : 0 });
+    const batch = [];
+    for(let i = 0; i < items.length; i++){
+      if(i > 0) showTyping();
+      await wait(i === 0 ? 480 + Math.random() * 620 : 420 + Math.random() * 620);
+      hideTyping();
+      batch.push(deliverItem(items[i]));
+    }
+    setStatus('yanio · 在线', false);
+    if(!fast) maybeRecall(cfg, batch, job.seq);
+  }
+
+  async function typingFor(base, extra){
+    showTyping();
+    await wait(base + Math.random() * extra);
+    hideTyping();
+  }
+
+  function enqueue(job){
+    queue.push(job);
+    if(!draining) drainQueue();
+  }
+  async function drainQueue(){
+    draining = true;
+    while(queue.length){
+      const job = queue.shift();
+      try { await respond(job); }
+      catch(e){
+        console.warn('[yanio] reply error', e);
+        hideTyping();
+        setStatus('yanio · 在线', false);
+      }
+    }
+    draining = false;
+  }
+
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    const text = input.value.trim();
+    if(!text) return;
+    dropEmpty();
+
+    const at = Date.now();
+    /* 长按消息点「引用」后，下一条发出去的会带上引用块 */
+    const pendingQuote = (window.YanioMsgActions && window.YanioMsgActions.takeQuote)
+      ? window.YanioMsgActions.takeQuote() : null;
+    const mine = makeMine(text, at, pendingQuote);
+    chat.insertBefore(mine, typing);
+    const payload = { kind: 'text', text: text };
+    if(pendingQuote) payload.quote = pendingQuote;
+    recordMessage(POV ? 'ta' : 'me', payload, mine, at);
+    input.value = '';
+    scrollBottom(true);
+
+    if(POV){
+      setTimeout(povCaught, 1200);
+      return;
+    }
+    lastMineText = text;
+    lastMineQuote = text;
+    turnSeq++;
+    enqueue({ type: 'text', text: text, seq: turnSeq });
+  });
+
+  input.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && !e.isComposing){
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  /* ============================================================
+     发一条非输入框消息：表情包 / emoji / 颜文字 / 语音共用一条链路
+     （落库、回执、进入 TA 回复队列，和手动打字完全一样）
+     ============================================================ */
+  /* 用梦角的手机发消息：偶尔被梦角抓包，随机互动 */
+  function povCaught(){
+    if(!POV) return;
+    if(Math.random() > 0.28) return;
+    const lines = ['梦角好像看到了…', '手机被拿走了？', '锁屏亮了一下', '有人往这边看了一眼'];
+    const text = lines[Math.floor(Math.random() * lines.length)];
+    try { if(window.Y && window.Y.util) window.Y.util.toast(text); } catch(e) {}
+    try {
+      const line = sysEl('梦角好像发现了你在用他的手机', 'pov-caught');
+      if(line) chat.insertBefore(line, typing);
+    } catch(e) {}
+    try { window.parent.postMessage({ type: 'yanio:phone-caught', text: '有人用你的手机发了消息' }, '*'); } catch(e) {}
+    scrollBottom(false);
+  }
+
+  function makePovSent(item){
+    const el = makeMsg('me', item);
+    const av = el.querySelector('.avatar');
+    if(av){ av.classList.remove('avatar-xu'); av.classList.add('avatar-yan'); }
+    el.dataset.povKeep = '1';
+    return el;
+  }
+
+  function sendCustom(payload){
+    if(!payload || !payload.kind) return;
+    dropEmpty();
+    const at = Date.now();
+    const item = Object.assign({ at: at }, payload);
+    const el = POV ? makePovSent(item) : makeMsg('me', item);
+    chat.insertBefore(el, typing);
+    recordMessage(POV ? 'ta' : 'me', item, el, at);
+    scrollBottom(true);
+    if(POV){
+      setTimeout(povCaught, 1200);
+      return;
+    }
+    turnSeq++;
+    const label = payload.kind === 'text' ? String(payload.text || '')
+      : payload.kind === 'emoji' ? '表情'
+      : payload.kind === 'sticker' ? '表情包'
+      : payload.kind === 'voice' ? '语音' : '图片';
+    lastMineText = label;
+    lastMineQuote = payload.kind === 'text' ? label : '';
+    enqueue({ type: payload.kind, text: label, seq: turnSeq });
+  }
+  function sendVoice(sec, audio){
+    const payload = { kind: 'voice', dur: Math.max(1, Math.round(Number(sec) || 1)), text: '语音' };
+    if(audio) payload.audio = audio;
+    sendCustom(payload);
+  }
+
+  /* 表情包页面 / 聊天设置等外部模块通过它发消息 */
+  window.YanioChat = {
+    sendSticker: function(card){
+      if(!card) return;
+      const src = String(card.src || '').trim();
+      const text = String(card.text || '').trim() || '表情包';
+      if(src) sendCustom({ kind: 'image', src: src, text: text });
+      else sendCustom({ kind: 'sticker', text: text });
+    },
+    sendEmoji: function(text){
+      text = String(text || '').trim();
+      if(text) sendCustom({ kind: 'emoji', text: text });
+    },
+    sendText: function(text){
+      text = String(text || '').trim();
+      if(text) sendCustom({ kind: 'text', text: text });
+    },
+    sendImageUrl: function(src, text){
+      src = String(src || '').trim();
+      if(src) sendCustom({ kind: 'image', src: src, text: String(text || '图片') });
+    },
+    sendVoice: sendVoice,
+    inVoiceMode: function(){ return form.classList.contains('voice-on'); },
+    exitVoiceMode: function(){ setVoiceMode(false); }
+  };
+
+  /* ============================================================
+     语音输入：按住真实录音（MediaRecorder）
+     · 录音存进 IndexedDB（mref），消息里带 audio，刷新后还能播放
+     · 没有麦克风 / 被拒绝时自动退回「模拟语音」，时长按按住时间算
+     ============================================================ */
+  const voiceBtn = document.getElementById('voiceBtn');
+  const voiceHold = document.getElementById('voiceHold');
+  const MIC_ICON = voiceBtn ? voiceBtn.innerHTML : '';
+  const KEYBOARD_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2.8" y="6" width="18.4" height="12" rx="3.2"/><path d="M6.6 9.8h.01M10.2 9.8h.01M13.8 9.8h.01M17.4 9.8h.01M6.6 13.2h.01M10.2 13.2h.01M13.8 13.2h.01M17.4 13.2h.01M8.4 16h7.2"/></svg>';
+  const MAX_REC_SECONDS = 30;
+  const mic = { stream: null, denied: false, pending: null };
+  let recording = null;
+  let recHud = null;
+
+  function blobToDataURL(blob){
+    return new Promise(function(resolve){
+      if(!blob) return resolve('');
+      const r = new FileReader();
+      r.onload = function(){ resolve(String(r.result || '')); };
+      r.onerror = function(){ resolve(''); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function pickAudioMime(){
+    if(typeof window.MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+    const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    for(let i = 0; i < list.length; i++){
+      try { if(MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch(e) {}
+    }
+    return '';
+  }
+  function ensureMic(){
+    if(mic.stream) return Promise.resolve(true);
+    if(mic.pending) return mic.pending;
+    if(mic.denied) return Promise.resolve(false);
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder === 'undefined'){
+      mic.denied = true;
+      return Promise.resolve(false);
+    }
+    mic.pending = navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+      mic.stream = stream;
+      mic.pending = null;
+      return true;
+    }).catch(function(){
+      mic.denied = true;
+      mic.pending = null;
+      return false;
+    });
+    return mic.pending;
+  }
+  function recHudEl(){
+    if(recHud) return recHud;
+    recHud = document.createElement('div');
+    recHud.className = 'rec-hud';
+    recHud.hidden = true;
+    recHud.innerHTML =
+      '<div class="rec-card" role="status" aria-live="polite">' +
+        '<div class="rec-bars" aria-hidden="true">' + Array(13).join('<i></i>') + '</div>' +
+        '<b class="rec-time">0:00</b>' +
+        '<span class="rec-hint">松开发送 · 上滑取消</span>' +
+      '</div>';
+    (document.getElementById('app') || document.body).appendChild(recHud);
+    return recHud;
+  }
+  function showRecHud(){
+    const h = recHudEl();
+    h.hidden = false;
+    h.classList.remove('cancel');
+    return h;
+  }
+  function setRecTime(sec){
+    if(!recHud) return;
+    const b = recHud.querySelector('.rec-time');
+    if(b) b.textContent = '0:' + String(Math.min(59, Math.floor(sec))).padStart(2, '0');
+  }
+  function setRecHint(text){
+    if(!recHud) return;
+    const s = recHud.querySelector('.rec-hint');
+    if(s) s.textContent = text;
+  }
+  function tickRecord(){
+    const st = recording;
+    if(!st) return;
+    const sec = (Date.now() - st.at) / 1000;
+    setRecTime(sec);
+    if(sec >= MAX_REC_SECONDS) finishRecord(false);
+  }
+  function beginRecord(e){
+    if(recording) return;
+    if(e && e.cancelable) e.preventDefault();
+    const st = {
+      at: Date.now(),
+      y: e ? Number(e.clientY) || 0 : 0,
+      chunks: [],
+      recorder: null,
+      real: false,
+      cancelled: false,
+      timer: null
+    };
+    recording = st;
+    const h = showRecHud();
+    setRecTime(0);
+    setRecHint(mic.stream ? '松开发送 · 上滑取消' : '准备麦克风…');
+    if(voiceHold){
+      voiceHold.classList.add('rec');
+      voiceHold.textContent = mic.stream ? '松开 发送' : '正在准备…';
+    }
+    document.body.classList.add('recording');
+    st.timer = setInterval(tickRecord, 120);
+
+    ensureMic().then(function(ok){
+      /* 松手/取消发生在麦克风就绪之前：已经按模拟语音收尾，别再开录音 */
+      if(recording !== st) return;
+      if(ok && mic.stream && typeof window.MediaRecorder !== 'undefined'){
+        try {
+          const mime = pickAudioMime();
+          const rec = mime ? new MediaRecorder(mic.stream, { mimeType: mime }) : new MediaRecorder(mic.stream);
+          rec.ondataavailable = function(ev){
+            if(ev.data && ev.data.size) st.chunks.push(ev.data);
+          };
+          rec.start();
+          st.recorder = rec;
+          st.real = true;
+        } catch(err) {
+          st.real = false;
+        }
+      }
+      if(recording !== st) return;
+      setRecHint(st.real ? '松开发送 · 上滑取消' : '模拟语音 · 松开发送');
+      if(voiceHold) voiceHold.textContent = st.cancelled ? '松开 取消' : '松开 发送';
+    });
+  }
+  function finishRecord(cancelled){
+    const st = recording;
+    if(!st) return;
+    recording = null;
+    clearInterval(st.timer);
+    if(voiceHold){
+      voiceHold.classList.remove('rec');
+      voiceHold.textContent = '按住 说话';
+    }
+    document.body.classList.remove('recording');
+    if(recHud) recHud.hidden = true;
+    const elapsed = (Date.now() - st.at) / 1000;
+    const cancel = !!cancelled || st.cancelled;
+    const sec = Math.max(1, Math.round(elapsed));
+
+    if(st.recorder && st.recorder.state !== 'inactive'){
+      if(cancel || elapsed < 0.6){
+        try { st.recorder.onstop = null; st.recorder.stop(); } catch(e) {}
+        return;
+      }
+      const stopped = new Promise(function(resolve){
+        st.recorder.onstop = function(){
+          resolve(st.chunks.length ? new Blob(st.chunks, { type: st.recorder.mimeType || 'audio/webm' }) : null);
+        };
+        try { st.recorder.stop(); } catch(e) { resolve(null); }
+      });
+      stopped.then(function(blob){
+        if(!blob){ sendVoice(sec, ''); return; }
+        blobToDataURL(blob).then(function(data){
+          if(!data){ sendVoice(sec, ''); return; }
+          putMedia(data).then(function(ref){ sendVoice(sec, ref || ''); });
+        });
+      });
+      return;
+    }
+    if(cancel || elapsed < 0.6) return;
+    sendVoice(sec, '');
+  }
+  function setVoiceMode(on){
+    if(!voiceHold || !voiceBtn) return;
+    on = !!on;
+    form.classList.toggle('voice-on', on);
+    voiceBtn.innerHTML = on ? KEYBOARD_ICON : MIC_ICON;
+    voiceBtn.setAttribute('aria-label', on ? '切换到键盘' : '语音');
+    voiceBtn.title = on ? '切换到键盘' : '语音';
+    if(on){
+      ensureMic();
+      setTimeout(function(){
+        try { voiceHold.focus({ preventScroll: true }); } catch(e) {}
+      }, 30);
+    } else {
+      finishRecord(true);
+    }
+    document.dispatchEvent(new CustomEvent('yanio-voice-mode', { detail: { on: on } }));
+  }
+
+  if(voiceBtn){
+    voiceBtn.addEventListener('click', function(){
+      setVoiceMode(!form.classList.contains('voice-on'));
+    });
+  }
+  if(voiceHold){
+    voiceHold.addEventListener('pointerdown', function(e){
+      if(e.pointerType === 'mouse' && e.button !== 0) return;
+      beginRecord(e);
+    });
+    voiceHold.addEventListener('pointerup', function(e){
+      if(!recording) return;
+      e.preventDefault();
+      finishRecord(false);
+    });
+    voiceHold.addEventListener('pointercancel', function(){
+      if(recording) finishRecord(true);
+    });
+    voiceHold.addEventListener('keydown', function(e){
+      if((e.key === ' ' || e.key === 'Enter') && !e.repeat && !recording){
+        e.preventDefault();
+        beginRecord(null);
+      }
+    });
+    voiceHold.addEventListener('keyup', function(e){
+      if((e.key === ' ' || e.key === 'Enter') && recording){
+        e.preventDefault();
+        finishRecord(false);
+      }
+    });
+  }
+  window.addEventListener('pointermove', function(e){
+    const st = recording;
+    if(!st) return;
+    const dy = (Number(e.clientY) || 0) - st.y;
+    const cancel = dy < -70;
+    if(cancel === st.cancelled) return;
+    st.cancelled = cancel;
+    if(recHud) recHud.classList.toggle('cancel', cancel);
+    setRecHint(cancel ? '松开 取消发送' : (st.real ? '松开发送 · 上滑取消' : '模拟语音 · 松开发送'));
+    if(voiceHold) voiceHold.textContent = cancel ? '松开 取消' : '松开 发送';
+  }, { passive: true });
+  window.addEventListener('pointerup', function(){
+    if(recording) finishRecord(false);
+  });
+  window.addEventListener('pointercancel', function(){
+    if(recording) finishRecord(true);
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key !== 'Escape') return;
+    if(recording){ finishRecord(true); return; }
+    if(form.classList.contains('voice-on')){ setVoiceMode(false); return; }
+    if(window.YanioEmojiPanel && window.YanioEmojiPanel.close) window.YanioEmojiPanel.close();
+  });
+
+  function compressImage(file){
+    return new Promise(function(resolve, reject){
+      if(!file || !/^image\//.test(file.type)){ reject(new Error('not image')); return; }
+      const reader = new FileReader();
+      reader.onerror = function(){ reject(reader.error); };
+      reader.onload = function(){
+        const img = new Image();
+        img.onerror = function(){ reject(new Error('bad image')); };
+        img.onload = function(){
+          const max = 1200;
+          let w = img.width, h = img.height;
+          const k = Math.min(1, max / Math.max(w || 1, h || 1));
+          w = Math.round(w * k); h = Math.round(h * k);
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          let out = reader.result;
+          try { out = c.toDataURL('image/jpeg', .8); } catch(e) {}
+          resolve(out);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function sendImage(file){
+    try {
+      const src = await compressImage(file);
+      const ref = await putMedia(src);
+      const at = Date.now();
+      const show = mediaSrcSync(ref) || src;
+      const el = makeMineImage(show, at);
+      dropEmpty();
+      chat.insertBefore(el, typing);
+      recordMessage('me', { kind: 'pic', img: ref, text: '' }, el, at);
+      scrollBottom(true);
+      lastMineText = '图片';
+      turnSeq++;
+      enqueue({ type: 'image', text: '图片', seq: turnSeq });
+    } catch(e) {
+      console.warn('[yanio] image error', e);
+    }
+  }
+
+  document.getElementById('plusBtn').addEventListener('click', function(){
+    const f = document.getElementById('chatImg');
+    if(f) f.click();
+  });
+  const imgInput = document.getElementById('chatImg');
+  if(imgInput){
+    imgInput.addEventListener('change', function(){
+      const file = imgInput.files && imgInput.files[0];
+      imgInput.value = '';
+      if(file) sendImage(file);
+    });
+  }
+
+  /* ---------- 点名字，让 TA 接着说 ---------- */
+  const nameEl = document.querySelector('.peer-name');
+  function nameState(){
+    if(!nameEl) return;
+    const on = !!replyCfg().name.on;
+    nameEl.classList.toggle('name-on', on);
+    if(!on) nameEl.classList.remove('pulse');
+    nameEl.setAttribute('role', 'button');
+    nameEl.setAttribute('tabindex', '0');
+    nameEl.title = on ? '点一下，让 TA 接着说' : '';
+  }
+  if(nameEl){
+    nameEl.addEventListener('click', function(){
+      if(!replyCfg().name.on) return;
+      nameEl.classList.remove('pulse');
+      void nameEl.offsetWidth;
+      nameEl.classList.add('pulse');
+      turnSeq++;
+      enqueue({ type: 'name', text: lastMineText, seq: turnSeq });
+    });
+    nameEl.addEventListener('animationend', function(){
+      nameEl.classList.remove('pulse');
+    });
+    nameEl.addEventListener('keydown', function(e){
+      if(e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        nameEl.click();
+      }
+    });
+    nameState();
+    window.addEventListener('storage', function(e){
+      if(!e.key || e.key === 'yanio.reply.v1') nameState();
+    });
+  }
+
+  /* ---------- 回到最新 ---------- */
+  function hasMessages(){
+    return !!chat.querySelector('.msg:not(.typing)');
+  }
+  let moreTimer = 0;
+  chat.addEventListener('scroll', function(){
+    jump.classList.toggle('show', hasMessages() && !nearBottom());
+    /* 滚到顶：40ms 后再补一页更早的消息（不阻塞滚动本身） */
+    if(olderReady && loadFrom > 0 && chat.scrollTop < 150 && !moreTimer){
+      moreTimer = setTimeout(function(){
+        moreTimer = 0;
+        if(chat.scrollTop < 180) loadOlder();
+      }, 40);
+    }
+  }, {passive:true});
+
+  jump.addEventListener('click', function(){
+    scrollBottom(true);
+  });
+
+
+  /* ---------- 清空 / 恢复聊天 ---------- */
+  const moreBtn = document.getElementById('moreBtn');
+  const chatMenu = document.getElementById('chatMenu');
+
+  function closeChatMenu(){
+    chatMenu.hidden = true;
+    moreBtn.classList.remove('on');
+  }
+  function dropEmpty(){
+    const e = chat.querySelector('.chat-empty');
+    if(e) e.remove();
+  }
+  function showChatEmpty(){
+    [...chat.childNodes].forEach(function(ch){ if(ch !== typing) ch.remove(); });
+    dropMoreChip();
+    chatList = [];
+    loadFrom = 0;
+    typing.classList.remove('show');
+    typing.setAttribute('aria-hidden', 'true');
+    if(!chat.querySelector('.chat-empty')){
+      const empty = document.createElement('div');
+      empty.className = 'chat-empty';
+      empty.innerHTML = '<b>还没有消息。</b><span>说一句，让ta听见。</span>';
+      chat.insertBefore(empty, typing);
+    }
+    jump.classList.remove('show');
+    chat.scrollTop = 0;
+  }
+  function clearChat(){
+    showChatEmpty();
+    localStorage.setItem('yanio.chat.cleared.v1', '1');
+    /* 会话本身清空（含相机照片）；「恢复示例对话」重新载入时由静态示例重新长出 */
+    try {
+      var d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      if(d && Array.isArray(d.messages)){
+        d.messages = [];
+        localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+      }
+    } catch(e) {}
+    try { document.dispatchEvent(new CustomEvent('yanio-chat-cleared')); } catch(e) {}
+    closeChatMenu();
+  }
+
+  /* ---------- 会话持久化 ----------
+     聊天视图以前是写死在 HTML 里的示例，刷新就回到那几条。
+     现在以 yanio.chat.v1 为准：进来先按存储渲染，之后发出 / 收到的每条都写回去，
+     桌面收藏与 TA 的手机读的也是同一份。 */
+  const CHAT_KEY = 'yanio.chat.v1';
+  const CLEARED_KEY = 'yanio.chat.cleared.v1';
+
+  function readChatDoc(){
+    try {
+      const d = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null');
+      if(d && Array.isArray(d.messages)) return d;
+    } catch(e) {}
+    return null;
+  }
+  function writeChatDoc(d){
+    try { localStorage.setItem(CHAT_KEY, JSON.stringify(d)); return true; }
+    catch(e){ return false; }
+  }
+  function newMsgId(){
+    return 'msg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+  function parentStore(){
+    try {
+      /* 聊天视图自己就引了 shared/store.js（直接打开也能用）；嵌在桌面里时再回退到父页 */
+      if(window.Y && window.Y.store) return window.Y.store;
+      return (window.parent && window.parent !== window && window.parent.Y && window.parent.Y.store) || null;
+    } catch(e) { return null; }
+  }
+  function mediaStore(){
+    const st = parentStore();
+    return st && st.media ? st.media : null;
+  }
+  function mediaSrcSync(ref){
+    if(!ref) return '';
+    if(!/^mref:/.test(ref)) return ref;
+    const m = mediaStore();
+    try { if(m) return m.src(ref) || ''; } catch(e) {}
+    return '';
+  }
+  async function putMedia(dataUrl){
+    const m = mediaStore();
+    if(!m || !m.put) return dataUrl;
+    try {
+      if(m.ready) await m.ready;
+      const name = 'chat-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+      return await m.put(name, dataUrl);
+    } catch(e) { return dataUrl; }
+  }
+
+  /* 一条消息落库：id / 时间 / 类型 / 引用 / 字卡都带上 */
+  function recordMessage(from, item, el, at){
+    const doc = readChatDoc() || {
+      v: 1,
+      profile: { id: 'ta', name: '联系人', me: '序', status: 'yanio · 在线' },
+      messages: [],
+      meta: {}
+    };
+    const ts = Number(at || item.at) || Date.now();
+    const m = { id: newMsgId(), from: from, kind: item.kind || 'text', text: item.text || '', at: ts };
+    if(item.dur) m.dur = item.dur;
+    if(item.audio) m.audio = item.audio;
+    if(item.img) m.img = item.img;
+    if(item.src) m.img = item.src;
+    if(item.quote) m.quote = item.quote;
+    if(item.kao) m.kao = item.kao;
+    if(item.card) m.card = item.card;
+    if(item.url) m.url = item.url;
+    /* 联系人什么时候标星不在这里定：favorites.js 会按时间区间安排，
+       过一阵（或 TA 事后翻聊天记录时）才写 taFav 亮星。 */
+    doc.messages.push(m);
+    if(!doc.meta) doc.meta = {};
+    doc.meta.lastReplyAt = ts;
+    writeChatDoc(doc);
+    if(el){
+      el.dataset.mid = m.id;
+      el.dataset.at = String(ts);
+      el.dataset.yfReady = '1';
+    }
+    document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
+    return m;
+  }
+
+  /* ---------- 进页面时按存储渲染 ---------- */
+  function dayStamp(ts){
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function dayLabel(ts){
+    const d = new Date(ts), n = new Date();
+    const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const b = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    const diff = Math.round((b - a) / 86400000);
+    if(diff <= 0) return '今天';
+    if(diff === 1) return '昨天';
+    if(diff === 2) return '前天';
+    if(diff > 2 && diff < 7) return '周' + '日一二三四五六'.charAt(d.getDay());
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+  function dayChip(ts){
+    const d = new Date(ts);
+    const el = document.createElement('div');
+    el.className = 'date-chip';
+    el.textContent = dayLabel(ts) + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return el;
+  }
+  function artPhoto(art){
+    try {
+      const p = window.parent && window.parent !== window && window.parent.Y;
+      if(p && p.art && p.art.photo) return p.art.photo(art || 1);
+    } catch(e) {}
+    return '';
+  }
+
+  /* ---------- 存储记录 → 消息节点 ----------
+     相机照片（cam-）和浏览器分享的网页卡（web-）都是聊天记录的一部分，
+     统一按 at 时间渲染，不再各自「补在末尾」。 */
+  function msgAt(m){ return Number(m && m.at) || 0; }
+  function byAt(a, b){ return msgAt(a) - msgAt(b); }
+
+  function imageEl(side, m, ts, lazy){
+    const fast = mediaSrcSync(m.img || m.src);
+    const el = makeMsg(side, { kind: 'image', src: fast, at: ts, lazy: lazy });
+    if(!fast){
+      /* 大图在 IndexedDB：先留一条消息占位，取到地址再补；取不到也保留消息，不整条删掉 */
+      camSrc(m).then(function(src){
+        if(!el.isConnected || !src) return;
+        const img = el.querySelector('img');
+        if(img) img.src = src;
+      });
+    }
+    return el;
+  }
+
+  function msgEl(m, lazy){
+    const side = m.from === 'me' ? 'me' : 'ta';
+    const ts = msgAt(m) || Date.now();
+    if(m.kind === 'pic' || m.kind === 'image'){
+      if(!m.img && !m.src){
+        /* 只有素材编号的示例图（TA 手机里那些）；拿不到素材就不渲染空图 */
+        const art = artPhoto(m.art);
+        if(!art) return null;
+        const el = makeMsg(side, { kind: 'image', src: '', at: ts });
+        const fig = el.querySelector('.msg-pic');
+        if(fig) fig.innerHTML = art;
+        return el;
+      }
+      return imageEl(side, m, ts, lazy);
+    }
+    return makeMsg(side, {
+      kind: m.kind || 'text', text: m.text || '', dur: m.dur, audio: m.audio,
+      quote: m.quote, kao: m.kao, card: m.card, url: m.url, at: ts
+    });
+  }
+
+  function stampEl(el, m){
+    const ts = msgAt(m) || Date.now();
+    el.dataset.mid = m.id;
+    el.dataset.at = String(ts);
+    el.dataset.yfReady = '1';
+    el.classList.remove('enter');
+    return el;
+  }
+
+  /* ---------- 分页：首屏只铺最近一页，滚到顶再补更早的 ----------
+     老聊天记录几百上千条时，整块 innerHTML 渲染会卡住手机；
+     这里只保留「已加载区间」[loadFrom, end)，向上翻再一页一页补。 */
+  const CHAT_PAGE = 40;
+  let chatList = [];
+  let loadFrom = 0;
+  let loadingOlder = false;
+  let lastTaAt = 0;
+  let moreChip = null;
+  /* 首屏定位还没落定时（脚本比布局跑得快，scrollTop 暂时是 0），
+     滚到顶的自动翻页会误判成一口气加载全部；等布局稳定再开。 */
+  let olderReady = false;
+
+  function firstListNode(){
+    let n = chat.firstChild;
+    while(n && (n === moreChip || n.nodeType === 3)) n = n.nextSibling;
+    return n || typing;
+  }
+  function dropMoreChip(){
+    if(moreChip && moreChip.parentNode) moreChip.parentNode.removeChild(moreChip);
+    moreChip = null;
+  }
+  function ensureMoreChip(){
+    if(loadFrom <= 0){ dropMoreChip(); return; }
+    if(moreChip && moreChip.isConnected) return;
+    moreChip = document.createElement('button');
+    moreChip.type = 'button';
+    moreChip.className = 'chat-more';
+    moreChip.textContent = '上滑加载更早消息';
+    moreChip.addEventListener('click', function(){ loadOlder(); });
+    chat.insertBefore(moreChip, chat.firstChild);
+  }
+
+  /* 按完整消息数组算日期分隔线：跨页拼接也不会重复或漏掉日期。
+     topChip：已加载区间的第一天永远带一颗日期头，滚动到顶也知道这是哪天。 */
+  function buildRange(from, to, refNode, topChip){
+    let drawn = 0;
+    for(let i = from; i < to; i++){
+      const m = chatList[i];
+      if(!m) continue;
+      const el = msgEl(m, true);
+      if(!el) continue;
+      const ts = msgAt(m) || Date.now();
+      const prev = chatList[i - 1];
+      if((topChip && i === from) || !prev || dayStamp(ts) !== dayStamp(msgAt(prev) || 0)){
+        chat.insertBefore(dayChip(ts), refNode);
+      }
+      stampEl(el, m);
+      /* 历史消息直接落定，不再逐条播放入场动画 */
+      el.classList.add('no-anim');
+      if(m.from === 'me' && lastTaAt && ts < lastTaAt){
+        const r = el.querySelector('.receipt');
+        if(r) r.textContent = '已读';
+      }
+      chat.insertBefore(el, refNode);
+      drawn++;
+    }
+    return drawn;
+  }
+
+  function loadOlder(){
+    if(loadingOlder || loadFrom <= 0) return;
+    loadingOlder = true;
+    const prevTop = chat.scrollTop;
+    const prevH = chat.scrollHeight;
+    const next = Math.max(0, loadFrom - CHAT_PAGE);
+    const ref = firstListNode();
+    /* 补进来的第一天和原来顶部那天是同一天：把旧日期头收掉，只留新的 */
+    let oldChip = null;
+    if(ref && ref.classList && ref.classList.contains('date-chip') &&
+       dayStamp(msgAt(chatList[loadFrom]) || 0) === dayStamp(msgAt(chatList[next]) || 0)){
+      oldChip = ref;
+    }
+    buildRange(next, loadFrom, ref, true);
+    if(oldChip && oldChip.parentNode) oldChip.parentNode.removeChild(oldChip);
+    loadFrom = next;
+    if(loadFrom <= 0) dropMoreChip();
+    /* 补在上面的内容不能把视野顶走：把新增高度补进 scrollTop */
+    chat.scrollTop = prevTop + (chat.scrollHeight - prevH);
+    loadingOlder = false;
+  }
+
+  /* 进页面：存储里有记录就按记录分页渲染（含相机照片、网页卡）。
+     没有记录时才保留 HTML 里的示例对话；清空过则显示空状态。 */
+  function hydrateChat(){
+    const doc = readChatDoc();
+    chatList = doc && Array.isArray(doc.messages)
+      ? doc.messages.filter(function(m){ return m && m.id; }).sort(byAt)
+      : [];
+    lastTaAt = 0;
+    chatList.forEach(function(m){
+      if(m.from !== 'ta') return;
+      const t = msgAt(m);
+      if(t > lastTaAt) lastTaAt = t;
+    });
+    if(!chatList.length){
+      if(localStorage.getItem(CLEARED_KEY) === '1') showChatEmpty();
+      return;
+    }
+
+    [...chat.childNodes].forEach(function(ch){ if(ch !== typing) ch.remove(); });
+    dropMoreChip();
+    loadFrom = Math.max(0, chatList.length - CHAT_PAGE);
+    ensureMoreChip();
+    const drawn = buildRange(loadFrom, chatList.length, typing, true);
+    /* 记录在、但一条都画不出来（素材丢了之类）：别留一片空白 */
+    if(!drawn) showChatEmpty();
+    chat.scrollTop = chat.scrollHeight;
+    olderReady = false;
+    setTimeout(function(){ olderReady = true; }, 420);
+  }
+  hydrateChat();
+
+  moreBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    closeChatMenu();
+    document.dispatchEvent(new CustomEvent('yanio-chat-settings'));
+  });
+  chatMenu.addEventListener('click', function(e){
+    const b = e.target.closest('[data-chat-act]');
+    if(!b) return;
+    if(b.dataset.chatAct === 'clear'){
+      if(confirm('清空聊天？示例对话会一起清掉。')) clearChat();
+    } else {
+      localStorage.removeItem('yanio.chat.cleared.v1');
+      location.reload();
+    }
+  });
+  document.addEventListener('click', function(e){
+    if(chatMenu.hidden) return;
+    if(e.target.closest('#chatMenu') || e.target.closest('#moreBtn')) return;
+    closeChatMenu();
+  });
+  /* 「清空聊天」剩下的空状态由 hydrateChat 判断：存储里还有消息就不再抹掉 */
+
+  /* ---------- 别处刚写进 yanio.chat.v1 的消息 ----------
+     桌面「相机 → 发送给 TA」（id 以 cam- 开头）、「浏览器 → 发给 TA」（id 以 web- 开头）
+     都是直接写存储的；聊天页开着时靠 storage 事件补进来，并插回它自己的时间位置。 */
+  function camStore(){
+    return parentStore();
+  }
+  /* mref 存在 IndexedDB：桌面没 boot 也能用 getRaw 直接读出来 */
+  function camSrc(m){
+    var ref = m.img || m.src || '';
+    var st = camStore();
+    if(!st || !st.media) return Promise.resolve(/^mref:/.test(ref) ? '' : ref);
+    var direct = '';
+    try { direct = st.media.src(ref) || ''; } catch(e) {}
+    if(direct) return Promise.resolve(direct);
+    if(st.media.isRef(ref) && st.media.getRaw){
+      return st.media.getRaw(st.media.nameFrom(ref)).then(function(v){ return v || ''; }, function(){ return ''; });
+    }
+    return Promise.resolve('');
+  }
+  function isDrawn(mid){
+    if(!mid) return true;
+    var items = chat.querySelectorAll('article.msg');
+    for(var i = 0; i < items.length; i++){
+      if(items[i].dataset.mid === mid) return true;
+    }
+    return false;
+  }
+  function insertByTime(el, ts){
+    var at = Number(ts) || Date.now();
+    var items = chat.querySelectorAll('article.msg[data-at]');
+    for(var i = 0; i < items.length; i++){
+      var t = Number(items[i].dataset.at);
+      if(t && t > at){ chat.insertBefore(el, items[i]); return; }
+    }
+    chat.insertBefore(el, typing);
+  }
+  function syncNewMessages(){
+    var doc = readChatDoc();
+    if(!doc) return;
+    var stick = nearBottom();
+    var added = false;
+    doc.messages.filter(function(m){ return m && m.id; }).sort(byAt).forEach(function(m){
+      if(isDrawn(m.id)) return;
+      var el = msgEl(m);
+      if(!el) return;
+      dropEmpty();
+      stampEl(el, m);
+      insertByTime(el, msgAt(m));
+      added = true;
+    });
+    if(added && stick) scrollBottom(false);
+  }
+  window.addEventListener('storage', function(e){
+    if(e.key === CHAT_KEY) syncNewMessages();
+  });
+
+  /* ---------- 初始定位 ---------- */
+  /* 从桌面重新掀开聊天时回到底部，新分享的网页卡不会停在输入框后面 */
+  window.addEventListener('message', function(e){
+    if(e && e.data === 'yanio:shown') setTimeout(function(){ scrollBottom(false); }, 30);
+  });
+  function initScroll(){
+    chat.scrollTop = chat.scrollHeight;
+  }
+  requestAnimationFrame(initScroll);
+  window.addEventListener('load', initScroll);
+  setTimeout(initScroll, 300);
+})();

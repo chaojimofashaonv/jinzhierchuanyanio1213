@@ -1,0 +1,106 @@
+/* 相册 · 版式与颜色跟桌面「设置」同一套 */
+.pg-album{--rp-accent:#6f8b9e}
+.pg-album .rp-hero{padding:0 4px 2px}
+
+/* 顶部：张数 + 分类数 + 三个操作，一张白卡 */
+.pg-album .album-sum{margin:14px 0 0;padding:13px 14px}
+.pg-album .album-sum .rp-top{margin-bottom:10px}
+.album-acts{display:flex;flex-wrap:wrap;gap:7px}
+.album-acts .id-btn{white-space:nowrap}
+.album-acts .id-btn input[hidden]{display:none}
+
+.album-cats{display:flex;gap:6px;overflow-x:auto;padding:12px 0 14px;scrollbar-width:none}
+.album-cats::-webkit-scrollbar{display:none}
+.album-chip{
+  flex:none;height:28px;padding:0 12px;border-radius:999px;
+  font-size:10.5px;letter-spacing:.04em;color:var(--ink-3);
+  background:rgba(255,255,255,.62);
+  border:1px solid rgba(38,36,31,.07);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 4px 12px -12px rgba(20,24,30,.5);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  transition:background .16s ease,color .16s ease,transform .12s ease;
+}
+.album-chip:active{transform:scale(.96)}
+.album-chip.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+
+/* 分类管理 / 链接导入 */
+.pg-album .album-box{margin:0 0 14px;padding:13px 14px}
+.pg-album .album-box .rp-top{margin-bottom:10px}
+.pg-album .album-box .rp-fields{display:flex;flex-direction:column;gap:8px}
+.album-box .id-input{width:100%}
+.album-box textarea.id-input{
+  height:auto;min-height:86px;padding:9px 11px;line-height:1.6;resize:vertical;
+}
+.album-box #a-linkcat{height:35px}
+.album-cat-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.album-cat-row{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;
+  background:#f7f7f6;border:1px solid rgba(38,36,31,.045);
+  font-size:11.5px;
+}
+.album-cat-row span{flex:1;min-width:0;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.album-cat-row em{flex:none;font-style:normal;font-size:9.5px;color:var(--ink-3);white-space:nowrap}
+.album-empty{
+  margin:0 0 14px;padding:26px 14px;border-radius:16px;
+  font-size:10.5px;line-height:1.8;color:var(--ink-3);text-align:center;
+  background:#f7f7f6;border:1px dashed rgba(38,36,31,.1);
+}
+
+/* 照片：白卡相框 */
+.album-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.photo{
+  position:relative;aspect-ratio:4/5;border-radius:18px;overflow:hidden;
+  background:#f1f1ef;
+  border:1px solid rgba(38,36,31,.06);
+  box-shadow:
+    0 18px 36px -32px rgba(20,24,30,.55),
+    0 2px 6px -5px rgba(20,24,30,.16),
+    inset 0 1px 0 rgba(255,255,255,.98);
+}
+.photo img{width:100%;height:100%;object-fit:cover;transition:transform .3s ease}
+.photo video{width:100%;height:100%;object-fit:cover;background:#111}
+.photo:active img{transform:scale(1.03)}
+.photo-play{
+  position:absolute;left:8px;top:8px;
+  width:22px;height:22px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:9px;font-style:normal;color:#fff;
+  background:rgba(20,20,18,.5);
+  border:1px solid rgba(255,255,255,.35);
+}
+.photo span{
+  position:absolute;left:9px;right:9px;bottom:8px;
+  font-size:10px;letter-spacing:.05em;color:rgba(255,255,255,.92);
+  text-shadow:0 1px 5px rgba(0,0,0,.6);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.photo-cat{
+  position:absolute;left:8px;top:8px;font-style:normal;
+  padding:2px 7px;border-radius:999px;
+  background:rgba(24,24,22,.4);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  font-size:9px;letter-spacing:.04em;color:rgba(255,255,255,.94);
+}
+
+/* 大图 */
+.viewer{padding-top:2px}
+.viewer img{
+  width:100%;border-radius:18px;
+  border:1px solid rgba(38,36,31,.06);
+  box-shadow:0 18px 36px -32px rgba(20,24,30,.55),0 2px 6px -5px rgba(20,24,30,.16);
+}
+.viewer-video{
+  width:100%;border-radius:18px;background:#000;
+  border:1px solid rgba(38,36,31,.06);
+  box-shadow:0 18px 36px -32px rgba(20,24,30,.55);
+}
+.viewer-edit{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:12px}
+.viewer-edit span{
+  font-size:9px;letter-spacing:.16em;color:var(--ink-3);margin:0 2px 0 4px;
+}
+.viewer-edit span:first-child{margin-left:0}
+.viewer p{margin:14px 2px 0;font-family:var(--serif);font-size:16px;line-height:1.7;color:var(--ink)}
+.viewer time{display:block;margin-top:5px;font-size:10px;color:var(--ink-3);letter-spacing:.08em}
+.viewer-tools{display:flex;align-items:center;gap:7px;margin-top:14px}
+.viewer-tools .id-input{flex:1;min-width:0;height:35px}
+.viewer-tools .id-btn{flex:none}

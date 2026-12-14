@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f0f0f0">
+<meta name="description" content="yanio">
+<!-- 真机：加到主屏幕后全屏运行；号码不做自动识别（消息里的数字别变蓝链） -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="yanio">
+<meta name="format-detection" content="telephone=no">
+<title>yanio</title>
+<link rel="icon" type="image/svg+xml" href="assets/icons/yanio-favicon.svg">
+<link rel="apple-touch-icon" href="assets/icons/png/yanio-square-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+
+<link rel="stylesheet" href="src/css/home/tokens.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/dock.css?v=20261215f">
+<link rel="stylesheet" href="src/css/home/panel.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/moments.css?v=20261216b">
+<link rel="stylesheet" href="src/css/home/cards.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/album.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/favorites.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/data.css?v=20261215a">
+<link rel="stylesheet" href="src/css/home/settings.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/calls.css?v=20261214m">
+<link rel="stylesheet" href="src/css/home/sms.css?v=20261216b">
+<link rel="stylesheet" href="src/css/home/browser.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/camera.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261214p">
+<link rel="stylesheet" href="src/css/home/toast.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/widgets.css?v=20261215b">
+<link rel="stylesheet" href="src/css/home/decor.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/control.css?v=20261215a">
+<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261215a">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261214aa">
+<link rel="stylesheet" href="src/css/home/views.css?v=20261214l">
+<link rel="stylesheet" href="src/css/home/mobile.css?v=20261216a">
+<link rel="stylesheet" href="src/css/home/night.css?v=20261216c">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></symbol>
+    <symbol id="i-moments" viewBox="0 0 24 24"><path d="M5 4.5 19 19.5M19 4.5 5 19.5"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 5.5h3M11 18.5h2"/></symbol>
+    <symbol id="i-cards" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M3.5 6.5v13a1.5 1.5 0 0 0 1.5 1.5h11M9 8h6M9 11h6"/></symbol>
+    <symbol id="i-album" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.4"/><path d="M5 17l5-5 3 3 2-2 4 4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.8l2.6 5.3 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 10l5.9-.9z"/></symbol>
+    <symbol id="i-data" viewBox="0 0 24 24"><path d="M5 20V11M10 20V5M15 20v-6M20 20V8"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></symbol>
+    <symbol id="i-call" viewBox="0 0 24 24"><path d="M6.2 3.8l3.1 3.1-1.6 3c1.4 3 3.3 4.9 6.4 6.4l3-1.6 3.1 3.1-2.2 2.8c-6.2.8-12.6-5.6-13.4-11.8z"/></symbol>
+    <symbol id="i-sms" viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-5 4z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.4 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.4-3.5-8.5s1.1-6 3.5-8.5z"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h4l1.6-2h4.8l1.6 2h4v12H4z"/><circle cx="12" cy="13.5" r="3.4"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  </defs>
+</svg>
+
+<div class="home" id="home">
+  <div class="scene" aria-hidden="true"></div>
+
+  <div class="home-ui">
+    <div class="home-top">
+      <span class="home-left">
+        <span class="home-brand">yanio</span>
+        <button class="home-notice" id="home-notice" type="button" aria-label="查看内测公告">
+          <i class="hn-dot" aria-hidden="true"></i>
+          <span class="hn-label" id="hn-label">内测公告</span>
+          <em class="hn-ver" id="hn-ver">v0.1.0</em>
+        </button>
+      </span>
+      <span class="home-status">
+        <b class="hs-clock" id="home-time">--:--</b>
+        <svg class="hs-sig" viewBox="0 0 20 12" aria-hidden="true">
+          <rect x="0" y="7" width="3" height="5" rx="1" opacity=".45"/>
+          <rect x="5" y="4" width="3" height="8" rx="1" opacity=".68"/>
+          <rect x="10" y="1" width="3" height="11" rx="1" opacity=".86"/>
+          <rect x="15" y="0" width="3" height="12" rx="1"/>
+        </svg>
+        <svg class="hs-batt" viewBox="0 0 22 12" aria-hidden="true">
+          <rect x="1" y="1" width="17" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <rect x="2.5" y="2.5" width="11" height="7" rx="1.2" fill="currentColor"/>
+          <rect x="19" y="3.5" width="2" height="5" rx="1" fill="currentColor" opacity=".4"/>
+        </svg>
+      </span>
+    </div>
+
+    <section class="home-wall" id="home-wall" aria-label="情侣留言">
+      <div class="post-stage">
+        <button class="post-ava" type="button" data-wall="peer" aria-label="更换 TA 的照片">
+          <span class="post-ava-img" id="wall-peer"></span>
+        </button>
+        <button class="post-ava post-ava-me" type="button" data-wall="me" aria-label="更换我的照片">
+          <span class="post-ava-img" id="wall-me"></span>
+        </button>
+      </div>
+      <div class="post-handle" id="post-handle">@yanio</div>
+      <p class="post-quote" id="post-quote"></p>
+      <div class="post-foot" id="post-foot"></div>
+    </section>
+
+    <section class="home-widgets" id="home-widgets" aria-label="桌面小组件">
+      <button class="w-card w-weather" type="button" id="w-weather" aria-label="天气">
+        <span class="w-kicker" id="w-weather-kicker"><span>实时天气</span></span>
+        <span class="w-wm" id="w-weather-wm" aria-hidden="true"></span>
+        <span class="w-wmain" id="w-weather-main"></span>
+        <span class="w-bottom">
+          <span class="w-wfoot" id="w-weather-foot"></span>
+          <span class="w-meta" id="w-weather-meta"></span>
+        </span>
+      </button>
+      <button class="w-card w-cal" type="button" id="w-cal" aria-label="日历与纪念日">
+        <span class="w-kicker w-cal-kicker"><span id="w-cal-top"></span><em id="w-cal-year"></em></span>
+        <span class="w-day" id="w-cal-day">--</span>
+        <span class="w-bottom">
+          <span class="w-cfoot" id="w-cal-foot">设置纪念日</span>
+          <span class="w-meta" id="w-cal-meta"></span>
+          <span class="w-bar" id="w-cal-bar"><i id="w-cal-fill"></i></span>
+        </span>
+      </button>
+    </section>
+
+    <div class="apps" id="apps">
+      <button class="app" data-app="chat"><span class="app-ic"><svg><use href="#i-chat"/></svg></span><span class="app-name">聊天</span></button>
+      <button class="app" data-app="moments"><span class="app-ic"><svg><use href="#i-moments"/></svg></span><span class="app-name">动态</span></button>
+      <button class="app" data-app="phone"><span class="app-ic"><svg><use href="#i-phone"/></svg></span><span class="app-name">查手机</span></button>
+      <button class="app" data-app="cards"><span class="app-ic"><svg><use href="#i-cards"/></svg></span><span class="app-name">字卡库</span></button>
+      <button class="app" data-app="album"><span class="app-ic"><svg><use href="#i-album"/></svg></span><span class="app-name">相册</span></button>
+      <button class="app" data-app="favorites"><span class="app-ic"><svg><use href="#i-star"/></svg></span><span class="app-name">收藏</span></button>
+      <button class="app" data-app="data"><span class="app-ic"><svg><use href="#i-data"/></svg></span><span class="app-name">统计</span></button>
+      <button class="app" data-app="settings"><span class="app-ic"><svg><use href="#i-settings"/></svg></span><span class="app-name">设置</span></button>
+    </div>
+
+    <nav class="dock" id="dock" aria-label="常用应用">
+      <button class="dock-app" data-app="calls" aria-label="通话"><svg viewBox="0 0 24 24"><use href="#i-call"/></svg><span>通话</span></button>
+      <button class="dock-app" data-app="sms" aria-label="短信"><svg viewBox="0 0 24 24"><use href="#i-sms"/></svg><span>短信</span></button>
+      <button class="dock-app" data-app="browser" aria-label="浏览器"><svg viewBox="0 0 24 24"><use href="#i-browser"/></svg><span>浏览器</span></button>
+      <button class="dock-app" data-app="camera" aria-label="相机"><svg viewBox="0 0 24 24"><use href="#i-camera"/></svg><span>相机</span></button>
+    </nav>
+
+  </div>
+
+  <div class="panel" id="panel" hidden>
+    <div class="panel-status" aria-hidden="true">
+      <span class="ps-time" id="panel-time">--:--</span>
+      <span class="ps-right">
+        <svg class="ps-sig" viewBox="0 0 20 14"><rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6.5" width="3" height="7.5" rx="1"/><rect x="10" y="4" width="3" height="10" rx="1"/><rect x="15" y="1" width="3" height="13" rx="1"/></svg>
+        <svg class="ps-wifi" viewBox="0 0 16 13"><path d="M1 4.4a10 10 0 0 1 14 0M3.4 7a6.6 6.6 0 0 1 9.2 0M5.8 9.4a3.2 3.2 0 0 1 4.4 0"/><circle cx="8" cy="11.6" r=".95" fill="currentColor" stroke="none"/></svg>
+        <svg class="ps-batt" viewBox="0 0 26 12"><rect x="1" y="1.5" width="21" height="9" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="3.5" width="15" height="5" rx="1.2" fill="currentColor" stroke="none"/><path d="M23.4 4.4v3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </span>
+    </div>
+    <header class="panel-bar">
+      <button class="panel-back" id="panel-back" type="button" aria-label="返回主页">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg>
+      </button>
+      <b class="panel-title" id="panel-title"></b>
+    </header>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+
+  <div class="call-layer" id="call" hidden></div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 内测口令门：默认隐藏；未解锁时由下面这行内联脚本立刻显示，避免桌面先闪一下 -->
+  <div class="beta-gate" id="beta-gate" hidden>
+    <div class="beta-card">
+      <span class="beta-k">YANIO · CLOSED BETA</span>
+      <h1 class="beta-t">内测入口</h1>
+      <p class="beta-p">本站正在内测，需要口令才能进入。<br>口令由作者私发，禁止二传链接与内测密码。</p>
+      <label class="beta-field">
+        <span>内测口令</span>
+        <input id="beta-pass" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="输入 8 位数字">
+      </label>
+      <p class="beta-err" id="beta-err" role="alert"></p>
+      <button class="beta-go" id="beta-go" type="button">进入内测</button>
+      <span class="beta-foot">1213 开搓 · 1214 开始内测</span>
+    </div>
+  </div>
+  <script>
+  (function(){
+    try {
+      var b = JSON.parse(localStorage.getItem('yanio.beta.v1') || '{}');
+      if (!b || !b.unlocked) document.getElementById('beta-gate').hidden = false;
+    } catch (e) {
+      document.getElementById('beta-gate').hidden = false;
+    }
+  })();
+  </script>
+</div>
+
+<!-- 字卡数据层：与聊天 / 查手机共用同一份素材与关闭状态 -->
+
+<script src="src/shared/config.js?v=20261214l"></script>
+<script src="src/shared/util.js?v=20261214l"></script>
+<script src="src/shared/linkcard.js?v=20261214l"></script>
+<script src="src/shared/store.js?v=20261214l"></script>
+<script src="src/shared/materials.js?v=20261214l"></script>
+<script src="src/shared/reply.js?v=20261214l"></script>
+<script src="src/shared/moments-config.js?v=20261215a"></script>
+<script src="src/shared/status-config.js?v=20261214l"></script>
+<script src="src/home/core.js?v=20261214l"></script>
+<script src="src/home/contacts.js?v=20261214l"></script>
+<script src="src/home/social.js?v=20261215c"></script>
+<script src="src/home/relay.js?v=20261214l"></script>
+<script src="src/home/clock.js?v=20261215b"></script>
+<script src="src/home/widgets.js?v=20261215b"></script>
+<script src="src/home/decor.js?v=20261215f"></script>
+<script src="src/home/control.js?v=20261215d"></script>
+<script src="src/home/lockscreen.js?v=20261215c"></script>
+<script src="src/home/moments.js?v=20261216b"></script>
+<script src="src/home/cards.js?v=20261214l"></script>
+<script src="src/home/favorites.js?v=20261214l"></script>
+<script src="src/home/album.js?v=20261214l"></script>
+<script src="src/home/data.js?v=20261215a"></script>
+<script src="src/home/storage.js?v=20261215b"></script>
+<script src="src/home/settings.js?v=20261215a"></script>
+<script src="src/home/calls.js?v=20261214p"></script>
+<script src="src/home/sms.js?v=20261216b"></script>
+<script src="src/home/browser.js?v=20261214l"></script>
+<script src="src/home/camera.js?v=20261214l"></script>
+<script src="src/home/toast.js?v=20261214l"></script>
+<script src="src/home/notice.js?v=20261214ad"></script>
+<script src="src/home/back.js?v=20261214l"></script>
+<script src="src/shared/mobile.js?v=20261216a"></script>
+
+<div class="view-frame" id="view-chat" hidden><iframe id="chat-frame" title="聊天" allow="microphone; camera"></iframe></div>
+<div class="view-frame" id="view-phone" hidden><iframe id="phone-frame" title="TA 的手机" allow="camera; microphone"></iframe></div>
+<script>
+/* 站内视图路由：唯一入口 index.html，聊天 / 手机是内部视图 */
+(function(){
+  var vc = document.getElementById('view-chat');
+  var vp = document.getElementById('view-phone');
+  var cf = document.getElementById('chat-frame');
+  var pf = document.getElementById('phone-frame');
+  var loaded = {};   // src 是否已经设置过
+  var ready = {};    // iframe 是否已经加载完成
+  var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开
+
+  function hide(){ vc.hidden = true; vp.hidden = true; }
+  function home(){ want = null; hide(); }
+
+  /* 掀开视图；顺手通知里面「被看见了」，聊天据此回到底部 */
+  function reveal(box, frame){
+    box.hidden = false;
+    try { frame.contentWindow.postMessage('yanio:shown', '*'); } catch(e) {}
+  }
+
+  /* 首次打开时等 iframe 真正 load 完再显示。
+     先显示会露出一块还没画内容的 iframe，看起来就像闪屏。 */
+  function openFrame(kind, box, frame, src){
+    if(ready[kind]){ reveal(box, frame); return; }
+    if(!loaded[kind]){
+      loaded[kind] = 1;
+      frame.addEventListener('load', function(){
+        ready[kind] = 1;
+        if(want === kind) reveal(box, frame);
+      }, { once: true });
+      frame.src = src;
+      /* 兜底：极端情况下 load 不触发，也别让用户停在桌面上没反应 */
+      setTimeout(function(){
+        if(!ready[kind] && want === kind){ ready[kind] = 1; reveal(box, frame); }
+      }, 3000);
+    }
+    /* 已经在加载中：交给上面的 load 回调，不先掀开 */
+  }
+
+  window.YanioShell = {
+    open: function(kind){
+      hide();
+      want = kind;
+      if(kind === 'chat'){
+        openFrame('chat', vc, cf, 'views/chat/index.html?v=20261216b');
+      } else if(kind === 'phone'){
+        try {
+          if(pf.contentWindow && pf.contentWindow.Y && pf.contentWindow.Y.materials) pf.contentWindow.Y.materials.invalidate();
+        } catch(e) {}
+        openFrame('phone', vp, pf, 'views/phone/index.html?v=20261216b');
+      }
+    },
+    home: home,
+    /* 聊天 / 短信 / 私信里的链接卡：回到桌面，再用站内浏览器打开这个网址 */
+    openUrl: function(url){
+      home();
+      if(window.Home && typeof window.Home.openUrl === 'function') window.Home.openUrl(url);
+    }
+  };
+
+  window.addEventListener('message', function(e){
+    if(e.data === 'yanio:home') home();
+    if(e.data === 'yanio:cards'){
+      home();
+      var b = document.querySelector('[data-app="cards"]');
+      if(b) b.click();
+    }
+    if(e.data && e.data.type === 'yanio:open-url' && e.data.url){
+      window.YanioShell.openUrl(e.data.url);
+    }
+  });
+})();
+</script>
+<script>
+/* 手机相机的兜底：由桌面顶层页面用一次原相机（iframe 里没权限时） */
+(function(){
+  window.addEventListener('message', async function(e){
+    var d = e.data;
+    if(!d || d.type !== 'yanio:phone-cam' || !e.source) return;
+    function reply(payload){
+      try { e.source.postMessage(Object.assign({ type: 'yanio:phone-cam:result', id: d.id }, payload), '*'); } catch(err) {}
+    }
+    try {
+      if(!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function'){ reply({ error: 'no-media' }); return; }
+      var stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: d.facing === 'user' ? 'user' : { ideal: 'environment' } },
+        audio: false
+      });
+      var v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream;
+      await v.play();
+      await new Promise(function(r){ setTimeout(r, 160); });
+      var vw = v.videoWidth || 720, vh = v.videoHeight || 960;
+      var w = Math.min(1200, vw), scale = w / vw;
+      var c = document.createElement('canvas');
+      c.width = w; c.height = Math.round(vh * scale);
+      var x = c.getContext('2d');
+      if(d.facing === 'user'){ x.translate(c.width, 0); x.scale(-1, 1); }
+      x.drawImage(v, 0, 0, c.width, c.height);
+      try { stream.getTracks().forEach(function(t){ t.stop(); }); } catch(err) {}
+      /* 画面全黑（摄像头被挡住）就不要把黑图发给手机 */
+      try {
+        var s2 = document.createElement('canvas'); s2.width = 24; s2.height = 24;
+        var x2 = s2.getContext('2d'); x2.drawImage(v, 0, 0, 24, 24);
+        var d2 = x2.getImageData(0, 0, 24, 24).data, sum = 0;
+        for (var i = 0; i < d2.length; i += 4) sum += d2[i] + d2[i+1] + d2[i+2];
+        if (sum / (24 * 24 * 3) < 7) { reply({ error: 'black' }); return; }
+      } catch (err) {}
+      reply({ dataUrl: c.toDataURL('image/jpeg', .88) });
+    } catch(err) {
+      reply({ error: String((err && err.message) || err) });
+    }
+  });
+})();
+</script>
+</body>
+</html>

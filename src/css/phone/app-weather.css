@@ -1,0 +1,37 @@
+/* ---------------- 天气：完全随机 ---------------- */
+.pw{
+  position:relative;overflow:hidden;
+  min-height:min(560px, calc(100dvh - 190px));
+  display:flex;flex-direction:column;
+  padding:18px 18px 16px;border-radius:24px;
+  background:linear-gradient(165deg,var(--pw-sky1),var(--pw-sky2));
+  border:1px solid rgba(255,255,255,.6);
+  color:#3a3a38;
+}
+.pw::before{
+  content:"";position:absolute;right:-40px;top:-60px;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(circle,var(--pw-tone),transparent 68%);opacity:.22;pointer-events:none;
+}
+.pw-head{display:flex;justify-content:space-between;align-items:center;font-size:9.5px;color:rgba(58,58,56,.55);letter-spacing:.05em;position:relative;z-index:1}
+.pw-hero{display:flex;align-items:center;gap:12px;margin-top:22px;position:relative;z-index:1}
+.pw-temp{display:flex;align-items:flex-start;line-height:1}
+.pw-temp b{font-size:76px;font-weight:250;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.pw-temp i{font-style:normal;font-size:32px;margin-top:6px;opacity:.7}
+.pw-cond{display:flex;flex-direction:column;gap:4px;padding-top:6px}
+.pw-cond b{font-size:18px;font-weight:600}
+.pw-cond span{font-size:9.5px;color:rgba(58,58,56,.6)}
+.pw-ic{margin-left:auto;width:96px;height:96px;flex:none;color:var(--pw-tone)}
+.pw-ic svg{width:100%;height:100%}
+.pw-phrase{margin-top:18px;font-size:12.5px;line-height:1.7;color:rgba(58,58,56,.72);position:relative;z-index:1}
+.pw-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:auto;padding-top:30px;position:relative;z-index:1}
+.pw-grid > div{padding:10px 9px;border-radius:14px;background:rgba(255,255,255,.44);border:1px solid rgba(255,255,255,.6)}
+.pw-grid span{display:block;font-size:8.5px;color:rgba(58,58,56,.55);letter-spacing:.05em}
+.pw-grid b{display:block;margin-top:3px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.pw-roll{
+  margin-top:16px;align-self:center;
+  padding:9px 18px;border-radius:999px;
+  background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.75);
+  font-size:11.5px;color:#3a3a38;position:relative;z-index:1;
+  transition:transform .15s ease;
+}
+.pw-roll:active{transform:scale(.97)}

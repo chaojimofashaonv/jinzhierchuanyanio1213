@@ -1,0 +1,39 @@
+/* ============================================================
+   桌面 · 真机适配层
+   只补手机浏览器上的差异：触屏手感、iOS 输入放大、键盘遮挡、
+   矮屏 / 横屏溢出。桌面 390 手机框与 1440 大屏的观感不变。
+   加载顺序：必须是桌面最后一份 CSS（见 index.html）。
+   ============================================================ */
+
+/* 键盘高度，由 src/shared/mobile.js 写进来；没弹键盘就是 0 */
+:root{--kb:0px}
+
+@media (hover:none),(pointer:coarse){
+  /* 去掉双击缩放与点击延迟；滚动回弹不把整页带着走 */
+  html,body{overscroll-behavior:none}
+  body{touch-action:manipulation}
+  /* iOS 对字号 < 16px 的输入框会在聚焦时放大整页。
+     真机统一 16px，视觉上只差半号，换来不被强行缩放。 */
+  input:not([type=file]):not([type=range]):not([type=checkbox]):not([type=radio]),
+  textarea,
+  select{font-size:16px !important}
+  /* 图片长按不要弹系统的「存储图像」菜单（相册 / 相机有自己的长按逻辑） */
+  .home img,.panel img,.post-ava-img img,.avatar img{-webkit-touch-callout:none}
+}
+
+/* 键盘弹起：面板整体让到键盘上方，面板里的输入框不会被挡住 */
+.panel{bottom:var(--kb,0px)}
+
+/* 矮屏 / 横屏手机：一屏放不下时允许桌面纵向滚动。
+   390×844 及更高的竖屏不会触发，看起来和原来一样。
+   Dock 跟着内容走、不做 sticky：吸底会压在上一行应用名上。 */
+@media (max-height:640px){
+  .home-ui{
+    overflow-y:auto;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .home-ui::-webkit-scrollbar{width:0;height:0;display:none}
+  .home-wall{margin-top:12px}
+  .apps{margin-top:16px}
+  .dock{margin-top:14px}
+}

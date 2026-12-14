@@ -1,0 +1,133 @@
+# AGENTS.md — yanio 并行协作规则
+
+> 目标：让不同 AI 同时改不同功能而不互相踩文件。**先读 `FILEMAP.md` 找归属，再动文件。**
+
+## 唯一入口
+
+- 用户可见入口只有根目录 `index.html`：桌面 + 站内路由。
+- `views/chat/index.html`、`views/phone/index.html` 是**内部视图**，由 `index.html` 的 iframe 懒加载；地址栏不变。
+- 不要再新增根目录 HTML，不要把聊天/手机拆成用户直接访问的页面。
+
+## 运行
+
+```bash
+cd yanio
+python -m http.server 4173
+# 打开 http://127.0.0.1:4173/
+```
+
+无构建、无依赖。改 `src/` 或 `views/` 后刷新即可；不需要再跑任何 build 脚本。
+
+## 版本控制
+
+- `main` 就是线上站点（GitHub Pages 直接发布仓库根目录，无 Actions 构建）。
+- 仓库只放参与运行的代码：`_legacy/`（旧版快照）和 `.zcode/`（本地 AI 会话）在 `.gitignore` 里，**不要提交**。
+- 多个 AI 并行时各自开分支，合并前先跑检查；`.gitattributes` 统一 LF，不要手动改回 CRLF。
+- 提交前必跑：`python tools/check-site.py`（CI 跑同一条，见 `.github/workflows/check.yml`）。
+
+## 目录
+
+```
+index.html                 桌面 + 路由（薄壳）
+views/chat/index.html      聊天视图
+views/phone/index.html     手机视图
+src/shared/                config util store art materials（跨视图共享）
+src/home/                  桌面各功能（core + 每个面板一个文件）
+src/chat/                  聊天（core status favorites settings）
+src/phone/                 手机外壳与数据（data ui chat-data boot）
+src/phone/apps/            9 个手机应用，一应用一文件
+src/css/home/              桌面样式，一功能一个文件
+src/css/chat/              聊天样式，一功能一个文件
+src/css/phone/             手机外壳 + 每个应用一个文件
+assets/                    图片
+docs/collab-log.md         协作日志（只记变更，规则仍在本文件）
+tools/check-site.py        静态自检脚本（资源 / 路径 / JSON / JS 语法 / 存储键）
+.github/workflows/check.yml  推送即跑的同一套检查
+_legacy/                   旧版与拆分前快照（不参与运行，不要引用；不进仓库）
+```
+
+## 分工（按文件归属）
+
+| 归属 | 范围 |
+|---|---|
+| **AI-A 桌面/路由** | `index.html`、`src/home/*`、`src/css/home/*` |
+| **AI-B 聊天** | `views/chat/index.html`、`src/chat/*`、`src/css/chat/*` |
+| **AI-C 手机外壳/数据** | `views/phone/index.html`、`src/phone/{data,ui,chat-data,boot}.js`、`src/css/phone/{shell,shell-tail}.css` |
+| **AI-D… 手机应用** | `src/phone/apps/*.js`、`src/css/phone/app-*.css`（可一人领多个应用） |
+| **主线/共享层** | `src/shared/*`、`src/phone/apps/{registry,shared}.js`、本文件与 `FILEMAP.md` |
+
+## 硬规则
+
+1. **只改自己名下的文件。** 要改别人的文件，先在 `docs/collab-log.md` 登记，并说明原因。
+2. **`src/shared/*` 由主线统一改。** 其他线只读；需要新增/修改共享 API 时先在日志里提。
+3. **不改存储键与数据结构。** 见下方「数据键」；改了会让老用户数据丢失。
+4. **不改加载顺序。** 三个入口 HTML 里的 `<script>`/`<link>` 顺序是有依赖的（见 FILEMAP「加载顺序」）。
+5. **新增功能的标准动作**：新建功能文件 → 在 `FILEMAP.md` 登记 → 在对应入口 HTML 加 `<script>`/`<link>` →（手机应用）在文件末尾调用 `Y.phoneApps.register('key', {...})`。
+6. **改 DOM id/class 前先 grep。** 聊天/手机/桌面之间有跨文件查询（`#chat`、`.msg`、`#phone-layer` 等）。
+7. **不引第三方依赖、不引构建；除天气小组件（Open-Meteo 实时天气 / 城市搜索）外不联网取资源。** 纯前端 classic script。
+8. **日志**：追加到 `docs/collab-log.md` 最上面，每条 ≤100 字：日期、改了什么、哪些文件、自测结果。本文件只放规则，不再堆日志。
+
+## 数据键（冻结）
+
+| 键 | 用途 |
+|---|---|
+| `yanio.glass.home.v1` | 桌面状态（动态/相册/短信/通话/搜索；动态可选 `by/byId/comments/likes`、`vis:'contacts'` 仅联系人可见、`shot`（TA 截的聊天/短信/私信截图卡片，含 `look` 美化快照：壁纸/气泡/字体/头像形状）；相册含 `photoCats` 与照片 `cat` 分类字段；小组件可选 `widgets`（`wall.me/peer` 照片、`anniv.start` 纪念日、`weather.name/lat/lon` 城市），旧数据自动补空） |
+| `yanio.chat.v1` | 聊天消息与角色档案（聊天视图、手机、桌面收藏共用） |
+| `yanio.chat.style.v1` | 聊天外观（昵称/背景/气泡/头像；可选 `smsName` 通讯录昵称、`avaLib` 头像库、`nickLib` 昵称库、`swap` 自动轮换概率/间隔） |
+| `yanio.chat.cleared.v1` | 聊天是否被清空过 |
+| `yanio.chat.names.v2` | 昵称迁移标记（旧昵称字段迁到新结构后写一次，避免重复迁移） |
+| `yanio.reply.v1` | 回复设置（桌面设置写入，聊天页读取） |
+| `yanio.status.chat.cards.v1` | 联系人和我的在线状态字卡 |
+| `yanio.status.mood.cards.v1` | 联系人和我的心情字卡 |
+| `yanio.status.disabled.v1` | 被停用的状态 / 心情字卡 |
+| `yanio.status.state.v1` | 双方当前状态（`ta` / `me`） |
+| `yanio.status.cfg.v1` | 梦角换我状态的直接 / 申请概率与冷却（桌面设置「状态」） |
+| `yanio.phone.v1.<charId>` | TA 的手机数据 |
+| `yanio.phone.shots.v1.<charId>` | TA 手机里的聊天截图（SVG 图片 + 时间 + 来源；查手机→相册→「截图」合并显示） |
+| `yanio.materials.v1.<charId>` | 素材库（文字/图片元数据） |
+| `yanio.camera.v1` | 相机合照贴纸（图片引用 + 位置 + 大小） |
+| `yanio.decor.v1` | 桌面装修（壁纸 / 小组件背景 / 应用图标 / 玻璃与文字颜色） |
+| `yanio.system.v1` | 控制中心设置（音效开关/音量、来电铃声与自定义铃声引用、后台保活、通知弹窗/桌面横幅、MiniMax Key/模型/音色、夜间模式与深度、免打扰/夜间自动、我的锁屏 `lock`（壁纸/时钟/文案/通知/快捷键）、诊断错误记录） |
+| `yanio.prefs.v1` | 壁纸/主题等偏好 |
+| `yanio.x.ui.v1` | 动态（X 页）外观、喜欢/书签/已读、动态昵称 `name`（仅 UI，默认 yanio） |
+| `yanio.relay.v1` | 主动消息 / 监视转发设置（概率、闲置、延迟、冷却） |
+| `yanio.x.social.v1` | 动态社交待触发队列与下一条发圈时间（联系人发帖 / 点赞 / 评论 / 截图，按 due 补齐；`lastShotAt` 记截图冷却） |
+| `yanio.x.social.cfg.v1` | 动态设置（发圈节奏 / 点赞 / 评论 / emoji 概率；`privateAccount` 私密账号、`defaultVisibility` 默认可见范围、`shotEnabled/shotChatProb/shotSmsProb/shotDmProb` 截图开关与概率、`shotCooldownMin/shotDailyMax/shotMinSec/shotMaxSec` 节奏、`shotAlbumEnabled/shotAlbumProb` 截图存 TA 相册开关与概率） |
+| `yanio.beta.v1` | 内测资格（`unlocked` / `at`）与公告已读版号（`seenVersion` / `seenAt`）；版号变化会重新弹公告 |
+| IndexedDB `yanio-media` | 导入的图片二进制 |
+
+### 临时键（可丢弃，丢了不影响数据）
+
+| 键 | 用途 |
+|---|---|
+| `yanio.beta.pull` | sessionStorage：本次会话已拉取的构建号 |
+| `yanio.beta.remind.<build>` | 按构建号记「稍后提醒」，弹过就不再弹 |
+| `yanio.diag.probe` | 写入后立刻删除，只检测 localStorage 是否可用 |
+| `yanio.media.<name>` | 图片 localStorage 兜底（正常走 IndexedDB `yanio-media`） |
+
+## 验证清单（每次改完至少走一遍）
+
+0. `python tools/check-site.py` 必须全绿（入口引用、绝对路径、JSON、JS 语法、`_legacy` 隔离、存储键登记）。
+1. `python -m http.server 4173`，打开 `index.html`，控制台 0 报错，Network 0 个 404。
+2. 桌面：动态 / 字卡库 / 相册 / 收藏 / 统计 / 设置 / 通话 / 短信 / 浏览器 / 相机 逐个打开再返回；存储与数据走控制中心「数据」。
+3. 聊天：进入 → 发消息 → 收到回复 → 星标收藏 → 左上角返回桌面。
+4. 手机：查手机 → 解锁 → 9 个应用逐个进出 → 右下角横条 / 右上角 × 回桌面。
+5. 刷新后数据仍在；`控制中心 → 数据 → 清空主页数据`、`设置` 保存正常。
+6. 390×844 与 1440×900 都无横向溢出。
+
+## 当前状态
+
+- 2026-12-13：完成三视图拆分；旧的 `js/`、`css/`、`_archive/`、`_tools/` 已移入 `_legacy/old-build/`；拆分前快照在 `_legacy/pre-split-20261213*/`。
+- 聊天以极光版为准（`views/chat`）；纸感旧聊天只保留在 `_legacy/`，不再参与运行。
+- 动态页为完整黑X 壳：主页/搜索/通知/私信/我 + 设置；默认浅色，可切暗黑并记住。
+- 短信与动态私信共用聊天联系人；聊天改名自动同步，TA 会回复并主动发消息。
+- 聊天 / 短信 / 私信可长按互转；TA 按设置里的概率与冷却监视转发，主动消息的时间也在设置「监视」页。
+- 动态私信支持图片 / GIF 真发送、已读回执、搜索；短信同步显示图片 / GIF；没有陌生账号 / Requests。
+- 查手机只留 9 个应用，且都是桌面对应页的对面视角：聊天直接嵌原生聊天页 `?pov=ta`，保留原生底栏，可用梦角手机给自己发消息（消息算梦角发的，有概率被抓包），右上角「草稿」抽屉从字卡库抽取；短信 / 动态 / 通话分别用原生 iMessage / 黑X / iOS 电话；相册收梦女发过的图并可「字卡 +1」；相机黑屏自动转模拟（也能走桌面原相机兜底、导入图片），照片只进梦角相册；锁屏可「申请看手机」或「偷偷进入」；应用内不显示手机状态栏。
+- 聊天顶栏点联系人头像可看双方在线状态 / 心情；我的状态可用梦角的状态 / 心情字卡或手动输入更换；梦角每回一条消息后按桌面设置「状态」的概率直接换我的状态或弹窗申请。
+- 桌面顶栏中间的小横条（或在顶部下滑）拉下控制中心，12 格：音效 / 来电铃声 / 后台保活 / 通知弹窗 / MiniMax 语音 / 桌面美化 / 手机锁屏 / 信息诊断 / 夜间模式 / 全屏模式 / 免打扰 / 数据；功能页沿用设置页的纸卡排版。桌面「数据」已改为「统计」（聊天条数 / 字数 / 近七天 / 时段 / 类型 / 常用字），存储与导入导出在控制中心「数据」；「手机锁屏」是设计我自己的锁屏并可全屏预览。
+- 内测公告：首次进入要输内测口令（56764398，前端软门槛）；解锁后按版本弹一张纸白公告（作者署名在顶部；本次内测 / 使用须知（禁止许愿·二传链接·二传密码）/ 未成年人 / 灵感 / 网络已有想法（附「本网站不是小手机」说明）/ 版号更新），关掉后顶栏留「内测公告」胶囊可再打开。版号 v0.1.0 存 `version.json`，开屏自动检查、发现新版胶囊变「新版」并提示，一键带构建号刷新拉取。
+
+## 协作日志
+
+日志单独维护在 [`docs/collab-log.md`](docs/collab-log.md)：追加式，新条目写在最上面，每条 ≤100 字（日期、改了什么、哪些文件、自测结果）。改完代码去那个文件追加，不要在本文件里堆记录。

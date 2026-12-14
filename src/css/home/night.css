@@ -1,0 +1,196 @@
+/* yanio · 夜间模式（深色档）
+   只写覆盖，浅色档一个字节都不生效；开关在控制中心「夜间模式」，
+   写 yanio.system.v1 的 night.on / night.level。 */
+
+html.night, html.night body{color-scheme:dark}
+
+body.night{
+  --ink:#ece9e1;
+  --ink-2:#bcb7ad;
+  --ink-3:#8f8a80;
+  --paper:#141519;
+  --line:rgba(236,233,225,.12);
+  background:#07080a;
+}
+body.night .home{background:#0b0c0e}
+body.night .home::after{border-color:rgba(255,255,255,.06)}
+body.night .decor-wall{filter:brightness(.42) saturate(.82)}
+body.night .decor-wall::after{background:linear-gradient(180deg,rgba(0,0,0,.32),rgba(0,0,0,.5))}
+
+/* 顶栏 / 桌面 */
+body.night .home-brand{color:rgba(236,233,225,.55)}
+body.night .hs-clock{color:rgba(236,233,225,.82)}
+body.night .hs-sig{fill:rgba(236,233,225,.82)}
+body.night .hs-batt{color:rgba(236,233,225,.82)}
+body.night .app-name{color:rgba(240,238,232,.78);text-shadow:none}
+body.night .home-quote{color:rgba(236,233,225,.52)}
+body.night .home-indicator{background:rgba(236,233,225,.24)}
+body.night .ctrl-hint i{background:rgba(236,233,225,.35)}
+body.night .dock{
+  background:rgba(24,26,32,.52);
+  border-color:rgba(255,255,255,.07);
+  box-shadow:0 18px 40px -24px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .dock-app{color:rgba(236,233,225,.8)}
+
+/* 小组件 */
+body.night .w-card{
+  background:linear-gradient(152deg,rgba(38,40,48,.84),rgba(23,25,31,.7));
+  border-color:rgba(255,255,255,.07);
+  color:var(--ink);
+  box-shadow:0 18px 40px -28px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .w-card::before{opacity:.02}
+body.night .w-kicker,
+body.night .w-meta,
+body.night .w-wfoot em,
+body.night .w-cal-kicker em{color:rgba(236,233,225,.55)}
+body.night .w-temp,body.night .w-day,body.night .post-handle,body.night .post-quote{color:var(--ink)}
+body.night .w-icon{color:rgba(236,233,225,.7)}
+body.night .w-sheet-card,
+body.night .dc-sheet,
+body.night .dc-mini{
+  background:linear-gradient(180deg,#1b1d23,#15161b);
+  border-color:rgba(255,255,255,.07);
+  color:var(--ink);
+  box-shadow:0 30px 70px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);
+}
+body.night .w-choice{background:#21232a;border-color:rgba(255,255,255,.06);color:var(--ink-2)}
+body.night .w-sheet-note,body.night .w-sheet-sub,body.night .w-empty{color:var(--ink-3)}
+
+/* 应用面板 */
+body.night .panel{
+  background:
+    radial-gradient(110% 60% at 24% -12%, rgba(255,255,255,.035) 0%, rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,#121317 0%,#0b0c0e 100%);
+  color:var(--ink);
+}
+body.night .panel::before{opacity:.018}
+body.night .panel-bar{
+  background:rgba(16,17,21,.84);
+  border-bottom-color:rgba(255,255,255,.07);
+}
+body.night .panel-back{
+  background:#23252c;color:#ece9e1;
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 3px 8px -6px rgba(0,0,0,.7);
+}
+body.night .panel-back:active{background:#2a2c34;border-color:rgba(255,255,255,.12)}
+body.night .panel-status{background:rgba(16,17,21,.92);color:#eee}
+body.night .panel-status svg{color:#eee}
+body.night .panel h4{color:var(--ink-3)}
+body.night .note,body.night .empty{color:var(--ink-3)}
+
+/* 纸卡 */
+body.night .rp-card{
+  background:linear-gradient(180deg,#1b1d23 0%,#17181d 100%);
+  border-color:rgba(255,255,255,.07);
+  box-shadow:
+    0 18px 36px -32px rgba(0,0,0,.75),
+    inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .rp-card:hover{border-color:rgba(255,255,255,.11)}
+body.night .rp-name{color:var(--ink)}
+body.night .rp-name::before{background:rgba(236,233,225,.2);box-shadow:0 0 0 3px rgba(236,233,225,.03)}
+body.night .rp-card:not(.off) .rp-name::before{background:var(--rp-accent);box-shadow:0 0 0 3px rgba(180,115,131,.16)}
+body.night .rp-badge{background:#262832;color:var(--ink-3)}
+body.night .rp-fields{color:var(--ink-2)}
+body.night .rp-gt{color:var(--rp-accent)}
+body.night .rp-gt::after{background:linear-gradient(90deg,rgba(236,233,225,.12),rgba(236,233,225,0))}
+body.night .rp-tile{background:#21232a;border-color:rgba(255,255,255,.05)}
+body.night .rp-line{border-top-color:rgba(236,233,225,.09)}
+body.night .rp-k{color:var(--ink-2)}
+body.night .rp-k small{color:var(--ink-3)}
+body.night .rp-input{color:var(--ink);border-bottom-color:rgba(236,233,225,.25)}
+body.night .rp-input:focus{border-bottom-color:var(--rp-accent);background:linear-gradient(180deg,rgba(180,115,131,.08),rgba(180,115,131,0))}
+body.night .rp-seg{background:#23252c}
+body.night .rp-seg button{color:var(--ink-3)}
+body.night .rp-seg button.on{background:#ece9e1;color:#17181d;box-shadow:0 3px 8px -6px rgba(0,0,0,.75)}
+body.night .rp-syms button{background:#21232a;border-color:rgba(255,255,255,.055);color:var(--ink-3)}
+body.night .rp-syms button.on{background:#ece9e1;color:#17181d;border-color:#ece9e1}
+body.night .rp-switch{
+  background:linear-gradient(180deg,rgba(236,233,225,.14),rgba(236,233,225,.22));
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.42);
+}
+body.night .rp-switch i{background:linear-gradient(180deg,#f4f2ec,#d8d5cc)}
+body.night .rp-switch.on{background:#ece9e1;box-shadow:inset 0 1px 1px rgba(255,255,255,.4)}
+body.night .rp-switch.on i{background:#17181d;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+body.night .rp-reset{color:var(--ink-3);text-decoration-color:rgba(236,233,225,.2)}
+
+/* 通用输入 / 按钮 */
+body.night .input,body.night .textarea,body.night .id-input{
+  background:#20222a;border-color:rgba(255,255,255,.08);color:var(--ink);
+}
+body.night .input:focus,body.night .textarea:focus{border-color:rgba(236,233,225,.25);background:#262832}
+body.night .id-input::placeholder{color:rgba(236,233,225,.3)}
+body.night .id-btn{
+  background:#23252c;color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+body.night .id-btn.ghost{background:transparent;color:var(--ink-3)}
+body.night .id-btn:active{background:#2b2d36}
+body.night .btn{background:#ece9e1;color:#17181d}
+body.night .btn.ghost{background:rgba(255,255,255,.06);color:var(--ink-2);border-color:rgba(255,255,255,.08)}
+body.night .yg-report{background:#15161b;border-color:rgba(255,255,255,.07);color:#d6d2c8}
+body.night .diag-row{border-bottom-color:rgba(236,233,225,.08)}
+body.night .diag-row b{color:var(--ink)}
+
+/* 控制中心 */
+body.night .ctrl{
+  background:
+    radial-gradient(120% 80% at 24% -10%, rgba(255,255,255,.06) 0%, rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,rgba(24,26,32,.97) 0%,rgba(15,16,20,.95) 100%);
+  border-color:rgba(255,255,255,.07);
+  color:var(--ink);
+  box-shadow:0 26px 50px -30px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .ctrl-tile{
+  background:linear-gradient(160deg,rgba(38,40,48,.84),rgba(26,28,34,.7));
+  border-color:rgba(255,255,255,.06);
+  box-shadow:0 10px 22px -20px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
+}
+body.night .ctrl-tile:hover{background:linear-gradient(160deg,rgba(46,48,58,.9),rgba(31,33,40,.8))}
+body.night .ctrl-done{background:#23252c;color:var(--ink-2);border-color:rgba(255,255,255,.08)}
+body.night .ctrl-grip{background:rgba(236,233,225,.18)}
+body.night .ctrl-foot{color:var(--ink-3)}
+body.night .ctrl-scrim{background:rgba(0,0,0,.5)}
+body.night .ctrl-ask-card{
+  background:
+    radial-gradient(120% 90% at 24% -10%, rgba(255,255,255,.05), rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,#1d1f26,#17181d);
+  border-color:rgba(255,255,255,.07);
+  color:var(--ink);
+  box-shadow:0 30px 60px -30px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
+}
+body.night .ctrl-ask-card p{color:var(--ink-2)}
+body.night .ctrl-ask-acts button{background:#ece9e1;color:#17181d}
+body.night .ctrl-ask-acts button.ghost{background:#23252c;color:var(--ink-2);border-color:rgba(255,255,255,.08)}
+
+/* 小件 */
+body.night .toast{background:rgba(30,32,38,.94);color:#f3f0e8}
+body.night .lib-card{background:#1b1d23;border-color:rgba(255,255,255,.07)}
+body.night .lib-card p{color:var(--ink-2)}
+body.night .lib-app{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);color:var(--ink-3)}
+body.night .lib-app.on{background:#ece9e1;color:#17181d;border-color:#ece9e1}
+body.night .lib-search .id-input{background:#20222a}
+body.night .lib-thumb,body.night .lib-empty{background:#21232a;border-color:rgba(255,255,255,.07)}
+body.night .album-chip{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);color:var(--ink-3)}
+body.night .album-chip.on{background:#ece9e1;color:#17181d;border-color:#ece9e1}
+body.night .ph,body.night .ph-empty,body.night .photo{background:#1b1d23;border-color:rgba(255,255,255,.07)}
+body.night .store-item{border-bottom-color:rgba(236,233,225,.08)}
+body.night .favc{background:#1b1d23;border-color:rgba(255,255,255,.07)}
+body.night .favc-quote{color:var(--ink-2)}
+body.night .favc-foot{color:var(--ink-3)}
+body.night .pg-cards .set-tabs{background:#21232a;border-color:rgba(255,255,255,.06)}
+body.night .pg-cards .rp-jump button.on{background:#ece9e1;color:#17181d;border-color:#ece9e1}
+body.night .st-badge{background:#23252c;color:var(--ink-3)}
+body.night .decor-bar{
+  background:rgba(24,26,32,.9);
+  border-color:rgba(255,255,255,.08);
+  color:var(--ink);
+  box-shadow:0 20px 40px -24px rgba(0,0,0,.8);
+}
+body.night .decor-bar-tools button{background:rgba(255,255,255,.06);color:var(--ink-2)}
+body.night .decor-bar-hint{color:var(--ink-3)}
+body.night .notice-card{background:#1b1d23;color:var(--ink);border-color:rgba(255,255,255,.07)}
+body.night .night-veil.on{opacity:calc(var(--night-a,.34) * .42)}

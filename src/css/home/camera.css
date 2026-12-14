@@ -1,0 +1,610 @@
+/* 相机：黑色取景器 */
+:root{ --cam-accent:#ffd60a; }
+
+/* 打开相机时整块面板切成黑底 */
+#panel:has(.camera){
+  background:#000;
+}
+#panel:has(.camera) .panel-bar{
+  background:#0a0a0a;
+  border-bottom-color:rgba(255,255,255,.08);
+}
+#panel:has(.camera) .panel-title{color:#f4f1ea}
+#panel:has(.camera) .panel-back{
+  color:#f4f1ea;
+  background:rgba(255,255,255,.1);
+  border-color:rgba(255,255,255,.08);
+}
+#panel:has(.camera) .panel-body{
+  padding:0;
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+.camera{
+  position:relative;flex:1;min-height:min(540px, calc(100dvh - 130px));
+  display:flex;flex-direction:column;
+  background:#000;color:#fff;
+  overflow:hidden;
+  font-family:var(--sans);
+}
+
+/* ---------------- 取景器 ---------------- */
+.cam-stage{
+  position:relative;flex:1;min-height:0;
+  display:grid;place-items:center;
+  background:#000;overflow:hidden;
+  isolation:isolate;
+  touch-action:none;
+}
+.cam-frame{
+  position:relative;overflow:hidden;
+  background:#0b0b0b;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08);
+}
+.cam-video,.cam-scene{
+  position:absolute;inset:0;z-index:0;
+  width:100%;height:100%;object-fit:cover;
+  transform-origin:50% 50%;
+  transform:scale(var(--cam-zoom,1));
+  transition:transform .12s ease;
+}
+.cam-video{opacity:0;transition:opacity .28s ease,transform .12s ease}
+.cam-scene{opacity:1;transition:opacity .28s ease,transform .12s ease}
+.cam-stage.live .cam-video{opacity:1}
+.cam-stage.live .cam-scene{opacity:0}
+.cam-stage.front .cam-video{transform:scaleX(-1) scale(var(--cam-zoom,1))}
+
+.cam-focus-tap{
+  position:absolute;inset:0;z-index:1;
+  background:none;border:0;cursor:crosshair;
+}
+
+.cam-grid{
+  position:absolute;inset:0;z-index:2;pointer-events:none;
+  background-image:
+    linear-gradient(90deg,transparent 33.2%,rgba(255,255,255,.2) 33.3%,transparent 33.5%,transparent 66.4%,rgba(255,255,255,.2) 66.5%,transparent 66.7%),
+    linear-gradient(0deg,transparent 33.2%,rgba(255,255,255,.2) 33.3%,transparent 33.5%,transparent 66.4%,rgba(255,255,255,.2) 66.5%,transparent 66.7%);
+  transition:opacity .18s ease;
+}
+.cam-stage.nogrid .cam-grid{opacity:0}
+
+/* 画面里的合照贴纸（可多张，各自拖动/缩放/旋转） */
+.cam-stickers{position:absolute;inset:0;z-index:3;pointer-events:none}
+.cam-placed{
+  position:absolute;height:auto;max-width:none;
+  transform-origin:50% 50%;
+  pointer-events:auto;touch-action:none;user-select:none;
+  cursor:grab;
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,.35));
+}
+.cam-placed.dragging{cursor:grabbing;filter:drop-shadow(0 12px 24px rgba(0,0,0,.45))}
+.cam-placed.on{outline:1.5px dashed rgba(255,214,10,.85);outline-offset:3px}
+
+.cam-focus{
+  position:absolute;z-index:4;left:50%;top:50%;
+  width:66px;height:66px;margin:0;
+  transform:translate(-50%,-50%) scale(1.15);
+  border:1px solid rgba(255,214,10,.9);
+  border-radius:2px;opacity:0;pointer-events:none;
+}
+.cam-focus::before,.cam-focus::after{
+  content:"";position:absolute;background:rgba(255,214,10,.95);
+}
+.cam-focus::before{left:50%;top:-5px;width:1px;height:9px}
+.cam-focus::after{top:50%;left:-5px;height:1px;width:9px}
+.cam-focus.show{animation:camFocus .9s ease both}
+.cam-focus.locked{
+  opacity:1;animation:none;
+  border-width:2px;
+  box-shadow:0 0 0 1px rgba(0,0,0,.28),0 0 14px rgba(255,214,10,.28);
+}
+@keyframes camFocus{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(1.28)}
+  18%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  70%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(.94)}
+}
+
+.cam-hdr{
+  position:absolute;z-index:5;left:16px;top:58px;
+  font-size:9px;letter-spacing:.18em;color:#fff;opacity:.75;
+  mix-blend-mode:difference;
+  pointer-events:none;
+}
+
+/* 合照入口 */
+.cam-together-pill{
+  position:absolute;z-index:6;top:56px;left:50%;
+  transform:translateX(-50%);
+  height:30px;padding:0 11px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:10.5px;letter-spacing:.03em;white-space:nowrap;
+  color:#fff;background:rgba(0,0,0,.42);
+  border:1px solid rgba(255,255,255,.2);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.cam-together-pill .cam-i{width:14px;height:14px}
+.cam-together-pill.on{
+  color:var(--cam-accent);
+  border-color:rgba(255,214,10,.45);
+  background:rgba(0,0,0,.55);
+}
+
+.cam-tools{
+  position:absolute;z-index:6;left:12px;right:12px;top:12px;
+  display:flex;align-items:center;justify-content:space-between;
+  pointer-events:none;
+}
+.cam-tools-r{display:flex;align-items:center;gap:4px}
+.cam-tool{
+  position:relative;pointer-events:auto;
+  width:38px;height:38px;border-radius:50%;
+  display:grid;place-items:center;
+  color:#fff;background:rgba(0,0,0,.32);
+  border:1px solid rgba(255,255,255,.14);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  transition:color .16s ease,background .16s ease,transform .12s ease;
+}
+.cam-tool:active{transform:scale(.92)}
+.cam-tool.on{color:var(--cam-accent);background:rgba(0,0,0,.46)}
+.cam-i{width:19px;height:19px}
+.cam-badge{
+  position:absolute;right:-3px;bottom:-2px;
+  min-width:17px;height:15px;padding:0 3px;border-radius:6px;
+  display:grid;place-items:center;
+  font-size:8.5px;font-style:normal;font-weight:700;letter-spacing:0;
+  color:#111;background:var(--cam-accent);
+}
+
+.cam-countdown{
+  position:absolute;z-index:7;inset:0;
+  display:grid;place-items:center;
+  font-size:74px;font-weight:200;letter-spacing:.04em;
+  color:#fff;text-shadow:0 6px 28px rgba(0,0,0,.6);
+  background:rgba(0,0,0,.18);
+  pointer-events:none;
+}
+.cam-countdown.tick{animation:camTick .9s ease both}
+@keyframes camTick{0%{opacity:0;transform:scale(1.3)}18%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
+
+.cam-flash-hot{
+  position:absolute;inset:0;z-index:8;background:#fff;
+  opacity:0;pointer-events:none;
+}
+.cam-flash-hot.on{animation:camFlash .42s ease}
+@keyframes camFlash{0%{opacity:0}12%{opacity:.92}100%{opacity:0}}
+
+/* ---------------- 变焦 / 曝光 ---------------- */
+.cam-adjust{
+  flex:none;display:flex;align-items:center;gap:14px;
+  padding:8px 18px 0;background:#000;
+}
+.cam-zoom{
+  flex:none;min-width:50px;height:26px;padding:0 10px;border-radius:999px;
+  font-size:10.5px;letter-spacing:.04em;font-variant-numeric:tabular-nums;
+  color:#fff;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.16);
+  transition:color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.cam-zoom:active{transform:scale(.94)}
+.cam-zoom.on{color:var(--cam-accent);border-color:rgba(255,214,10,.45);background:rgba(255,255,255,.06)}
+/* 拍照 / 录像 模式切换 */
+.cam-modes{
+  flex:none;display:flex;align-items:center;justify-content:center;gap:26px;
+  padding:4px 0 2px;
+  background:#000;
+}
+.cam-modes button{
+  position:relative;
+  padding:4px 2px;
+  font-size:10.5px;letter-spacing:.1em;
+  color:#8b8b8b;
+  transition:color .16s ease;
+}
+.cam-modes button.on{color:var(--cam-accent);font-weight:600}
+.cam-modes button[data-mode="video"].on{color:#ff453a}
+.cam-modes button.on::after{
+  content:"";position:absolute;left:50%;bottom:-1px;
+  width:4px;height:4px;border-radius:50%;
+  background:currentColor;transform:translateX(-50%);
+}
+.cam-rec{
+  position:absolute;z-index:7;left:16px;top:96px;
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 9px;border-radius:999px;
+  font-size:10px;letter-spacing:.04em;color:#fff;
+  background:rgba(0,0,0,.55);
+  border:1px solid rgba(255,255,255,.16);
+}
+.cam-rec i{
+  width:7px;height:7px;border-radius:50%;background:#ff3b30;
+  animation:camRecBlink 1s steps(2,end) infinite;
+}
+@keyframes camRecBlink{0%,49%{opacity:1}50%,100%{opacity:.22}}
+.cam-shutter.video{border-color:#ff3b30}
+.cam-shutter.video i{background:#ff3b30}
+.cam-stage.recording .cam-frame{
+  box-shadow:0 0 0 2px rgba(255,59,48,.85),0 0 22px rgba(255,59,48,.35);
+}
+.cam-stage.recording .cam-hdr{opacity:0}
+.cam-ev{
+  flex:1;min-width:0;display:flex;align-items:center;gap:8px;
+  font-size:9.5px;letter-spacing:.04em;color:rgba(255,255,255,.5);
+}
+.cam-ev input{
+  flex:1;min-width:0;height:16px;accent-color:var(--cam-accent);
+}
+.cam-ev em{
+  flex:none;min-width:24px;text-align:right;
+  font-style:normal;font-variant-numeric:tabular-nums;
+  color:rgba(255,255,255,.72);
+}
+
+/* ---------------- 比例条 ---------------- */
+.cam-ratios{
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  gap:6px;padding:4px 18px 6px;
+  background:#000;
+}
+.cam-ratios button{
+  flex:1;min-width:0;
+  font-size:10px;letter-spacing:.1em;color:#8b8b8b;
+  padding:5px 0;white-space:nowrap;
+}
+.cam-ratios button.on{color:var(--cam-accent);font-weight:600}
+
+/* ---------------- 底部控制 ---------------- */
+.cam-controls{
+  flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  gap:10px;padding:4px 22px 2px;background:#000;
+}
+.cam-thumb{
+  justify-self:start;
+  width:48px;height:48px;border-radius:12px;overflow:hidden;
+  display:grid;place-items:center;
+  color:rgba(255,255,255,.82);
+  border:1px solid rgba(255,255,255,.45);
+  background:rgba(255,255,255,.07);
+}
+.cam-thumb.has{border-color:rgba(255,255,255,.8)}
+.cam-thumb img{width:100%;height:100%;object-fit:cover}
+.cam-thumb .cam-i{width:21px;height:21px}
+
+.cam-shutter{
+  width:76px;height:76px;border-radius:50%;
+  display:grid;place-items:center;
+  background:transparent;
+  border:3px solid #f6f3ec;
+  transition:transform .12s ease;
+}
+.cam-shutter i{
+  width:60px;height:60px;border-radius:50%;
+  background:#f6f3ec;
+  transition:transform .12s ease,background .16s ease;
+}
+.cam-shutter:active i{transform:scale(.9);background:#fff}
+
+.cam-flip{
+  justify-self:end;
+  width:48px;height:48px;border-radius:50%;
+  display:grid;place-items:center;
+  color:#fff;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.14);
+  transition:transform .12s ease,background .16s ease;
+}
+.cam-flip:active{transform:scale(.92);background:rgba(255,255,255,.18)}
+.cam-flip .cam-i{width:24px;height:24px}
+
+.cam-foot{
+  flex:none;display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:8px 16px calc(12px + var(--safe-b));
+  background:#000;text-align:center;
+}
+.cam-status{
+  font-size:10px;line-height:1.5;letter-spacing:.03em;
+  color:rgba(255,255,255,.52);
+}
+.cam-live{
+  flex:none;font-size:10px;letter-spacing:.04em;
+  color:var(--cam-accent);
+  border-bottom:1px solid rgba(255,214,10,.5);
+  padding:1px 1px 2px;
+}
+
+/* ---------------- 合照贴纸面板 ---------------- */
+.cam-sheet{
+  position:absolute;inset:0;z-index:24;
+  display:flex;align-items:flex-end;
+  background:rgba(0,0,0,.55);
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+}
+.cam-sheet-card{
+  width:100%;max-height:86%;overflow-y:auto;
+  padding:16px 16px calc(16px + var(--safe-b));
+  color:#f5f2ea;
+  background:#161616;
+  border-top:1px solid rgba(255,255,255,.12);
+  border-radius:22px 22px 0 0;
+  box-shadow:0 -24px 60px -20px rgba(0,0,0,.9);
+  animation:camSheetIn .24s cubic-bezier(.22,.82,.3,1) both;
+}
+@keyframes camSheetIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.cam-sheet-head{display:flex;align-items:center;justify-content:space-between}
+.cam-sheet-head b{font-family:var(--serif);font-size:15px;font-weight:600;letter-spacing:.08em}
+.cam-sheet-x{
+  width:30px;height:30px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:19px;line-height:1;color:#d8d3c8;
+  background:rgba(255,255,255,.08);
+}
+.cam-sheet-note{
+  margin:8px 0 0;font-size:11px;line-height:1.75;
+  color:rgba(255,255,255,.52);letter-spacing:.02em;
+}
+/* 贴纸库 */
+.cam-lib-head{
+  display:flex;align-items:baseline;justify-content:space-between;
+  margin:14px 0 8px;
+  font-size:10.5px;letter-spacing:.05em;color:rgba(255,255,255,.62);
+}
+.cam-lib-head em{font-style:normal;font-size:9.5px;color:rgba(255,255,255,.36)}
+.cam-lib{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));
+  gap:8px;
+  max-height:234px;overflow-y:auto;
+  padding:2px;margin:0 -2px;
+  scrollbar-width:none;
+}
+.cam-lib::-webkit-scrollbar{width:0;height:0}
+.cam-lib-item{
+  position:relative;aspect-ratio:3/4;min-height:66px;
+  border-radius:12px;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  background-color:#1d1d1d;
+  background-image:
+    linear-gradient(45deg,#262626 25%,transparent 25%),
+    linear-gradient(-45deg,#262626 25%,transparent 25%),
+    linear-gradient(45deg,transparent 75%,#262626 75%),
+    linear-gradient(-45deg,transparent 75%,#262626 75%);
+  background-size:12px 12px;
+  background-position:0 0,0 6px,6px -6px,-6px 0;
+  border:1px solid rgba(255,255,255,.12);
+  cursor:pointer;
+  transition:border-color .16s ease,box-shadow .16s ease,transform .12s ease;
+}
+.cam-lib-item:active{transform:scale(.97)}
+.cam-lib-item.on{
+  border-color:var(--cam-accent);
+  box-shadow:0 0 0 1px var(--cam-accent),0 6px 18px -8px rgba(255,214,10,.5);
+}
+.cam-lib-item img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.cam-lib-item em{
+  position:absolute;left:0;right:0;bottom:0;
+  padding:9px 5px 4px;
+  font-style:normal;font-size:8.5px;line-height:1.2;
+  color:rgba(255,255,255,.82);
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(to top,rgba(0,0,0,.62),transparent);
+  pointer-events:none;
+}
+.cam-lib-del{
+  position:absolute;top:3px;right:3px;
+  width:19px;height:19px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:12px;line-height:1;
+  color:#fff;background:rgba(0,0,0,.55);
+  border:1px solid rgba(255,255,255,.2);
+}
+.cam-lib-del:active{background:rgba(0,0,0,.8)}
+.cam-lib-loading{font-size:13px;color:rgba(255,255,255,.3)}
+.cam-lib-add{
+  aspect-ratio:3/4;min-height:66px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  border-radius:12px;
+  font-size:19px;line-height:1;color:var(--cam-accent);
+  background:rgba(255,214,10,.06);
+  border:1px dashed rgba(255,214,10,.4);
+}
+.cam-lib-add em{font-style:normal;font-size:8.5px;letter-spacing:.02em;color:rgba(255,255,255,.55)}
+/* 选中贴纸的微调 */
+.cam-tune{
+  margin:10px 0 0;padding:10px 12px 12px;
+  border-radius:14px;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.1);
+}
+.cam-tune-row{
+  display:flex;align-items:center;gap:10px;
+  font-size:10px;letter-spacing:.04em;color:rgba(255,255,255,.55);
+}
+.cam-tune-row + .cam-tune-row{margin-top:6px}
+.cam-tune-row span{flex:none;width:26px}
+.cam-tune-row input{flex:1;min-width:0;height:16px;accent-color:var(--cam-accent)}
+.cam-tune-btns{display:flex;gap:7px;margin-top:10px}
+.cam-tune-btns button{
+  flex:1;height:30px;border-radius:9px;
+  font-size:10.5px;color:rgba(255,255,255,.82);
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.12);
+}
+.cam-tune-btns button.on{
+  color:#1d1b06;background:var(--cam-accent);border-color:transparent;font-weight:600;
+}
+.cam-tune-btns button:active{transform:scale(.97)}
+.cam-size{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:10.5px;color:rgba(255,255,255,.55)}
+.cam-size input{flex:1;min-width:0;accent-color:var(--cam-accent)}
+.cam-sheet-tip{margin:10px 0 0;font-size:10px;line-height:1.6;color:rgba(255,255,255,.38)}
+.cam-sheet-foot{margin:9px 0 0;font-size:9.5px;line-height:1.65;color:rgba(255,255,255,.3)}
+.cam-sheet-actions{display:flex;gap:8px;margin-top:14px}
+.cam-sheet-actions.three button{font-size:11.5px;padding:0 6px;letter-spacing:0}
+.cam-sheet-actions button{
+  flex:1;height:44px;border-radius:13px;
+  font-size:12px;font-weight:600;letter-spacing:.02em;
+  transition:transform .12s ease,opacity .16s ease;
+}
+.cam-sheet-actions button:active{transform:scale(.97)}
+.cam-sheet-actions button:disabled{opacity:.4}
+.cam-sheet-actions .ghost{color:rgba(255,255,255,.9);background:rgba(255,255,255,.12)}
+.cam-sheet-actions .send{color:#1d1b06;background:var(--cam-accent)}
+
+/* TA 的回应气泡 */
+.cam-say{
+  display:flex;align-items:flex-start;gap:8px;
+  margin:12px 0 0;padding:10px 12px;border-radius:13px;
+  font-size:11.5px;line-height:1.65;letter-spacing:.01em;
+  color:rgba(255,255,255,.86);
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.1);
+}
+.cam-say b{font-weight:500;word-break:break-word}
+.cam-say-dots{display:none;flex:none;gap:3px;padding-top:5px}
+.cam-say.typing .cam-say-dots{display:inline-flex}
+.cam-say.typing b{color:rgba(255,255,255,.42)}
+.cam-say-dots i{
+  width:4px;height:4px;border-radius:50%;
+  background:rgba(255,255,255,.65);
+  animation:camSayDot 1s ease-in-out infinite;
+}
+.cam-say-dots i:nth-child(2){animation-delay:.16s}
+.cam-say-dots i:nth-child(3){animation-delay:.32s}
+@keyframes camSayDot{
+  0%,80%,100%{opacity:.25;transform:translateY(0)}
+  40%{opacity:1;transform:translateY(-2px)}
+}
+
+/* 拍摄设置开关 */
+.cam-opt{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  margin:16px 0 0;padding:0 2px;
+}
+.cam-opt span{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:#f2efe7}
+.cam-opt em{font-style:normal;font-size:10px;color:rgba(255,255,255,.4);letter-spacing:.02em}
+.cam-switch{
+  flex:none;position:relative;width:46px;height:26px;border-radius:999px;
+  background:rgba(255,255,255,.16);
+  transition:background .18s ease;
+}
+.cam-switch i{
+  position:absolute;left:2px;top:2px;
+  width:22px;height:22px;border-radius:50%;
+  background:#f6f3ec;
+  transition:transform .18s ease,background .18s ease;
+}
+.cam-switch.on{background:var(--cam-accent)}
+.cam-switch.on i{transform:translateX(20px);background:#1c1a06}
+.cam-setup-scenes{margin:18px 0 0}
+.cam-setup-scenes p{margin:0 0 8px;font-size:10.5px;letter-spacing:.04em;color:rgba(255,255,255,.45)}
+.cam-scene-chips{display:flex;flex-wrap:wrap;gap:7px}
+.cam-chip{
+  display:inline-flex;align-items:center;height:29px;padding:0 11px;border-radius:999px;
+  font-size:10.5px;color:rgba(255,255,255,.8);
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.14);
+  transition:color .16s ease,background .16s ease;
+}
+.cam-chip.on{
+  color:#1d1b06;background:var(--cam-accent);
+  border-color:transparent;font-weight:600;
+}
+
+/* ---------------- 拍完预览 ---------------- */
+.cam-review{
+  position:absolute;inset:0;z-index:20;
+  display:flex;flex-direction:column;
+  background:#000;
+  animation:camReviewIn .22s ease both;
+}
+@keyframes camReviewIn{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:none}}
+.cam-shot-wrap{
+  flex:1;min-height:0;display:grid;place-items:center;
+  padding:14px 14px 6px;
+}
+.cam-shot{
+  max-width:100%;max-height:100%;
+  border-radius:10px;object-fit:contain;
+  box-shadow:0 18px 50px -24px rgba(0,0,0,.9);
+}
+.cam-cap{display:block;padding:6px 14px 0}
+.cam-cap input{
+  width:100%;height:42px;padding:0 14px;
+  border-radius:12px;
+  color:#fff;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.16);
+  font-size:12.5px;outline:none;
+}
+.cam-cap input::placeholder{color:rgba(255,255,255,.38)}
+.cam-cap input:focus{border-color:rgba(255,255,255,.36);background:rgba(255,255,255,.12)}
+.cam-filters{
+  flex:none;display:flex;gap:6px;
+  padding:10px 14px 0;
+  overflow-x:auto;scrollbar-width:none;
+}
+.cam-filters::-webkit-scrollbar{width:0;height:0}
+.cam-filters button{
+  flex:none;height:30px;padding:0 12px;border-radius:999px;
+  font-size:10.5px;letter-spacing:.02em;color:rgba(255,255,255,.66);
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.1);
+  transition:color .16s ease,background .16s ease,transform .12s ease;
+}
+.cam-filters button:active{transform:scale(.96)}
+.cam-filters button.on{
+  color:#1d1b06;background:var(--cam-accent);
+  border-color:transparent;font-weight:600;
+}
+.cam-catrow{
+  flex:none;display:flex;align-items:center;gap:8px;
+  padding:8px 14px 0;
+}
+.cam-cat{
+  display:flex;align-items:center;gap:10px;flex:1;min-width:0;
+  font-size:10px;letter-spacing:.04em;color:rgba(255,255,255,.5);
+}
+.cam-cat select{
+  flex:1;min-width:0;height:36px;padding:0 10px;
+  border-radius:10px;
+  color:#fff;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.16);
+  font-size:12px;outline:none;
+  appearance:none;-webkit-appearance:none;
+}
+.cam-cat select:focus{border-color:rgba(255,255,255,.36)}
+.cam-cat select option{color:#1d1c18;background:#f6f3ec}
+.cam-post{
+  flex:none;height:36px;padding:0 12px;border-radius:10px;
+  font-size:11px;letter-spacing:.02em;
+  color:rgba(255,255,255,.85);
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.16);
+  transition:transform .12s ease,opacity .16s ease;
+}
+.cam-post:active{transform:scale(.96)}
+.cam-post:disabled{opacity:.45}
+.cam-actions{
+  flex:none;display:flex;gap:8px;
+  padding:10px 14px calc(14px + var(--safe-b));
+}
+.cam-actions button{
+  flex:1;min-width:0;height:44px;border-radius:13px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  font-size:12px;font-weight:600;letter-spacing:.02em;
+  transition:transform .12s ease,opacity .16s ease,background .16s ease;
+}
+.cam-actions button:active{transform:scale(.97)}
+.cam-actions .cam-i{width:15px;height:15px;stroke-width:2.2}
+.cam-actions .ghost{background:rgba(255,255,255,.12);color:rgba(255,255,255,.9)}
+.cam-actions .save{background:#f2efe7;color:#1d1c18}
+.cam-actions .send{background:var(--cam-accent);color:#1d1b06}
+.cam-actions .done{opacity:.6}
+
+@media (max-height:620px){
+  .cam-adjust{padding-top:5px}
+  .cam-zoom{height:23px}
+  .cam-ratios{padding-top:2px}
+  .cam-shutter{width:64px;height:64px}
+  .cam-shutter i{width:50px;height:50px}
+  .cam-thumb,.cam-flip{width:42px;height:42px}
+  .cam-foot{padding-bottom:8px}
+}

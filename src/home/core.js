@@ -1,0 +1,199 @@
+(function(){
+  "use strict";
+  const $ = (s, el) => (el || document).querySelector(s);
+  const KEY = 'yanio.glass.home.v1';
+  const now = Date.now(), DAY = 86400000;
+  const pad = n => String(n).padStart(2, '0');
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function uid(p){ return (p || 'x') + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3); }
+  /* 面板页头：和「设置」共用同一套版式（小字标 + 衬线大标题 + 说明） */
+  function hero(kicker, title, desc){
+    return '<div class="rp-hero"><span class="rp-hero-k">' + kicker + '</span>' +
+      '<h3 class="rp-hero-t">' + title + '</h3>' +
+      (desc ? '<p class="rp-hero-p">' + desc + '</p>' : '') + '</div>';
+  }
+  function hm(ts){ const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function dayLabel(ts){
+    const d = new Date(ts), t = new Date(), y = new Date(t.getTime() - DAY);
+    if(d.toDateString() === t.toDateString()) return '今天 ' + hm(ts);
+    if(d.toDateString() === y.toDateString()) return '昨天 ' + hm(ts);
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  function scenePhoto(sky1, sky2, hill, sun){
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">' +
+      '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop stop-color="' + sky1 + '"/><stop offset="1" stop-color="' + sky2 + '"/></linearGradient>' +
+      '<filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".1"/></feComponentTransfer></filter></defs>' +
+      '<rect width="400" height="500" fill="url(#s)"/>' +
+      '<circle cx="300" cy="110" r="38" fill="' + sun + '" opacity=".65"/>' +
+      '<path d="M0 320 L90 230 L170 310 L255 210 L340 300 L400 250 L400 500 L0 500Z" fill="' + hill + '" opacity=".38"/>' +
+      '<path d="M0 400 L100 325 L200 400 L300 315 L400 390 L400 500 L0 500Z" fill="' + hill + '" opacity=".62"/>' +
+      '<rect width="400" height="500" filter="url(#g)" opacity=".55"/></svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  const SEED = {
+    profile: { name: '', status: '像一条没有发出的消息。' },
+    cards: [],
+    favs: [],
+    moments: [
+      { id: 'm1', text: '窗外的雪停了。', at: now - 2 * 3600e3 },
+      { id: 'm2', text: '今天把旧信翻了一遍，纸还是软的。', at: now - DAY - 3 * 3600e3 },
+      { id: 'm3', text: '小猫占了我的椅子。', at: now - 2 * DAY }
+    ],
+    photos: [
+      { id: 'p3', src: scenePhoto('#e7e4dc', '#b9b4a9', '#6d665a', '#fff8e9'), cap: '远处的山', at: now - 3 * DAY },
+      { id: 'p4', src: scenePhoto('#dde4e5', '#a5b0b2', '#5f696b', '#ffffff'), cap: '一条小路', at: now - 4 * DAY }
+    ],
+    photoCats: [],
+    sms: [
+      { id: 's1', name: '妈妈', msgs: [
+        { from: 'them', text: '降温了，出门加衣服。', at: now - 3 * 3600e3 },
+        { from: 'me', text: '知道啦，你也是。', at: now - 2.8 * 3600e3 }
+      ]},
+      { id: 's2', name: '小林', msgs: [
+        { from: 'them', text: '那家店周六还开着吗？', at: now - DAY },
+        { from: 'me', text: '我路过看看。', at: now - DAY + 600e3 }
+      ]}
+    ],
+    calls: [],
+    searches: ['冬天的雪为什么安静', '白色猫 品种', '怎么把信写得短一点'],
+    /* 桌面小组件：照片墙两侧照片、纪念日；都为空时回落到聊天头像 */
+    widgets: { wall: { me: '', peer: '' }, anniv: { start: '' }, weather: { name: '', lat: null, lon: null } }
+  };
+
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) { S = null; }
+  if(!S || !Array.isArray(S.cards)) S = JSON.parse(JSON.stringify(SEED));
+  if(!S.profile) S.profile = { name: '', status: '' };
+  ['cards','favs','moments','photos','sms','calls','searches'].forEach(k => { if(!Array.isArray(S[k])) S[k] = []; });
+  if(!Array.isArray(S.photoCats)) S.photoCats = [];
+
+  /* 相册里两张默认雪景：用户要求删除，老数据一并清掉 */
+  (function cleanSeedPhotos(){
+    const before = S.photos.length;
+    S.photos = S.photos.filter(p => !(p && (String(p.id || '') === 'p1' || String(p.id || '') === 'p2' || /^assets\/chat-snow/i.test(String(p.src || '')))));
+    if(before !== S.photos.length){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+  })();
+
+  /* 旧版「字卡」页的 8 张系统预设样例：用户要求删除，老数据一并清掉 */
+  (function cleanLegacyCards(){
+    const drop = [
+      '把话存进纸里，等它自己到。', '白色的猫…蓝色的猫', '柔和的水汽是小猫气味',
+      'Neko程序加载中…60%', '信还没到，雪已经到了。', '字卡里没有晚安，只有这一张。',
+      '再抽一张，还是同一句话。', '等雪停了，我再回你。'
+    ];
+    const before = S.cards.length + S.favs.length;
+    S.cards = S.cards.filter(c => c && drop.indexOf(String(c.text || '').trim()) < 0);
+    const keep = {};
+    S.cards.forEach(c => { keep[c.id] = 1; });
+    S.favs = S.favs.filter(id => keep[id]);
+    if(before !== S.cards.length + S.favs.length){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+  })();
+
+  /* 桌面「通话」的预设记录：用户没打过，显示出来很怪；老数据一并清掉 */
+  (function cleanSeedCalls(){
+    const before = S.calls.length;
+    S.calls = S.calls.filter(c => !(c && /^k[1-4]$/.test(String(c.id || ''))));
+    if(before !== S.calls.length){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+  })();
+
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+
+  /* ---------------- 照片引用 ----------------
+     相机/相册的大图存在 IndexedDB，photos[].src 里只留 mref；
+     取地址统一走这里，老的 dataURL 照片照常返回。 */
+  function photoSrc(p){
+    if(!p) return '';
+    const src = String(p.src || '');
+    if(src.indexOf('mref:') !== 0) return src;
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    return M ? (M.src(src) || '') : '';
+  }
+
+  /* 启动时把内存里的媒体读进来，并把老的 dataURL 大图迁到 IndexedDB，别把 localStorage 撑爆 */
+  (function bootMedia(){
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    if(!M) return;
+    try { M.boot(); } catch(e){}
+    const big = S.photos.filter(p => p && /^data:image\//.test(String(p.src || '')) && String(p.src).length > 16000);
+    if(!big.length) return;
+    let left = big.length, changed = false;
+    big.forEach(p => {
+      M.put('photo-' + p.id, p.src).then(ref => {
+        if(M.isRef(ref)){ p.src = ref; changed = true; }
+        if(--left === 0 && changed) save();
+      }, () => { if(--left === 0 && changed) save(); });
+    });
+  })();
+
+  /* 别的视图（聊天 iframe）把照片存进桌面相册时，同步一下内存里的数据 */
+  window.addEventListener('storage', function(e){
+    if(e.key !== KEY || !e.newValue) return;
+    try {
+      const n = JSON.parse(e.newValue);
+      if(n && Array.isArray(n.cards)) S = n;
+    } catch(err) {}
+  });
+
+  /* ---------------- 面板 ---------------- */
+  const panel = $('#panel'), panelTitle = $('#panel-title'), panelBody = $('#panel-body');
+  let current = null;
+
+  function closePanel(){
+    panel.hidden = true;
+    panel.classList.remove('panel-x', 'x-dark', 'x-light');
+    current = null;
+    panelBody.innerHTML = '';
+  }
+
+  const apps = {};
+
+  function openApp(id){
+    if(id === 'chat'){ if(window.YanioShell) window.YanioShell.open('chat'); return; }
+    if(id === 'phone'){ if(window.YanioShell) window.YanioShell.open('phone'); return; }
+    const def = apps[id];
+    if(!def) return;
+    current = id;
+    panel.hidden = false;
+    panel.classList.toggle('panel-x', def.theme === 'x');
+    if(def.theme !== 'x') panel.classList.remove('x-dark', 'x-light');
+    panelTitle.textContent = def.title;
+    panelBody.innerHTML = '';
+    panelBody.onclick = null;
+    panelBody.scrollTop = 0;
+    panel.style.animation = 'none';
+    void panel.offsetWidth;
+    panel.style.animation = '';
+    def.build(panelBody);
+  }
+
+  $('#panel-back').addEventListener('click', closePanel);
+  ['apps','dock'].forEach(function(id){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.addEventListener('click', function(e){
+      const b = e.target.closest('[data-app]');
+      if(b) openApp(b.dataset.app);
+    });
+  });
+
+  window.Home = {
+    $,
+    get S(){ return S; },
+    set S(v){ S = v; },
+    SEED,
+    save, esc, uid, hm, dayLabel, pad, scenePhoto, photoSrc, hero,
+    panel, panelBody,
+    get current(){ return current; },
+    set current(v){ current = v; },
+    openApp, closePanel,
+    apps,
+    register(id, def){ apps[id] = def; },
+    endCall: null
+  };
+})();

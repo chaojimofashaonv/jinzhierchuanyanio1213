@@ -1,0 +1,126 @@
+/* ---------------- 手机外框 ---------------- */
+.app{
+  position:relative;
+  width:100%;
+  max-width:var(--w);
+  height:100vh;
+  height:100dvh;
+  overflow:hidden;
+  isolation:isolate;
+  background:#f0f0f0;
+  animation:appIn .5s cubic-bezier(.22,.8,.3,1) both;
+}
+/* 浅色皮肤：首帧就应是纸白，别让深色底透出来（否则打开聊天像闪一下黑屏） */
+body{
+  background:radial-gradient(70% 55% at 50% 42%, #fdfdfd 0%, #f2f2f2 58%, #e9e9e9 100%);
+}
+/* 只做轻微上浮，不做整屏淡入：淡入在浅色页面上等于先白/黑一下 */
+@keyframes appIn{from{transform:translateY(10px) scale(.995)}to{transform:none}}
+
+@media (min-width:520px) and (min-height:640px){
+  body{
+    margin:0;
+    background:
+      radial-gradient(150% 66% at 32% -6%, hsl(210,4%,96.4%) 0%, hsla(210,4%,96.4%,0) 100%),
+      linear-gradient(180deg, hsl(210,6%,88%) 0%, hsl(210,6.5%,85.2%) 100%);
+  }
+  .app{
+    width:390px;
+    max-width:calc(100vw - 40px);
+    height:min(844px, calc(100dvh - 62px));
+    border:0;
+    border-radius:38px;
+    box-shadow:
+      0 10px 26px -16px rgba(18,22,30,.14),
+      0 26px 64px -44px rgba(18,22,30,.14);
+  }
+  /* 细边框必须盖在内容上：留在 .app 上会被深色底染色，浅色页面就露出黑边 */
+  .app::after{
+    content:"";position:absolute;inset:0;z-index:100;
+    border:1px solid rgba(16,24,32,.07);
+    border-radius:inherit;pointer-events:none;
+  }
+}
+
+/* ---------------- 背景（回音同款浅色纸面） ---------------- */
+.scene{position:absolute;inset:0;overflow:hidden;z-index:0;background:#f0f0f0}
+.sky{
+  position:absolute;inset:0;overflow:hidden;
+  background:
+    radial-gradient(150% 66% at 32% -6%, #fdfdfd 0%, rgba(253,253,253,0) 100%),
+    linear-gradient(180deg,#f0f0f0 0%,#eaeaea 100%);
+}
+.glow,.haze,.branch,.svg-defs,.snow,.grain{display:none!important}
+.sky::before,.sky::after{display:none!important}
+.vignette{display:none!important}
+/* 旧的大片白色渐隐已废弃：没有壁纸时纸面本来就是纯色，它只会变成一块白影；
+   有壁纸时顶栏改用 frontend「顶栏不透明度」的半透明栏（见 topbar.css）。 */
+.top-scrim{display:none!important}
+@keyframes auroraDrift{
+  from{transform:translate3d(-2%,-1%,0) rotate(-5deg) scale(1.03)}
+  to{transform:translate3d(2%,1.5%,0) rotate(4deg) scale(1.08)}
+}
+.glow{position:absolute;border-radius:50%;pointer-events:none;will-change:translate}
+.moon{
+  width:220px;height:220px;top:2%;right:3%;
+  background:radial-gradient(circle, rgba(255,255,255,.98) 0 9%, rgba(255,255,255,.48) 21%, rgba(255,255,255,.14) 42%, transparent 69%);
+  filter:blur(5px);opacity:.9;
+}
+.warm{
+  width:84%;height:68%;right:-18%;top:36%;
+  background:radial-gradient(circle at 50% 50%, rgba(124,92,66,.72), rgba(89,66,49,.3) 44%, transparent 72%);
+  filter:blur(42px);opacity:.85;
+}
+.cool{
+  width:66%;height:56%;left:-22%;top:38%;
+  background:radial-gradient(circle at 50% 50%, rgba(130,138,139,.5), transparent 70%);
+  filter:blur(44px);opacity:.6;
+}
+.haze{position:absolute;border-radius:50%;pointer-events:none;filter:blur(34px)}
+.haze-a{
+  width:76%;height:38%;left:-18%;bottom:-9%;
+  background:radial-gradient(ellipse at 42% 52%, rgba(255,255,255,.62), transparent 66%);
+  opacity:.62;
+}
+.haze-b{
+  width:60%;height:26%;left:18%;bottom:-10%;
+  background:radial-gradient(ellipse at 50% 50%, rgba(246,245,240,.42), transparent 70%);
+  opacity:.5;
+}
+
+.svg-defs{position:absolute;width:0;height:0;overflow:hidden}
+.branch{
+  position:absolute;pointer-events:none;
+  filter:blur(.35px);
+  will-change:translate;
+}
+.branch-a{left:-36%;bottom:-8%;width:150%;opacity:.86}
+.branch-b{right:-32%;left:auto;bottom:-20%;width:96%;opacity:.4;transform:scaleX(-1);filter:blur(1.4px)}
+
+/* 细雪 */
+.snow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.snow i{
+  position:absolute;top:-4vh;display:block;border-radius:50%;
+  background:rgba(255,255,255,.9);filter:blur(.4px);
+  animation:fall linear infinite;
+}
+@keyframes fall{
+  from{transform:translate3d(0,0,0)}
+  to{transform:translate3d(26px,114vh,0)}
+}
+
+/* 暗角 + 顶部 / 底部渐隐 */
+.vignette{
+  position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:
+    radial-gradient(125% 92% at 50% 38%, transparent 42%, rgba(8,8,6,.34) 100%),
+    linear-gradient(180deg, rgba(12,12,10,.5) 0%, transparent 20%, transparent 66%, rgba(10,10,8,.42) 100%);
+}
+.top-scrim{
+  position:absolute;top:0;left:0;right:0;height:94px;z-index:12;pointer-events:none;
+  background:linear-gradient(180deg,#f2f2f2 0%,rgba(242,242,242,.94) 46%,rgba(242,242,242,0) 100%);
+}
+.grain{
+  position:absolute;inset:0;z-index:60;pointer-events:none;opacity:.13;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+}

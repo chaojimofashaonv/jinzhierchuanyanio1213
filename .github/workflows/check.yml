@@ -1,0 +1,17 @@
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: 静态检查（资源 / 路径 / JSON / JS 语法 / 存储键）
+        run: python tools/check-site.py

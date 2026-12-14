@@ -1,0 +1,471 @@
+/* ============================================================
+   聊天设置 · 与桌面【设置】同一套纸面语言
+   纸面渐变底 + 白色卡片 + 衬线分组标题 + 药片开关。
+   壁纸层不再压暗：透明 PNG 原样透出纸面，照片不叠深色蒙版。
+   ============================================================ */
+
+/* ---------------- 聊天壁纸层 ---------------- */
+.user-bg{
+  position:absolute;inset:0;z-index:1;
+  background-position:50% 50%;background-repeat:no-repeat;background-size:cover;
+  pointer-events:none;display:none;
+}
+.user-bg.on{display:block}
+
+/* ---------------- 浅色纸面：文字统一压成深墨色 ----------------
+   topbar/messages 里的默认色是给深色极光底写的（近白字），
+   这里必须是最后一道覆盖，否则顶栏昵称、状态、时间、空状态全是白字看不见。 */
+body{color:#26241f}
+.peer-name{color:#26241f;text-shadow:none}
+.peer-status{color:rgba(38,36,31,.56)}
+.peer-status:focus-visible{outline-color:rgba(38,36,31,.4)}
+.peer-status.typing{color:#c05a79}
+.peer-status .st-emoji{filter:none}
+.meta{color:rgba(60,56,50,.56);text-shadow:none}
+.chat-empty{color:rgba(38,36,31,.56);text-shadow:none}
+.chat-empty b{color:rgba(38,36,31,.82)}
+.chat-empty span{color:rgba(38,36,31,.5)}
+
+/* 壁纸上的小字（时间 / 系统话 / 空状态）：加一圈纸色柔光，深色壁纸上也读得清 */
+.app.has-bg .meta,
+.app.has-bg .chat-empty,
+.app.has-bg .sys-line span:not(.hr){text-shadow:0 0 7px rgba(255,255,255,.85),0 0 2px rgba(255,255,255,.9)}
+.app.has-bg .date-chip{background:rgba(255,255,255,.5);border-color:rgba(255,255,255,.7);color:rgba(38,36,31,.6)}
+
+/* 关闭消息回执：只收掉带 .receipt 的回执段，时间与收藏星标都保留 */
+body.no-receipts .chat .meta > .receipt{display:none}
+
+/* ---------------- 全屏设置页 ---------------- */
+.cs-backdrop{display:none!important}
+.cs-sheet{
+  position:fixed;inset:0;left:0;right:0;top:0;bottom:0;
+  width:100%;height:100%;max-height:none;
+  display:flex;flex-direction:column;
+  border:0;border-radius:0;box-shadow:none;
+  color:#26241f;
+  background:
+    radial-gradient(120% 70% at 24% -12%, #ffffff 0%, rgba(255,255,255,0) 62%),
+    radial-gradient(90% 50% at 100% 4%, rgba(180,115,131,.05), transparent 62%),
+    linear-gradient(180deg,#f7f7f7 0%,#efefef 100%);
+  transform:translateY(16px);opacity:0;visibility:hidden;
+  transition:opacity .2s ease,transform .24s ease,visibility 0s .24s;
+  padding-bottom:0;z-index:69;isolation:isolate;
+}
+.cs-sheet.show{transform:none;opacity:1;visibility:visible;transition:opacity .2s ease,transform .24s ease,visibility 0s 0s}
+
+.cs-head{
+  position:relative;z-index:3;flex:none;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:58px;
+  padding:calc(8px + env(safe-area-inset-top)) 14px 8px;
+  background:rgba(255,255,255,.76);
+  border-bottom:1px solid rgba(38,36,31,.06);
+  -webkit-backdrop-filter:blur(16px) saturate(1.05);
+  backdrop-filter:blur(16px) saturate(1.05);
+}
+.cs-head b{
+  position:absolute;left:50%;transform:translateX(-50%);
+  font-family:var(--serif);font-size:16px;font-weight:600;letter-spacing:.12em;color:#26241f;
+}
+.cs-back{
+  width:36px;height:36px;flex:none;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:22px;line-height:1;color:#3a3831;
+  background:rgba(38,36,31,.045);border:1px solid rgba(38,36,31,.06);
+  transition:background .16s ease,transform .12s ease;
+}
+.cs-back:active{transform:scale(.93);background:rgba(38,36,31,.07)}
+.cs-done-text{
+  width:52px;text-align:right;
+  font-size:12px;letter-spacing:.03em;color:#8a867c;
+}
+
+/* 分页：桌面设置里那种浅灰药片轨道，选中项浮成白片 */
+.cs-tabs{
+  flex:none;display:flex;gap:3px;
+  position:relative;z-index:2;
+  margin:10px 14px 0;padding:3px;border-radius:12px;
+  background:#f0f0ee;
+  border:1px solid rgba(38,36,31,.05);
+  box-shadow:inset 0 1px 2px rgba(20,24,30,.04);
+}
+.cs-tab{
+  flex:1;position:relative;height:30px;border-radius:9px;
+  font-size:11.5px;letter-spacing:.03em;color:#8a867c;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.cs-tab.on{
+  background:rgba(255,255,255,.96);color:#26241f;font-weight:600;
+  box-shadow:0 3px 8px -6px rgba(0,0,0,.45);
+}
+.cs-tab.on::after{display:none}
+
+.cs-body{
+  flex:1;min-height:0;overflow-y:auto;
+  padding:2px 14px calc(30px + env(safe-area-inset-bottom));
+  scrollbar-width:none;
+}
+.cs-sec{display:none}
+.cs-sec.on{display:block}
+
+/* 每页页首：小字眉题 + 衬线大标题 + 说明（同桌面设置 rp-hero） */
+.cs-hero{padding:22px 4px 2px}
+.cs-hero-k{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:8.5px;letter-spacing:.34em;color:#8a867c;
+}
+.cs-hero-k::before{
+  content:"";width:5px;height:5px;border-radius:50%;
+  background:#b47383;
+  box-shadow:0 0 0 3px rgba(180,115,131,.11);
+}
+.cs-hero-t{
+  margin:7px 0 5px;font-family:var(--serif);
+  font-size:25px;font-weight:600;letter-spacing:.06em;color:#26241f;
+}
+.cs-hero-p{margin:0;font-size:10.5px;line-height:1.7;color:#8a867c;letter-spacing:.01em}
+
+/* 分组标题：衬线 + 宽字距 + 一条向右淡出的细线，滚动时吸顶 */
+.cs-gt{
+  position:sticky;top:0;z-index:3;
+  display:flex;align-items:baseline;gap:8px;
+  margin:0;padding:8px 4px 7px;
+  font-family:var(--serif);font-size:11.5px;font-weight:600;letter-spacing:.22em;
+  color:#8a867c;
+  background:linear-gradient(180deg,rgba(247,247,247,.97),rgba(247,247,247,.84));
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+}
+.cs-gt::after{
+  content:"";flex:1;height:1px;margin-left:6px;align-self:center;
+  background:linear-gradient(90deg,rgba(38,36,31,.1),rgba(38,36,31,0));
+}
+.cs-sec > .cs-gt:first-of-type{margin-top:14px}
+.cs-group + .cs-gt,.cs-note + .cs-gt{margin-top:18px}
+
+/* 白卡：桌面设置的 rp-card 同款渐变、描边、内高光 */
+.cs-group{
+  position:relative;margin-top:8px;
+  border-radius:18px;overflow:hidden;
+  background:linear-gradient(180deg,#ffffff 0%,#fdfdfc 100%);
+  border:1px solid rgba(38,36,31,.06);
+  box-shadow:
+    0 18px 36px -32px rgba(20,24,30,.55),
+    0 2px 6px -5px rgba(20,24,30,.16),
+    inset 0 1px 0 rgba(255,255,255,.98),
+    inset 0 0 0 1px rgba(255,255,255,.5);
+  animation:csIn .38s cubic-bezier(.22,.82,.3,1) both;
+}
+@keyframes csIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.cs-group > * + *{border-top:1px solid rgba(38,36,31,.055)}
+
+/* 一行：图标 + 主文案(+小字) + 右侧值 / 开关 */
+.cs-row{
+  width:100%;min-height:50px;
+  display:flex;align-items:center;gap:11px;
+  padding:11px 14px;
+  text-align:left;font:inherit;color:inherit;background:none;
+  cursor:pointer;
+  transition:background .16s ease;
+}
+.cs-row.static{cursor:default}
+.cs-row:active{background:rgba(38,36,31,.025)}
+.cs-row[hidden]{display:none}
+.cs-ico{
+  flex:none;width:28px;height:28px;border-radius:9px;
+  display:grid;place-items:center;
+  background:#f4f3f1;color:rgba(38,36,31,.55);
+}
+.cs-ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cs-ico.danger{background:#fdf0ef;color:#b0574f}
+.cs-txt{flex:1;min-width:0;font-size:12.5px;line-height:1.45;color:#26241f}
+.cs-txt em{display:block;margin-top:2px;font-style:normal;font-size:9.5px;line-height:1.55;color:#8a867c;letter-spacing:0}
+.cs-txt.danger{color:#a5524c}
+.cs-row .cs-val{
+  flex:none;max-width:112px;padding:3px 8px;border-radius:999px;
+  text-align:right;font-size:9.5px;font-weight:400;color:#8a867c;
+  background:#f2f2f0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
+}
+.cs-row > b{flex:none;font-size:14px;font-weight:400;color:rgba(38,36,31,.3)}
+
+/* 开关：墨色药片，和桌面设置同一枚 */
+.cs-switch{
+  flex:none;position:relative;width:38px;height:22px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(38,36,31,.1),rgba(38,36,31,.18));
+  box-shadow:inset 0 1px 2px rgba(20,24,30,.12);
+  transition:background .18s ease,box-shadow .18s ease;
+}
+.cs-switch i{
+  position:absolute;left:2px;top:2px;
+  width:18px;height:18px;border-radius:50%;
+  background:linear-gradient(180deg,#fff,#f3f2ee);
+  box-shadow:0 1px 3px rgba(20,24,30,.24), inset 0 1px 0 #fff;
+  transition:transform .18s cubic-bezier(.3,.9,.4,1);
+}
+.cs-switch.on{
+  background:linear-gradient(180deg,#3b3932,#211f1b);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.16), inset 0 -1px 1px rgba(0,0,0,.2);
+}
+.cs-switch.on i{transform:translateX(16px)}
+
+/* ---------------- 自定义头像 ---------------- */
+.cs-ava{
+  flex:none;width:36px;height:36px;border-radius:12px;overflow:hidden;
+  display:grid;place-items:center;
+  background:linear-gradient(150deg,#ffffff,#f1f1ee);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:0 10px 20px -20px rgba(20,24,30,.55), inset 0 1px 0 rgba(255,255,255,.98);
+}
+.cs-ava svg{width:20px;height:20px;fill:rgba(38,36,31,.4);stroke:none}
+.cs-ava.has-img svg{display:none}
+
+/* 顶栏与每条消息的头像换成自定义图片；没设置时仍是矢量人形 */
+#app.ava-peer .avatar-yan{
+  background-image:var(--cs-ava-peer);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+}
+#app.ava-me .avatar-xu{
+  background-image:var(--cs-ava-me);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+}
+#app.ava-peer .avatar-yan svg,
+#app.ava-peer .avatar-yan i,
+#app.ava-me .avatar-xu svg,
+#app.ava-me .avatar-xu i{display:none}
+
+/* 头像形状：默认保留原来的圆角方形，切圆形时消息与顶栏一起变 */
+body.ava-round .chat .msg .avatar,
+body.ava-round .peer .avatar{border-radius:50%}
+
+.cs-textin{
+  flex:1;min-width:0;max-width:150px;
+  border:0;outline:0;background:none;text-align:right;
+  font:inherit;font-size:12.5px;color:#26241f;
+}
+.cs-textin::placeholder{color:rgba(38,36,31,.3)}
+
+.cs-colorin{
+  flex:none;width:32px;height:26px;padding:0;border:0;border-radius:8px;
+  background:none;overflow:hidden;cursor:pointer;
+}
+.cs-colorin::-webkit-color-swatch-wrapper{padding:0}
+.cs-colorin::-webkit-color-swatch{border:1px solid rgba(0,0,0,.12);border-radius:8px}
+
+/* 壁纸图库：横向缩略图，点图切换，× 删除（可撤销） */
+.cs-bggal{padding:10px 14px 12px}
+.cs-bggal-hd{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:8px;font-size:10px;letter-spacing:.04em;color:#8a867c;
+}
+.cs-bggal-hd b{font-weight:500;font-variant-numeric:tabular-nums}
+.cs-bggal-undo{
+  padding:2px 9px;border-radius:999px;
+  font-size:9.5px;color:#a5524c;
+  background:rgba(180,115,131,.1);
+}
+.cs-bggal-undo:active{background:rgba(180,115,131,.18)}
+.cs-bggal-grid{
+  display:flex;gap:8px;
+  overflow-x:auto;overflow-y:hidden;
+  padding-bottom:2px;
+}
+.cs-bgthumb{
+  position:relative;flex:none;width:56px;height:56px;
+  border-radius:11px;overflow:hidden;
+  background:#f2f2f0;
+  border:1px solid rgba(38,36,31,.08);
+}
+.cs-bgthumb.on{
+  border-color:transparent;
+  box-shadow:0 0 0 2px rgba(180,115,131,.62);
+}
+.cs-bgthumb-pick{
+  display:block;width:100%;height:100%;
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+}
+.cs-bgthumb-del{
+  position:absolute;top:2px;right:2px;
+  width:17px;height:17px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:11px;line-height:1;
+  color:#fff;background:rgba(38,36,31,.55);
+}
+.cs-bgthumb-del:active{background:rgba(38,36,31,.75)}
+
+/* 壁纸缩略预览 */
+.cs-bgprev{
+  position:relative;height:132px;margin:0;overflow:hidden;
+  background:
+    radial-gradient(150% 66% at 32% -6%, #fdfdfd 0%, rgba(253,253,253,0) 100%),
+    linear-gradient(180deg,#f2f2f1,#e9e9e8);
+  background-size:cover;background-position:center;
+}
+.cs-bgprev span{
+  position:absolute;left:12px;bottom:10px;
+  padding:3px 9px;border-radius:999px;
+  font-size:9.5px;letter-spacing:.06em;color:rgba(38,36,31,.6);
+  background:rgba(255,255,255,.75);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+}
+
+/* 分段选择：浅灰轨道 + 白片 */
+.cs-seg{
+  display:flex;gap:3px;margin:0;padding:3px;border-radius:11px;
+  background:#f2f2f0;
+}
+.cs-seg.pad{margin:10px 14px}
+.cs-seg button{
+  flex:1;height:30px;border-radius:8px;
+  font-size:11px;letter-spacing:.02em;color:#8a867c;
+  background:none;border:0;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.cs-seg button.on{
+  background:rgba(255,255,255,.96);color:#26241f;font-weight:600;
+  box-shadow:0 3px 8px -6px rgba(0,0,0,.45);
+}
+
+/* 滑杆行 */
+.cs-slider{
+  display:grid;grid-template-columns:92px minmax(0,1fr) 44px;
+  align-items:center;gap:10px;min-height:46px;padding:10px 14px;
+}
+.cs-slider span{font-size:12px;color:#5f5c54;white-space:nowrap}
+.cs-slider input{width:100%;min-width:0;accent-color:#3b3932}
+.cs-slider b{
+  text-align:right;font-size:10px;font-weight:500;color:#8a867c;
+  font-variant-numeric:tabular-nums;
+}
+
+/* 预设气泡色 */
+.cs-swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 14px}
+.cs-swatch{
+  position:relative;height:42px;border-radius:11px;overflow:hidden;
+  background:#f4f3f1;border:1px solid rgba(38,36,31,.07);
+  transition:box-shadow .16s ease,transform .12s ease;
+}
+.cs-swatch:active{transform:scale(.97)}
+.cs-swatch.on{box-shadow:0 0 0 2px rgba(180,115,131,.55)}
+.cs-swatch i{position:absolute;left:7px;right:7px;height:9px;border-radius:5px;display:block}
+.cs-swatch i:first-child{top:8px}
+.cs-swatch i:last-child{bottom:8px}
+
+/* ---------------- 实时预览（迷你聊天页） ----------------
+   背景、栏位透明度、气泡颜色/圆角/字号都跟着上面的控件走；
+   自定义 CSS 也会命中这里的 .cs-pv-bubble / .cs-pv-time。 */
+.cs-pv{margin-top:12px}
+.cs-pv-screen{
+  position:relative;height:212px;border-radius:18px;overflow:hidden;
+  background:linear-gradient(180deg,#f6f5f1 0%,#efeee9 100%);
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:
+    0 18px 36px -32px rgba(20,24,30,.55),
+    0 2px 6px -5px rgba(20,24,30,.16),
+    inset 0 1px 0 rgba(255,255,255,.98);
+}
+.cs-pv-bg{
+  position:absolute;inset:0;z-index:0;
+  background-position:50% 50%;background-repeat:no-repeat;background-size:cover;
+  pointer-events:none;
+}
+.cs-pv-head{
+  position:relative;z-index:2;height:34px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 13px;
+  background:var(--cs-head-bg,rgba(246,246,245,.92));
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border-bottom:1px solid rgba(38,36,31,.05);
+}
+.cs-pv-head b{font-size:11px;font-weight:600;letter-spacing:.02em}
+.cs-pv-head i{font-style:normal;font-size:12px;letter-spacing:2px;color:rgba(38,36,31,.42)}
+.cs-pv-body{
+  position:relative;z-index:1;
+  display:flex;flex-direction:column;gap:9px;
+  height:calc(212px - 34px - 30px);
+  padding:13px 13px 0;overflow:hidden;
+}
+.cs-pv-line{display:flex;align-items:flex-start;gap:6px;min-width:0}
+.cs-pv-line.out{justify-content:flex-end}
+.cs-pv-av{
+  flex:none;width:19px;height:19px;border-radius:6px;
+  display:grid;place-items:center;
+  background:rgba(255,255,255,.85);
+  color:rgba(38,36,31,.42);
+  border:1px solid rgba(38,36,31,.06);
+}
+.cs-pv-av svg{width:12px;height:12px;fill:currentColor}
+.cs-pv-av.me{background:rgba(38,36,31,.13)}
+body.ava-round .cs-pv-av{border-radius:50%}
+.cs-pv-col{display:flex;flex-direction:column;gap:3px;max-width:76%;min-width:0}
+.cs-pv-line.out .cs-pv-col{align-items:flex-end}
+.cs-pv-bubble{
+  padding:var(--pv-pad-y,6px) var(--pv-pad-x,10px);font-size:var(--pv-fs,15px);line-height:1.45;
+  color:var(--pv-ink,#26241f);background:var(--pv-bg,rgba(255,255,255,.9));
+  border:1px solid rgba(0,0,0,.04);border-radius:var(--pv-r,18px);
+  word-break:break-word;
+}
+.cs-pv-time{font-size:8.5px;color:var(--cs-meta,rgba(38,36,31,.42));padding:0 2px}
+.cs-pv-composer{
+  position:absolute;left:0;right:0;bottom:0;z-index:2;height:30px;
+  display:flex;align-items:center;padding:0 13px;
+  background:var(--cs-input-bg,rgba(246,246,245,.92));
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border-top:1px solid rgba(38,36,31,.05);
+  font-size:9px;color:rgba(38,36,31,.35);
+}
+.cs-pv-cap{
+  display:flex;align-items:center;gap:6px;
+  margin:7px 4px 0;font-size:9px;letter-spacing:.08em;color:#8a867c;
+}
+.cs-pv-cap i{
+  width:5px;height:5px;border-radius:50%;background:#b47383;
+  box-shadow:0 0 0 3px rgba(180,115,131,.11);
+}
+
+/* 自定义 CSS 输入 */
+.cs-arearow{display:block;padding:12px 14px}
+.cs-arearow .cs-txt{margin-bottom:8px}
+.cs-cssin{
+  display:block;width:100%;box-sizing:border-box;
+  min-height:58px;padding:9px 11px;border-radius:10px;
+  border:1px solid rgba(38,36,31,.08);
+  background:#f7f7f6;
+  font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
+  color:#26241f;outline:none;resize:vertical;
+  transition:background .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.cs-cssin::placeholder{color:rgba(38,36,31,.3)}
+.cs-cssin:focus{
+  background:#fff;border-color:rgba(180,115,131,.5);
+  box-shadow:0 0 0 3px rgba(180,115,131,.08);
+}
+
+.cs-note{margin:10px 4px 0;font-size:9.5px;line-height:1.7;color:#8a867c;letter-spacing:.01em}
+
+/* ---------------- 气泡变量 ---------------- */
+body[data-bubble="on"] .msg .bubble:not(.card):not(.list):not(.voice):not(.typing-bubble){background:var(--cs-in-bg);color:var(--cs-in-ink);border-color:rgba(255,255,255,.3);font-size:var(--cs-fs,15px);border-radius:var(--cs-r,18px);border-bottom-left-radius:var(--cs-tail,6px)}
+body[data-bubble="on"] .msg.right .bubble:not(.card):not(.list):not(.voice):not(.typing-bubble){background:var(--cs-out-bg);color:var(--cs-out-ink);border-radius:var(--cs-r,18px);border-bottom-left-radius:var(--cs-r,18px);border-bottom-right-radius:var(--cs-tail,6px)}
+body[data-bubble="on"] .msg .bubble:not(.card):not(.list):not(.voice):not(.typing-bubble):not(.emoji-only){padding:var(--cs-pad-y,12px) var(--cs-pad-x,18px)}
+
+/* 时间 / 回执颜色：留空时沿用原来的淡墨色 */
+body #chat .meta{color:var(--cs-meta,rgba(60,56,50,.56))}
+
+/* 桌面预览：面板居中成一块手机大小的卡片 */
+@media (min-width:520px) and (min-height:640px){
+  .cs-sheet{
+    left:50%;top:50%;right:auto;bottom:auto;
+    width:390px;height:min(844px,calc(100dvh - 62px));
+    border-radius:30px;border:1px solid rgba(20,22,24,.12);
+    box-shadow:0 26px 64px -44px rgba(18,22,30,.2);
+    overflow:hidden;
+    transform:translate(-50%,-50%) translateY(14px);
+  }
+  .cs-sheet.show{transform:translate(-50%,-50%)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .cs-group{animation:none}
+  .cs-sheet,.cs-sheet.show{transition:opacity .16s ease}
+}

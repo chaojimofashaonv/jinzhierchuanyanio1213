@@ -1,0 +1,151 @@
+/* 字卡库 · 版式与颜色跟桌面「设置」同一套
+   卡片 / 分组标题 / 药丸开关 / 输入框都直接用设置页的 .rp-* 元件 */
+.pg-cards{--rp-accent:#b47383}
+.pg-cards .rp-hero{padding:0 4px 2px}
+/* 顶部栏 / 聊天 / 查手机 三个页签也用设置页的深色药丸 */
+.pg-cards .rp-jump button.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+/* 系统预设 / 自行添加：底色压深一点，白色滑块才看得出来 */
+.pg-cards .set-tabs{background:#f2f2f1;border-color:rgba(38,36,31,.05)}
+/* 顶部：搜索 + 张数 */
+.lib-search{display:flex;align-items:center;gap:8px;margin:14px 0 14px}
+.lib-search .id-input{flex:1;min-width:0}
+.lib-count{
+  flex:none;padding:4px 9px;border-radius:999px;
+  font-size:9.5px;letter-spacing:.02em;color:var(--ink-3);
+  background:#f2f2f2;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+
+/* 分类 / 应用筛选：设置页的药丸条 */
+.lib-apps{display:flex;gap:6px;overflow-x:auto;padding:0 0 14px;scrollbar-width:none}
+.lib-apps[hidden]{display:none}
+.lib-apps::-webkit-scrollbar{display:none}
+.lib-cats{padding-bottom:12px}
+.lib-app{
+  flex:none;height:28px;padding:0 12px;border-radius:999px;
+  font-size:10.5px;letter-spacing:.04em;color:var(--ink-3);
+  background:rgba(255,255,255,.62);
+  border:1px solid rgba(38,36,31,.07);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 4px 12px -12px rgba(20,24,30,.5);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  transition:background .16s ease,color .16s ease,transform .12s ease,box-shadow .16s ease;
+}
+.lib-app:active{transform:scale(.96)}
+.lib-app.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+.lib-cats .lib-app{height:26px;font-size:10px;padding:0 10px}
+
+/* 分组：跟设置页一样，编号 + 衬线小标题 + 细线 */
+.lib-cat{margin-top:18px}
+.lib-cat:first-of-type{margin-top:12px}
+.pg-cards .lib-gt{margin:0;cursor:pointer;user-select:none;align-items:center}
+.lib-gt::after{display:none}
+.lib-gt span{flex:none}
+.lib-gt b{flex:none;font-weight:600;color:var(--ink-3);letter-spacing:.18em}
+.lib-gcount{
+  flex:none;font-style:normal;font-family:var(--sans);
+  font-size:9.5px;letter-spacing:.02em;color:var(--ink-3);
+  font-variant-numeric:tabular-nums;
+}
+.lib-hair{
+  flex:1;height:1px;margin:0 2px 0 4px;
+  background:linear-gradient(90deg,rgba(38,36,31,.1),rgba(38,36,31,0));
+}
+.lib-gt .rp-switch{margin-left:2px}
+.lib-chev{
+  width:0;height:0;flex:none;border-left:4px solid transparent;border-right:4px solid transparent;
+  border-top:5px solid var(--ink-3);opacity:.6;transition:transform .16s ease;
+}
+.lib-cat.folded .lib-chev{transform:rotate(-90deg)}
+.lib-cat.folded > .lib-cat-list,
+.lib-cat.folded > .lib-groups{display:none}
+.lib-groups{padding:0 0 10px}
+.lib-groups .lib-app{height:26px;font-size:10px;padding:0 10px}
+
+/* 列表：白卡一行一张 */
+.lib-cat-list{display:flex;flex-direction:column;gap:8px}
+.pg-cards .lib-card{
+  display:flex;align-items:center;gap:10px;
+  margin-top:0;padding:12px 14px;animation:none;
+}
+.lib-card p{
+  flex:1;min-width:0;margin:0;
+  font-family:var(--serif);font-size:14px;line-height:1.65;color:var(--ink);
+  word-break:break-word;
+}
+.lib-card.off p{opacity:.55;text-decoration:line-through;text-decoration-color:rgba(38,36,31,.22)}
+.lib-card.off .st-badge,
+.lib-card.off .st-dot,
+.lib-card.off .st-emoji,
+.lib-card.off .lib-thumb{opacity:.55}
+.lib-cat.off .lib-cat-list{opacity:.62}
+
+.lib-more{display:block;width:max-content;margin:10px auto 2px}
+.lib-empty{
+  margin:2px 0;padding:22px 14px;border-radius:16px;
+  font-size:10.5px;line-height:1.8;color:var(--ink-3);text-align:center;
+  background:#f7f7f6;border:1px dashed rgba(38,36,31,.1);
+}
+.lib-thumb{width:40px;height:40px;flex:none;border-radius:12px;object-fit:cover;background:#f1f1ef;border:1px solid rgba(38,36,31,.05)}
+.lib-group{order:-1;flex:none;margin:0}
+
+/* 聊天状态 / 心情 */
+.st-dot{width:7px;height:7px;border-radius:50%;flex:none;background:#63b97a;box-shadow:0 0 0 3px rgba(99,185,122,.16)}
+.st-dot.tone-online{background:#63b97a;box-shadow:0 0 0 3px rgba(99,185,122,.16)}
+.st-dot.tone-justnow{background:transparent;box-shadow:inset 0 0 0 1.5px #63b97a}
+.st-dot.tone-connecting{background:#d9b24c;box-shadow:0 0 0 3px rgba(217,178,76,.16);animation:stPulse 1.4s ease-in-out infinite}
+.st-dot.tone-busy{background:#d97468;box-shadow:0 0 0 3px rgba(217,116,104,.16)}
+.st-dot.tone-away{background:#d9b24c;box-shadow:0 0 0 3px rgba(217,178,76,.16)}
+.st-dot.tone-later{background:transparent;box-shadow:inset 0 0 0 1.5px #d9b24c}
+.st-dot.tone-invisible,.st-dot.tone-offline{background:#a8aaa4;box-shadow:0 0 0 3px rgba(168,170,164,.14)}
+.st-dot.tone-dnd{background:transparent;box-shadow:inset -2.4px -1.2px 0 0 #c97f7f}
+.st-dot.tone-rest{background:transparent;box-shadow:inset -2.4px -1.2px 0 0 #b9b7ac}
+@keyframes stPulse{50%{opacity:.4;transform:scale(.82)}}
+.st-emoji{font-size:15px;line-height:1;flex:none}
+.st-badge{
+  flex:none;margin-left:auto;padding:3px 8px;border-radius:999px;
+  font-size:9.5px;letter-spacing:.02em;color:var(--ink-3);
+  background:#f2f2f2;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.st-del{
+  flex:none;width:26px;height:26px;border-radius:50%;
+  color:var(--ink-3);font-size:15px;line-height:1;
+  transition:background .16s ease,color .16s ease;
+}
+.st-del:hover{background:rgba(170,64,58,.1);color:#a5524c}
+.st-emoji-input{flex:0 0 54px;text-align:center}
+
+/* 底部操作 */
+.lib-tools{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:20px;padding-top:14px;border-top:1px dashed rgba(38,36,31,.09);
+}
+.lib-tiny{flex:1;min-width:140px;margin:0}
+.id-btn.danger{
+  color:#8c3f31;border-color:rgba(168,74,58,.24);
+  background:rgba(168,74,58,.07);
+}
+
+/* 添加字卡 */
+.add-card .rp-fields{display:flex;flex-direction:column;gap:8px}
+.add-card .rp-top{margin-bottom:9px}
+.add-row{display:flex;align-items:center;gap:8px;min-width:0}
+.add-row .id-input{flex:1;min-width:0}
+.add-row .id-btn{flex:none;white-space:nowrap}
+.add-note{flex:1;min-width:0;margin:0}
+.add-card textarea.id-input{
+  width:100%;height:auto;min-height:62px;padding:9px 11px;
+  line-height:1.6;resize:vertical;
+}
+.add-card select.id-input{width:100%;height:35px;padding-right:30px}
+.add-card .rp-line.col{margin-top:10px}
+.add-card .img-tools{margin-top:9px}
+.add-card .img-tools[hidden]{display:none}
+
+/* 批量链接导入 */
+.link-import{margin-top:11px;padding-top:12px;border-top:1px dashed rgba(38,36,31,.09)}
+.link-import[hidden]{display:none}
+.link-import h4{
+  margin:0 0 8px;font-family:var(--serif);
+  font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--ink-3);
+}
+.link-import textarea.id-input{width:100%;height:auto;min-height:64px;padding-top:9px;line-height:1.6;resize:vertical}
+.link-import .add-row{margin-top:8px}

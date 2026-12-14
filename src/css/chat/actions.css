@@ -1,0 +1,146 @@
+/* ---------------- 消息长按操作：菜单 / 多选 / 引用条 ---------------- */
+
+/* ---------- 长按操作：贴着消息上方的小气泡 ---------- */
+.ma-pop{
+  position:fixed;left:0;top:0;z-index:150;
+  opacity:0;
+  transition:opacity .14s ease;
+}
+.ma-pop.show{opacity:1}
+.ma-card{
+  position:absolute;
+  display:flex;align-items:stretch;gap:2px;
+  padding:5px;
+  border-radius:16px;
+  background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(246,243,236,.92));
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 18px 40px -20px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(20px) saturate(1.5);
+  backdrop-filter:blur(20px) saturate(1.5);
+  color:#2a2823;
+  transform:scale(.94);
+  transform-origin:50% 100%;
+  transition:transform .16s cubic-bezier(.22,.82,.3,1);
+}
+.ma-pop.show .ma-card{transform:none}
+.ma-pop.below .ma-card{transform-origin:50% 0}
+.ma-card button{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  width:58px;padding:8px 4px 7px;
+  border-radius:11px;
+  font-size:10.5px;letter-spacing:.03em;color:rgba(38,36,31,.82);
+  transition:background .14s ease, transform .12s ease;
+}
+.ma-card button:active{transform:scale(.94)}
+@media (hover:hover){.ma-card button:hover{background:rgba(38,36,31,.06)}}
+.ma-card i{font-style:normal;font-size:16px;line-height:1;color:rgba(38,36,31,.58)}
+.ma-card button.danger{color:#a5524c}
+.ma-card button.danger i{color:#a5524c}
+.ma-arrow{
+  position:absolute;left:50%;bottom:-5px;
+  width:10px;height:10px;
+  background:rgba(250,249,246,.96);
+  border-right:1px solid rgba(255,255,255,.9);
+  border-bottom:1px solid rgba(255,255,255,.9);
+  transform:translateX(-5px) rotate(45deg);
+  pointer-events:none;
+}
+.ma-pop.below .ma-arrow{
+  bottom:auto;top:-5px;
+  border:0;border-left:1px solid rgba(255,255,255,.9);border-top:1px solid rgba(255,255,255,.9);
+}
+
+/* ---------- 多选 ---------- */
+.chat .msg{position:relative}
+.chat .msg .ms-dot{
+  position:absolute;left:-4px;top:-6px;z-index:3;
+  display:none;place-items:center;
+  width:18px;height:18px;border-radius:50%;
+  background:#fff;border:1px solid rgba(38,36,31,.22);
+  box-shadow:0 3px 8px -3px rgba(0,0,0,.35);
+  font-size:10px;line-height:1;color:transparent;
+  transition:background .15s ease, color .15s ease, border-color .15s ease;
+}
+.chat .msg.right .ms-dot{left:auto;right:-4px}
+.chat.ms-on .msg .ms-dot{display:grid}
+.chat.ms-on .msg{opacity:.58;transition:opacity .15s ease}
+.chat.ms-on .msg.ms-sel{opacity:1}
+.chat.ms-on .msg.ms-sel .ms-dot{
+  background:#2f2d28;border-color:#2f2d28;color:#fff;
+}
+.chat.ms-on .msg.ms-sel .bubble,
+.chat.ms-on .msg.ms-sel .msg-pic,
+.chat.ms-on .msg.ms-sel .msg-sticker,
+.chat.ms-on .msg.ms-sel .emoji-only{
+  box-shadow:0 0 0 2px rgba(47,45,40,.5), 0 14px 30px -18px rgba(0,0,0,.5);
+}
+.chat.ms-on .msg{cursor:pointer}
+
+.ms-bar{
+  position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));z-index:24;
+  transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;
+  padding:8px 10px 8px 14px;
+  border-radius:999px;
+  background:linear-gradient(150deg,rgba(255,255,255,.96),rgba(246,243,236,.9));
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:0 16px 34px -18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(20px) saturate(1.5);
+  backdrop-filter:blur(20px) saturate(1.5);
+  color:#2a2823;
+  white-space:nowrap;
+}
+.ms-bar[hidden]{display:none}
+.ms-count{font-size:11px;letter-spacing:.04em;color:rgba(38,36,31,.62)}
+.ms-count b{font-weight:600;color:rgba(38,36,31,.9)}
+.ms-acts{display:flex;align-items:center;gap:6px}
+.ms-acts button{
+  padding:7px 12px;border-radius:999px;
+  font-size:11.5px;letter-spacing:.04em;color:#2a2823;
+  background:rgba(38,36,31,.06);
+  transition:background .15s ease, opacity .15s ease;
+}
+.ms-acts button:disabled{opacity:.38}
+.ms-acts button.danger{color:#a5524c;background:rgba(165,82,76,.1)}
+.ms-acts button[data-ms-act="cancel"]{background:rgba(38,36,31,.1);color:rgba(38,36,31,.7)}
+
+/* ---------- 引用条 ---------- */
+.quote-bar{
+  pointer-events:auto;
+  display:flex;align-items:center;gap:8px;
+  margin:0 4px 8px;
+  padding:8px 8px 8px 12px;
+  border-radius:14px;
+  background:linear-gradient(150deg,rgba(255,255,255,.9),rgba(244,242,236,.78));
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:0 10px 24px -16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(16px) saturate(1.4);
+  backdrop-filter:blur(16px) saturate(1.4);
+  color:#2a2823;
+}
+.quote-bar[hidden]{display:none}
+.qb-label{
+  flex:none;font-size:9px;font-weight:600;letter-spacing:.1em;
+  color:rgba(38,36,31,.42);
+  padding-right:8px;border-right:1px solid rgba(38,36,31,.1);
+}
+.qb-text{
+  flex:1;min-width:0;
+  font-size:11.5px;line-height:1.5;color:rgba(38,36,31,.62);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.qb-x{
+  flex:none;width:22px;height:22px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:15px;line-height:1;color:rgba(38,36,31,.5);
+  background:rgba(38,36,31,.06);
+}
+
+/* 引用条占了高度：给消息区多留一点底部空间，最后一条不被挡住 */
+.app.quoting .chat{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+
+@media (max-width:374px){
+  .ma-card button{width:52px;font-size:10px}
+  .ms-bar{gap:8px;padding:7px 8px 7px 12px}
+  .ms-acts button{padding:6px 10px}
+}

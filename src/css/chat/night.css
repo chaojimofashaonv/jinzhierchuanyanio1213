@@ -1,0 +1,131 @@
+/* yanio · 聊天视图：夜间模式深色档
+   开关写在 yanio.system.v1 的 night.on，由 views/chat 的入口脚本挂 html.night。 */
+
+html.night{color-scheme:dark;--cs-head-bg:rgba(16,17,21,.92)}
+html.night body{
+  background:
+    radial-gradient(70% 55% at 50% 42%, #101216 0%, #0b0d10 58%, #060709 100%);
+}
+html.night .peer-name{color:#ece9e1;text-shadow:none}
+html.night .peer-status{color:rgba(236,233,225,.56)}
+html.night .meta{color:rgba(236,233,225,.56);text-shadow:none}
+html.night .chat-empty{color:rgba(236,233,225,.56);text-shadow:none}
+html.night .chat-empty b{color:rgba(236,233,225,.82)}
+html.night .chat-empty span{color:rgba(236,233,225,.5)}
+html.night .date-chip{background:rgba(38,40,48,.7);border-color:rgba(255,255,255,.08);color:rgba(236,233,225,.6)}
+html.night .sys-line span:not(.hr){color:rgba(236,233,225,.5)}
+html.night .sys-line .hr{background:rgba(255,255,255,.08)}
+html.night .chat-empty + *{border-color:rgba(255,255,255,.08)}
+
+/* 顶栏 / 底栏 */
+html.night .app.has-bg .topbar{background:rgba(16,17,21,.9);border-bottom-color:rgba(255,255,255,.08)}
+html.night .pill{
+  background:
+    linear-gradient(112deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.04) 100%),
+    linear-gradient(150deg,rgba(42,44,52,.86),rgba(24,26,32,.7));
+  border-color:rgba(255,255,255,.08);
+  color:rgba(236,233,225,.82);
+  box-shadow:0 8px 22px -10px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);
+}
+html.night .icon-btn{color:rgba(236,233,225,.82)}
+@media (hover:hover){html.night .icon-btn:hover{background:rgba(255,255,255,.08);color:#fff}}
+html.night .composer{
+  background:
+    linear-gradient(112deg,rgba(255,255,255,.06) 0%,rgba(255,255,255,0) 55%,rgba(255,255,255,.03) 100%),
+    linear-gradient(150deg,rgba(40,42,50,.9),rgba(23,25,31,.82));
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 10px 26px -14px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.06);
+}
+html.night .composer:focus-within{border-color:rgba(255,255,255,.16)}
+html.night .composer-input{color:#ece9e1}
+html.night .composer-input::placeholder{color:rgba(236,233,225,.38)}
+html.night .voice-hold{color:rgba(236,233,225,.78);background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.08)}
+html.night .app.has-bg .composer-wrap{
+  background:linear-gradient(180deg,rgba(11,13,16,0) 0%,rgba(11,13,16,.46) 42%,rgba(11,13,16,.92) 100%);
+}
+
+/* 气泡 */
+html.night .msg.left .bubble{background:rgba(38,40,48,.96);color:#ece9e1;border-color:rgba(255,255,255,.06)}
+html.night .msg.right .bubble{background:rgba(58,61,70,.95);color:#f3f0e8;border-color:rgba(255,255,255,.06)}
+html.night .bubble .txt{color:inherit}
+html.night .bubble .msg-quote{background:rgba(255,255,255,.07);border-left-color:rgba(255,255,255,.2)}
+html.night .bubble .msg-quote b{color:rgba(236,233,225,.66)}
+html.night .bubble .msg-quote span{color:rgba(236,233,225,.5)}
+html.night .bubble.voice{background:linear-gradient(150deg,rgba(46,49,58,.96),rgba(34,36,43,.9))}
+html.night .bubble.card{background:linear-gradient(158deg,rgba(46,49,58,.96),rgba(30,32,38,.94));color:#ece9e1}
+html.night .bubble.card .card-quote{color:rgba(236,233,225,.6)}
+html.night .typing .bubble{background:rgba(38,40,48,.96)}
+html.night .typing .bubble span{background:rgba(236,233,225,.42)}
+html.night .msg .avatar{filter:brightness(.9)}
+html.night .jump{background:rgba(36,38,46,.86);color:#ece9e1;border-color:rgba(255,255,255,.08)}
+
+/* 聊天设置 / 长按菜单 / 表情 / 收藏 / 状态 */
+html.night .cs-sheet{
+  color:#ece9e1;
+  background:
+    radial-gradient(110% 60% at 24% -12%, rgba(255,255,255,.035) 0%, rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,#121317 0%,#0b0c0e 100%);
+}
+html.night .cs-head{background:rgba(16,17,21,.84);border-bottom-color:rgba(255,255,255,.08)}
+html.night .cs-head b{color:#ece9e1}
+html.night .cs-back{background:rgba(255,255,255,.06);color:rgba(236,233,225,.8);border-color:rgba(255,255,255,.08)}
+html.night .cs-done-text{color:rgba(236,233,225,.7)}
+html.night .cs-tabs{background:#15171c;border-color:rgba(255,255,255,.06)}
+html.night .cs-tab{color:rgba(236,233,225,.5)}
+html.night .cs-tab.on{background:#23252c;color:#ece9e1;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+html.night .cs-hero-t{color:#ece9e1}
+html.night .cs-hero-p{color:rgba(236,233,225,.5)}
+html.night .cs-gt{color:var(--pink)}
+html.night .cs-gt::after{background:linear-gradient(90deg,rgba(236,233,225,.12),rgba(236,233,225,0))}
+html.night .cs-group{
+  background:linear-gradient(180deg,#1b1d23 0%,#17181d 100%);
+  border-color:rgba(255,255,255,.07);
+  box-shadow:0 18px 36px -32px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);
+}
+html.night .cs-group > * + *{border-top-color:rgba(255,255,255,.07)}
+html.night .cs-row{color:#ece9e1}
+html.night .cs-row:active{background:rgba(255,255,255,.04)}
+html.night .cs-txt{color:#ece9e1}
+html.night .cs-txt em{color:rgba(236,233,225,.5)}
+html.night .cs-ico{background:#23252c;color:rgba(236,233,225,.66)}
+html.night .cs-ico.danger{background:rgba(179,87,77,.18);color:#e2a39b}
+html.night .cs-row .cs-val{background:#23252c;color:rgba(236,233,225,.55)}
+html.night .cs-row > b{color:rgba(236,233,225,.36)}
+html.night .cs-switch{background:linear-gradient(180deg,rgba(236,233,225,.14),rgba(236,233,225,.22))}
+html.night .cs-switch i{background:linear-gradient(180deg,#f4f2ec,#d8d5cc)}
+html.night .cs-switch.on{background:#ece9e1}
+html.night .cs-switch.on i{background:#17181d}
+html.night .cs-seg,.html.night .cs-seg button{background:#23252c;color:rgba(236,233,225,.55)}
+html.night .cs-seg button.on{background:#ece9e1;color:#17181d}
+html.night .cs-input,html.night .cs-textarea{background:#20222a;border-color:rgba(255,255,255,.08);color:#ece9e1}
+html.night .cs-note{color:rgba(236,233,225,.5)}
+
+html.night .ma-card{background:linear-gradient(180deg,#22242b,#1a1c21);border-color:rgba(255,255,255,.08);box-shadow:0 20px 44px -20px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.06)}
+html.night .ma-card button{color:#ece9e1}
+html.night .ma-card button:active{background:rgba(255,255,255,.06)}
+html.night .ma-card button.danger{color:#e2a39b}
+html.night .ma-arrow{background:#22242b;border-color:rgba(255,255,255,.08)}
+html.night .ms-bar{background:rgba(24,26,32,.94);border-color:rgba(255,255,255,.08);color:#ece9e1}
+html.night .st-sheet,html.night .st-card{background:linear-gradient(160deg,rgba(42,44,40,.98),rgba(18,20,18,1));color:#f3f0e8}
+html.night .st-note{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);color:rgba(255,255,255,.55)}
+html.night .sk-sheet{background:linear-gradient(180deg,#15171c,#0e1013);border-color:rgba(255,255,255,.07);color:#ece9e1}
+html.night .sk-tab{color:rgba(236,233,225,.5)}
+html.night .sk-tab.on{background:#23252c;color:#ece9e1}
+html.night .sk-cell{background:#1b1d23;border-color:rgba(255,255,255,.06)}
+
+/* 背景：默认浅色天光在深色档换成冷黑，不然白字压在浅灰上读不清 */
+html.night .app,html.night .scene{background:#0b0c0e}
+html.night .sky{
+  background:
+    radial-gradient(150% 66% at 32% -6%, #1a1d24 0%, rgba(26,29,36,0) 100%),
+    linear-gradient(180deg,#101216 0%,#0a0b0e 62%,#060709 100%);
+}
+html.night .haze{opacity:.16}
+html.night .glow.moon{opacity:.32}
+html.night .glow.warm{opacity:.22}
+html.night .glow.cool{opacity:.3}
+html.night .scene .branch,html.night .scene .bloom{opacity:.35}
+html.night .user-bg{filter:brightness(.5) saturate(.85)}
+html.night .chat-menu{background:rgba(36,38,46,.96);border-color:rgba(255,255,255,.08)}
+html.night .chat-menu button{color:#ece9e1}
+html.night .chat-menu button:active{background:rgba(255,255,255,.06)}

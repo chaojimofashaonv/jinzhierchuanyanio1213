@@ -1,0 +1,809 @@
+/* yanio · 桌面：通话
+   参考 iOS 电话：底部页签（最近通话 / 通讯录 / 拨号键盘），
+   通讯录里只有联系人；通话是模拟的语音 / 视频通话：不能打字，
+   只能按住说话和换表情，联系人用【主字卡】的内容回话。 */
+(function () {
+  const H = window.Home;
+  const $ = H.$;
+  const esc = H.esc, uid = H.uid, pad = H.pad, hm = H.hm;
+
+  const MAX_DIAL = 15;
+
+  function contact() {
+    if (H.contact) return H.contact();
+    return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
+  }
+  function durText(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    return Math.floor(sec / 60) + '′' + pad(sec % 60) + '″';
+  }
+  function sameName(a, b) {
+    return String(a == null ? '' : a).trim().toLowerCase() ===
+      String(b == null ? '' : b).trim().toLowerCase();
+  }
+  function firstChar(s) {
+    const a = Array.from(String(s || '').trim());
+    return a.length ? a[0] : '·';
+  }
+  function prettyDial(d) {
+    return String(d || '').replace(/(\d{4})(?=\d)/g, '$1 ');
+  }
+  /* iOS 最近通话右侧的时间：今天给时刻，昨天给“昨天”，更早给日期 */
+  function dayStamp(ts) {
+    const d = new Date(ts || Date.now());
+    const n = new Date();
+    if (d.toDateString() === n.toDateString()) return hm(ts);
+    const y = new Date(n.getTime() - 86400000);
+    if (d.toDateString() === y.toDateString()) return '昨天';
+    if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '/' + d.getDate();
+    return d.getFullYear() + '/' + (d.getMonth() + 1);
+  }
+
+  /* ---------------- 表情 ---------------- */
+  const EXPR = [
+    { id: 'calm', emoji: '😌', label: '平静' },
+    { id: 'happy', emoji: '😊', label: '开心' },
+    { id: 'shy', emoji: '😳', label: '害羞' },
+    { id: 'love', emoji: '🥰', label: '心动' },
+    { id: 'miss', emoji: '🥺', label: '想念' },
+    { id: 'surprise', emoji: '😮', label: '惊讶' },
+    { id: 'soft', emoji: '💗', label: '温柔' },
+    { id: 'play', emoji: '😏', label: '调皮' },
+    { id: 'tired', emoji: '😴', label: '困倦' },
+    { id: 'sad', emoji: '😔', label: '低落' },
+    { id: 'laugh', emoji: '😄', label: '笑' },
+    { id: 'think', emoji: '🤔', label: '在想' }
+  ];
+  const EXPR_MAP = {};
+  EXPR.forEach(function (e) { EXPR_MAP[e.id] = e; });
+  function exprOf(id) { return EXPR_MAP[id] || EXPR[0]; }
+  function randomExpr() { return EXPR[Math.floor(Math.random() * EXPR.length)]; }
+  function exprForLine(text) {
+    const s = String(text || '');
+    if (/晚安|睡|困|梦/.test(s)) return 'tired';
+    if (/想你|喜欢|爱|心动|贴贴/.test(s)) return 'love';
+    if (/害羞|脸红/.test(s)) return 'shy';
+    if (/难过|累|不开心|哭|委屈|生气/.test(s)) return 'sad';
+    if (/吃|饭|饿|咖啡/.test(s)) return 'happy';
+    if (/笑|开心|高兴|好听/.test(s)) return 'laugh';
+    if (/冷|雪|雨|风|暖|夜/.test(s)) return 'soft';
+    if (/[?？]|怎么|为什么|吗/.test(s)) return 'think';
+    return randomExpr().id;
+  }
+
+  /* ---------------- 联系人台词：优先主字卡 ---------------- */
+  function dedupe(list) {
+    const seen = {};
+    return list.filter(function (t) {
+      const s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
+      if (!s || seen[s]) return false;
+      seen[s] = 1;
+      return true;
+    }).map(function (t) { return String(t).replace(/\s+/g, ' ').trim(); });
+  }
+  function callPool() {
+    const c = contact();
+    const M = window.Y && window.Y.materials;
+    let main = [];
+    if (M) {
+      main = M.pool(c.id, 'import.主字卡').map(function (x) {
+        return x && (x.text || x.title);
+      }).filter(Boolean);
+    }
+    main = dedupe(main);
+    if (main.length) return main;
+
+    let back = [];
+    if (M) {
+      ['reply.通用', 'reply.导入', 'reply.闲聊', 'reply.晚安', 'reply.早安', 'reply.吃饭'].forEach(function (path) {
+        M.pool(c.id, path).forEach(function (x) {
+          const t = x && (x.text || x.title);
+          if (t) back.push(String(t));
+        });
+      });
+    }
+    back = dedupe(back);
+    if (back.length) return back;
+    return ['嗯，我在。', '然后呢？', '你说。', '我听着。', '今天怎么样？', '不用急，慢慢说。', '好。', '我在。'];
+  }
+
+  /* ---------------- 图标 ---------------- */
+  const IC = {
+    phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 3.8l3.1 3.1-1.6 3c1.4 3 3.3 4.9 6.4 6.4l3-1.6 3.1 3.1-2.2 2.8c-6.2.8-12.6-5.6-13.4-11.8z"/></svg>',
+    video: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="12" height="11" rx="2.5"/><path d="M15.5 10.5l5-2.8v8.6l-5-2.8z"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>',
+    speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>',
+    face: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M8.6 14.2c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8"/><circle cx="9.3" cy="10" r=".95"/><circle cx="14.7" cy="10" r=".95"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5h12l-3-3M19.5 15.5h-12l3 3"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5h9.5A1.5 1.5 0 0 1 20 7v10a1.5 1.5 0 0 1-1.5 1.5H9L3.5 12z"/><path d="M11.5 9.5l5 5M16.5 9.5l-5 5"/></svg>',
+    hang: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 3.8l3.1 3.1-1.6 3c1.4 3 3.3 4.9 6.4 6.4l3-1.6 3.1 3.1-2.2 2.8c-6.2.8-12.6-5.6-13.4-11.8z" transform="rotate(135 12 12)"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.3 2"/></svg>',
+    person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.3" r="3.7"/><path d="M5.2 19.5c.8-3.5 3.4-5.5 6.8-5.5s6 2 6.8 5.5"/></svg>',
+    keypad: '<svg class="ic-fill" viewBox="0 0 24 24" aria-hidden="true"><g><circle cx="8" cy="5.6" r="1.5"/><circle cx="12" cy="5.6" r="1.5"/><circle cx="16" cy="5.6" r="1.5"/><circle cx="8" cy="10.4" r="1.5"/><circle cx="12" cy="10.4" r="1.5"/><circle cx="16" cy="10.4" r="1.5"/><circle cx="8" cy="15.2" r="1.5"/><circle cx="12" cy="15.2" r="1.5"/><circle cx="16" cy="15.2" r="1.5"/><circle cx="12" cy="20" r="1.5"/></g></svg>',
+    in: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 7.5l-9 9"/><path d="M7.5 9.6v6.9h6.9"/></svg>',
+    out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 16.5l9-9"/><path d="M9.6 7.5h6.9v6.9"/></svg>',
+    sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></svg>'
+  };
+
+  /* ---------------- 通话面板 ---------------- */
+  let lastTab = 'recent';
+  let dialCache = '';
+
+  function buildCalls(el) {
+    const c = contact();
+    el.innerHTML =
+      '<div class="calls-app">' +
+        '<div class="calls-pane" id="calls-pane"></div>' +
+        '<nav class="calls-tabbar" id="calls-tabbar" aria-label="通话">' +
+          '<button type="button" class="calls-tab" data-ctab="recent">' + IC.clock + '<span>最近通话</span></button>' +
+          '<button type="button" class="calls-tab" data-ctab="contacts">' + IC.person + '<span>通讯录</span></button>' +
+          '<button type="button" class="calls-tab" data-ctab="dial">' + IC.keypad + '<span>拨号键盘</span></button>' +
+        '</nav>' +
+      '</div>';
+
+    const pane = $('#calls-pane', el);
+    const tabbar = $('#calls-tabbar', el);
+    let dial = dialCache;
+
+    function drawRecent() {
+      const list = (H.S.calls || []).slice().sort(function (a, b) {
+        return (b.at || 0) - (a.at || 0);
+      });
+      let html = '<div class="calls-head"><h1 class="calls-title">最近通话</h1></div>';
+      if (!list.length) {
+        html += '<div class="calls-empty">' +
+            '<span class="calls-empty-ic">' + IC.phone + '</span>' +
+            '<b>没有最近通话</b>' +
+            '<span>拨给' + esc(c.name) + '之后，记录会留在这里。</span>' +
+            '<button class="calls-empty-btn" type="button" data-goto="dial">去拨号</button>' +
+          '</div>';
+      } else {
+        html += '<div class="calls-group">';
+        list.forEach(function (x) {
+          const isC = sameName(x.name, c.name);
+          const typ = x.type === 'in' ? 'in' : x.type === 'miss' ? 'miss' : 'out';
+          const txt = typ === 'out' ? '已拨' : typ === 'in' ? '已接' : '未接来电';
+          const ico = typ === 'out' ? IC.out : IC.in;
+          const hasLog = Array.isArray(x.transcript) && x.transcript.length > 0;
+          html += '<div class="rcell-wrap">' +
+            '<button class="rcell' + (typ === 'miss' ? ' miss' : '') + (isC ? '' : ' ghost') +
+                '" type="button" data-call="' + esc(x.name) + '" data-mode="' + esc(x.mode || 'voice') + '">' +
+              '<span class="rcell-main">' +
+                '<b>' + esc(x.name) + '</b>' +
+                '<small><i class="rcell-ico ' + typ + '">' + ico + '</i>' + txt +
+                  (x.sec ? ' · ' + durText(x.sec) : '') +
+                  (x.mode === 'video' ? ' · 视频' : '') +
+                  (hasLog ? ' · ' + x.transcript.length + ' 条消息' : '') + '</small>' +
+              '</span>' +
+              '<span class="rcell-time">' + esc(dayStamp(x.at)) + '</span>' +
+            '</button>' +
+            '<button class="rcell-log" type="button" data-log="' + esc(x.id) + '" aria-label="查看通话消息" title="查看通话消息">' + IC.sms + '</button>' +
+          '</div>';
+        });
+        html += '</div>';
+        html += '<p class="calls-foot">轻点记录回拨 · 右侧按钮查看这通电话里的消息</p>';
+      }
+      pane.innerHTML = '<div class="calls-scroll">' + html + '</div>';
+    }
+
+    function drawContacts() {
+      pane.innerHTML =
+        '<div class="calls-scroll contact-scroll">' +
+          '<div class="contact-card">' +
+            '<span class="contact-ava">' + esc(firstChar(c.name)) + '</span>' +
+            '<h2 class="contact-name">' + esc(c.name) + '</h2>' +
+            '<div class="contact-quick">' +
+              '<button class="qbtn sms" type="button" data-qact="sms">' + IC.sms + '<span>短信</span></button>' +
+              '<button class="qbtn voice" type="button" data-qact="voice">' + IC.phone + '<span>呼叫</span></button>' +
+              '<button class="qbtn video" type="button" data-qact="video">' + IC.video + '<span>视频</span></button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="contact-group">' +
+            '<div class="contact-line"><span>手机</span><b>' + esc(c.number) + '</b></div>' +
+          '</div>' +
+          '<p class="calls-foot">通话里不能打字；按住说话或切到点按发送，' + esc(c.name) + '会用主字卡回你。</p>' +
+        '</div>';
+    }
+
+    const KEYS = [
+      ['1', ''], ['2', 'ABC'], ['3', 'DEF'],
+      ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'],
+      ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'],
+      ['*', ''], ['0', '+'], ['#', '']
+    ];
+
+    function drawDial() {
+      const match = dial && dial === c.digits;
+      pane.innerHTML =
+        '<div class="dial">' +
+          '<div class="dial-top">' +
+            '<div class="dial-num' + (dial ? '' : ' empty') + '">' + (dial ? esc(prettyDial(dial)) : '输入号码') + '</div>' +
+            '<button class="dial-del" type="button" data-key="del" aria-label="删除一位"' + (dial ? '' : ' disabled') + '>' + IC.back + '</button>' +
+          '</div>' +
+          '<div class="dial-sub">' +
+            (match
+              ? '<span>呼叫 · ' + esc(c.name) + '</span>'
+              : (dial ? '<span>仅可拨打 ' + esc(c.number) + '</span>' : '') +
+                '<button class="dial-fill" type="button" data-fill-contact>填入 ' + esc(c.number) + '</button>') +
+          '</div>' +
+          '<div class="dial-grid">' + KEYS.map(function (k) {
+            return '<button class="dial-key" type="button" data-key="' + k[0] + '">' +
+              '<b>' + k[0] + '</b>' + (k[1] ? '<span>' + k[1] + '</span>' : '') + '</button>';
+          }).join('') + '</div>' +
+          '<div class="dial-bottom">' +
+            '<button class="dial-call" type="button" data-dial-call aria-label="呼叫联系人">' + IC.phone + '</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function draw() {
+      tabbar.querySelectorAll('[data-ctab]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.ctab === lastTab);
+      });
+      if (lastTab === 'contacts') drawContacts();
+      else if (lastTab === 'dial') drawDial();
+      else drawRecent();
+    }
+
+    function tryCall(name, mode) {
+      if (!sameName(name, c.name)) {
+        H.toast('只能呼叫联系人「' + c.name + '」');
+        return;
+      }
+      startCall(mode);
+    }
+
+    tabbar.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-ctab]');
+      if (!b) return;
+      lastTab = b.dataset.ctab;
+      draw();
+    });
+
+    pane.addEventListener('click', function (e) {
+      const logBtn = e.target.closest('[data-log]');
+      if (logBtn) {
+        const rec = (H.S.calls || []).find(function (x) { return x && x.id === logBtn.dataset.log; });
+        if (rec) openCallLog(rec, false);
+        return;
+      }
+      const go = e.target.closest('[data-goto]');
+      if (go) {
+        lastTab = go.dataset.goto;
+        draw();
+        return;
+      }
+      const q = e.target.closest('[data-qact]');
+      if (q) {
+        const act = q.dataset.qact;
+        if (act === 'sms') H.openApp('sms');
+        else tryCall(c.name, act);
+        return;
+      }
+      const call = e.target.closest('[data-call]');
+      if (call) {
+        tryCall(call.dataset.call, call.dataset.mode || 'voice');
+        return;
+      }
+      const key = e.target.closest('[data-key]');
+      if (key) {
+        const v = key.dataset.key;
+        if (v === 'del') dial = dial.slice(0, -1);
+        else if (dial.length < MAX_DIAL) dial += v;
+        dialCache = dial;
+        drawDial();
+        return;
+      }
+      if (e.target.closest('[data-dial-call]')) {
+        if (!dial) { H.toast('先输入号码'); return; }
+        if (dial !== c.digits) { H.toast('这个号码不在通讯录里，只能拨给联系人。'); return; }
+        dial = ''; dialCache = '';
+        drawDial();
+        startCall('voice');
+        return;
+      }
+      if (e.target.closest('[data-fill-contact]')) {
+        dial = c.digits; dialCache = dial;
+        drawDial();
+      }
+    });
+
+    draw();
+  }
+
+  /* ---------------- 通话浮层 ---------------- */
+  const layer = $('#call');
+  let call = null;
+  let callTimer = null, speechTimer = null, speakOff = null;
+  let recordTimer = null, recordTick = null, startTimer = null;
+
+  function clockText(start) {
+    const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
+    return pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+  }
+
+  function cbtn(act, label, inner) {
+    return '<button class="cbtn" type="button" data-cact="' + act + '">' +
+      '<span class="cbtn-ic">' + inner + '</span><span class="cbtn-lb">' + label + '</span></button>';
+  }
+
+  function callHtml(c) {
+    const at = exprOf(call.taExpr);
+    const me = exprOf(call.myExpr);
+    const exprItems = EXPR.map(function (x) {
+      return '<button class="expr-item' + (x.id === call.myExpr ? ' on' : '') + '" type="button" data-expr="' + x.id + '">' +
+        '<b>' + x.emoji + '</b><span>' + x.label + '</span></button>';
+    }).join('');
+    return '<div class="call-screen" id="call-screen" data-mode="' + call.mode + '" data-speaking="false" data-msgs="false">' +
+      '<div class="call-stage">' +
+        '<div class="remote-wrap">' +
+          '<div class="remote-ava">' +
+            '<i class="speak-ring"></i><i class="speak-ring r2"></i>' +
+            '<span class="remote-emoji" id="remote-face">' + at.emoji + '</span>' +
+          '</div>' +
+          '<div class="call-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
+          '<div class="call-info">' +
+            '<b class="call-name" id="call-name">' + esc(c.name) + '</b>' +
+            '<span class="call-status" id="call-status">正在呼叫…</span>' +
+            '<time class="call-time" id="call-time">00:00</time>' +
+          '</div>' +
+        '</div>' +
+        '<div class="call-self" id="call-self" data-cam="on">' +
+          '<span class="self-emoji" id="self-emoji">' + me.emoji + '</span>' +
+          '<b>我</b>' +
+        '</div>' +
+      '</div>' +
+      '<div class="call-live" id="call-live">' +
+        '<div class="call-live-list" id="call-live-list" role="log" aria-live="polite" aria-label="通话消息"></div>' +
+        '<button class="call-live-more" id="call-live-more" type="button" hidden>↓ 回到最新</button>' +
+      '</div>' +
+      '<div class="call-pad">' +
+        '<div class="call-mini-row">' +
+          cbtn('mute', '静音', IC.mic) +
+          cbtn('media', call.mode === 'video' ? '摄像头' : '免提', call.mode === 'video' ? IC.video : IC.speaker) +
+          cbtn('expr', '表情', IC.face) +
+          cbtn('switch', call.mode === 'video' ? '语音' : '视频', IC.swap) +
+        '</div>' +
+        '<div class="call-talk-col">' +
+          '<div class="talk-mode" role="group" aria-label="说话方式">' +
+            '<button type="button" data-talkmode="hold">按住说话</button>' +
+            '<button type="button" data-talkmode="tap">点按发送</button>' +
+          '</div>' +
+          '<button class="talk-btn" id="call-talk" type="button">按住说话</button>' +
+        '</div>' +
+        '<div class="call-hang-row"><button class="hang" type="button" data-cact="hang" aria-label="挂断">' + IC.hang + '</button></div>' +
+      '</div>' +
+      '<div class="call-expr" id="call-expr" hidden>' +
+        '<h4>换成我的表情</h4>' +
+        '<div class="expr-grid">' + exprItems + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function setBtn(act, on, label) {
+    const b = layer.querySelector('#call-screen [data-cact="' + act + '"]');
+    if (!b) return;
+    b.classList.toggle('on', !!on);
+    const lb = b.querySelector('.cbtn-lb');
+    if (lb) lb.textContent = label;
+  }
+
+  function sync() {
+    if (!call) return;
+    const scr = $('#call-screen');
+    if (!scr) return;
+    scr.dataset.mode = call.mode;
+
+    const st = $('#call-status');
+    if (st) st.textContent = call.connected ? '通话中' : '正在呼叫…';
+    const tm = $('#call-time');
+    if (tm) tm.textContent = call.connected ? clockText(call.start) : '00:00';
+
+    const te = exprOf(call.taExpr);
+    const face = $('#remote-face');
+    if (face) face.textContent = te.emoji;
+
+    const se = $('#self-emoji');
+    if (se) se.textContent = exprOf(call.myExpr).emoji;
+    const self = $('#call-self');
+    if (self) self.dataset.cam = call.cam ? 'on' : 'off';
+
+    setBtn('mute', call.muted, call.muted ? '已静音' : '静音');
+    if (call.mode === 'video') {
+      setBtn('media', !call.cam, call.cam ? '摄像头' : '已关闭');
+    } else {
+      setBtn('media', call.speaker, call.speaker ? '免提开' : '免提');
+    }
+    const mediaIc = layer.querySelector('#call-screen [data-cact="media"] .cbtn-ic');
+    if (mediaIc) mediaIc.innerHTML = call.mode === 'video' ? IC.video : IC.speaker;
+
+    const sw = layer.querySelector('#call-screen [data-cact="switch"] .cbtn-lb');
+    if (sw) sw.textContent = call.mode === 'video' ? '语音' : '视频';
+
+    layer.querySelectorAll('#call-screen [data-talkmode]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.talkmode === (call.talkMode || 'hold'));
+    });
+
+    const talk = $('#call-talk');
+    if (talk) {
+      if (call.recording) {
+        talk.textContent = (call.talkMode === 'tap' ? '点击 发送 ' : '松开 发送 ') + '0:' + pad(Math.floor((Date.now() - call.recAt) / 1000));
+      } else {
+        talk.textContent = call.talkMode === 'tap' ? '点击说话' : '按住说话';
+      }
+    }
+  }
+
+  function startCall(mode) {
+    if (call) return;
+    const c = contact();
+    call = {
+      mode: mode === 'video' ? 'video' : 'voice',
+      c: c,
+      connected: false,
+      start: 0,
+      muted: false,
+      speaker: false,
+      cam: true,
+      myExpr: 'calm',
+      taExpr: randomExpr().id,
+      recording: false,
+      recAt: 0,
+      talkMode: 'hold',
+      transcript: [],
+      pool: callPool(),
+      bag: [],
+      line: ''
+    };
+    layer.innerHTML = callHtml(c);
+    layer.hidden = false;
+    document.body.classList.add('in-call');
+    sync();
+    if (window.YanioSystem && window.YanioSystem.ringStart) {
+      try { window.YanioSystem.ringStart(call.mode === 'video'); } catch (e) {}
+    }
+    startTimer = setTimeout(connect, 1500);
+  }
+
+  function connect() {
+    if (!call || call.connected) return;
+    call.connected = true;
+    call.start = Date.now();
+    if (window.YanioSystem && window.YanioSystem.ringStop) {
+      try { window.YanioSystem.ringStop(); } catch (e) {}
+    }
+    sync();
+    clearInterval(callTimer);
+    callTimer = setInterval(function () {
+      if (!call || !call.connected) return;
+      const tm = $('#call-time');
+      if (tm) tm.textContent = clockText(call.start);
+    }, 500);
+    scheduleAuto(1200);
+  }
+
+  function scheduleAuto(delay) {
+    clearTimeout(speechTimer);
+    speechTimer = setTimeout(autoSpeak, delay == null ? 9000 : delay);
+  }
+
+  function autoSpeak() {
+    if (!call || !call.connected) return;
+    say();
+    scheduleAuto(9000 + Math.random() * 7000);
+  }
+
+  function nextLine() {
+    if (!call) return '';
+    if (!call.bag.length) {
+      call.bag = call.pool.slice();
+      for (let i = call.bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = call.bag[i]; call.bag[i] = call.bag[j]; call.bag[j] = t;
+      }
+      if (call.bag.length > 1 && call.bag[call.bag.length - 1] === call.line) {
+        call.bag.unshift(call.bag.pop());
+      }
+    }
+    call.line = call.bag.pop() || call.pool[0] || '嗯。';
+    return call.line;
+  }
+
+  /* ---------------- 通话中的消息：可上下滑动回看 ---------------- */
+  function liveBox() { return $('#call-live-list'); }
+
+  function liveAtBottom(box) {
+    return box.scrollHeight - box.scrollTop - box.clientHeight < 26;
+  }
+
+  function syncLiveMore() {
+    const btn = $('#call-live-more');
+    const box = liveBox();
+    if (!btn || !box) return;
+    btn.hidden = !(box.children.length > 1 && !liveAtBottom(box));
+  }
+
+  function liveToBottom() {
+    const box = liveBox();
+    if (!box) return;
+    box.scrollTop = box.scrollHeight;
+    syncLiveMore();
+  }
+
+  function pushLive(from, data) {
+    const box = liveBox();
+    if (!box) return;
+    const stick = liveAtBottom(box);
+    const row = document.createElement('div');
+    row.className = 'cl-row ' + (from === 'me' ? 'me' : 'ta');
+    const b = document.createElement('div');
+    if (from === 'me') {
+      b.className = 'cl-bubble voice';
+      b.innerHTML = '<span class="cl-vico">▶</span><b>语音</b><em>0:' + pad((data && data.dur) || 1) + '</em>';
+    } else {
+      b.className = 'cl-bubble';
+      b.textContent = (data && data.text) || '';
+    }
+    row.appendChild(b);
+    box.appendChild(row);
+    while (box.children.length > 80) box.removeChild(box.firstChild);
+    const scr = $('#call-screen');
+    if (scr) scr.dataset.msgs = box.children.length ? 'true' : 'false';
+    /* 看历史时不硬拽回底部，只提示有新消息 */
+    if (stick) box.scrollTop = box.scrollHeight;
+    syncLiveMore();
+  }
+
+  function say(line) {
+    if (!call || !call.connected) return;
+    line = line || nextLine();
+    call.taExpr = exprForLine(line);
+    call.transcript.push({ from: 'ta', text: line, at: Date.now() });
+    if (call.transcript.length > 80) call.transcript.shift();
+    sync();
+    pushLive('ta', { text: line });
+
+    const scr = $('#call-screen');
+    if (scr) scr.dataset.speaking = 'true';
+
+    clearTimeout(speakOff);
+    const ms = Math.min(4200, 1400 + String(line).length * 70);
+    speakOff = setTimeout(function () {
+      const s = $('#call-screen');
+      if (s) s.dataset.speaking = 'false';
+    }, ms);
+  }
+
+  function startTalk(e) {
+    if (!call || !call.connected) return;
+    if (call.muted) { H.toast('已静音，先取消静音'); return; }
+    if (call.recording) return;
+    if (e && e.cancelable) e.preventDefault();
+    call.recording = true;
+    call.recAt = Date.now();
+    const talk = $('#call-talk');
+    if (talk) talk.classList.add('rec');
+    sync();
+    clearTimeout(recordTimer);
+    recordTimer = setTimeout(stopTalk, 8000);
+    clearInterval(recordTick);
+    recordTick = setInterval(function () {
+      if (!call || !call.recording) return;
+      const sec = Math.floor((Date.now() - call.recAt) / 1000);
+      const st = $('#call-status');
+      if (st) st.textContent = '正在说话… 0:' + pad(Math.min(59, sec));
+      const t = $('#call-talk');
+      if (t) t.textContent = (call.talkMode === 'tap' ? '点击 发送 ' : '松开 发送 ') + '0:' + pad(Math.min(59, sec));
+    }, 250);
+  }
+
+  function stopTalk() {
+    if (!call || !call.recording) return;
+    const dur = (Date.now() - call.recAt) / 1000;
+    call.recording = false;
+    clearTimeout(recordTimer);
+    clearInterval(recordTick);
+    recordTick = null;
+    const talk = $('#call-talk');
+    if (talk) talk.classList.remove('rec');
+    sync();
+    if (dur < 0.3) {
+      H.toast(call.talkMode === 'tap' ? '点一下开始说话，再点发送' : '按住说话');
+      return;
+    }
+    const sec = Math.max(1, Math.round(dur));
+    call.transcript.push({ from: 'me', dur: sec, at: Date.now() });
+    if (call.transcript.length > 80) call.transcript.shift();
+    pushLive('me', { dur: sec });
+    setTimeout(function () {
+      if (!call || !call.connected) return;
+      say();
+      scheduleAuto(7000 + Math.random() * 5000);
+    }, 600 + Math.random() * 900);
+  }
+
+  function updateExprPick() {
+    if (!call) return;
+    layer.querySelectorAll('#call-expr [data-expr]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.expr === call.myExpr);
+    });
+  }
+
+  /* ---------------- 通话记录详情：打完电话能回看刚刚说了什么 ---------------- */
+  function openCallLog(rec, fresh) {
+    if (!rec || call) return;
+    const c = contact();
+    const modeText = rec.mode === 'video' ? '视频通话' : '语音通话';
+    const typ = rec.type === 'in' ? '已接' : rec.type === 'miss' ? '未接来电' : '已拨';
+    const list = Array.isArray(rec.transcript) ? rec.transcript : [];
+    let rows = '';
+    if (!list.length) {
+      rows = '<p class="cl-empty">这次通话没有留下语音消息。</p>';
+    } else {
+      list.forEach(function (x) {
+        const time = hm(x.at);
+        if (x.from === 'me') {
+          rows += '<div class="cl-row me">' +
+              '<div class="cl-bubble voice"><span class="cl-vico">▶</span><b>语音</b><em>0:' + pad(x.dur || 1) + '</em></div>' +
+              '<time>' + esc(time) + '</time>' +
+            '</div>';
+        } else {
+          rows += '<div class="cl-row ta">' +
+              '<div class="cl-bubble">' + esc(x.text || '') + '</div>' +
+              '<time>' + esc(time) + '</time>' +
+            '</div>';
+        }
+      });
+    }
+    layer.innerHTML =
+      '<div class="call-log">' +
+        '<div class="call-log-head">' +
+          '<button type="button" class="cl-close" data-log-close aria-label="关闭通话记录">×</button>' +
+          '<b>' + (fresh ? '通话结束' : '通话记录') + '</b>' +
+          '<span>' + esc(modeText) + ' · ' + esc(durText(rec.sec || 0)) + '</span>' +
+        '</div>' +
+        '<div class="call-log-card">' +
+          '<div class="cl-person">' +
+            '<span class="cl-ava">' + esc(firstChar(rec.name)) + '</span>' +
+            '<div class="cl-who"><b>' + esc(rec.name) + '</b>' +
+              '<span>' + esc(typ) + ' · ' + esc(dayStamp(rec.at)) + ' ' + esc(hm(rec.at)) + '</span></div>' +
+            '<button type="button" class="cl-redial" data-log-call="' + esc(rec.name) + '" data-mode="' + esc(rec.mode || 'voice') + '">' + IC.phone + '回拨</button>' +
+          '</div>' +
+          '<div class="cl-list">' + rows + '</div>' +
+        '</div>' +
+      '</div>';
+    layer.hidden = false;
+    document.body.classList.add('in-call');
+    const close = layer.querySelector('[data-log-close]');
+    if (close) close.focus();
+  }
+
+  function closeCallLog() {
+    if (call) return;
+    layer.innerHTML = '';
+    layer.hidden = true;
+    document.body.classList.remove('in-call');
+  }
+
+  function endCall() {
+    if (!call) return;
+    const sec = call.start ? Math.max(0, Math.floor((Date.now() - call.start) / 1000)) : 0;
+    const name = call.c.name;
+    const mode = call.mode;
+    const transcript = call.transcript.slice();
+    const at = Date.now();
+    clearInterval(callTimer); callTimer = null;
+    clearTimeout(speechTimer); speechTimer = null;
+    clearTimeout(speakOff); speakOff = null;
+    clearTimeout(recordTimer); recordTimer = null;
+    clearInterval(recordTick); recordTick = null;
+    clearTimeout(startTimer); startTimer = null;
+    if (window.YanioSystem && window.YanioSystem.ringStop) {
+      try { window.YanioSystem.ringStop(); } catch (e) {}
+    }
+    call = null;
+    layer.innerHTML = '';
+    layer.hidden = true;
+    document.body.classList.remove('in-call');
+    lastTab = 'recent';
+    const rec = { id: uid('k'), name: name, type: 'out', at: at, sec: sec, mode: mode, transcript: transcript };
+    H.S.calls.unshift(rec);
+    H.save();
+    H.toast(sec ? '通话结束 · ' + durText(sec) : '已取消通话');
+    if (H.current === 'calls' && H.panelBody) buildCalls(H.panelBody);
+    /* 刚打完的这一通：直接把通话里的消息摊开给用户看 */
+    if (transcript.length) {
+      setTimeout(function () {
+        if (!call && layer.hidden) openCallLog(rec, true);
+      }, 320);
+    }
+  }
+
+  layer.addEventListener('click', function (e) {
+    if (e.target.closest('#call-live-more')) {
+      liveToBottom();
+      return;
+    }
+    if (e.target.closest('[data-log-close]')) {
+      closeCallLog();
+      return;
+    }
+    const redial = e.target.closest('[data-log-call]');
+    if (redial) {
+      const mode = redial.dataset.mode || 'voice';
+      closeCallLog();
+      startCall(mode);
+      return;
+    }
+    const tm = e.target.closest('[data-talkmode]');
+    if (tm && call) {
+      if (call.recording) stopTalk();
+      call.talkMode = tm.dataset.talkmode === 'tap' ? 'tap' : 'hold';
+      sync();
+      return;
+    }
+    if (e.target.closest('#call-talk') && call && call.talkMode === 'tap') {
+      if (call.recording) stopTalk();
+      else startTalk();
+      return;
+    }
+
+    const sheet = layer.querySelector('#call-expr');
+    if (sheet && !sheet.hidden && !e.target.closest('#call-expr') && !e.target.closest('[data-cact="expr"]')) {
+      sheet.hidden = true;
+    }
+    const b = e.target.closest('[data-cact]');
+    if (b) {
+      const act = b.dataset.cact;
+      if (act === 'hang') { endCall(); return; }
+      if (!call) return;
+      if (act === 'mute') { call.muted = !call.muted; sync(); return; }
+      if (act === 'media') {
+        if (call.mode === 'video') call.cam = !call.cam;
+        else call.speaker = !call.speaker;
+        sync();
+        return;
+      }
+      if (act === 'expr') {
+        if (sheet) {
+          sheet.hidden = !sheet.hidden;
+          if (!sheet.hidden) updateExprPick();
+        }
+        return;
+      }
+      if (act === 'switch') {
+        if (call.recording) stopTalk();
+        call.mode = call.mode === 'video' ? 'voice' : 'video';
+        call.cam = true;
+        sync();
+        return;
+      }
+    }
+    const ex = e.target.closest('[data-expr]');
+    if (ex && call) {
+      call.myExpr = ex.dataset.expr;
+      sync();
+      if (sheet) sheet.hidden = true;
+    }
+  });
+
+  /* scroll 不冒泡，捕获阶段在 layer 上监听通话消息列表的滚动 */
+  layer.addEventListener('scroll', function (e) {
+    if (e.target && e.target.id === 'call-live-list') syncLiveMore();
+  }, true);
+
+  layer.addEventListener('pointerdown', function (e) {
+    if (!e.target.closest('#call-talk')) return;
+    if (!call || call.talkMode !== 'hold') return;
+    startTalk(e);
+  });
+  window.addEventListener('pointerup', function () {
+    if (call && call.recording && call.talkMode === 'hold') stopTalk();
+  });
+  window.addEventListener('pointercancel', function () {
+    if (call && call.recording && call.talkMode === 'hold') stopTalk();
+  });
+
+  H.endCall = endCall;
+  H.register('calls', { title: '通话', build: buildCalls });
+})();

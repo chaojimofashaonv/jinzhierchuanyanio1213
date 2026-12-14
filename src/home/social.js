@@ -1,0 +1,828 @@
+/* yanio · 桌面：动态社交
+   联系人（聊天视图里那一位）会主动发动态，也会给我发的动态点赞 / 评论。
+   概率与节奏读 Y.momentsConfig（桌面【设置 → 动态】，口径同言字卡【朋友圈设置】）。
+   待触发的互动存 yanio.x.social.v1，页面关掉再打开会按时间补齐，不会因为等待而丢掉。 */
+(function () {
+  const H = window.Home;
+  const U = (window.Y && window.Y.util) || {};
+  const KEY = 'yanio.x.social.v1';
+
+  const MOMENT_PATHS = ['moments.日常', 'moments.外出', 'moments.工作', 'moments.兴趣', 'moments.休息', 'moments.特别'];
+
+  const FALLBACK_POSTS = [
+    '今天过得还行。', '刚忙完，坐了一会儿。', '外面天色不错。',
+    '把想做的事做完了。', '今天想早点睡。'
+  ];
+  /* 评论用独立的口语短句，避免把聊天字卡直接搬到动态下面 */
+  const COMMENTS = [
+    '这句我看了两遍。', '嗯，我看到了。', '今天也这样想。', '说得好。',
+    '抱抱。', '我懂这种感觉。', '下次带上我。', '记得早点休息。',
+    '看到就笑了。', '有点喜欢这句。', '我也是。', '刚刚还在想这个。',
+    '好想也去看看。', '真好啊。', '这条我收下了。', '留个脚印。'
+  ];
+  const EMOJI = ['🌙', '☕️', '🌿', '🐈', '✨', '🫧', '🌤️', '📖', '🍂'];
+  const KAOMOJI = ['（´▽｀）', '(￣▽￣)', '(・ω・)', '(｡･ω･｡)', '(๑•̀ㅂ•́)و'];
+
+  const FALLBACK_CFG = {
+    postEnabled: true, publishProbability: 35, dailyMaxMoments: 2,
+    minPublishIntervalMin: 90, maxPublishIntervalMin: 480, publishCooldownMin: 60,
+    useKaomojiProb: 20, useEmojiProb: 20,
+    likeProbability: 70, likeMinSec: 2, likeMaxSec: 120,
+    taCommentOnMyPostProbability: 70, commentMinSec: 1, commentMaxSec: 60,
+    useKaomojiInComment: 15, useEmojiInComment: 15,
+    privateAccount: false, defaultVisibility: 'all',
+    shotEnabled: true, shotChatProb: 10, shotSmsProb: 8, shotDmProb: 8,
+    shotCooldownMin: 45, shotDailyMax: 3, shotMinSec: 5, shotMaxSec: 60
+  };
+
+  /* 截图发出来的配文：和评论用同一套口语，别太像字卡 */
+  const SHOT_CAPTIONS = [
+    '这条我要存下来。', '刚收到的，放在这里。', '笑死，截图了。',
+    '今天最想留下的一句。', '不许删。', '看到的时候愣了一下。',
+    '就……留着吧。', '截图留个纪念。', '这条值得单独发一次。'
+  ];
+
+  function conf() {
+    const C = window.Y && window.Y.momentsConfig;
+    return C ? C.load() : FALLBACK_CFG;
+  }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function chance(pct) { return Math.random() * 100 < Number(pct); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function dayKey(ts) {
+    if (U.dayKey) return U.dayKey(ts);
+    const d = new Date(ts || Date.now());
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function tomorrowAt(now) {
+    const d = new Date(now || Date.now());
+    d.setDate(d.getDate() + 1);
+    d.setHours(8, 0, 0, 0);
+    return d.getTime() + rnd(0, 15 * 3600e3);
+  }
+  function decorate(text, c, inComment) {
+    let out = String(text || '').trim();
+    if (!out) return '';
+    if (chance(inComment ? c.useEmojiInComment : c.useEmojiProb)) out += ' ' + pick(EMOJI);
+    if (chance(inComment ? c.useKaomojiInComment : c.useKaomojiProb)) out += ' ' + pick(KAOMOJI);
+    return out.slice(0, 160);
+  }
+
+  /* ---------------- 联系人 ---------------- */
+  function myName() {
+    try {
+      const d = window.Y && window.Y.store && window.Y.store.chat();
+      const me = d && d.profile && d.profile.me;
+      if (me && me !== '用户' && me !== '我' && me !== '序') return String(me);
+    } catch (e) {}
+    return 'yanio';
+  }
+  function contact() {
+    try {
+      const d = window.Y && window.Y.store && window.Y.store.chat();
+      const p = d && d.profile;
+      if (!p || !(p.name || p.id)) return null;
+      return {
+        id: String(p.id || 'ta'),
+        name: String(p.name || '').trim() || '联系人'
+      };
+    } catch (e) {}
+    return null;
+  }
+
+  /* ---------------- 待触发队列 + 下一条动态的时间 ---------------- */
+  function load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        const pending = Array.isArray(raw.pending) ? raw.pending.filter(function (e) {
+          return e && typeof e.kind === 'string' && isFinite(Number(e.due));
+        }) : [];
+        const next = {};
+        if (raw.next && typeof raw.next === 'object') {
+          Object.keys(raw.next).forEach(function (k) {
+            if (isFinite(Number(raw.next[k]))) next[k] = Number(raw.next[k]);
+          });
+        }
+        return { v: 2, pending: pending, next: next, lastShotAt: Number(raw.lastShotAt) || 0 };
+      }
+    } catch (e) {}
+    return { v: 2, pending: [], next: {}, lastShotAt: 0 };
+  }
+  let state = load();
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        v: 2,
+        pending: state.pending.slice(-120),
+        next: state.next,
+        lastShotAt: Number(state.lastShotAt) || 0
+      }));
+    } catch (e) {}
+  }
+
+  function emit() {
+    try {
+      window.dispatchEvent(new CustomEvent('yanio:social', { detail: { at: Date.now() } }));
+    } catch (e) {}
+  }
+
+  function queue(ev) {
+    if (!ev || !isFinite(Number(ev.due))) return;
+    ev.due = Number(ev.due);
+    if (!ev.id) ev.id = H.uid('se');
+    state.pending.push(ev);
+    if (state.pending.length > 120) state.pending = state.pending.slice(-120);
+  }
+
+  function postById(id) {
+    return (H.S.moments || []).filter(function (m) { return m && m.id === id; })[0] || null;
+  }
+
+  /* 把到时间的互动写进动态数据 */
+  function apply(ev) {
+    if (ev.kind === 'post') {
+      if (!ev.text) return false;
+      H.S.moments.unshift({
+        id: H.uid('m'),
+        text: String(ev.text).slice(0, 160),
+        at: ev.due,
+        by: ev.by,
+        byId: ev.byId
+      });
+      H.save();
+      return true;
+    }
+    if (ev.kind === 'shot') {
+      const shot = ev.shot;
+      if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return false;
+      H.S.moments.unshift({
+        id: H.uid('m'),
+        text: String(ev.text || '').slice(0, 160),
+        at: ev.due,
+        by: ev.by,
+        byId: ev.byId,
+        shot: {
+          source: shot.source === 'sms' ? 'sms' : shot.source === 'dm' ? 'dm' : 'chat',
+          at: Number(shot.at) || ev.due,
+          msgs: shot.msgs.slice(0, 6).map(function (x) {
+            const kind = x && ['sticker', 'voice', 'image'].indexOf(x.kind) >= 0 ? x.kind : 'text';
+            const out = {
+              from: x && x.from === 'ta' ? 'ta' : 'me',
+              kind: kind,
+              text: String((x && x.text) || '').slice(0, 120),
+              at: Number(x && x.at) || Number(shot.at) || ev.due
+            };
+            if (kind === 'voice') out.dur = Math.max(1, Number(x && x.dur) || 4);
+            return out;
+          }).filter(function (x) { return x.kind !== 'text' || x.text; }),
+          look: shot.look && typeof shot.look === 'object' ? shot.look : null
+        }
+      });
+      if (ev.saveAlbum) { try { saveShotToAlbum(ev); } catch (e) {} }
+      H.save();
+      return true;
+    }
+    const m = postById(ev.postId);
+    if (!m) return false;
+    if (ev.kind === 'like') {
+      /* 点赞只发生在我的动态下面 */
+      if (m.by) return false;
+      m.likes = Array.isArray(m.likes) ? m.likes : [];
+      if (m.likes.some(function (l) { return l && l.by === ev.by; })) return false;
+      m.likes.push({ by: ev.by, at: ev.due });
+      H.save();
+      return true;
+    }
+    if (ev.kind === 'comment') {
+      const text = String(ev.text || '').slice(0, 120);
+      if (!text) return false;
+      m.comments = Array.isArray(m.comments) ? m.comments : [];
+      if (m.comments.some(function (c) { return c && c.by === ev.by && c.at === ev.due; })) return false;
+      const cmt = { by: ev.by, byId: ev.byId, text: text, at: ev.due };
+      /* 回我的评论：写上回复对象，动态里会显示「回复 我」 */
+      if (ev.to) cmt.to = String(ev.to);
+      m.comments.push(cmt);
+      H.save();
+      return true;
+    }
+    return false;
+  }
+
+  let timer = 0;
+  function schedule() {
+    if (timer) { clearTimeout(timer); timer = 0; }
+    if (!state.pending.length) return;
+    let next = Infinity;
+    state.pending.forEach(function (e) {
+      const d = Number(e.due) || 0;
+      if (d < next) next = d;
+    });
+    const wait = Math.max(40, next - Date.now() + 20);
+    timer = setTimeout(function () {
+      timer = 0;
+      flush();
+    }, Math.min(wait, 2147483000));
+  }
+
+  function flush() {
+    const t = Date.now();
+    const due = [], rest = [];
+    state.pending.forEach(function (ev) {
+      (Number(ev.due) <= t ? due : rest).push(ev);
+    });
+    state.pending = rest;
+    if (!due.length) { schedule(); return false; }
+    due.sort(function (a, b) { return a.due - b.due; });
+    let changed = false;
+    due.forEach(function (ev) {
+      try { if (apply(ev)) changed = true; } catch (e) {}
+    });
+    save();
+    schedule();
+    if (changed) emit();
+    return changed;
+  }
+
+  /* ---------------- 文字来源：字卡库优先 ---------------- */
+  function poolText(id, paths) {
+    const M = window.Y && window.Y.materials;
+    if (!M) return [];
+    const out = [];
+    paths.forEach(function (path) {
+      try {
+        (M.pool(id, path) || []).forEach(function (x) {
+          const t = x && (x.text || x.title);
+          if (t) out.push(String(t).replace(/\s+/g, ' ').trim());
+        });
+      } catch (e) {}
+    });
+    return out.filter(function (t) { return t && t.length <= 80; });
+  }
+  function pickText(id, paths, fallback, used) {
+    let pool = poolText(id, paths);
+    if (used && used.length) {
+      pool = pool.filter(function (t) { return used.indexOf(t) < 0; });
+    }
+    if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
+    let fb = fallback || [];
+    if (used && used.length) {
+      const left = fb.filter(function (t) { return used.indexOf(t) < 0; });
+      if (left.length) fb = left;
+    }
+    return fb[Math.floor(Math.random() * fb.length)] || '';
+  }
+  function recentTexts(n) {
+    return (H.S.moments || []).slice(-n).map(function (m) { return String(m.text || ''); });
+  }
+
+  /* ---------------- 我发动态后：点赞 / 评论 ---------------- */
+  function onMyPost(post) {
+    const c = conf(), p = contact();
+    if (!p || !post) return;
+    const base = Date.now();
+    if (chance(c.likeProbability)) {
+      queue({
+        kind: 'like', postId: post.id, by: p.name, byId: p.id,
+        due: base + rnd(c.likeMinSec, c.likeMaxSec) * 1000
+      });
+    }
+    if (chance(c.taCommentOnMyPostProbability)) {
+      const text = decorate(pick(COMMENTS), c, true);
+      if (text) {
+        queue({
+          kind: 'comment', postId: post.id, by: p.name, byId: p.id, text: text,
+          due: base + rnd(c.commentMinSec, c.commentMaxSec) * 1000
+        });
+      }
+    }
+    save();
+    schedule();
+  }
+
+  /* ---------------- 我评论/回复后：联系人回我一句 ---------------- */
+  function onMyComment(post, cmt) {
+    const c = conf(), p = contact();
+    if (!p || !post || !cmt) return;
+    if (!chance(c.taReplyToMyCommentProbability)) return;
+    const text = decorate(pick(COMMENTS), c, true);
+    if (!text) return;
+    queue({
+      kind: 'comment', postId: post.id, by: p.name, byId: p.id,
+      text: text, to: myName(),
+      due: Date.now() + rnd(c.replyMinSec, c.replyMaxSec) * 1000
+    });
+    save();
+    schedule();
+  }
+
+  /* ---------------- TA 截图：聊天 / 短信 / 私信 ----------------
+     只截文字消息。聊天页在 iframe 里写 yanio.chat.v1，父页收 storage 事件；
+     短信 / 私信共用 S.sms，由发送处直接调用。命中后延迟一小会儿再发到动态。 */
+  function isTextish(m) {
+    if (!m) return false;
+    if (m.kind && m.kind !== 'text' && m.kind !== 'emoji') return false;
+    return !!String(m.text || '').trim();
+  }
+  function shotProb(c, source) {
+    if (source === 'sms') return Number(c.shotSmsProb) || 0;
+    if (source === 'dm') return Number(c.shotDmProb) || 0;
+    return Number(c.shotChatProb) || 0;
+  }
+  function shotCountToday() {
+    const key = dayKey(Date.now());
+    const done = (H.S.moments || []).filter(function (m) {
+      return m && m.shot && Array.isArray(m.shot.msgs) && dayKey(m.at) === key;
+    }).length;
+    /* 还在队列里没发出来的也算，免得概率/冷却调成 0 时一次塞太多 */
+    const pending = (state.pending || []).filter(function (e) {
+      return e && e.kind === 'shot' && dayKey(e.due) === key;
+    }).length;
+    return done + pending;
+  }
+  function buildShot(source, msg, threadMsgs) {
+    const list = Array.isArray(threadMsgs) && threadMsgs.length ? threadMsgs : [msg];
+    const picked = list.map(shotItem).filter(Boolean).slice(-6);
+    if (!picked.length) return null;
+    return { source: source, msgs: picked, at: Date.now(), look: captureLook() };
+  }
+
+  /* 截图时把聊天美化一起存一份：壁纸 / 气泡 / 字号 / 字体 / 头像形状，
+     以后用户换美化，这张旧截图仍保持当时的样子。 */
+  function shotItem(m) {
+    if (!m) return null;
+    const from = m.from === 'me' ? 'me' : 'ta';
+    const kind = m.kind || 'text';
+    if (kind === 'text' || kind === 'emoji') {
+      const t = String(m.text || '').trim();
+      return t ? { from: from, kind: 'text', text: t.slice(0, 120), at: Number(m.at) || Date.now() } : null;
+    }
+    if (kind === 'sticker') {
+      return { from: from, kind: 'sticker', text: String(m.text || '表情').slice(0, 40), at: Number(m.at) || Date.now() };
+    }
+    if (kind === 'voice') {
+      return { from: from, kind: 'voice', dur: Math.max(1, Number(m.dur) || 4), at: Number(m.at) || Date.now() };
+    }
+    if (kind === 'image' || kind === 'pic' || kind === 'gif') {
+      return { from: from, kind: 'image', at: Number(m.at) || Date.now() };
+    }
+    return null;
+  }
+  function num2(v, def, lo, hi) {
+    const n = Number(v);
+    if (!isFinite(n)) return def;
+    return Math.max(lo, Math.min(hi, Math.round(n)));
+  }
+  function captureLook() {
+    let st = {};
+    try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) {}
+    let p = {};
+    try {
+      const d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      p = (d && d.profile) || {};
+    } catch (e) {}
+    const list = Array.isArray(st.bgList) ? st.bgList : [];
+    const idx = Number(st.bgIdx);
+    let bg = idx >= 0 && idx < list.length ? String(list[idx] || '') : '';
+    /* dataURL 壁纸可能很大，别把 localStorage 撑爆；mref 引用很短，正常存 */
+    if (bg.length > 260000) bg = '';
+    return {
+      bgRef: bg,
+      bgX: num2(st.bgX, 50, 0, 100),
+      bgY: num2(st.bgY, 50, 0, 100),
+      bgScale: num2(st.bgScale, 100, 100, 300),
+      fit: ['cover', 'contain', 'tile', 'stretch'].indexOf(st.fit) >= 0 ? st.fit : 'cover',
+      bubbleOn: !!st.bubbleOn,
+      inBg: String(st.inBg || 'rgba(255,255,255,.9)'),
+      inInk: String(st.inInk || '#26241f'),
+      outBg: String(st.outBg || 'rgba(240,236,226,.94)'),
+      outInk: String(st.outInk || '#26241f'),
+      radius: num2(st.radius, 18, 6, 28),
+      fontSize: num2(st.fontSize, 15, 12, 22),
+      bubbleAlpha: num2(st.bubbleAlpha, 100, 0, 100),
+      bubblePad: num2(st.bubblePad, 18, 8, 26),
+      avatarShape: st.avatarShape === 'circle' ? 'circle' : 'rounded',
+      fontFamily: String(st.fontFamily || '').slice(0, 60),
+      fontFile: String(st.fontFile || ''),
+      fontCss: String(st.fontCss || '').slice(0, 4000),
+      bubbleCss: String(st.bubbleCss || '').slice(0, 4000),
+      meName: String(p.me || st.me || '用户').trim() || '用户'
+    };
+  }
+
+  /* ---------------- 截图存进 TA 手机相册 ----------------
+     相册只认图片地址，所以把同一条截图数据画成一张 SVG 存进去；
+     存在单独的 yanio.phone.shots.v1.<id>，不改 TA 手机的其它数据。 */
+  function xmlEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c];
+    });
+  }
+  function svgLookBg(look) {
+    const ref = look && look.bgRef;
+    if (!ref) return '';
+    let src = String(ref);
+    if (src.indexOf('mref:') === 0) {
+      try {
+        const M = window.Y && window.Y.store && window.Y.store.media;
+        src = M ? (M.src(ref) || '') : '';
+      } catch (e) { src = ''; }
+    }
+    return src.length > 150000 ? '' : src;
+  }
+  function svgCharW(ch, fs) {
+    if (/[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]/.test(ch)) return fs;
+    if (/[A-Za-z0-9]/.test(ch)) return fs * 0.56;
+    return fs * 0.5;
+  }
+  function svgTextW(text, fs) {
+    let w = 0;
+    for (let i = 0; i < String(text).length; i++) w += svgCharW(String(text)[i], fs);
+    return w;
+  }
+  function svgWrap(text, fs, maxW) {
+    const s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!s) return [''];
+    const lines = [];
+    let line = '', w = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i], cw = svgCharW(ch, fs);
+      if (w + cw > maxW && line) {
+        const sp = line.lastIndexOf(' ');
+        if (sp > 0 && /[A-Za-z0-9]/.test(ch)) {
+          lines.push(line.slice(0, sp));
+          line = line.slice(sp + 1) + ch;
+          w = svgTextW(line, fs);
+        } else {
+          lines.push(line);
+          line = ch;
+          w = cw;
+        }
+      } else {
+        line += ch;
+        w += cw;
+      }
+    }
+    if (line) lines.push(line);
+    return lines.slice(0, 6);
+  }
+  function svgColor(c, alpha) {
+    if (alpha >= .999) return c;
+    let r = 255, g = 255, b = 255;
+    const m = String(c || '').match(/rgba?\(([^)]+)\)/i);
+    if (m) {
+      const p = m[1].split(',').map(Number);
+      r = p[0] || 0; g = p[1] || 0; b = p[2] || 0;
+    } else {
+      const h = String(c || '#ffffff').replace('#', '');
+      r = parseInt(h.slice(0, 2), 16) || 0;
+      g = parseInt(h.slice(2, 4), 16) || 0;
+      b = parseInt(h.slice(4, 6), 16) || 0;
+    }
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + Math.max(0, Math.min(1, alpha)) + ')';
+  }
+  function svgTime(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function svgDay(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    const n = new Date(), y = new Date(Date.now() - 864e5);
+    if (d.toDateString() === n.toDateString()) return '今天';
+    if (d.toDateString() === y.toDateString()) return '昨天';
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+  function svgPerson(x, y, size) {
+    const s = size / 40;
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')" fill="rgba(38,36,31,.42)">' +
+      '<circle cx="20" cy="15" r="7.5"/>' +
+      '<path d="M7 34c1.2-6.6 6.4-10 13-10s11.8 3.4 13 10z"/></g>';
+  }
+  function buildShotSvg(shot) {
+    if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return '';
+    const look = shot.look && typeof shot.look === 'object' ? shot.look : {};
+    const W = 390, H = 585;
+    const bg = svgLookBg(look);
+    const hasBg = !!bg;
+    const alpha = Math.max(0, Math.min(100, Number(look.bubbleAlpha) || 100)) / 100;
+    const fs = Math.max(12, Math.min(15, Number(look.fontSize) || 15));
+    const padX = Math.max(9, Math.min(16, Math.round((Number(look.bubblePad) || 18) * 0.72)));
+    const padY = Math.max(7, Math.min(12, Math.round(padX * 0.7)));
+    const lineH = Math.round(fs * 1.45);
+    const maxTextW = 250, metaH = 15, gap = 12, ava = 28;
+    const name = String(look.meName || '用户');
+    const st = (function () {
+      try { return JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) { return {}; }
+    })();
+    const meAva = /^data:image\//i.test(st.meAvatar || '') && String(st.meAvatar).length < 60000 ? st.meAvatar : '';
+    const peerAva = /^data:image\//i.test(st.peerAvatar || '') && String(st.peerAvatar).length < 60000 ? st.peerAvatar : '';
+    const round = look.avatarShape === 'circle';
+    const avatarR = round ? ava / 2 : 9;
+
+    let out = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">';
+    out += '<defs><linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f0f0f0"/><stop offset="1" stop-color="#eaeaea"/></linearGradient>' +
+      '<clipPath id="avaClip"><rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '"/></clipPath></defs>';
+    out += bg
+      ? '<image href="' + xmlEsc(bg) + '" x="0" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>'
+      : '<rect width="' + W + '" height="' + H + '" fill="url(#paper)"/>';
+
+    /* 顶栏：截图里不画返回键 */
+    if (hasBg) {
+      out += '<rect x="0" y="0" width="' + W + '" height="56" fill="rgba(246,246,245,.9)"/>' +
+        '<rect x="0" y="55" width="' + W + '" height="1" fill="rgba(0,0,0,.06)"/>';
+    }
+    const nameW = Math.max(44, svgTextW(name, 15));
+    const gx = Math.round((W - (ava + 9 + nameW)) / 2);
+    out += '<g transform="translate(' + gx + ' 13)">' +
+      '<rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '" fill="rgba(255,255,255,.9)" stroke="rgba(255,255,255,.95)"/>';
+    if (meAva) {
+      out += '<image href="' + xmlEsc(meAva) + '" x="0" y="0" width="' + ava + '" height="' + ava +
+        '" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClip)"/>';
+    } else out += svgPerson(2, 2, ava - 4);
+    out += '</g>';
+    out += '<text x="' + (gx + ava + 9) + '" y="28" font-family="Songti SC,SimSun,serif" font-size="15" fill="#26241f">' + xmlEsc(name) + '</text>';
+    out += '<circle cx="' + (gx + ava + 12) + '" cy="40" r="2.5" fill="#5fbf6f"/>';
+    out += '<text x="' + (gx + ava + 19) + '" y="43" font-family="sans-serif" font-size="9" fill="rgba(38,36,31,.56)">在线</text>';
+
+    /* 日期 */
+    const dateText = svgDay(shot.at) + ' ' + svgTime(shot.at);
+    const dateW = Math.round(svgTextW(dateText, 10)) + 22;
+    const dx = Math.round((W - dateW) / 2);
+    out += '<rect x="' + dx + '" y="66" width="' + dateW + '" height="21" rx="10.5" fill="' +
+      (hasBg ? 'rgba(255,255,255,.5)' : 'rgba(36,36,32,.24)') + '" stroke="' +
+      (hasBg ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.14)') + '"/>';
+    out += '<text x="' + (dx + dateW / 2) + '" y="80" text-anchor="middle" font-family="sans-serif" font-size="10" letter-spacing="1" fill="' +
+      (hasBg ? 'rgba(38,36,31,.6)' : 'rgba(255,255,255,.72)') + '">' + xmlEsc(dateText) + '</text>';
+
+    /* 先算每条高度，再从最新一条往上装，装不下就丢掉更早的 */
+    let rows = shot.msgs.slice(-6).map(function (m) {
+      const mine = m && m.from === 'me';
+      if (m && m.kind === 'sticker') {
+        const t = String(m.text || '表情');
+        return { mine: mine, kind: 'sticker', lines: [t], w: Math.max(40, svgTextW(t, 26) + 4), h: 34, fs: 26, at: Number(m.at) || Date.now() };
+      }
+      if (m && m.kind === 'voice') {
+        const t = '▶ 0:' + String(Math.max(1, Number(m.dur) || 4)).padStart(2, '0');
+        return { mine: mine, kind: 'voice', lines: [t], w: 92, h: 36, fs: 12, at: Number(m.at) || Date.now() };
+      }
+      if (m && m.kind === 'image') {
+        return { mine: mine, kind: 'image', lines: ['图片'], w: 128, h: 92, fs: 11, at: Number(m.at) || Date.now() };
+      }
+      const lines = svgWrap((m && m.text) || '', fs, maxTextW - padX * 2);
+      let tw = 0;
+      lines.forEach(function (l) { tw = Math.max(tw, svgTextW(l, fs)); });
+      const w = Math.min(maxTextW, Math.ceil(tw) + padX * 2);
+      return { mine: mine, kind: 'text', lines: lines, w: w, h: lines.length * lineH + padY * 2, fs: fs, at: Number(m && m.at) || Date.now() };
+    });
+    const avail = H - 96 - 24;
+    let total = 0;
+    const keep = [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const add = rows[i].h + metaH + (keep.length ? gap : 0);
+      if (keep.length && total + add > avail) break;
+      total += add;
+      keep.unshift(rows[i]);
+    }
+    rows = keep;
+    let y = Math.max(96, H - 24 - total);
+    rows.forEach(function (r) {
+      const bx = r.mine ? 48 : W - 48 - r.w;
+      const ax = r.mine ? 14 : W - 14 - ava;
+      const avaImg = r.mine ? meAva : peerAva;
+      out += '<g transform="translate(' + ax + ' ' + (y + 2) + ')">' +
+        '<rect x="0" y="0" width="' + ava + '" height="' + ava + '" rx="' + avatarR + '" fill="rgba(255,255,255,.9)" stroke="rgba(255,255,255,.95)"/>';
+      if (avaImg) {
+        out += '<image href="' + xmlEsc(avaImg) + '" x="0" y="0" width="' + ava + '" height="' + ava +
+          '" preserveAspectRatio="xMidYMid slice" clip-path="url(#avaClip)"/>';
+      } else out += svgPerson(2, 2, ava - 4);
+      out += '</g>';
+
+      const bfill = look.bubbleOn ? svgColor(r.mine ? (look.inBg || 'rgba(255,255,255,.9)') : (look.outBg || 'rgba(240,236,226,.94)'), alpha)
+        : (r.mine ? 'rgba(255,255,255,.96)' : 'rgba(255,255,255,.9)');
+      const bink = look.bubbleOn ? (r.mine ? (look.inInk || '#26241f') : (look.outInk || '#26241f')) : '#1c1b18';
+      if (r.kind === 'sticker') {
+        out += '<text x="' + (r.mine ? bx : bx + r.w) + '" y="' + (y + 24) + '" text-anchor="' +
+          (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="26">' + xmlEsc(r.lines[0]) + '</text>';
+      } else {
+        const rx = (r.kind === 'voice' || r.kind === 'image') ? 16 : (look.bubbleOn ? Math.max(8, Math.min(28, Number(look.radius) || 18)) : 18);
+        out += '<rect x="' + bx + '" y="' + y + '" width="' + r.w + '" height="' + r.h + '" rx="' + rx +
+          '" fill="' + bfill + '" stroke="rgba(255,255,255,.6)"/>';
+        if (r.kind === 'image') {
+          out += '<rect x="' + (bx + 6) + '" y="' + (y + 6) + '" width="' + (r.w - 12) + '" height="' + (r.h - 12) +
+            '" rx="12" fill="rgba(210,207,200,.9)"/>';
+          out += '<text x="' + (bx + r.w / 2) + '" y="' + (y + r.h / 2 + 4) +
+            '" text-anchor="middle" font-family="sans-serif" font-size="11" letter-spacing="1" fill="rgba(38,36,31,.4)">图片</text>';
+        } else {
+          const tx = bx + padX, ty = y + padY + fs;
+          out += '<text font-family="sans-serif" font-size="' + fs + '" fill="' + bink + '">';
+          r.lines.forEach(function (l, i) {
+            out += '<tspan x="' + tx + '" y="' + (ty + i * lineH) + '">' + xmlEsc(l) + '</tspan>';
+          });
+          out += '</text>';
+        }
+      }
+      const meta = svgTime(r.at || shot.at) + ' ' + (r.mine ? '已读' : '已送达');
+      out += '<text x="' + (r.mine ? bx + 4 : bx + r.w - 4) + '" y="' + (y + r.h + 12) + '" text-anchor="' +
+        (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="9" letter-spacing=".5" fill="rgba(60,56,50,.56)">' +
+        xmlEsc(meta) + '</text>';
+      y += r.h + metaH + gap;
+    });
+
+    out += '</svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out);
+  }
+  function saveShotToAlbum(ev) {
+    if (!ev || !ev.shot) return false;
+    const p = contact();
+    if (!p) return false;
+    const src = buildShotSvg(ev.shot);
+    if (!src) return false;
+    const key = 'yanio.phone.shots.v1.' + p.id;
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    const at = Number(ev.due) || Date.now();
+    if (arr.some(function (x) { return x && x.shotAt === at && x.shotSrc === ev.shot.source; })) return false;
+    arr.unshift({
+      id: H.uid('ps'),
+      album: '截图',
+      name: '聊天截图',
+      note: '和' + ((ev.shot.look && ev.shot.look.meName) || myName()) + '的聊天',
+      at: at,
+      src: src,
+      shotAt: at,
+      shotSrc: ev.shot.source || 'chat'
+    });
+    if (arr.length > 24) arr = arr.slice(0, 24);
+    try {
+      localStorage.setItem(key, JSON.stringify(arr));
+      return true;
+    } catch (e) {
+      try {
+        arr = arr.slice(0, 8);
+        localStorage.setItem(key, JSON.stringify(arr));
+        return true;
+      } catch (e2) { return false; }
+    }
+  }
+
+  function onUserMessage(source, msg, threadMsgs) {
+    const c = conf();
+    if (!c.shotEnabled) return false;
+    if (!isTextish(msg)) return false;
+    if (shotCountToday() >= (Number(c.shotDailyMax) || 0)) return false;
+    const cool = Math.max(0, Number(c.shotCooldownMin) || 0) * 60000;
+    if (cool && Date.now() - (Number(state.lastShotAt) || 0) < cool) return false;
+    if (!chance(shotProb(c, source))) return false;
+    const p = contact();
+    if (!p) return false;
+    const shot = buildShot(source, msg, threadMsgs);
+    if (!shot) return false;
+    state.lastShotAt = Date.now();
+    const lo = Math.max(1, Number(c.shotMinSec) || 5);
+    const hi = Math.max(lo, Number(c.shotMaxSec) || lo);
+    queue({
+      kind: 'shot', by: p.name, byId: p.id,
+      text: decorate(pick(SHOT_CAPTIONS), c, false),
+      shot: shot,
+      saveAlbum: !!c.shotAlbumEnabled && chance(Number(c.shotAlbumProb)),
+      due: Date.now() + rnd(lo, hi) * 1000
+    });
+    save();
+    schedule();
+    return true;
+  }
+
+  /* 聊天页新消息：只在「我」刚发出文字时触发一次。
+     示例对话的时间可能比当前时间晚，所以按消息条数判断新消息，不按 at。 */
+  let chatSeenCount = 0;
+  function readChatDoc() {
+    try { return JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null'); } catch (e) { return null; }
+  }
+  function markChatSeen(doc) {
+    chatSeenCount = doc && Array.isArray(doc.messages) ? doc.messages.length : 0;
+  }
+  function scanChatDoc(doc) {
+    if (!doc || !Array.isArray(doc.messages)) return;
+    const n = doc.messages.length;
+    if (n < chatSeenCount) { chatSeenCount = n; return; }
+    if (n === chatSeenCount) return;
+    const fresh = doc.messages.slice(chatSeenCount).filter(function (m) {
+      return m && m.from === 'me' && isTextish(m);
+    });
+    chatSeenCount = n;
+    if (!fresh.length) return;
+    const last = fresh[fresh.length - 1];
+    const idx = doc.messages.lastIndexOf(last);
+    const upto = idx >= 0 ? doc.messages.slice(0, idx + 1) : doc.messages;
+    onUserMessage('chat', last, upto);
+  }
+  try { markChatSeen(readChatDoc()); } catch (e) {}
+  window.addEventListener('storage', function (e) {
+    if (!e || e.key !== 'yanio.chat.v1') return;
+    try { scanChatDoc(JSON.parse(e.newValue || 'null')); } catch (err) {}
+  });
+
+  /* ---------------- 联系人主动发动态（言字卡发圈节奏） ---------------- */
+  function nextSlot(now, c, posted) {
+    let t = now + rnd(c.minPublishIntervalMin, c.maxPublishIntervalMin) * 60000;
+    if (posted) t = Math.max(t, now + c.publishCooldownMin * 60000);
+    return t;
+  }
+
+  /* 免打扰：TA 主动发圈让位（互动后的点赞 / 评论不受影响，那是对你动作的回应） */
+  function dndOn() {
+    try { return !!(window.Y && window.Y.system && window.Y.system.isDnd && window.Y.system.isDnd()); }
+    catch (e) { return false; }
+  }
+
+  function ensureFeed() {
+    const c = conf(), p = contact();
+    if (!p) return;
+    const now = Date.now();
+    const next = Number(state.next[p.id]);
+    const theirs = (H.S.moments || []).filter(function (m) { return m && m.byId === p.id; });
+    const today = dayKey(now);
+    const todayCount = theirs.filter(function (m) { return dayKey(m.at) === today; }).length;
+
+    if (!c.postEnabled) {
+      if (!isFinite(next) || next <= now) {
+        state.next[p.id] = nextSlot(now, c, false);
+        save();
+      }
+      schedule();
+      return;
+    }
+
+    /* 言字卡首轮只摊起点、不当场投递：2~10 分钟后开始掷 */
+    if (!isFinite(next)) {
+      state.next[p.id] = now + rnd(120, 600) * 1000;
+      save();
+      schedule();
+      return;
+    }
+    if (now < next) { schedule(); return; }
+
+    /* 离开太久（>24h）的账不再补，只重新排期 */
+    const stale = now - next > 24 * 3600e3;
+    let posted = false;
+    if (!stale && !dndOn() && todayCount < c.dailyMaxMoments && chance(c.publishProbability)) {
+      const text = decorate(pickText(p.id, MOMENT_PATHS, FALLBACK_POSTS, recentTexts(30)), c, false);
+      if (text) {
+        queue({ kind: 'post', by: p.name, byId: p.id, text: text, due: now });
+        flush();
+        posted = true;
+      }
+    }
+
+    const total = todayCount + (posted ? 1 : 0);
+    state.next[p.id] = total >= c.dailyMaxMoments ? tomorrowAt(now) : nextSlot(now, c, posted);
+    save();
+    schedule();
+  }
+
+  /* 设置里刚打开「自己发动态」时，不用等满一轮间隔 */
+  function kick() {
+    const p = contact();
+    if (!p) return;
+    state.next[p.id] = Date.now() + rnd(15, 45) * 1000;
+    save();
+    ensureFeed();
+  }
+
+  /* ---------------- 启动 ---------------- */
+  window.addEventListener('yanio:contacts-changed', function () {
+    setTimeout(function () { try { ensureFeed(); } catch (e) {} }, 120);
+  });
+
+  setTimeout(function () {
+    try {
+      flush();
+      ensureFeed();
+    } catch (e) {}
+  }, 900);
+
+  /* 页面一直开着也要到点发圈：一分钟一拍 */
+  setInterval(function () {
+    try {
+      flush();
+      ensureFeed();
+    } catch (e) {}
+  }, 60000);
+
+  H.social = {
+    KEY: KEY,
+    contact: contact,
+    ensureFeed: ensureFeed,
+    flush: flush,
+    onMyPost: onMyPost,
+    onMyComment: onMyComment,
+    onUserMessage: onUserMessage,
+    kick: kick,
+    reset: function () {
+      state = { v: 2, pending: [], next: {}, lastShotAt: 0 };
+      try { localStorage.removeItem(KEY); } catch (e) {}
+    },
+    pendingCount: function () { return state.pending.length; }
+  };
+})();

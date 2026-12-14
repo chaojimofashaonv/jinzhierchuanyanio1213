@@ -1,0 +1,9 @@
+/* ---------------- 回音同款：浅色纸面 ---------------- */
+.home{background:#f0f0f0}
+.home-top .home-brand{color:var(--dc-ink-dim, rgba(38,36,31,.45))}
+.home-top .hs-clock{color:var(--dc-ink-mid, rgba(38,36,31,.7))}
+.home-top .hs-sig{fill:var(--decor-ic-fg, #26241f)}
+.home-top .hs-batt{color:var(--decor-ic-fg, #26241f)}
+.app-name{color:rgba(38,36,31,.82);text-shadow:none}
+.home-quote{color:rgba(38,36,31,.5);text-shadow:none}
+.home-indicator{background:rgba(38,36,31,.26)}

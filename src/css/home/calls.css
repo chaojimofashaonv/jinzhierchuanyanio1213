@@ -1,0 +1,273 @@
+/* 通话：参考 iOS 电话
+   最近通话 / 通讯录 / 拨号键盘，底部页签 + 白色分组列表 */
+.calls-app{
+  display:flex;flex-direction:column;height:100%;min-height:0;
+  flex:1 1 auto;width:100%;min-width:0;
+  background:#f2f2f7;color:#000;
+}
+.calls-pane{flex:1;min-height:0;display:flex;flex-direction:column;width:100%}
+
+/* 面板外壳：细导航条 + 无纸感 */
+.panel:has(.calls-app){background:#f2f2f7}
+.panel:has(.calls-app)::before{display:none}
+.panel:has(.calls-app) .panel-bar{
+  min-height:44px;padding:2px 10px 2px;
+  background:rgba(249,249,249,.92);
+  -webkit-backdrop-filter:blur(20px) saturate(1.4);
+  backdrop-filter:blur(20px) saturate(1.4);
+  border-bottom:1px solid rgba(60,60,67,.16);
+}
+.panel:has(.calls-app) .panel-title{display:none}
+.panel:has(.calls-app) .panel-back{
+  width:36px;height:36px;border-radius:50%;
+  background:none;border:0;color:#007aff;
+}
+.panel:has(.calls-app) .panel-back:active{background:rgba(0,122,255,.08)}
+.panel:has(.calls-app) .panel-back svg{
+  width:23px;height:23px;stroke-width:2.5;
+}
+.panel:has(.calls-app) .panel-body{
+  padding:0;overflow:hidden;display:flex;background:#f2f2f7;
+}
+
+/* ---------------- 列表 ---------------- */
+.calls-scroll{
+  flex:1;min-height:0;overflow-y:auto;padding-bottom:20px;
+  background:#f2f2f7;
+}
+.calls-head{padding:8px 18px 6px}
+.calls-title{
+  margin:0;font-family:var(--sans);font-size:34px;font-weight:700;
+  letter-spacing:-.01em;color:#000;line-height:1.2;
+}
+.calls-group{
+  margin:2px 16px 0;background:#fff;border-radius:12px;overflow:hidden;
+}
+.rcell-wrap{
+  display:flex;align-items:center;
+  border-bottom:1px solid rgba(60,60,67,.14);
+}
+.rcell-wrap:last-child{border-bottom:0}
+.rcell{
+  flex:1;min-width:0;display:flex;align-items:center;gap:10px;
+  padding:11px 4px 11px 14px;text-align:left;
+  border-bottom:0;
+  transition:background .12s ease;
+}
+.rcell:active{background:#e5e5ea}
+.rcell.ghost{opacity:.5}
+.rcell-log{
+  flex:none;width:40px;height:40px;margin-right:6px;
+  border-radius:50%;
+  display:grid;place-items:center;
+  color:#007aff;background:rgba(0,122,255,.08);
+  transition:background .14s ease,transform .12s ease;
+}
+.rcell-log:active{background:rgba(0,122,255,.16);transform:scale(.92)}
+.rcell-log svg{
+  width:18px;height:18px;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.rcell-main{flex:1;min-width:0}
+.rcell-main b{
+  display:block;font-size:16.5px;font-weight:500;color:#000;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.rcell.miss .rcell-main b{color:#ff3b30}
+.rcell-main small{
+  display:flex;align-items:center;gap:4px;margin-top:2px;
+  font-size:13px;color:rgba(60,60,67,.6);
+}
+.rcell.miss .rcell-main small{color:#ff3b30}
+.rcell-ico{display:inline-flex;width:12px;height:12px;flex:none}
+.rcell-ico svg{
+  width:12px;height:12px;fill:none;stroke:currentColor;
+  stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;
+}
+.rcell-time{
+  flex:none;font-size:14px;color:rgba(60,60,67,.55);
+  font-variant-numeric:tabular-nums;
+}
+.calls-foot{
+  margin:14px 22px 0;font-size:12px;line-height:1.7;
+  color:rgba(60,60,67,.55);text-align:center;
+}
+
+/* ---------------- 空状态 ---------------- */
+.calls-empty{
+  display:flex;flex-direction:column;align-items:center;
+  padding:70px 24px;text-align:center;color:rgba(60,60,67,.55);
+}
+.calls-empty-ic{
+  width:64px;height:64px;border-radius:50%;
+  display:grid;place-items:center;color:#8e8e93;background:#e5e5ea;
+}
+.calls-empty-ic svg{
+  width:26px;height:26px;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.calls-empty b{
+  margin-top:16px;font-size:17px;font-weight:600;color:#000;
+}
+.calls-empty span:not(.calls-empty-ic){
+  margin-top:6px;max-width:250px;font-size:13.5px;line-height:1.6;
+}
+.calls-empty-btn{
+  margin-top:18px;height:36px;padding:0 22px;border-radius:999px;
+  background:#007aff;color:#fff;font-size:14px;font-weight:600;
+  transition:transform .12s ease,opacity .16s ease;
+}
+.calls-empty-btn:active{transform:scale(.96);opacity:.86}
+
+/* ---------------- 通讯录 ---------------- */
+.contact-scroll{padding-top:10px}
+.contact-card{
+  display:flex;flex-direction:column;align-items:center;
+  padding:14px 18px 4px;text-align:center;
+}
+.contact-ava{
+  width:96px;height:96px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:38px;font-weight:500;color:#fff;
+  background:linear-gradient(165deg,#b7bdc8,#8e96a3);
+  box-shadow:0 12px 26px -16px rgba(40,50,70,.6);
+}
+.contact-name{
+  margin:13px 0 0;font-family:var(--sans);font-size:28px;
+  font-weight:600;letter-spacing:-.01em;color:#000;
+}
+.contact-quick{display:flex;gap:38px;margin-top:24px}
+.qbtn{
+  width:62px;display:flex;flex-direction:column;align-items:center;gap:7px;
+}
+.qbtn svg{
+  width:54px;height:54px;padding:14px;border-radius:50%;
+  background:#e9e9eb;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+  transition:transform .12s ease,background .14s ease;
+}
+.qbtn:active svg{transform:scale(.93);background:#dededf}
+.qbtn span{font-size:12px;font-weight:500;color:#007aff;letter-spacing:.01em}
+.qbtn.sms{color:#34c759}
+.qbtn.voice{color:#34c759}
+.qbtn.video{color:#007aff}
+
+.contact-group{
+  margin:24px 16px 0;background:#fff;border-radius:12px;overflow:hidden;
+}
+.contact-line{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:12px 16px;border-bottom:1px solid rgba(60,60,67,.14);
+}
+.contact-line:last-child{border-bottom:0}
+.contact-line span{font-size:15px;color:#000}
+.contact-line b{
+  font-size:16px;font-weight:400;color:rgba(60,60,67,.7);
+  font-variant-numeric:tabular-nums;
+}
+
+/* ---------------- 拨号 ---------------- */
+.dial{
+  flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;padding:6px 0 20px;background:#f2f2f7;
+}
+.dial-top{
+  width:100%;max-width:310px;display:flex;align-items:center;
+  min-height:56px;padding:0 12px;
+}
+.dial-top::before{content:"";width:44px;flex:none}
+.dial-num{
+  flex:1;min-width:0;text-align:center;
+  font-size:36px;font-weight:400;letter-spacing:.02em;line-height:1.15;
+  color:#000;font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.dial-num.empty{
+  font-size:17px;color:rgba(60,60,67,.45);letter-spacing:.02em;
+}
+.dial-del{
+  width:44px;height:44px;flex:none;border-radius:50%;
+  display:grid;place-items:center;color:#000;
+  transition:background .12s ease,opacity .12s ease;
+}
+.dial-del:active{background:rgba(60,60,67,.1)}
+.dial-del[disabled]{opacity:0;pointer-events:none}
+.dial-del svg{
+  width:23px;height:23px;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.dial-sub{
+  display:flex;align-items:center;gap:10px;
+  min-height:20px;margin-top:-2px;font-size:13px;color:rgba(60,60,67,.6);
+}
+.dial-fill{
+  font-size:13px;color:#007aff;font-weight:500;
+  padding:3px 2px;transition:opacity .14s ease;
+}
+.dial-fill:active{opacity:.5}
+
+.dial-grid{
+  display:grid;grid-template-columns:repeat(3,75px);
+  gap:11px 24px;margin-top:16px;
+}
+.dial-key{
+  width:75px;height:75px;border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  background:rgba(120,120,128,.16);
+  transition:background .1s ease,transform .1s ease;
+}
+.dial-key:active{background:rgba(120,120,128,.28);transform:scale(.96)}
+.dial-key b{font-size:35px;font-weight:400;line-height:1;color:#000}
+.dial-key span{
+  font-size:10px;font-weight:600;letter-spacing:.16em;
+  color:rgba(60,60,67,.7);
+}
+.dial-bottom{
+  display:flex;align-items:center;justify-content:center;
+  width:100%;margin-top:18px;
+}
+.dial-call{
+  width:75px;height:75px;border-radius:50%;
+  display:grid;place-items:center;
+  background:#34c759;color:#fff;
+  transition:transform .12s ease,background .16s ease;
+}
+.dial-call:active{transform:scale(.95);background:#2fb350}
+.dial-call svg{
+  width:32px;height:32px;fill:currentColor;stroke:none;
+}
+
+/* ---------------- 底部页签 ---------------- */
+.calls-tabbar{
+  flex:none;display:flex;align-items:stretch;
+  padding:5px 6px calc(7px + var(--safe-b));
+  background:rgba(249,249,249,.94);
+  -webkit-backdrop-filter:blur(20px) saturate(1.4);
+  backdrop-filter:blur(20px) saturate(1.4);
+  border-top:1px solid rgba(60,60,67,.16);
+}
+.calls-tab{
+  flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:3px 0 1px;font-size:10px;font-weight:500;letter-spacing:.01em;
+  color:rgba(60,60,67,.55);
+  transition:color .14s ease;
+}
+.calls-tab svg{
+  width:25px;height:25px;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.calls-tab .ic-fill,.calls-tab .ic-fill circle{
+  fill:currentColor;stroke:none;
+}
+.calls-tab.on{color:#007aff}
+
+/* 矮屏把键盘收一点，避免溢出 */
+@media (max-height:700px){
+  .dial-grid{grid-template-columns:repeat(3,66px);gap:9px 22px;margin-top:8px}
+  .dial-key{width:66px;height:66px}
+  .dial-key b{font-size:31px}
+  .dial-call{width:68px;height:68px}
+  .dial-num{font-size:31px}
+  .dial-bottom{margin-top:12px}
+  .calls-title{font-size:30px}
+}

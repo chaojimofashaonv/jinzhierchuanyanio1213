@@ -1,0 +1,44 @@
+/* ============================================================
+   言 × 序 · 字卡对话
+   单文件，零依赖。背景、玻璃、气泡全部用 CSS / SVG 现场画。
+   ============================================================ */
+
+:root{
+  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Yu Gothic","Hiragino Kaku Gothic ProN",system-ui,-apple-system,sans-serif;
+  --serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","Yu Mincho","SimSun",serif;
+
+  --ink:#26241f;
+  --ink-soft:rgba(38,36,31,.58);
+  --cream:#f4f1e9;
+  --pink:#f39ab5;
+  --pink-deep:#e07f9d;
+
+  --line:rgba(255,255,255,.46);
+  --glass-line:rgba(255,255,255,.3);
+
+  --w:430px;
+  --radius:40px;
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* 滚动条：全局隐藏（仍可滚），不露灰色滚动条 */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{width:0;height:0;display:none}
+*::-webkit-scrollbar-thumb,*::-webkit-scrollbar-track{background:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{height:100%}
+body{
+  margin:0;
+  min-height:100vh;
+  min-height:100dvh;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  color:var(--cream);
+  font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(70% 55% at 50% 42%, #1d1e1a 0%, #11120f 58%, #080907 100%);
+}
+button{font-family:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+svg{display:block}

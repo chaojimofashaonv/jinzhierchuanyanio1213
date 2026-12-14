@@ -1,0 +1,276 @@
+/* yanio · 桌面：跨页转发 + 监视
+   聊天（yanio.chat.v1）、短信 / 动态私信（S.sms）互相转发；
+   TA 按设置里的概率把一边的消息悄悄转到另一边。
+   设置存 yanio.relay.v1；手动转发不受概率 / 冷却影响。 */
+(function () {
+  const H = window.Home;
+  const KEY = 'yanio.relay.v1';
+
+  const DEFAULTS = {
+    proactive: { on: true, pct: 60, idle: 3, min: 20, max: 45 },
+    fwd: { on: true, pct: 20, chat: true, sms: true, cool: 15 },
+    last: 0
+  };
+
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function num(v, def, lo, hi) {
+    v = Number(v);
+    if (!isFinite(v)) v = def;
+    return Math.max(lo, Math.min(hi, Math.round(v)));
+  }
+  function bool(v, def) { return v == null ? !!def : !!v; }
+
+  function normalize(raw) {
+    const d = DEFAULTS;
+    const o = (raw && typeof raw === 'object') ? raw : {};
+    const p = o.proactive || {};
+    const f = o.fwd || {};
+    const out = clone(d);
+    out.proactive.on = bool(p.on, d.proactive.on);
+    out.proactive.pct = num(p.pct, d.proactive.pct, 0, 100);
+    out.proactive.idle = num(p.idle, d.proactive.idle, 1, 48);
+    out.proactive.min = num(p.min, d.proactive.min, 5, 300);
+    out.proactive.max = num(p.max, d.proactive.max, out.proactive.min, 300);
+    out.fwd.on = bool(f.on, d.fwd.on);
+    out.fwd.pct = num(f.pct, d.fwd.pct, 0, 100);
+    out.fwd.chat = bool(f.chat, d.fwd.chat);
+    out.fwd.sms = bool(f.sms, d.fwd.sms);
+    out.fwd.cool = num(f.cool, d.fwd.cool, 1, 720);
+    out.last = num(o.last, 0, 0, 9e15);
+    return out;
+  }
+  function load() {
+    try { return normalize(JSON.parse(localStorage.getItem(KEY) || 'null')); }
+    catch (e) { return normalize(null); }
+  }
+  function save(next) {
+    const out = normalize(next);
+    try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
+    return out;
+  }
+  function reset() {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    return load();
+  }
+
+  function chatDoc() {
+    let d = null;
+    try { d = window.Y && window.Y.store ? window.Y.store.chat() : null; } catch (e) {}
+    if (d && Array.isArray(d.messages)) return d;
+    const c = H.contact ? H.contact() : { id: 'ta', name: '联系人', me: '用户' };
+    return {
+      v: 1,
+      profile: { id: c.id, name: c.name, me: c.me, status: 'yanio · 在线' },
+      messages: [],
+      meta: {}
+    };
+  }
+  function saveChat(d) {
+    try {
+      if (window.Y && window.Y.store) window.Y.store.saveChat(d);
+      else localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+    } catch (e) {}
+  }
+
+  /* 已经处理过的聊天消息 id，防止跨页转发被自己再转一次 */
+  function realChat() {
+    try {
+      const d = window.Y && window.Y.store ? window.Y.store.chat() : null;
+      if (d && Array.isArray(d.messages)) return d;
+    } catch (e) {}
+    return null;
+  }
+
+  /* 聊天页第一次落库时，里面的示例对话不是“新消息”，不能触发监视转发 */
+  const seen = new Set();
+  let chatBooted = false;
+  (function () {
+    const d = realChat();
+    if (!d) return;
+    chatBooted = true;
+    d.messages.forEach(function (m) { if (m && m.id) seen.add(m.id); });
+  })();
+
+  function isForwarded(m) {
+    if (!m) return true;
+    const id = String(m.id || '');
+    const text = String(m.text || '');
+    return id.indexOf('fwd-') === 0 || !!m.fwd || text.indexOf('【转发 · ') === 0;
+  }
+
+  function mark(s) { s.last = Date.now(); save(s); }
+  function ready(s) {
+    return !!(s.fwd.on && (!s.last || Date.now() - s.last >= s.fwd.cool * 60e3));
+  }
+  function won(pct) { return Math.random() * 100 < Number(pct || 0); }
+
+  /* 转发时按原始类型带走内容：图片 / GIF / 表情包 / 语音 / 网页卡都不再压成文字 */
+  function payload(item) {
+    if (!item) return null;
+    if (typeof item === 'string') item = { kind: 'text', text: item };
+    if (typeof item !== 'object') return null;
+    const p = {
+      kind: String(item.kind || 'text'),
+      text: String(item.text == null ? '' : item.text).trim(),
+      img: String(item.img || item.src || ''),
+      url: String(item.url || ''),
+      dur: Number(item.dur) || 0
+    };
+    if (item.card && typeof item.card === 'object') p.card = item.card;
+    if (item.alt) p.alt = String(item.alt);
+    return p;
+  }
+  /* 这条消息里有没有可以转发的内容 */
+  function hasContent(p) {
+    if (!p) return false;
+    if (p.kind === 'image' || p.kind === 'pic' || p.kind === 'gif') return !!p.img;
+    if (p.kind === 'sticker') return !!(p.img || p.text);
+    if (p.kind === 'voice') return true;
+    if (p.kind === 'card') return !!(p.url || p.text || (p.card && p.card.quote));
+    return !!p.text;
+  }
+  function quoteText(source, text) {
+    return '【转发 · ' + (source || '消息') + '】 ' + text;
+  }
+
+  function toChat(item, source, who) {
+    const p = payload(item);
+    if (!hasContent(p)) return false;
+    const d = chatDoc();
+    const id = H.uid('fwd-');
+    const m = {
+      id: id,
+      from: (who === 'them' || who === 'ta') ? 'ta' : 'me',
+      at: Date.now(),
+      fwd: source || '消息'
+    };
+    let kind = p.kind;
+    /* 短信 / 私信的 GIF 在聊天里就是一张会动的图 */
+    if (kind === 'gif' || kind === 'pic') kind = 'image';
+    if (kind === 'image') {
+      m.kind = 'image';
+      m.img = p.img;
+      m.text = '';
+    } else if (kind === 'sticker') {
+      if (p.img) {
+        m.kind = 'image';
+        m.img = p.img;
+        m.text = '';
+      } else {
+        m.kind = 'sticker';
+        m.text = p.text;
+      }
+    } else if (kind === 'voice') {
+      m.kind = 'voice';
+      m.dur = p.dur || 4;
+      m.text = '';
+    } else if (kind === 'card') {
+      /* 对面没有卡片模型：文字原样带过来，有网址的再出链接卡 */
+      m.kind = 'text';
+      m.text = quoteText(source, p.text || (p.card && p.card.quote) || p.url);
+    } else if (kind === 'emoji') {
+      m.kind = 'emoji';
+      m.text = p.text;
+    } else {
+      m.kind = 'text';
+      m.text = quoteText(source, p.text);
+    }
+    d.messages.push(m);
+    if (!d.meta) d.meta = {};
+    saveChat(d);
+    seen.add(id);
+    return true;
+  }
+
+  function toThread(item, source, who) {
+    const p = payload(item);
+    if (!hasContent(p)) return false;
+    const t = H.ensureContactThread ? H.ensureContactThread() : null;
+    if (!t) return false;
+    const m = { from: who === 'me' ? 'me' : 'them', at: Date.now(), fwd: source || '消息' };
+    let kind = p.kind;
+    if (kind === 'pic' || kind === 'gif') kind = 'image';
+    if (kind === 'image') {
+      m.kind = 'image';
+      m.img = p.img;
+      m.text = p.text || '图片';
+    } else if (kind === 'sticker') {
+      m.kind = 'sticker';
+      m.src = p.img || '';
+      m.alt = p.alt || '';
+      m.text = p.text;
+    } else if (kind === 'voice') {
+      m.kind = 'voice';
+      m.dur = p.dur || 4;
+      m.text = '';
+    } else if (kind === 'card') {
+      /* 网页卡转成短信 / 私信里的原生链接卡 */
+      m.kind = 'text';
+      m.text = p.url || p.text || (p.card && p.card.quote) || '';
+    } else if (kind === 'emoji') {
+      m.kind = 'text';
+      m.text = p.text;
+    } else {
+      m.kind = 'text';
+      m.text = quoteText(source, p.text);
+    }
+    t.msgs.push(m);
+    H.save();
+    try {
+      window.dispatchEvent(new CustomEvent('yanio:contact-message', {
+        detail: {
+          id: t.id, name: t.name,
+          text: m.text || (m.kind === 'image' ? '[图片]' : m.kind === 'sticker' ? '[表情]' : m.kind === 'voice' ? '[语音]' : '')
+        }
+      }));
+    } catch (e) {}
+    return true;
+  }
+
+  /* 手动转发：我转的，落在对方页面里显示成我说的 */
+  H.forwardToChat = function (item, source) { return toChat(item, source, 'me'); };
+  H.forwardToThread = function (item, source) { return toThread(item, source, 'me'); };
+
+  /* 短信 / 私信里我发的消息 → 聊天，由 TA 转发过去 */
+  function autoFromThread(source, item) {
+    const s = load();
+    if (!s.fwd.sms || !ready(s) || !won(s.fwd.pct)) return;
+    if (toChat(item, source, 'ta')) mark(s);
+  }
+
+  /* 聊天里我发的消息 → 短信 / 私信，由 TA 转发过去 */
+  function scanChat() {
+    const d = realChat();
+    if (!d) return;
+    const fresh = [];
+    d.messages.forEach(function (m) {
+      if (!m || !m.id || seen.has(m.id)) return;
+      seen.add(m.id);
+      if (chatBooted) fresh.push(m);
+    });
+    if (!chatBooted) { chatBooted = true; return; }
+    if (!fresh.length) return;
+    fresh.sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).forEach(function (m) {
+      if (m.from !== 'me' || isForwarded(m)) return;
+      if (!hasContent(payload(m))) return;
+      const s = load();
+      if (!s.fwd.chat || !ready(s) || !won(s.fwd.pct)) return;
+      if (toThread(m, '聊天', 'them')) mark(s);
+    });
+  }
+
+  window.addEventListener('storage', function (e) {
+    if (e && e.key === 'yanio.chat.v1') scanChat();
+  });
+
+  H.relay = {
+    KEY: KEY,
+    load: load,
+    save: save,
+    reset: reset,
+    autoSms: autoFromThread,
+    scanChat: scanChat,
+    toChat: toChat,
+    toThread: toThread
+  };
+})();

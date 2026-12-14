@@ -1,0 +1,59 @@
+/* 收藏 · 版式与颜色跟桌面「设置」同一套 */
+.pg-favs{--rp-accent:#b08f58}
+.pg-favs .rp-hero{padding:0 4px 2px}
+.pg-favs .rp-gt{margin-top:14px}
+
+.fav-msgs{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.pg-favs .favc{
+  display:flex;align-items:flex-start;gap:8px;
+  margin-top:0;padding:13px 14px 12px;animation:none;
+}
+.favc-main{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;
+  text-align:left;color:inherit;
+}
+.favc-top{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:8.5px;letter-spacing:.16em;color:var(--ink-3);
+}
+.favc-tag{display:inline-flex;align-items:center;gap:5px;color:var(--ink-2)}
+.favc-tag::before{
+  content:"";width:4px;height:4px;border-radius:50%;
+  background:var(--rp-accent);
+  box-shadow:0 0 0 3px rgba(176,143,88,.1);
+}
+.favc-no{color:var(--ink-3);font-variant-numeric:tabular-nums;letter-spacing:.1em;opacity:.8}
+.favc-quote{
+  font-family:var(--serif);font-size:14.5px;line-height:1.68;letter-spacing:.02em;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;
+}
+.favc-foot{
+  display:flex;align-items:center;gap:8px;
+  padding-top:8px;border-top:1px dashed rgba(38,36,31,.09);
+  font-size:8.5px;letter-spacing:.1em;color:var(--ink-3);
+}
+.favc-foot > span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.favc-seal{
+  flex:none;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;
+  font-family:var(--serif);font-size:11px;line-height:1;color:#fbf4e9;
+  background:linear-gradient(145deg,#c08b6b,#9c6450);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 2px 5px rgba(90,50,40,.2);
+  transform:rotate(-3deg);
+}
+.favc-star{
+  flex:none;align-self:flex-start;width:28px;height:28px;margin:-2px -4px 0 0;
+  display:grid;place-items:center;border-radius:50%;
+  color:var(--rp-accent);font-size:15px;line-height:1;
+  transition:background .16s ease,transform .16s ease;
+}
+.favc-star:hover{background:rgba(176,143,88,.12)}
+.favc-star:active{transform:scale(.9)}
+
+/* 底部：去查手机 */
+.fav-foot{
+  margin-top:20px;padding-top:14px;
+  border-top:1px dashed rgba(38,36,31,.09);
+  display:flex;flex-direction:column;align-items:flex-start;gap:9px;
+}
+.fav-foot .rp-hint{margin:0}
+.fav-foot .id-btn{align-self:flex-start}

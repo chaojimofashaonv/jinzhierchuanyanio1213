@@ -1,0 +1,1145 @@
+/* yanio · 桌面：装修模式
+   - 长按桌面（或右键）进入，mochi 式底部分页：壁纸 / 小组件 / 图标 / 风格
+   - 壁纸、卡片背景、应用图标图片都存 IndexedDB，只在 yanio.decor.v1 里留 mref
+   - 透明度与颜色落成 CSS 变量，改完即时预览
+   - 不动桌面原有存储键与 data-app；小组件照片仍走 yanio.glass.home.v1 的 widgets 字段 */
+(function () {
+  "use strict";
+  const H = window.Home;
+  if (!H) return;
+  const $ = H.$;
+  const esc = H.esc;
+  const Y = window.Y || {};
+  const HOME_KEY = 'yanio.decor.v1';
+
+  const PRESETS = [
+    { id: 'paper', name: '纸白' },
+    { id: 'mist', name: '雾灰' },
+    { id: 'dusk', name: '藕粉' },
+    { id: 'moss', name: '苔绿' },
+    { id: 'ocean', name: '海蓝' },
+    { id: 'night', name: '夜墨' }
+  ];
+  const PRESET_NAME = {};
+  PRESETS.forEach(function (p) { PRESET_NAME[p.id] = p.name; });
+
+  const DEF = {
+    wall: { src: '', preset: '', op: 100, blur: 0, dim: 0, scale: 100, y: 50 },
+    glass: { tint: '', op: '', blur: '' },
+    icon: { tint: '', op: '', fg: '' },
+    text: { color: '' },
+    card: { weather: '', cal: '', scrim: 44 },
+    /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关 */
+    dock: { label: false, frame: true, tile: true },
+    icons: {}
+  };
+
+  /* ---------------- 小工具 ---------------- */
+  function num(v, def, min, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return def;
+    return Math.max(min, Math.min(max, n));
+  }
+  function hexOk(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v); }
+  function rgbaOf(hex, alpha) {
+    const h = String(hex || '#ffffff').replace('#', '');
+    const n = h.length === 3 ? h.split('').map(function (c) { return c + c; }).join('') : h;
+    const v = parseInt(n, 16) || 0;
+    const a = Math.max(0, Math.min(1, Number(alpha) / 100));
+    return 'rgba(' + ((v >> 16) & 255) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + a.toFixed(3) + ')';
+  }
+  function getPath(path) {
+    return path.split('.').reduce(function (a, k) { return a == null ? a : a[k]; }, D);
+  }
+  function setPath(path, v) {
+    const keys = path.split('.');
+    let cur = D;
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (!cur[keys[i]] || typeof cur[keys[i]] !== 'object') cur[keys[i]] = {};
+      cur = cur[keys[i]];
+    }
+    cur[keys[keys.length - 1]] = v;
+  }
+  function media() {
+    return (Y.store && Y.store.media) || null;
+  }
+  function mediaSrc(ref) {
+    if (!ref) return '';
+    const M = media();
+    return M ? (M.src(ref) || '') : String(ref);
+  }
+  function mediaPut(name, dataUrl) {
+    const M = media();
+    if (!M) return Promise.resolve(dataUrl);
+    return M.put(name, dataUrl);
+  }
+  /* 只回收装修自己造的图，相册 / 聊天头像的 mref 是共用的 */
+  function dropMedia(ref) {
+    if (!ref || String(ref).indexOf('mref:decor-') !== 0) return;
+    const M = media();
+    if (M) M.remove(M.nameFrom(ref));
+  }
+
+  /* ---------------- 数据 ---------------- */
+  function normalize(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const d = JSON.parse(JSON.stringify(DEF));
+    const w = src.wall || {};
+    d.wall.src = typeof w.src === 'string' ? w.src : '';
+    d.wall.preset = PRESET_NAME[w.preset] ? w.preset : '';
+    d.wall.op = num(w.op, 100, 0, 100);
+    d.wall.blur = num(w.blur, 0, 0, 30);
+    d.wall.dim = num(w.dim, 0, 0, 80);
+    d.wall.scale = num(w.scale, 100, 100, 220);
+    d.wall.y = num(w.y, 50, 0, 100);
+    const g = src.glass || {};
+    d.glass.tint = hexOk(g.tint) ? g.tint : '';
+    d.glass.op = (g.op === '' || g.op == null) ? '' : num(g.op, 78, 0, 100);
+    d.glass.blur = (g.blur === '' || g.blur == null) ? '' : num(g.blur, 18, 0, 30);
+    const i = src.icon || {};
+    d.icon.tint = hexOk(i.tint) ? i.tint : '';
+    d.icon.op = (i.op === '' || i.op == null) ? '' : num(i.op, 82, 0, 100);
+    d.icon.fg = hexOk(i.fg) ? i.fg : '';
+    const t = src.text || {};
+    d.text.color = hexOk(t.color) ? t.color : '';
+    const c = src.card || {};
+    d.card.weather = typeof c.weather === 'string' ? c.weather : '';
+    d.card.cal = typeof c.cal === 'string' ? c.cal : '';
+    d.card.scrim = num(c.scrim, 44, 0, 90);
+    /* 底栏：名字默认收起来；外框长条与白方块默认开着，老档缺字段按开着补 */
+    const dk = src.dock || {};
+    d.dock.label = dk.label === true;
+    d.dock.frame = dk.frame !== false;
+    d.dock.tile = dk.tile !== false;
+    if (src.icons && typeof src.icons === 'object') {
+      Object.keys(src.icons).forEach(function (k) {
+        if (typeof src.icons[k] === 'string' && src.icons[k]) d.icons[k] = src.icons[k];
+      });
+    }
+    return d;
+  }
+  function load() {
+    try { return normalize(JSON.parse(localStorage.getItem(HOME_KEY) || 'null')); }
+    catch (e) { return normalize(null); }
+  }
+  let saveTimer = null;
+  function writeNow() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    try { localStorage.setItem(HOME_KEY, JSON.stringify(D)); }
+    catch (e) { if (H.toast) H.toast('本地空间放不下这张图，换小一点的试试'); }
+  }
+  /* 滑杆 / 取色器是连续事件：攒一下再写，避免每帧都序列化整份装修数据 */
+  function save() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(writeNow, 160);
+  }
+
+  let D = load();
+  const home = document.getElementById('home');
+  let wallLayer = null;
+
+  /* ---------------- 渲染：壁纸 / 玻璃 / 字色 / 图标 / 卡片 ---------------- */
+  function ensureWall() {
+    if (wallLayer && wallLayer.parentNode) return wallLayer;
+    wallLayer = document.createElement('div');
+    wallLayer.className = 'decor-wall';
+    home.insertBefore(wallLayer, home.firstChild);
+    return wallLayer;
+  }
+
+  function applyWall() {
+    const w = D.wall;
+    const on = !!(w.src || w.preset);
+    home.classList.toggle('has-wall', on);
+    const layer = ensureWall();
+    layer.className = 'decor-wall' + (w.preset ? ' preset-' + w.preset : '');
+    const src = w.src ? mediaSrc(w.src) : '';
+    layer.style.backgroundImage = src ? 'url("' + src.replace(/"/g, '%22') + '")' : '';
+    layer.style.backgroundPosition = '50% ' + w.y + '%';
+    const zoom = (w.scale / 100) * (w.blur > 0 ? 1.08 : 1);
+    layer.style.transform = 'scale(' + zoom.toFixed(3) + ')';
+    layer.style.filter = w.blur > 0 ? 'blur(' + w.blur + 'px)' : 'none';
+    layer.style.opacity = String(w.op / 100);
+    layer.style.setProperty('--dc-dim', String(w.dim / 100));
+  }
+
+  function applyGlass() {
+    const g = D.glass;
+    const custom = !!(g.tint || g.op !== '');
+    if (custom) {
+      const col = rgbaOf(g.tint || '#ffffff', g.op === '' ? 78 : g.op);
+      home.style.setProperty('--decor-glass', col);
+      home.style.setProperty('--decor-card', col);
+      home.style.setProperty('--decor-dock', col);
+    } else {
+      ['--decor-glass', '--decor-card', '--decor-dock'].forEach(function (k) { home.style.removeProperty(k); });
+    }
+    if (g.blur !== '') {
+      home.style.setProperty('--decor-blur', g.blur + 'px');
+      home.style.setProperty('--decor-dock-blur', (g.blur + 4) + 'px');
+    } else {
+      home.style.removeProperty('--decor-blur');
+      home.style.removeProperty('--decor-dock-blur');
+    }
+  }
+
+  function applyText() {
+    if (D.text.color) {
+      home.style.setProperty('--dc-ink', rgbaOf(D.text.color, 86));
+      home.style.setProperty('--dc-ink-mid', rgbaOf(D.text.color, 70));
+      home.style.setProperty('--dc-ink-dim', rgbaOf(D.text.color, 46));
+    } else {
+      ['--dc-ink', '--dc-ink-mid', '--dc-ink-dim'].forEach(function (k) { home.style.removeProperty(k); });
+    }
+  }
+
+  function applyIconStyle() {
+    const i = D.icon;
+    if (i.tint || i.op !== '') {
+      home.style.setProperty('--decor-ic', rgbaOf(i.tint || '#ffffff', i.op === '' ? 82 : i.op));
+    } else {
+      home.style.removeProperty('--decor-ic');
+    }
+    if (i.fg) home.style.setProperty('--decor-ic-fg', i.fg);
+    else home.style.removeProperty('--decor-ic-fg');
+  }
+
+  function applyIcons() {
+    document.querySelectorAll('#apps .app').forEach(function (btn) {
+      const ic = btn.querySelector('.app-ic');
+      if (!ic) return;
+      const ref = D.icons[btn.dataset.app];
+      const src = ref ? mediaSrc(ref) : '';
+      let img = ic.querySelector('img.app-img');
+      if (src) {
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'app-img';
+          img.alt = '';
+          ic.appendChild(img);
+        }
+        if (img.getAttribute('src') !== src) img.src = src;
+        ic.classList.add('has-img');
+      } else {
+        if (img) img.remove();
+        ic.classList.remove('has-img');
+      }
+    });
+    document.querySelectorAll('#dock .dock-app').forEach(function (btn) {
+      const ref = D.icons[btn.dataset.app];
+      const src = ref ? mediaSrc(ref) : '';
+      let img = btn.querySelector('img.dock-img');
+      if (src) {
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'dock-img';
+          img.alt = '';
+          const label = btn.querySelector('span');
+          if (label) btn.insertBefore(img, label); else btn.appendChild(img);
+        }
+        if (img.getAttribute('src') !== src) img.src = src;
+        btn.classList.add('has-img');
+      } else {
+        if (img) img.remove();
+        btn.classList.remove('has-img');
+      }
+    });
+  }
+
+  function applyCards() {
+    [['weather', '#w-weather'], ['cal', '#w-cal']].forEach(function (row) {
+      const el = $(row[1]);
+      if (!el) return;
+      const ref = D.card[row[0]];
+      const src = ref ? mediaSrc(ref) : '';
+      el.classList.toggle('has-img', !!src);
+      if (src) el.style.setProperty('--dc-img', 'url("' + src.replace(/"/g, '%22') + '")');
+      else el.style.removeProperty('--dc-img');
+    });
+    home.style.setProperty('--dc-scrim', String(D.card.scrim / 100));
+  }
+
+  /* 底栏三件套：名字 / 外框长条 / 白方块，各挂一个 class 让 CSS 收 */
+  function applyDockFrames() {
+    home.classList.toggle('dock-label', !!D.dock.label);
+    home.classList.toggle('dock-noframe', D.dock.frame === false);
+    home.classList.toggle('dock-notile', D.dock.tile === false);
+  }
+
+  function applyAll() {
+    applyWall();
+    applyGlass();
+    applyText();
+    applyIconStyle();
+    applyIcons();
+    applyCards();
+    applyDockFrames();
+  }
+
+  /* ---------------- 图片处理 ---------------- */
+  let webpOK = null;
+  function canWebp() {
+    if (webpOK !== null) return webpOK;
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 1;
+      webpOK = c.toDataURL('image/webp', .8).indexOf('data:image/webp') === 0;
+    } catch (e) { webpOK = false; }
+    return webpOK;
+  }
+  /* HEIC 等浏览器解不开的图：压图失败会原样返回，这里再确认一次能不能显示 */
+  function canDecode(dataUrl) {
+    return new Promise(function (resolve) {
+      if (!dataUrl) return resolve(false);
+      const img = new Image();
+      img.onload = function () { resolve((img.naturalWidth || 0) > 4); };
+      img.onerror = function () { resolve(false); };
+      img.src = String(dataUrl);
+    });
+  }
+
+  /* 图标按正方形居中裁切；尺寸小，PNG / WebP 都压得住 */
+  function squareDataUrl(file, maxSide, quality) {    return Y.util.readDataUrl(file).then(function (src) {
+      return new Promise(function (resolve) {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const iw = img.naturalWidth || img.width || 1;
+            const ih = img.naturalHeight || img.height || 1;
+            const side = Math.min(iw, ih);
+            const w = Math.max(1, Math.min(maxSide, side));
+            const c = document.createElement('canvas');
+            c.width = c.height = w;
+            const ctx = c.getContext('2d');
+            if (!ctx) return resolve(src);
+            ctx.imageSmoothingEnabled = true;
+            if (ctx.imageSmoothingQuality !== undefined) ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, 0, 0, w, w);
+            const url = canWebp() ? c.toDataURL('image/webp', quality) : c.toDataURL('image/png');
+            resolve(url || src);
+          } catch (e) { resolve(src); }
+        };
+        img.onerror = function () { resolve(src); };
+        img.src = String(src || '');
+      });
+    });
+  }
+
+  /* ---------------- 面板 ---------------- */
+  const TABS = [['wall', '壁纸'], ['widgets', '小组件'], ['icons', '图标'], ['style', '风格']];
+  const PANES = {};
+
+  function slider(path, label, min, max, unit, def) {
+    const cur = getPath(path);
+    const val = (cur === '' || cur == null) ? def : Number(cur);
+    return '<label class="dc-slider">' +
+      '<span class="dc-slider-k">' + label + '<em>' + val + unit + '</em></span>' +
+      '<input type="range" min="' + min + '" max="' + max + '" value="' + val +
+        '" data-dc-range="' + path + '" data-dc-unit="' + unit.replace(/"/g, '') + '">' +
+    '</label>';
+  }
+  function swatch(path, value, cls, label, cur) {
+    return '<button class="dc-sw ' + cls + (cur === value ? ' on' : '') + '" type="button" ' +
+      'data-dc-set="' + path + '" data-dc-value="' + value + '" aria-label="' + esc(label) + '" title="' + esc(label) + '"></button>';
+  }
+  function colorInput(path, label) {
+    return '<input class="dc-color" type="color" value="' + (hexOk(getPath(path)) ? getPath(path) : '#ffffff') +
+      '" data-dc-color="' + path + '" aria-label="' + esc(label) + '">';
+  }
+  /* 药丸开关一行：path 为真＝亮着 */
+  function toggleRow(path, title, desc) {
+    const on = !!getPath(path);
+    return '<div class="dc-row static">' +
+      '<span class="dc-txt">' + title + '<em>' + desc + '</em></span>' +
+      '<button class="dc-toggle' + (on ? ' on' : '') + '" type="button" role="switch" ' +
+        'aria-checked="' + (on ? 'true' : 'false') + '" data-dc-toggle="' + path + '" ' +
+        'aria-label="' + esc(title) + '"><i></i></button>' +
+    '</div>';
+  }
+  function thumbHtml(src, ava) {
+    return '<span class="dc-thumb' + (ava ? ' ava' : '') + (src ? '' : ' empty') + '">' +
+      (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</span>';
+  }
+  function appList() {
+    const out = [];
+    document.querySelectorAll('#apps [data-app],#dock [data-app]').forEach(function (btn) {
+      const label = btn.querySelector('.app-name') || btn.querySelector('span');
+      const svg = btn.querySelector('.app-ic svg') || btn.querySelector('svg');
+      out.push({
+        key: btn.dataset.app,
+        name: label ? String(label.textContent || '').trim() : btn.dataset.app,
+        svg: svg ? svg.outerHTML : ''
+      });
+    });
+    return out;
+  }
+
+  PANES.wall = function () {
+    const w = D.wall;
+    const name = w.src ? '自定义图片' : (w.preset ? (PRESET_NAME[w.preset] || '预设') : '默认纸面');
+    const presets = PRESETS.map(function (p) {
+      return '<button class="dc-sw sw-' + p.id + (w.preset === p.id ? ' on' : '') + '" type="button" ' +
+        'data-dc-preset="' + p.id + '" aria-label="' + esc(p.name) + '" title="' + esc(p.name) + '"></button>';
+    }).join('');
+    const photos = (H.S && Array.isArray(H.S.photos)) ? H.S.photos.slice(0, 30) : [];
+    const album = photos.length
+      ? '<div class="dc-album">' + photos.map(function (p) {
+          return '<button type="button" data-dc-pick="' + esc(p.id) + '"' +
+            (w.src && w.src === p.src ? ' class="on"' : '') + ' aria-label="使用这张照片">' +
+            '<img src="' + esc(H.photoSrc(p)) + '" alt="" loading="lazy"></button>';
+        }).join('') + '</div>'
+      : '<div class="dc-empty">相册里还没有照片，先上传一张吧。</div>';
+
+    return '<div class="dc-kicker">当前壁纸</div>' +
+      '<div class="dc-group">' +
+        '<div class="dc-row static">' +
+          '<span class="dc-prev ' + (w.preset ? 'preset-' + w.preset : '') + '" id="dc-wall-prev"></span>' +
+          '<span class="dc-txt">手机桌面壁纸<em>照片压成适合竖屏的大小，只存在本机</em></span>' +
+          '<span class="dc-val">' + esc(name) + '</span>' +
+        '</div>' +
+        '<div class="dc-acts">' +
+          '<button class="dc-btn" type="button" data-dc-wall-up>上传壁纸</button>' +
+          '<button class="dc-btn ghost" type="button" data-dc-wall-reset>恢复默认</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dc-kicker">预设颜色</div>' +
+      '<div class="dc-group"><div class="dc-swatches">' + presets + '</div></div>' +
+      '<div class="dc-kicker">从相册选</div>' +
+      '<div class="dc-group">' + album + '</div>' +
+      '<div class="dc-kicker">调整</div>' +
+      '<div class="dc-group">' +
+        slider('wall.op', '不透明度', 0, 100, '%', 100) +
+        slider('wall.blur', '虚化', 0, 30, ' px', 0) +
+        slider('wall.dim', '暗色蒙版', 0, 80, '%', 0) +
+        slider('wall.scale', '缩放', 100, 200, '%', 100) +
+        slider('wall.y', '上下位置', 0, 100, '%', 50) +
+      '</div>' +
+      '<p class="dc-note">换壁纸时旧图会自动从本机媒体库里删掉；从相册选会复制一份，删相册照片不影响壁纸。</p>';
+  };
+
+  PANES.widgets = function () {
+    const info = (H.widgets && H.widgets.wallInfo) ? H.widgets.wallInfo() : { me: '', peer: '' };
+    const photoRow = function (side, label, src) {
+      return '<button class="dc-row" type="button" data-dc-photo="' + side + '">' +
+        thumbHtml(src, true) +
+        '<span class="dc-txt">' + label + '<em>点一下：上传 / 相册 / 用聊天头像</em></span>' +
+        '<span class="dc-chev">›</span>' +
+      '</button>';
+    };
+    const cardRow = function (key, label) {
+      const ref = D.card[key];
+      const src = ref ? mediaSrc(ref) : '';
+      return '<div class="dc-row static">' +
+        thumbHtml(src, false) +
+        '<span class="dc-txt">' + label + '<em>' + (src ? '已加背景图' : '还没选图片') + '</em></span>' +
+        '<span class="dc-inline">' +
+          '<button class="dc-btn mini" type="button" data-dc-card-up="' + key + '">上传</button>' +
+          '<button class="dc-btn mini ghost" type="button" data-dc-card-clear="' + key + '">清除</button>' +
+        '</span>' +
+      '</div>';
+    };
+    return '<div class="dc-kicker">留言卡照片</div>' +
+      '<div class="dc-group">' +
+        photoRow('me', '我的照片', info.me) +
+        photoRow('peer', 'TA 的照片', info.peer) +
+      '</div>' +
+      '<div class="dc-kicker">卡片背景</div>' +
+      '<div class="dc-group">' +
+        cardRow('weather', '天气卡') +
+        cardRow('cal', '日历卡') +
+        slider('card.scrim', '白色蒙版', 0, 90, '%', 44) +
+      '</div>' +
+      '<p class="dc-note">卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。</p>';
+  };
+
+  PANES.icons = function () {
+    const grid = appList().map(function (a) {
+      const ref = D.icons[a.key];
+      const src = ref ? mediaSrc(ref) : '';
+      return '<div class="dc-icitem' + (focusApp === a.key ? ' focus' : '') + '" data-dc-icon="' + a.key +
+          '" role="button" tabindex="0" aria-label="更换 ' + esc(a.name) + ' 图标">' +
+        '<span class="dc-icbox">' + (src ? '<img src="' + esc(src) + '" alt="">' : a.svg) + '</span>' +
+        '<i>' + esc(a.name) + '</i>' +
+        (src ? '<button class="dc-ic-x" type="button" data-dc-icon-clear="' + a.key +
+          '" aria-label="恢复 ' + esc(a.name) + ' 默认图标">×</button>' : '') +
+      '</div>';
+    }).join('');
+    return '<div class="dc-kicker">桌面图标</div>' +
+      '<div class="dc-group"><div class="dc-icgrid">' + grid + '</div></div>' +
+      '<p class="dc-note">点一个图标换成自己的图片，会自动正方形裁切；右上角 × 恢复默认。Dock 里的四个应用也能换。</p>' +
+      '<div class="dc-kicker">底栏</div>' +
+      '<div class="dc-group">' +
+        toggleRow('dock.frame', '外框长条', '关掉后四枚图标直接浮在桌面上，不再垫那条长圆角') +
+        toggleRow('dock.tile', '白方块', '关掉只留线描图标，没有方块底') +
+        toggleRow('dock.label', '图标名字', '方块下面那行「通话 · 短信 …」') +
+      '</div>' +
+      '<div class="dc-kicker">图标玻璃</div>' +
+      '<div class="dc-group">' +
+        '<div class="dc-swatches">' +
+          swatch('icon.tint', '#ffffff', 'sw-white', '白', D.icon.tint) +
+          swatch('icon.tint', '#f6f3ec', 'sw-cream', '米', D.icon.tint) +
+          swatch('icon.tint', '#f5e7ea', 'sw-blush', '藕粉', D.icon.tint) +
+          swatch('icon.tint', '#2d2c28', 'sw-ink', '墨', D.icon.tint) +
+          colorInput('icon.tint', '自选图标底色') +
+          '<button class="dc-btn mini ghost" type="button" data-dc-set="icon.tint" data-dc-value="">默认</button>' +
+        '</div>' +
+        slider('icon.op', '底色不透明度', 0, 100, '%', 82) +
+        '<div class="dc-row static">' +
+          '<span class="dc-txt">线条颜色<em>没换图标的那些应用</em></span>' +
+          '<span class="dc-inline">' +
+            swatch('icon.fg', '#2c2a24', 'sw-ink', '墨色', D.icon.fg) +
+            swatch('icon.fg', '#fbfaf6', 'sw-cream', '纸白', D.icon.fg) +
+            colorInput('icon.fg', '自选线条颜色') +
+          '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dc-acts">' +
+        '<button class="dc-btn ghost" type="button" data-dc-icons-reset>全部恢复默认图标</button>' +
+      '</div>';
+  };
+
+  PANES.style = function () {
+    return '<div class="dc-kicker">桌面文字</div>' +
+      '<div class="dc-group">' +
+        '<div class="dc-row static">' +
+          '<span class="dc-txt">图标名字与状态<em>深色壁纸建议换成纸白</em></span>' +
+          '<span class="dc-inline">' +
+            swatch('text.color', '#26241f', 'sw-text-ink', '深墨', D.text.color) +
+            swatch('text.color', '#fbfaf6', 'sw-text-paper', '纸白', D.text.color) +
+            colorInput('text.color', '自选文字颜色') +
+            '<button class="dc-btn mini ghost" type="button" data-dc-set="text.color" data-dc-value="">默认</button>' +
+          '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dc-kicker">玻璃</div>' +
+      '<div class="dc-group">' +
+        '<div class="dc-swatches">' +
+          swatch('glass.tint', '#ffffff', 'sw-white', '白', D.glass.tint) +
+          swatch('glass.tint', '#f6f3ec', 'sw-cream', '米', D.glass.tint) +
+          swatch('glass.tint', '#e9eef2', 'sw-mist', '雾蓝', D.glass.tint) +
+          swatch('glass.tint', '#f5e7ea', 'sw-blush', '藕粉', D.glass.tint) +
+          swatch('glass.tint', '#2d2c28', 'sw-ink', '墨', D.glass.tint) +
+          colorInput('glass.tint', '自选玻璃颜色') +
+          '<button class="dc-btn mini ghost" type="button" data-dc-set="glass.tint" data-dc-value="">默认</button>' +
+        '</div>' +
+        slider('glass.op', '不透明度', 0, 100, '%', 78) +
+        slider('glass.blur', '模糊', 0, 30, ' px', 18) +
+      '</div>' +
+      '<p class="dc-note">玻璃颜色作用在留言卡、天气 / 纪念日卡和 Dock 上；文字颜色只改直接压在壁纸上的字。改坏了可以一键恢复。</p>' +
+      '<div class="dc-danger"><button type="button" data-dc-reset>恢复默认装修</button></div>';
+  };
+
+  /* ---------------- 面板开关 ---------------- */
+  let decorOn = false;
+  let sheet = null;
+  let bar = null;
+  let mini = null;
+  let tab = 'wall';
+  let focusApp = '';
+  let press = null;
+  let suppressEl = null;
+  let suppressUntil = 0;
+  let pending = null;
+
+  function syncWallPreview() {
+    if (!sheet) return;
+    const pv = sheet.querySelector('#dc-wall-prev');
+    if (!pv) return;
+    const src = D.wall.src ? mediaSrc(D.wall.src) : '';
+    pv.style.backgroundImage = src ? 'url("' + src.replace(/"/g, '%22') + '")' : '';
+  }
+
+  function paintPane() {
+    if (!sheet) return;
+    const pane = sheet.querySelector('.dc-pane[data-pane="' + tab + '"]');
+    if (!pane || !PANES[tab]) return;
+    const body = sheet.querySelector('.dc-body');
+    const top = body ? body.scrollTop : 0;
+    pane.innerHTML = PANES[tab]();
+    if (body) body.scrollTop = top;
+    syncWallPreview();
+  }
+
+  function paintAllPanes() {
+    if (!sheet) return;
+    TABS.forEach(function (t) {
+      const pane = sheet.querySelector('.dc-pane[data-pane="' + t[0] + '"]');
+      if (pane && PANES[t[0]]) pane.innerHTML = PANES[t[0]]();
+    });
+    syncWallPreview();
+  }
+
+  function setTab(next, focus) {
+    if (!sheet) return;
+    tab = next || 'wall';
+    if (focus != null) focusApp = focus || '';
+    sheet.querySelectorAll('[data-dc-tab]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.dcTab === tab);
+    });
+    sheet.querySelectorAll('.dc-pane').forEach(function (p) {
+      p.classList.toggle('on', p.dataset.pane === tab);
+    });
+    const body = sheet.querySelector('.dc-body');
+    if (body) body.scrollTop = 0;
+    paintPane();
+    if (tab === 'icons' && focusApp) {
+      const item = sheet.querySelector('[data-dc-icon="' + focusApp + '"]');
+      if (item && item.scrollIntoView) item.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  /* ---------------- 装修模式：顶部工具条 ---------------- */
+  /* 参考 mochi：长按后桌面仍然可见，顶栏提示「点图标换图 · 点卡片设背景」；
+     壁纸 / 组件 / 图标 / 风格再按需要展开底部细调面板。 */
+  function buildBar() {
+    if (bar && bar.parentNode) return bar;
+    bar = document.createElement('div');
+    bar.className = 'decor-bar';
+    bar.innerHTML =
+      '<span class="decor-bar-hint">装修模式 · 点图标换图 · 点卡片设背景</span>' +
+      '<button class="decor-bar-done" type="button" data-decor-done>完成</button>' +
+      '<div class="decor-bar-tools">' +
+        '<button type="button" data-decor-open="wall">壁纸</button>' +
+        '<button type="button" data-decor-open="widgets">小组件</button>' +
+        '<button type="button" data-decor-open="icons">图标</button>' +
+        '<button type="button" data-decor-open="style">风格</button>' +
+        '<button type="button" data-decor-restore-icons>恢复图标</button>' +
+      '</div>';
+    bar.addEventListener('click', function (e) {
+      if (e.target.closest('[data-decor-done]')) { exitDecor(); return; }
+      const open = e.target.closest('[data-decor-open]');
+      if (open) { openSheet(open.dataset.decorOpen, ''); return; }
+      if (e.target.closest('[data-decor-restore-icons]')) restoreAllIcons();
+    });
+    home.appendChild(bar);
+    return bar;
+  }
+  function removeBar() {
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    bar = null;
+  }
+
+  function enterDecor() {
+    if (decorOn) return;
+    decorOn = true;
+    home.classList.add('decor-on');
+    buildBar();
+  }
+
+  function exitDecor() {
+    if (!decorOn) return;
+    closeMini();
+    removeSheet();
+    removeBar();
+    decorOn = false;
+    home.classList.remove('decor-on');
+    press = null;
+    suppressEl = null;
+    pending = null;
+    writeNow();
+  }
+
+  /* ---------------- 底部细调面板 ---------------- */
+  function openSheet(nextTab, focus) {
+    enterDecor();
+    tab = nextTab || 'wall';
+    focusApp = focus || '';
+    if (sheet) { setTab(tab, focusApp); return; }
+    const el = document.createElement('div');
+    el.className = 'dc-layer';
+    el.innerHTML =
+      '<div class="dc-mask" data-dc-close></div>' +
+      '<div class="dc-panel" role="dialog" aria-modal="true" aria-label="桌面装修">' +
+        '<span class="dc-grab" aria-hidden="true"></span>' +
+        '<div class="dc-head">' +
+          '<div class="dc-title"><b>装修</b><em>改完即时生效 · 收起后还能继续点图标 / 卡片</em></div>' +
+          '<button class="dc-done" type="button" data-dc-close>收起</button>' +
+        '</div>' +
+        '<div class="dc-tabs">' + TABS.map(function (t) {
+          return '<button class="dc-tab" type="button" data-dc-tab="' + t[0] + '">' + t[1] + '</button>';
+        }).join('') + '</div>' +
+        '<div class="dc-body">' + TABS.map(function (t) {
+          return '<div class="dc-pane" data-pane="' + t[0] + '"></div>';
+        }).join('') + '</div>' +
+      '</div>';
+    home.appendChild(el);
+    sheet = el;
+    bindSheet(el);
+    paintAllPanes();
+    setTab(tab, focusApp);
+    /* 后台 / 失焦标签页会把 CSS 动画节流在初始帧，干脆不播，直接呈现终态 */
+    try { if (document.hasFocus()) el.classList.add('dc-in'); } catch (e) {}
+  }
+
+  function removeSheet() {
+    if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet);
+    sheet = null;
+  }
+
+  function closeSheet() {
+    if (!sheet) return;
+    removeSheet();
+    press = null;
+    pending = null;
+    writeNow();
+  }
+
+  /* ---------------- 点图标 / 点卡片的小菜单 ---------------- */
+  function closeMini() {
+    if (!mini) return;
+    if (mini.parentNode) mini.parentNode.removeChild(mini);
+    mini = null;
+  }
+  function openMini(html) {
+    closeMini();
+    const el = document.createElement('div');
+    el.className = 'dc-mini-layer';
+    el.innerHTML = '<div class="dc-mini-mask" data-dc-mini-close></div>' + html;
+    home.appendChild(el);
+    mini = el;
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-dc-mini-close]')) { closeMini(); return; }
+      const up = e.target.closest('[data-dc-mini-up]');
+      if (up) { const key = up.dataset.dcMiniUp; closeMini(); askFile('icon', key); return; }
+      const clr = e.target.closest('[data-dc-mini-clear]');
+      if (clr) { restoreIcon(clr.dataset.dcMiniClear); return; }
+      const cup = e.target.closest('[data-dc-mini-card-up]');
+      if (cup) { const key = cup.dataset.dcMiniCardUp; closeMini(); askFile('card', key); return; }
+      const cclr = e.target.closest('[data-dc-mini-card-clear]');
+      if (cclr) { clearCard(cclr.dataset.dcMiniCardClear); return; }
+    });
+    return el;
+  }
+  function appName(key) {
+    const list = appList();
+    for (let i = 0; i < list.length; i++) if (list[i].key === key) return list[i].name;
+    return key;
+  }
+  function openIconMenu(key) {
+    if (!key) return;
+    const custom = !!D.icons[key];
+    openMini(
+      '<div class="dc-mini" role="dialog" aria-modal="true" aria-label="更换图标">' +
+        '<div class="dc-mini-head"><b>' + esc(appName(key)) + '</b><em>桌面图标</em></div>' +
+        '<button class="dc-mini-btn" type="button" data-dc-mini-up="' + key + '">换一张图标</button>' +
+        (custom ? '<button class="dc-mini-btn ghost" type="button" data-dc-mini-clear="' + key + '">恢复默认图标</button>' : '') +
+        '<button class="dc-mini-btn cancel" type="button" data-dc-mini-close>取消</button>' +
+      '</div>'
+    );
+  }
+  function openCardMenu(key) {
+    const custom = !!D.card[key];
+    openMini(
+      '<div class="dc-mini" role="dialog" aria-modal="true" aria-label="卡片背景">' +
+        '<div class="dc-mini-head"><b>' + (key === 'weather' ? '天气卡' : '日历卡') + '</b><em>小组件背景</em></div>' +
+        '<button class="dc-mini-btn" type="button" data-dc-mini-card-up="' + key + '">上传背景图</button>' +
+        (custom ? '<button class="dc-mini-btn ghost" type="button" data-dc-mini-card-clear="' + key + '">清除背景</button>' : '') +
+        '<button class="dc-mini-btn cancel" type="button" data-dc-mini-close>取消</button>' +
+      '</div>'
+    );
+  }
+  function restoreIcon(key) {
+    const old = D.icons[key];
+    if (!old) { closeMini(); return; }
+    delete D.icons[key];
+    save();
+    dropMedia(old);
+    applyAll();
+    if (sheet) paintPane();
+    closeMini();
+    H.toast('图标已恢复默认');
+  }
+  function clearCard(key) {
+    const old = D.card[key];
+    if (!old) { closeMini(); return; }
+    D.card[key] = '';
+    save();
+    dropMedia(old);
+    applyAll();
+    if (sheet) paintPane();
+    closeMini();
+    H.toast('已清除卡片背景');
+  }
+  function restoreAllIcons() {
+    const keys = Object.keys(D.icons);
+    if (!keys.length) { H.toast('还没有自定义图标'); return; }
+    if (!confirm('把所有桌面图标恢复成默认？上传的图标图会从本机媒体库里删掉。')) return;
+    const refs = keys.map(function (k) { return D.icons[k]; });
+    D.icons = {};
+    save();
+    refs.forEach(dropMedia);
+    applyAll();
+    if (sheet) paintPane();
+    H.toast('图标已全部恢复默认');
+  }
+
+  /* ---------------- 文件选择：壁纸 / 卡片背景 / 图标共用一个 input ---------------- */
+  let fileInput = null;
+  function ensureFileInput() {
+    if (fileInput && fileInput.parentNode) return fileInput;
+    fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', function () {
+      const f = (fileInput.files || [])[0];
+      fileInput.value = '';
+      handleFile(f);
+    });
+    home.appendChild(fileInput);
+    return fileInput;
+  }
+  function askFile(kind, key) {
+    pending = { kind: kind, key: key || '' };
+    const input = ensureFileInput();
+    input.value = '';
+    input.click();
+  }
+
+  async function handleFile(file) {
+    const job = pending;
+    pending = null;
+    if (!job || !file) return;
+    if (!/^image\//.test(file.type)) { H.toast('请选择一张图片'); return; }
+    if (file.size > 14 * 1024 * 1024) { H.toast('图片太大，换一张 14MB 以内的'); return; }
+    try {
+      if (job.kind === 'wall') {
+        H.toast('正在处理壁纸…');
+        const data = await Y.util.compressImage(file, 1600, .82);
+        if (!(await canDecode(data))) { H.toast('这张图读不出来'); return; }
+        const ref = await mediaPut('decor-wall-' + Date.now(), data);
+        if (!ref) { H.toast('这张图读不出来'); return; }
+        const old = D.wall.src;
+        D.wall.src = ref;
+        D.wall.preset = '';
+        D.wall.scale = 100;
+        D.wall.y = 50;
+        save();
+        if (old && old !== ref) dropMedia(old);
+        applyAll();
+        paintPane();
+        H.toast('壁纸已更换');
+        return;
+      }
+      if (job.kind === 'card') {
+        H.toast('正在处理图片…');
+        const data = await Y.util.compressImage(file, 1100, .8);
+        if (!(await canDecode(data))) { H.toast('这张图读不出来'); return; }
+        const ref = await mediaPut('decor-card-' + job.key + '-' + Date.now(), data);
+        if (!ref) { H.toast('这张图读不出来'); return; }
+        const old = D.card[job.key];
+        D.card[job.key] = ref;
+        save();
+        if (old && old !== ref) dropMedia(old);
+        applyAll();
+        paintPane();
+        H.toast('卡片背景已更新');
+        return;
+      }
+      if (job.kind === 'icon') {
+        H.toast('正在处理图标…');
+        const data = await squareDataUrl(file, 256, .9);
+        if (!(await canDecode(data))) { H.toast('这张图读不出来'); return; }
+        const ref = await mediaPut('decor-icon-' + job.key + '-' + Date.now(), data);
+        if (!ref) { H.toast('这张图读不出来'); return; }
+        const old = D.icons[job.key];
+        D.icons[job.key] = ref;
+        save();
+        if (old && old !== ref) dropMedia(old);
+        applyAll();
+        paintPane();
+        H.toast('图标已更换');
+      }
+    } catch (e) {
+      H.toast('这张图读不出来');
+    }
+  }
+
+  function bindSheet(el) {
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-dc-close]')) { closeSheet(); return; }
+      const tabBtn = e.target.closest('[data-dc-tab]');
+      if (tabBtn) { setTab(tabBtn.dataset.dcTab, ''); return; }
+
+      const preset = e.target.closest('[data-dc-preset]');
+      if (preset) { setPreset(preset.dataset.dcPreset); return; }
+
+      if (e.target.closest('[data-dc-wall-up]')) { askFile('wall'); return; }
+      if (e.target.closest('[data-dc-wall-reset]')) {
+        const old = D.wall.src;
+        D.wall.src = '';
+        D.wall.preset = '';
+        save();
+        if (old) dropMedia(old);
+        applyAll();
+        paintPane();
+        H.toast('已恢复默认壁纸');
+        return;
+      }
+      const pick = e.target.closest('[data-dc-pick]');
+      if (pick) { useAlbumPhoto(pick.dataset.dcPick); return; }
+
+      const photo = e.target.closest('[data-dc-photo]');
+      if (photo) {
+        if (H.widgets && H.widgets.openWallSheet) H.widgets.openWallSheet(photo.dataset.dcPhoto);
+        return;
+      }
+      const cardUp = e.target.closest('[data-dc-card-up]');
+      if (cardUp) { askFile('card', cardUp.dataset.dcCardUp); return; }
+      const cardClear = e.target.closest('[data-dc-card-clear]');
+      if (cardClear) { clearCard(cardClear.dataset.dcCardClear); return; }
+
+      const iconClear = e.target.closest('[data-dc-icon-clear]');
+      if (iconClear) { restoreIcon(iconClear.dataset.dcIconClear); return; }
+      const iconItem = e.target.closest('[data-dc-icon]');
+      if (iconItem) {
+        focusApp = iconItem.dataset.dcIcon;
+        askFile('icon', focusApp);
+        return;
+      }
+
+      const sw = e.target.closest('[data-dc-set]');
+      if (sw) {
+        setPath(sw.dataset.dcSet, sw.dataset.dcValue || '');
+        save();
+        applyAll();
+        paintPane();
+        return;
+      }
+
+      const tg = e.target.closest('[data-dc-toggle]');
+      if (tg) {
+        const path = tg.dataset.dcToggle;
+        setPath(path, !getPath(path));
+        save();
+        applyAll();
+        paintPane();
+        return;
+      }
+
+      if (e.target.closest('[data-dc-icons-reset]')) {
+        restoreAllIcons();
+        return;
+      }
+
+      if (e.target.closest('[data-dc-reset]')) {
+        resetDecor(false);
+      }
+    });
+
+    el.addEventListener('input', function (e) {
+      const color = e.target.closest('[data-dc-color]');
+      if (color) {
+        setPath(color.dataset.dcColor, color.value);
+        applyAll();
+        save();
+        return;
+      }
+      const range = e.target.closest('[data-dc-range]');
+      if (!range) return;
+      setPath(range.dataset.dcRange, Number(range.value));
+      const em = range.closest('.dc-slider') ? range.closest('.dc-slider').querySelector('em') : null;
+      if (em) em.textContent = range.value + (range.dataset.dcUnit || '');
+      applyAll();
+      save();
+    });
+
+    el.addEventListener('change', function (e) {
+      if (e.target.closest('[data-dc-color]')) paintPane();
+    });
+  }
+
+  function setPreset(id) {
+    if (!PRESET_NAME[id]) return;
+    const old = D.wall.src;
+    D.wall.src = '';
+    D.wall.preset = id;
+    if (id === 'night' && !D.text.color) D.text.color = '#f4f1ea';
+    save();
+    if (old) dropMedia(old);
+    applyAll();
+    paintPane();
+    H.toast('壁纸 · ' + PRESET_NAME[id] + (id === 'night' ? '（文字已转纸白）' : ''));
+  }
+
+  async function useAlbumPhoto(id) {
+    const photo = (H.S.photos || []).filter(function (p) { return p && p.id === id; })[0];
+    if (!photo) return;
+    const old = D.wall.src;
+    let ref = photo.src;
+    /* 复制一份到装修自己的名字下，删相册照片不会把壁纸抽空 */
+    const M = media();
+    const raw = M && M.raw ? M.raw(photo.src) : '';
+    if (raw) {
+      try { ref = await M.put('decor-wall-' + Date.now(), raw) || photo.src; } catch (e) { ref = photo.src; }
+    }
+    D.wall.src = ref;
+    D.wall.preset = '';
+    save();
+    if (old && old !== ref) dropMedia(old);
+    applyAll();
+    paintPane();
+    H.toast('壁纸已换成相册照片');
+  }
+
+  /* 重置：装饰图片一起回收；桌面数据（字卡 / 相册 / 短信）不动 */
+  function resetDecor(quiet) {
+    if (quiet !== true) {
+      if (!confirm('恢复默认装修？壁纸、小组件背景、自定义图标和颜色都会回到初始。\n\n桌面数据与聊天记录不受影响。')) return false;
+    }
+    const refs = [];
+    if (D.wall.src) refs.push(D.wall.src);
+    if (D.card.weather) refs.push(D.card.weather);
+    if (D.card.cal) refs.push(D.card.cal);
+    Object.keys(D.icons).forEach(function (k) { refs.push(D.icons[k]); });
+    refs.forEach(dropMedia);
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    try { localStorage.removeItem(HOME_KEY); } catch (e) {}
+    D = normalize(null);
+    applyAll();
+    closeMini();
+    if (sheet) { paintAllPanes(); setTab('wall', ''); }
+    if (quiet !== true) H.toast('已恢复默认装修');
+    return true;
+  }
+
+  /* ---------------- 长按 / 右键 ---------------- */
+  function skipTarget(t) {
+    return !!(t && t.closest && t.closest('.panel,.view-frame,.w-sheet,.dc-layer,.dc-mini-layer,.decor-bar,.call-layer,.toast,input,textarea,select'));
+  }
+
+  function onDown(e) {
+    if (decorOn || e.button === 2 || e.isPrimary === false) return;
+    if (!home || skipTarget(e.target)) return;
+    const appBtn = e.target.closest ? e.target.closest('[data-app]') : null;
+    const widgetBtn = e.target.closest ? e.target.closest('[data-wall],#w-weather,#w-cal,#home-wall,#home-widgets') : null;
+    if (press) clearTimeout(press.timer);
+    press = {
+      x: e.clientX,
+      y: e.clientY,
+      kind: appBtn ? 'icons' : widgetBtn ? 'widgets' : 'wall',
+      key: appBtn ? appBtn.dataset.app : '',
+      el: appBtn || widgetBtn || null,
+      timer: setTimeout(firePress, 520)
+    };
+  }
+  function firePress() {
+    const p = press;
+    press = null;
+    if (!p) return;
+    /* 只拦长按的那一下补发 click；别的按钮（比如刚点完成）不受影响 */
+    if (p.el) {
+      suppressEl = p.el;
+      suppressUntil = Date.now() + 900;
+    }
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+    enterDecor();
+    if (p.kind === 'icons' && p.key) {
+      openIconMenu(p.key);
+    } else if (p.kind === 'widgets') {
+      const el = p.el;
+      if (el && el.matches && el.matches('[data-wall]')) {
+        if (H.widgets && H.widgets.openWallSheet) H.widgets.openWallSheet(el.dataset.wall);
+      } else if (el && (el.id === 'w-weather' || el.id === 'w-cal')) {
+        openCardMenu(el.id === 'w-weather' ? 'weather' : 'cal');
+      } else {
+        openSheet('widgets', '');
+      }
+    }
+  }
+  function onMove(e) {
+    if (!press) return;
+    if (Math.abs(e.clientX - press.x) > 9 || Math.abs(e.clientY - press.y) > 9) {
+      clearTimeout(press.timer);
+      press = null;
+    }
+  }
+  function onUp() {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press = null;
+  }
+
+  /* 装修模式里点击：图标开换图菜单，卡片开背景菜单；壁纸/照片沿用原弹层 */
+  home.addEventListener('click', function (e) {
+    if (suppressEl && Date.now() <= suppressUntil && (suppressEl === e.target || suppressEl.contains(e.target))) {
+      suppressEl = null;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (!decorOn) return;
+    if (e.target.closest('.decor-bar,.dc-layer,.dc-mini-layer,.w-sheet')) return;
+    const app = e.target.closest('[data-app]');
+    if (app) {
+      e.preventDefault();
+      e.stopPropagation();
+      openIconMenu(app.dataset.app);
+      return;
+    }
+    if (e.target.closest('[data-wall]')) return;   // 交给留言卡自己的换照片弹层
+    const card = e.target.closest('#w-weather,#w-cal');
+    if (card) {
+      e.preventDefault();
+      e.stopPropagation();
+      openCardMenu(card.id === 'w-weather' ? 'weather' : 'cal');
+    }
+  }, true);
+  home.addEventListener('pointerdown', onDown);
+  home.addEventListener('pointermove', onMove);
+  home.addEventListener('pointerup', onUp);
+  home.addEventListener('pointercancel', onUp);
+  home.addEventListener('contextmenu', function (e) {
+    if (decorOn) { e.preventDefault(); return; }
+    if (skipTarget(e.target)) return;
+    e.preventDefault();
+    const appBtn = e.target.closest ? e.target.closest('[data-app]') : null;
+    const wallBtn = e.target.closest ? e.target.closest('[data-wall]') : null;
+    const cardBtn = e.target.closest ? e.target.closest('#w-weather,#w-cal') : null;
+    enterDecor();
+    if (appBtn) openIconMenu(appBtn.dataset.app);
+    else if (wallBtn) { if (H.widgets && H.widgets.openWallSheet) H.widgets.openWallSheet(wallBtn.dataset.wall); }
+    else if (cardBtn) openCardMenu(cardBtn.id === 'w-weather' ? 'weather' : 'cal');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!decorOn || e.key !== 'Escape') return;
+    if (mini) { closeMini(); return; }
+    if (sheet) { closeSheet(); return; }
+    exitDecor();
+  });
+
+  /* 组件面板里换完照片 / 从别处改了昵称：面板预览跟着更新 */
+  window.addEventListener('yanio:widgets', function () {
+    if (decorOn && tab === 'widgets') paintPane();
+  });
+  window.addEventListener('storage', function (e) {
+    if (e.key !== HOME_KEY) return;
+    D = load();
+    applyAll();
+    if (decorOn) paintAllPanes();
+  });
+
+  H.decor = {
+    open: function () { enterDecor(); openSheet('wall', ''); },
+    close: exitDecor,
+    reset: resetDecor,
+    apply: applyAll
+  };
+
+  /* ---------------- 启动 ---------------- */
+  window.addEventListener('pagehide', writeNow);
+  ensureFileInput();
+  applyAll();
+  /* 图片在 IndexedDB，boot 是异步的：读好后再补一次，避免刷新后壁纸空一帧 */
+  try {
+    const M = media();
+    if (M && M.ready && M.ready.then) {
+      M.ready.then(function () {
+        applyWall();
+        applyIcons();
+        applyCards();
+        if (decorOn) paintAllPanes();
+      });
+    }
+  } catch (e) {}
+})();

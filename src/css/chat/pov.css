@@ -1,0 +1,93 @@
+/* 聊天 · 梦角视角（手机里打开 ?pov=ta）
+   复用原生聊天页：左右换边、顶栏换成梦女、保留原生输入栏，
+   右上角「草稿」打开字卡库里抽出的未发送内容。 */
+body.pov-ta #moreBtn,
+body.pov-ta #chatMenu,
+body.pov-ta #typing,
+body.pov-ta #status{display:none !important}
+
+/* 顶栏：显示梦女的名字和状态 */
+body.pov-ta .peer .avatar.avatar-xu{background:radial-gradient(130% 130% at 70% 15%, #e3e1da, #8f908a 44%, #3c3d39 100%)}
+body.pov-ta .peer-name{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pov-ta .pov-status{
+  display:flex;align-items:center;gap:5px;
+  margin-top:2px;font-size:10px;letter-spacing:.05em;
+  color:rgba(255,255,255,.62);white-space:nowrap;
+}
+body.pov-ta .pov-status i.st-dot{
+  width:6px;height:6px;flex:none;border-radius:50%;
+  background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9);
+}
+
+/* 顶栏右侧：草稿入口 */
+.pov-drafts-btn{
+  width:auto !important;min-width:46px;
+  padding:0 12px !important;
+  gap:5px !important;
+  font-size:11px;letter-spacing:.06em;
+}
+.pov-drafts-btn em{
+  font-style:normal;font-size:9px;
+  min-width:15px;height:15px;padding:0 3px;border-radius:999px;
+  display:inline-grid;place-items:center;
+  background:rgba(38,36,31,.12);color:rgba(38,36,31,.6);
+  font-variant-numeric:tabular-nums;
+}
+
+/* 草稿抽屉：从底部掀起的一张纸 */
+.pov-sheet{position:absolute;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.pov-sheet[hidden]{display:none}
+.pov-sheet-backdrop{position:absolute;inset:0;background:rgba(6,9,13,.44);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.pov-sheet-card{
+  position:relative;width:100%;max-height:64%;
+  display:flex;flex-direction:column;
+  padding:14px 16px calc(20px + env(safe-area-inset-bottom));
+  border-radius:24px 24px 0 0;
+  background:linear-gradient(160deg,rgba(255,255,255,.985),rgba(246,243,236,.97));
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 -26px 60px -34px rgba(0,0,0,.7);
+  color:#26241f;
+  animation:povSheetUp .24s cubic-bezier(.22,.82,.3,1);
+}
+@keyframes povSheetUp{from{transform:translateY(28px);opacity:.6}to{transform:none;opacity:1}}
+.pov-sheet-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:2px 2px 10px;border-bottom:1px solid rgba(38,36,31,.08);
+}
+.pov-sheet-head b{font-family:var(--serif);font-size:15px;font-weight:500;letter-spacing:.14em}
+.pov-sheet-head em{font-style:normal;font-size:9.5px;color:rgba(38,36,31,.42);letter-spacing:.06em;margin-right:auto;padding-left:4px}
+.pov-sheet-x{
+  width:28px;height:28px;border-radius:50%;
+  display:grid;place-items:center;
+  color:rgba(38,36,31,.5);font-size:18px;line-height:1;
+}
+.pov-sheet-x:active{background:rgba(38,36,31,.07)}
+.pov-sheet-list{overflow-y:auto;padding-top:4px;scrollbar-width:none}
+.pov-sheet-list::-webkit-scrollbar{display:none}
+.pov-draft{padding:10px 2px;border-bottom:1px solid rgba(38,36,31,.07)}
+.pov-draft:last-child{border-bottom:0}
+.pov-draft-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;color:rgba(38,36,31,.42);letter-spacing:.05em}
+.pov-draft-meta span{color:rgba(38,36,31,.56)}
+.pov-draft p{margin-top:4px;font-size:13px;line-height:1.6;color:rgba(38,36,31,.86);word-break:break-word}
+.pov-drafts-empty{padding:18px 2px;font-size:11px;line-height:1.7;color:rgba(38,36,31,.45)}
+
+/* 顶栏下方：我的在线状态 + 心情（和聊天状态同一套点/字卡样式） */
+body.pov-ta .pov-status{cursor:pointer;max-width:100%;overflow:hidden;font-size:10px;letter-spacing:.04em}
+body.pov-ta .pov-status .st-chat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pov-ta .pov-status .st-mood{display:inline-flex;align-items:center;gap:3px;min-width:0}
+body.pov-ta .pov-status .st-emoji{font-size:10px;line-height:1}
+body.pov-ta .pov-status .st-mood-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* POV 状态用纸面深墨色（聊天页是浅色纸面） */
+body.pov-ta .pov-status{color:rgba(38,36,31,.56)}
+body.pov-ta .pov-status .st-chat{color:rgba(38,36,31,.56)}
+body.pov-ta .pov-status .st-mood-text{color:rgba(38,36,31,.56)}
+
+/* 顶栏头像固定用聊天页的矢量人形，不吃自定义图片 */
+body.pov-ta .topbar .peer .avatar{
+  background-image:none !important;
+  background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(243,243,241,.72)) !important;
+}
+body.pov-ta .topbar .peer .avatar svg,
+body.pov-ta .topbar .peer .avatar i{display:block !important}
+body.pov-ta .topbar .peer .avatar svg{color:rgba(38,36,31,.5)}

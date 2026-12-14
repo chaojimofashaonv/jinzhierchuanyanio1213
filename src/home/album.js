@@ -1,0 +1,338 @@
+/* yanio · 桌面：相册 */
+(function () {
+  const H = window.Home;
+  const $ = H.$;
+  const esc = H.esc, uid = H.uid, dayLabel = H.dayLabel;
+  const ALL = '__all__', NONE = '__none__';
+
+  function cats(){ return Array.isArray(H.S.photoCats) ? H.S.photoCats : []; }
+  function catOf(p){ return p && typeof p.cat === 'string' ? p.cat : ''; }
+  function save(){ H.save(); }
+
+  /* 手机分享过来的大图是 mref：桌面启动后又写进 IndexedDB 的，异步补一下 */
+  function photoImg(p, extra){
+    const src = H.photoSrc(p);
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    const ref = (!src && M && p && p.src && M.isRef(p.src)) ? p.src : '';
+    return '<img ' + (src ? 'src="' + esc(src) + '" ' : '') +
+      (ref ? 'data-mref="' + esc(ref) + '" ' : '') + 'alt="" ' + (extra || '') + '>';
+  }
+  function hydratePhotos(root){
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    if(!M || !M.getRaw) return;
+    root.querySelectorAll('img[data-mref]').forEach(function(im){
+      const ref = im.getAttribute('data-mref');
+      const direct = M.src(ref);
+      if(direct){ im.src = direct; im.removeAttribute('data-mref'); return; }
+      M.getRaw(M.nameFrom(ref)).then(function(v){
+        if(v && im.isConnected){ im.src = v; im.removeAttribute('data-mref'); }
+      }, function(){});
+    });
+  }
+
+  function urlName(raw){
+    if(/^data:image\//i.test(raw)) return '粘贴的图片';
+    try {
+      const u = new URL(raw, location.href);
+      const seg = decodeURIComponent((u.pathname.split('/').filter(Boolean).pop() || '').replace(/\.[a-z0-9]{1,6}$/i, ''));
+      return (seg || u.hostname || '网络图片').slice(0, 24);
+    } catch(e){ return '网络图片'; }
+  }
+  function parseLinks(raw){
+    const out = [];
+    String(raw || '').split(/[\s，、]+/).forEach(function(x){
+      const u = x.trim().replace(/^[<"'（(]+|[>"'）)]+$/g, '');
+      if(!u || !/^(https?:\/\/|data:image\/)/i.test(u)) return;
+      if(out.indexOf(u) < 0) out.push(u);
+    });
+    return out.slice(0, 200);
+  }
+
+  /* ---------------- 相册 ---------------- */
+  function buildAlbum(el){
+    let filter = ALL;
+    let mode = '';
+
+    function listFor(key){
+      const all = H.S.photos;
+      if(key === ALL) return all.slice();
+      if(key === NONE) return all.filter(function(p){ return !catOf(p); });
+      return all.filter(function(p){ return catOf(p) === key; });
+    }
+
+    function headHtml(){
+      const list = listFor(filter);
+      const chipList = ['<button class="album-chip' + (filter === ALL ? ' on' : '') + '" type="button" data-acat="' + ALL + '">全部</button>',
+        '<button class="album-chip' + (filter === NONE ? ' on' : '') + '" type="button" data-acat="' + NONE + '">未分类</button>']
+        .concat(cats().map(function(c){
+          return '<button class="album-chip' + (filter === c ? ' on' : '') + '" type="button" data-acat="' + esc(c) + '">' + esc(c) + '</button>';
+        })).join('');
+      return '<div class="rp-card album-sum">' +
+          '<div class="rp-top"><span class="rp-name">' + list.length + ' 张照片</span>' +
+            '<span class="rp-badge">' + cats().length + ' 个分类</span></div>' +
+          '<div class="rp-fields"><div class="album-acts">' +
+            '<button class="id-btn" type="button" id="a-cats">分类</button>' +
+            '<button class="id-btn" type="button" id="a-links">链接导入</button>' +
+            '<label class="id-btn">添加照片<input type="file" accept="image/*" id="a-file" hidden></label>' +
+          '</div></div>' +
+        '</div>' +
+        '<div class="album-cats">' + chipList + '</div>';
+    }
+
+    function extraHtml(){
+      if(mode === 'cats'){
+        const rows = cats().map(function(c){
+          const n = H.S.photos.filter(function(p){ return catOf(p) === c; }).length;
+          return '<div class="album-cat-row"><span>' + esc(c) + '</span><em>' + n + ' 张</em>' +
+            '<button class="st-del" type="button" data-delcat="' + esc(c) + '" aria-label="删除分类">×</button></div>';
+        }).join('');
+        return '<div class="rp-card album-box">' +
+          '<div class="rp-top"><span class="rp-name">管理分类</span><span class="rp-badge">照片会回到未分类</span></div>' +
+          '<div class="rp-fields"><div class="add-row"><input class="id-input" id="a-newcat" maxlength="12" placeholder="新分类名，例如：冬天">' +
+          '<button class="id-btn" type="button" id="a-addcat">新建</button></div></div>' +
+          '<div class="album-cat-list">' + (rows || '<div class="id-empty">还没有分类，先新建一个。</div>') + '</div>' +
+          '</div>';
+      }
+      if(mode === 'links'){
+        const opts = '<option value="">未分类</option>' + cats().map(function(c){
+          return '<option value="' + esc(c) + '"' + (filter === c ? ' selected' : '') + '>' + esc(c) + '</option>';
+        }).join('');
+        return '<div class="rp-card album-box">' +
+          '<div class="rp-top"><span class="rp-name">批量链接导入</span><span class="rp-badge">http(s) / data:image</span></div>' +
+          '<div class="rp-fields">' +
+            '<select class="id-input" id="a-linkcat">' + opts + '</select>' +
+            '<textarea class="id-input" id="a-urls" rows="4" spellcheck="false" placeholder="https://example.com/a.jpg&#10;https://example.com/b.png"></textarea>' +
+            '<div class="add-row"><span class="rp-hint add-note">每行一个图片链接。</span>' +
+            '<button class="id-btn" type="button" id="a-doimport">开始导入</button></div>' +
+          '</div>' +
+          '</div>';
+      }
+      return '';
+    }
+
+    function gridHtml(){
+      const list = listFor(filter);
+      if(!list.length){
+        return '<div class="album-empty">' + (filter === ALL
+          ? '还没有照片，点「添加照片」或「链接导入」放几张进来。'
+          : '这个分类还没有照片。') + '</div>';
+      }
+      return '<div class="album-grid">' + list.map(function(p){
+        return '<button class="photo" data-photo="' + esc(p.id) + '">' +
+          (p.kind === 'video'
+            ? '<video src="' + esc(H.photoSrc(p)) + '" muted playsinline preload="metadata"></video><em class="photo-play">▶</em>'
+            : photoImg(p, 'loading="lazy"')) +
+          (catOf(p) ? '<em class="photo-cat">' + esc(catOf(p)) + '</em>' : '') +
+          '<span>' + esc(p.cap || '') + '</span></button>';
+      }).join('') + '</div>';
+    }
+
+    function draw(){
+      el.innerHTML = '<div class="rp-sec rp-page pg-album">' +
+        H.hero('ALBUM', '照片都在这',
+          '拍下的、导入的照片都收在这里；点一张可以看大图、加滤镜或换分类。') +
+        headHtml() + extraHtml() + gridHtml() + '</div>';
+      bindHead();
+      bindExtra();
+      bindGrid();
+      hydratePhotos(el);
+    }
+
+    function bindHead(){
+      el.querySelectorAll('[data-acat]').forEach(function(b){
+        b.addEventListener('click', function(){ filter = b.dataset.acat; mode = ''; draw(); });
+      });
+      const c = $('#a-cats', el);
+      if(c) c.addEventListener('click', function(){ mode = mode === 'cats' ? '' : 'cats'; draw(); });
+      const l = $('#a-links', el);
+      if(l) l.addEventListener('click', function(){ mode = mode === 'links' ? '' : 'links'; draw(); });
+      const f = $('#a-file', el);
+      if(f) f.addEventListener('change', function(e){
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if(!file) return;
+        if(file.size > 3.5e6){ H.toast('照片太大了'); return; }
+        const r = new FileReader();
+        r.onload = async function(){
+          const cat = filter === ALL || filter === NONE ? '' : filter;
+          const id = uid('p');
+          let src = String(r.result || '');
+          try {
+            const M = window.Y && window.Y.store && window.Y.store.media;
+            if(M) src = await M.put('photo-' + id, src);
+          } catch(err){}
+          H.S.photos.unshift({ id: id, src: src, cap: '新照片', cat: cat, at: Date.now() });
+          save();
+          draw();
+          H.toast('已添加照片');
+        };
+        r.readAsDataURL(file);
+      });
+    }
+
+    function bindExtra(){
+      const add = $('#a-addcat', el);
+      if(add) add.addEventListener('click', function(){
+        const input = $('#a-newcat', el);
+        const name = input ? input.value.trim().slice(0, 12) : '';
+        if(!name){ H.toast('先写一个分类名'); if(input) input.focus(); return; }
+        if(cats().indexOf(name) >= 0){ H.toast('已经有这个分类了'); return; }
+        H.S.photoCats.push(name);
+        save();
+        filter = name;
+        mode = '';
+        draw();
+        H.toast('已新建分类');
+      });
+      const newcat = $('#a-newcat', el);
+      if(newcat) newcat.addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){ e.preventDefault(); const b = $('#a-addcat', el); if(b) b.click(); }
+      });
+
+      el.querySelectorAll('[data-delcat]').forEach(function(b){
+        b.addEventListener('click', function(){
+          const name = b.dataset.delcat;
+          if(!confirm('删除分类「' + name + '」？照片会回到未分类。')) return;
+          H.S.photoCats = cats().filter(function(c){ return c !== name; });
+          H.S.photos.forEach(function(p){ if(catOf(p) === name) delete p.cat; });
+          save();
+          if(filter === name) filter = ALL;
+          draw();
+          H.toast('已删除分类');
+        });
+      });
+
+      const go = $('#a-doimport', el);
+      if(go) go.addEventListener('click', function(){
+        const ta = $('#a-urls', el);
+        const sel = $('#a-linkcat', el);
+        const urls = parseLinks(ta ? ta.value : '');
+        if(!urls.length){ H.toast('没有识别到图片链接'); return; }
+        const cat = sel ? sel.value : '';
+        const seen = {};
+        H.S.photos.forEach(function(p){ if(p && p.src) seen[p.src] = 1; });
+        let added = 0;
+        urls.forEach(function(u, i){
+          if(seen[u]) return;
+          seen[u] = 1;
+          H.S.photos.unshift({ id: uid('p'), src: u, cap: urlName(u), cat: cat, at: Date.now() - i });
+          added++;
+        });
+        save();
+        mode = '';
+        draw();
+        H.toast(added ? '已导入 ' + added + ' 张照片' : '这些链接已经在相册里了');
+      });
+    }
+
+    function bindGrid(){
+      el.querySelectorAll('[data-photo]').forEach(function(b){
+        b.addEventListener('click', function(){ openPhoto(b.dataset.photo); });
+      });
+    }
+
+    const V_FILTERS = {
+      mono: 'grayscale(1) contrast(1.04)',
+      warm: 'sepia(.42) saturate(1.28) brightness(1.03)',
+      cool: 'saturate(1.06) hue-rotate(-10deg) brightness(1.02)',
+      fade: 'contrast(.9) brightness(1.06) saturate(.78)'
+    };
+    /* 滤镜 / 居中裁切：另存成一张新照片，原图不动 */
+    function derivePhoto(p, filterKey, ratioKey){
+      const src = H.photoSrc(p);
+      if(!src) return;
+      const img = new Image();
+      img.onerror = function(){ H.toast('这张图处理不了'); };
+      img.onload = async function(){
+        let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+        if(ratioKey){
+          const parts = ratioKey.split(':');
+          const target = Number(parts[0]) / Number(parts[1]);
+          if(sw / sh > target){ const nw = sh * target; sx = (sw - nw) / 2; sw = nw; }
+          else { const nh = sw / target; sy = (sh - nh) / 2; sh = nh; }
+        }
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(sw));
+        c.height = Math.max(1, Math.round(sh));
+        const x = c.getContext('2d');
+        try { if(V_FILTERS[filterKey]) x.filter = V_FILTERS[filterKey]; } catch(e){}
+        x.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        let out = '';
+        try { out = c.toDataURL('image/jpeg', .88); } catch(e){}
+        if(!out){ H.toast('处理失败'); return; }
+        const id = uid('p');
+        let ref = out;
+        try {
+          const M = window.Y && window.Y.store && window.Y.store.media;
+          if(M) ref = await M.put('photo-' + id, out);
+        } catch(e){}
+        const tag = filterKey ? ' · 滤镜' : ' · 裁切 ' + ratioKey;
+        H.S.photos.unshift({ id: id, src: ref, cap: (p.cap || '照片') + tag, cat: catOf(p), at: Date.now() });
+        save();
+        openPhoto(id);
+        H.toast('已另存一张');
+      };
+      img.src = src;
+    }
+    function openPhoto(id){
+      const p = H.S.photos.find(function(x){ return x.id === id; });
+      if(!p) return;
+      const isVideo = p.kind === 'video';
+      const opts = '<option value="">未分类</option>' + cats().map(function(c){
+        return '<option value="' + esc(c) + '"' + (catOf(p) === c ? ' selected' : '') + '>' + esc(c) + '</option>';
+      }).join('');
+      el.innerHTML = '<div class="rp-sec rp-page pg-album">' +
+        '<button class="text-back" id="v-back"><svg viewBox="0 0 24 24"><use href="#i-chev"/></svg>相册</button>' +
+        '<div class="viewer">' +
+          (isVideo
+            ? '<video class="viewer-video" src="' + esc(H.photoSrc(p)) + '" controls autoplay playsinline></video>'
+            : photoImg(p)) +
+          '<p>' + esc(p.cap || '') + '</p><time>' + esc(dayLabel(p.at)) + '</time>' +
+          (isVideo ? '' :
+            '<div class="viewer-edit" id="v-edit">' +
+              '<span>滤镜</span>' +
+              '<button class="id-btn" type="button" data-vf="mono">黑白</button>' +
+              '<button class="id-btn" type="button" data-vf="warm">暖色</button>' +
+              '<button class="id-btn" type="button" data-vf="cool">冷色</button>' +
+              '<button class="id-btn" type="button" data-vf="fade">褪色</button>' +
+              '<span>裁切</span>' +
+              '<button class="id-btn" type="button" data-vc="1:1">方形</button>' +
+              '<button class="id-btn" type="button" data-vc="3:4">竖版</button>' +
+              '<button class="id-btn" type="button" data-vc="16:9">横版</button>' +
+            '</div>') +
+          '<div class="viewer-tools"><select class="id-input" id="v-cat">' + opts + '</select>' +
+          '<button class="id-btn danger" id="v-del" type="button">删除照片</button></div></div>' +
+        '</div>';
+      $('#v-back', el).addEventListener('click', draw);
+      hydratePhotos(el);
+      const edit = $('#v-edit', el);
+      if(edit) edit.addEventListener('click', function(e){
+        const b = e.target.closest('[data-vf],[data-vc]');
+        if(!b) return;
+        derivePhoto(p, b.dataset.vf || '', b.dataset.vc || '');
+      });
+      const sel = $('#v-cat', el);
+      if(sel) sel.addEventListener('change', function(){
+        if(sel.value) p.cat = sel.value; else delete p.cat;
+        save();
+        H.toast(sel.value ? '已移到「' + sel.value + '」' : '已移到未分类');
+      });
+      const del = $('#v-del', el);
+      if(del) del.addEventListener('click', function(){
+        if(!confirm('删除这张照片？')) return;
+        H.S.photos = H.S.photos.filter(function(x){ return x.id !== p.id; });
+        save();
+        /* 相机大图存在 IndexedDB，删照片时一起清掉 */
+        try {
+          const M = window.Y && window.Y.store && window.Y.store.media;
+          if(M && M.isRef(p.src) && M.remove) M.remove(M.nameFrom(p.src));
+        } catch(e){}
+        draw();
+        H.toast('已删除照片');
+      });
+    }
+
+    draw();
+  }
+  H.register('album', { title: '相册', build: buildAlbum });
+})();
