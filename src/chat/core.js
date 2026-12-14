@@ -94,13 +94,21 @@
 
   function setStatus(text, isTyping){
     if(isTyping){
-      status.classList.add('typing');
-      status.innerHTML = '<i class="st-dot"></i><span></span>';
-      statusText = status.querySelector('span');
-      statusText.textContent = text;
+      status.classList.add('st-typing');
+      /* 顶栏固定的是位置，不是内容：这里只替换「在线状态」那一段文字，
+         圆点和心情（.st-mood）留在原地，不整行重写 innerHTML */
+      const chatEl = status.querySelector('.st-chat');
+      if(chatEl){
+        chatEl.textContent = text;
+        statusText = chatEl;
+      }else{
+        status.innerHTML = '<i class="st-dot"></i><span class="st-chat"></span>';
+        statusText = status.querySelector('.st-chat');
+        statusText.textContent = text;
+      }
       return;
     }
-    status.classList.remove('typing');
+    status.classList.remove('st-typing');
     if(window.YanioStatus && window.YanioStatus.render){
       window.YanioStatus.render();
     }else{
@@ -165,14 +173,8 @@
     const meta = article.querySelector('.meta');
     const time = article.querySelector('.meta .mtime') || (meta && meta.firstElementChild);
     if(!time) return;
-    const sep = time.nextElementSibling;
     const heart = hrNode(drawHr());
-    if(sep && sep.classList.contains('sep')){
-      sep.after(heart, sep.cloneNode(true));
-    }else{
-      const s1 = document.createElement('span'); s1.className = 'sep'; s1.textContent = '·';
-      time.after(s1, heart, s1.cloneNode(true));
-    }
+    time.after(heart);
     // 出现后进入暂隐，隐藏时长本身也随机
     hrNextAt = at + HR_HIDE_MIN + Math.pow(Math.random(), 1.5) * (HR_HIDE_MAX - HR_HIDE_MIN);
   }
@@ -1054,7 +1056,9 @@
     /* 先去「正在输入…」，第一条也带输入动画（已读不回不显示输入） */
     if(!silent) showTyping();
     await wait(Math.max(220, waitMs));
-    if(isName && !replyCfg().name.on){ hideTyping(); return; }
+    /* 昵称回复在等待中被关掉：收掉气泡，同时把顶栏的 typing 态一起撤销，
+       否则 .typing 会一直挂在 #status 上，状态模块的 render() 永远早退 */
+    if(isName && !replyCfg().name.on){ hideTyping(); setStatus('', false); return; }
 
     if(silent){
       /* 已读不回：不出现「正在输入…」，回执转未读后直接落一行静默提示 */

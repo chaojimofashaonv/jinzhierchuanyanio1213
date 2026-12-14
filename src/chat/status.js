@@ -426,7 +426,7 @@
   /* ---------- 顶栏渲染 ---------- */
   function render(){
     if(!status) return;
-    if(status.classList.contains('typing')) return;
+    if(status.classList.contains('st-typing')) return;
     var info = ensure();
     status.innerHTML = '';
     status.appendChild(dotFor(info.chat.tone));
@@ -684,7 +684,7 @@
 
   /* 到期自动换一次；未到期不动（预览里不换，避免看到状态自己跳） */
   if(!PREVIEW) setInterval(function(){
-    if(status && status.classList.contains('typing')) return;
+    if(status && status.classList.contains('st-typing')) return;
     var all = readJSON(STATE_KEY, {});
     var cur = all && all[CONTACT_ID];
     var now = Date.now();
@@ -726,7 +726,7 @@
 
   /* 兼容旧的在线文案：输入状态结束后回到双状态 */
   window.addEventListener('load', function(){
-    if(!status.classList.contains('typing')) render();
+    if(!status.classList.contains('st-typing')) render();
     renderStatusNote();
   });
 })();

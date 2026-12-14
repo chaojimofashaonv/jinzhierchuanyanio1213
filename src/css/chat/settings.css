@@ -19,7 +19,7 @@ body{color:#26241f}
 .peer-name{color:#26241f;text-shadow:none}
 .peer-status{color:rgba(38,36,31,.56)}
 .peer-status:focus-visible{outline-color:rgba(38,36,31,.4)}
-.peer-status.typing{color:#c05a79}
+.peer-status.st-typing .st-chat{color:#c05a79}
 .peer-status .st-emoji{filter:none}
 .meta{color:rgba(60,56,50,.56);text-shadow:none}
 .chat-empty{color:rgba(38,36,31,.56);text-shadow:none}

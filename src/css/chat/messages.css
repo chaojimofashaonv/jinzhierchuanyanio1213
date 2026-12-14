@@ -309,18 +309,19 @@
 @media (prefers-reduced-motion:reduce){.hr svg{animation:none}}
 
 /* 输入中 */
-.typing{display:none;margin-top:-3px}
-.typing.show{display:flex}
-.typing .bubble{
+/* 只作用于聊天列表里的输入气泡：顶栏状态行也有 typing 语义，别被这条 display:none 打中 */
+.chat .typing{display:none;margin-top:-3px}
+.chat .typing.show{display:flex}
+.chat .typing .bubble{
   padding:13px 16px;border-radius:26px;
   display:flex;align-items:center;gap:5px;
 }
-.typing .bubble span{
+.chat .typing .bubble span{
   width:5px;height:5px;border-radius:50%;background:rgba(38,36,31,.42);
   animation:blink 1.25s ease-in-out infinite;
 }
-.typing .bubble span:nth-child(2){animation-delay:.16s}
-.typing .bubble span:nth-child(3){animation-delay:.32s}
+.chat .typing .bubble span:nth-child(2){animation-delay:.16s}
+.chat .typing .bubble span:nth-child(3){animation-delay:.32s}
 @keyframes blink{0%,60%,100%{opacity:.28;transform:translateY(0)}30%{opacity:.9;transform:translateY(-1.5px)}}
 
 /* ---------------- 回到最新 ---------------- */
