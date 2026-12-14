@@ -43,8 +43,64 @@
 <link rel="stylesheet" href="src/css/home/views.css?v=20261216o">
 <link rel="stylesheet" href="src/css/home/mobile.css?v=20261216o">
 <link rel="stylesheet" href="src/css/home/night.css?v=20261216r">
+<style>
+/* 开屏加载层：内联样式不依赖任何外部资源，HTML 一到就先画；
+   收起逻辑在 body 开头的内联脚本里，资源就绪 + 最短停留后淡出 */
+.boot-layer{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  background:#f0f0f0;user-select:none;-webkit-user-select:none;touch-action:none;
+  transition:opacity .48s ease,visibility .48s ease}
+.boot-layer.night{background:#141518}
+.boot-layer.done{opacity:0;visibility:hidden;pointer-events:none}
+.boot-card{display:flex;flex-direction:column;align-items:center;gap:14px;
+  animation:boot-in .55s ease both}
+@keyframes boot-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.boot-k{font:600 21px/1 Georgia,'Times New Roman',serif;letter-spacing:.42em;text-indent:.42em;
+  color:#2b2925}
+.boot-layer.night .boot-k{color:#e8e6e0}
+.boot-bar{width:148px;height:2px;border-radius:2px;background:rgba(0,0,0,.09);overflow:hidden;position:relative}
+.boot-layer.night .boot-bar{background:rgba(255,255,255,.12)}
+.boot-bar i{position:absolute;top:0;left:0;height:100%;width:44%;border-radius:2px;background:#2b2925;
+  animation:boot-run 1.15s cubic-bezier(.45,0,.55,1) infinite}
+.boot-layer.night .boot-bar i{background:#e8e6e0}
+@keyframes boot-run{from{left:-44%}to{left:100%}}
+.boot-tip{font:400 10.5px/1 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+  letter-spacing:.3em;text-indent:.3em;color:#9a968e}
+.boot-layer.night .boot-tip{color:#6f6d68}
+</style>
 </head>
 <body>
+
+<!-- 开屏加载层：最顶层铺一张纸，等资源与脚本就绪后淡出进站 -->
+<div class="boot-layer" id="boot-layer" aria-hidden="true">
+  <div class="boot-card">
+    <span class="boot-k">YANIO</span>
+    <div class="boot-bar"><i></i></div>
+    <span class="boot-tip">初雪内测</span>
+  </div>
+</div>
+<script>
+/* 开屏层：秒读夜间偏好；load + 最短停留 700ms 后淡出；8 秒兜底防个别资源挂起把人挡在门外 */
+(function(){
+  var el = document.getElementById('boot-layer');
+  try {
+    var s = JSON.parse(localStorage.getItem('yanio.system.v1') || '{}');
+    if (s && s.night && s.night.on) el.classList.add('night');
+  } catch (e) {}
+  var t0 = Date.now();
+  var gone = false;
+  function hide(){
+    if (gone) return;
+    gone = true;
+    setTimeout(function(){
+      el.classList.add('done');
+      setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 560);
+    }, Math.max(0, 700 - (Date.now() - t0)));
+  }
+  if (document.readyState === 'complete') hide();
+  else window.addEventListener('load', hide, { once: true });
+  setTimeout(hide, 9000);
+})();
+</script>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
