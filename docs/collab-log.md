@@ -1,5 +1,6 @@
 # yanio 协作日志
 
+- 2026-12-14 每日留言排版再改：四枚药丸合并为一张小纸条卡（fit-content 居中、一条一行 line-height 2.05、条内不折行），:empty 隐藏；夜间深底浅字（补 .post-note 字色覆盖）。改 css/home/widgets、css/home/night；check-site 全绿，CDP 截图浅/夜双验。
 - 2026-12-14 新增开屏加载层：内联样式+脚本（不新增文件不动加载序），衬线 YANIO 字标+细进度条，load+700ms 淡出、8s 兜底、开屏秒读夜间偏好防闪白；CDP 实测 450ms 在/2.6s 收。check-site 全绿。
 - 2026-12-14 内测公告改为每次开屏必弹（原按版号弹一次且 notice.js 版号 0.1.0 与 version.json 0.1.1 不同步致永不弹）；APP 常量同步 0.1.1；README 补「内测门与公告」章节；notice.js ?v=p。check-site 全绿。
 - 2026-12-14 彻底删除 assets/chat-snow(.night).webp 与相机场景「夜里·霜/窗外·雪」（用户确认不再要）；保留 core.js 老照片清理迁移兜底；camera.js 版本 20261219b / 20261217c。check-site 全绿。

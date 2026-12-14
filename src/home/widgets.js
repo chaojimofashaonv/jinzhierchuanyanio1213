@@ -114,8 +114,8 @@
     '看到这条的时候，记得抬头看看天。',
     '没什么事，就是想和你说一声晚安。'
   ];
-  /* 每条留言的截断长度：字卡药丸不宜太长，超长省略号收尾 */
-  const NOTE_MAX = 16;
+  /* 每条留言的截断长度：拼成一段散文后别太长 */
+  const NOTE_MAX = 24;
 
   function bookId() {
     const d = readJSON(CHAT_KEY);
@@ -203,9 +203,13 @@
     if (handle && !handle.classList.contains('editing')) handle.textContent = '@' + momentsName();
     const quote = document.getElementById('post-quote');
     if (quote) {
-      quote.innerHTML = dailyNotes().map(function (s) {
-        return '<span class="post-note">' + esc(s) + '</span>';
+      /* 拼成一段散文：卡与卡之间按句读衔接，缺句号的补上；末尾落「××的今日留言」 */
+      const body = dailyNotes().map(function (s) {
+        return /[。！？…~～”」』.]$/.test(s) ? s : s + '。';
       }).join('');
+      const name = chatInfo().peerName === '联系人' ? 'TA' : chatInfo().peerName;
+      quote.innerHTML = '<span class="post-note">' + esc('“' + body + '”') + '</span>' +
+        '<em class="post-from">—— ' + esc(name) + '的今日留言</em>';
     }
   }
 
