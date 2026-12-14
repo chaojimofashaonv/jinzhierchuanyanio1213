@@ -503,9 +503,11 @@
     }
 
     /* ---------------- 聊天字卡 ---------------- */
-    /* 聊天页签 = 聊天回复分类（reply.*，含全部系统预设兜底卡）+ 聊天字卡容器（import.*） */
+    /* 系统预设页签 = 聊天回复分类（reply.*，含全部系统预设兜底卡）+ 聊天字卡容器（import.*）；
+       自行添加页签只展示七个自行添加分类，不再把 reply.* 的空分类混进来 */
     function cardCats(){
       if(!MAT) return [];
+      if(src === 'added') return MAT.categories('cards');
       const out = [];
       const seen = {};
       const add = function(list){

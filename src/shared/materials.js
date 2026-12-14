@@ -343,7 +343,7 @@
       'reply.通用', 'reply.导入'
     ],
     status: ['status.聊天状态', 'status.心情'],
-    cards: ['import.主字卡', 'import.颜文字', 'import.emoji', 'import.表情包', 'import.拍一拍', 'import.图片', 'import.语音'],
+    cards: ['import.主字卡', 'import.颜文字', 'import.emoji', 'import.表情包', 'import.图片', 'import.拍一拍', 'import.语音'],
     phone: M.PATHS.filter((p) => p.path.indexOf('reply.') !== 0 && p.path.indexOf('status.') !== 0 && p.path.indexOf('import.') !== 0).map((p) => p.path)
   };
 
