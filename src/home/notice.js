@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.0', build: '20261214b1', date: '2026-12-14', name: '初雪内测' };
+  const APP = { version: '0.1.1', build: '20261216c2', date: '2026-12-16', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -341,7 +341,7 @@
     setTimeout(function () {
       busy = false;
       if (go) go.disabled = false;
-      if (beta.seenVersion !== APP.version) openNotice();
+      openNotice();
     }, 380);
   }
 
@@ -370,12 +370,8 @@
   paintPill();
 
   if (beta.unlocked) {
-    /* 开屏若还没看过当前版号，就直接把公告铺在桌面上 */
-    if (beta.seenVersion !== APP.version) {
-      setTimeout(openNotice, 420);
-    } else {
-      setTimeout(function () { check(false); }, 1500);
-    }
+    /* 每次打开页面都把公告铺在桌面上（对齐序字卡）；openNotice 内部会顺带检查更新 */
+    setTimeout(openNotice, 420);
   }
 
   window.YanioBeta = {

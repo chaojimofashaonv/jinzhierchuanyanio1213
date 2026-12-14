@@ -24,6 +24,13 @@ python -m http.server 4173
 python tools/check-site.py
 ```
 
+## 内测门与公告
+
+- 首次打开页面要输**内测口令**（前端软门槛，口令在 `src/home/notice.js` 的 `CODENAME` 常量；口令由作者私发，禁止二传）。解锁状态记在 `yanio.beta.v1`。
+- 解锁后**每次打开页面都会弹出一张纸白内测公告**（对齐序字卡）；关掉后顶栏留「内测公告」胶囊，可随时再打开。
+- 公告自带版号检查：公告卡内「检查更新」读取根目录 `version.json`，发现新版本胶囊变「新版」并提示，点「立即更新」带构建号刷新页面拉取。
+- 发版要同步改两处：`src/home/notice.js` 顶部 `APP` 常量（version/build/date）与根目录 `version.json`（version/build/date/notes），两边不同步会导致公告更新判定错乱。
+
 ## 部署
 
 纯静态，无构建：仓库根目录直接发布到 GitHub Pages（Settings → Pages → Deploy from a branch → `main` / `root`）。
@@ -60,6 +67,7 @@ FILEMAP.md              功能 → 源文件 → 归属
 - `yanio.glass.home.v1`
 - `yanio.phone.v1.<charId>`、`yanio.materials.v1.<charId>`、`yanio.prefs.v1`
 - `yanio.reply.v1`（桌面「设置 → 回复设置」，聊天页读取）
+- `yanio.beta.v1`（内测解锁状态与公告已读版号）
 - IndexedDB `yanio-media`
 
 ## 注意
