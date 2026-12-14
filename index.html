@@ -18,31 +18,31 @@
 <link rel="apple-touch-icon" href="assets/icons/png/yanio-square-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 
-<link rel="stylesheet" href="src/css/home/tokens.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/shell.css?v=20261214kb">
-<link rel="stylesheet" href="src/css/home/dock.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/panel.css?v=20261216p">
-<link rel="stylesheet" href="src/css/home/moments.css?v=20261218c">
-<link rel="stylesheet" href="src/css/home/cards.css?v=20261216q">
-<link rel="stylesheet" href="src/css/home/album.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/favorites.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/data.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/settings.css?v=20261217a">
-<link rel="stylesheet" href="src/css/home/calls.css?v=20261218c">
-<link rel="stylesheet" href="src/css/home/sms.css?v=20261217g">
-<link rel="stylesheet" href="src/css/home/browser.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/camera.css?v=20261216p">
-<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261216u">
-<link rel="stylesheet" href="src/css/home/toast.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/widgets.css?v=20261216q">
-<link rel="stylesheet" href="src/css/home/decor.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/control.css?v=20261219a">
-<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/notice.css?v=20261214kc">
-<link rel="stylesheet" href="src/css/home/views.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/mobile.css?v=20261216o">
-<link rel="stylesheet" href="src/css/home/night.css?v=20261214kb">
+<link rel="stylesheet" href="src/css/home/tokens.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/dock.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/panel.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/moments.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/cards.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/album.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/favorites.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/data.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/settings.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/calls.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/sms.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/browser.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/camera.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/toast.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/widgets.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/decor.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/control.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/views.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/mobile.css?v=20261214kg">
+<link rel="stylesheet" href="src/css/home/night.css?v=20261214kg">
 <style>
 /* 开屏加载层：内联样式不依赖任何外部资源，HTML 一到就先画；
    收起逻辑在 body 开头的内联脚本里，资源就绪 + 最短停留后淡出 */
@@ -67,8 +67,11 @@
 .boot-tip{margin-top:4px;font:400 10.5px/1 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
   letter-spacing:.3em;text-indent:.3em;color:#9a968e;pointer-events:none;transition:color .3s ease}
 .boot-layer.night .boot-tip{color:#6f6d68}
-/* 卡死提示与整体同色系：墨色 + 下划线示意可点 */
-.boot-layer.slow .boot-tip{color:#2b2925;pointer-events:auto;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+/* 卡死 / 初始化失败的提示与整体同色系：墨色 + 下划线示意可点；
+   长句必须能折行（窄屏下 .3em 字距会把一句话顶出屏幕，两侧都看不见） */
+.boot-layer.slow .boot-tip{color:#2b2925;pointer-events:auto;cursor:pointer;text-decoration:underline;
+  text-underline-offset:3px;text-decoration-thickness:1px;
+  max-width:min(78vw,300px);white-space:normal;line-height:1.75;letter-spacing:.02em;text-indent:0;text-align:center}
 .boot-layer.night.slow .boot-tip{color:#e8e6e0}
 </style>
 </head>
@@ -88,7 +91,10 @@
    顶层 load 只代表资源到位，不等于能用——必须等应用侧确认「数据就绪」（两个内部视图预热完）才放人，
    否则用户一进站点聊天 / 查手机就卡在 iframe 加载上；
    25 秒内只说「正在载入」，超过才说「网络有点慢」；连续 20 秒一件都没下完（真卡死）才给「重新加载」；
-   数据就绪 + 最短停留 700ms 淡出；60 秒兜底放人，绝不把用户永久挡在门外 */
+   数据就绪 + 最短停留 700ms 淡出；60 秒兜底放人，绝不把用户永久挡在门外。
+   例外（2026-12-14）：桌面核心层（src/home/core.js）没起来时**不许放人**——那会放出一张
+   「时钟 --:--、留言空、小组件空、版号退回 HTML 默认值」的半死桌面，用户只会以为数据丢了；
+   这种时候停在开屏层给一句可点的重试，强刷时带 ?fresh= 绕开坏缓存。 */
 (function(){
   var el = document.getElementById('boot-layer');
   var tip = document.getElementById('boot-tip');
@@ -98,14 +104,27 @@
     var s = JSON.parse(localStorage.getItem('yanio.system.v1') || '{}');
     if (s && s.night && s.night.on) el.classList.add('night');
   } catch (e) {}
+  /* 资源失败登记：script/link 的 error 不冒泡，但在 window 的捕获阶段能拿到。
+     以前「失败」也被算成「已下载完」，于是断了文件也照样放人 → 半死桌面。 */
+  window.__yanioAssetFails = window.__yanioAssetFails || [];
+  window.addEventListener('error', function(e){
+    var t = e.target;
+    if (t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')){
+      window.__yanioAssetFails.push(t.src || t.href || '');
+    }
+  }, true);
   var t0 = Date.now();
-  var gone = false, released = false;
+  var gone = false, released = false, blocked = false;
   var SLOW_MS = 25000, STALL_MS = 20000, CEIL_MS = 60000;
   var phase = 'res', dataDone = 0, dataTotal = 2;   // res=顶层资源 / data=内部视图数据
   var ceilTimer = null;
   function armCeil(){ if (ceilTimer) clearTimeout(ceilTimer); ceilTimer = setTimeout(hide, CEIL_MS); }
+  /* 桌面层是否真的可用：Home 是 core.js 最后一行挂上去的，它不在＝核心脚本没到或中途抛错 */
+  function appOK(){ return !!(window.Home && typeof window.Home.$ === 'function'); }
+  function freshUrl(){ return location.pathname + '?fresh=' + Date.now() + (location.hash || ''); }
   function hide(){
-    if (gone) return;
+    if (gone || blocked) return;
+    if (!appOK()){ fail('关键脚本没加载完，桌面没能初始化 · 点这里重新加载'); return; }
     gone = true; released = true;
     if (ceilTimer){ clearTimeout(ceilTimer); ceilTimer = null; }
     setTimeout(function(){
@@ -116,13 +135,24 @@
       }, 560);
     }, Math.max(0, 700 - (Date.now() - t0)));
   }
+  /* 不放人：把开屏层挡回来，给一条能点的重试（点了强刷，绕开可能已坏的缓存副本） */
+  function fail(text){
+    blocked = true; gone = false; released = true;
+    if (ceilTimer){ clearTimeout(ceilTimer); ceilTimer = null; }
+    if (!el.parentNode) document.body.insertBefore(el, document.body.firstChild);
+    el.classList.remove('done');
+    el.classList.add('slow');
+    tip.textContent = text;
+    tip.onclick = function(){ location.replace(freshUrl()); };
+    if (fill) fill.style.width = '100%';
+  }
   /* 应用侧门禁：
      ready() 两个内部视图（聊天 / 手机）都加载完才调用，放人进桌面；
      data()  同步数据阶段进度，让「资源下完了还在等视图」对用户可见；
      hold()  首次输口令后重新挡屏，等视图预热好再放人（否则点功能卡）。 */
   function hold(){
     if (!el.parentNode) document.body.insertBefore(el, document.body.firstChild);
-    gone = false; released = true;
+    gone = false; released = true; blocked = false;
     el.classList.remove('done', 'slow');
     phase = 'data'; dataDone = 0; dataTotal = 2;
     lastDone = -1; lastMove = Date.now(); offered = false;
@@ -133,8 +163,9 @@
   window.YanioBoot = {
     ready: hide,
     hold: hold,
+    fail: fail,
     data: function(done, total){
-      if (gone) return;
+      if (gone || blocked) return;
       phase = 'data'; dataDone = done || 0; dataTotal = total || 2;
       paint();
     }
@@ -149,7 +180,8 @@
     tip.addEventListener('click', function(){ location.reload(); }, { once: true });
   }
   function paint(){
-    if (gone) return;
+    if (gone || blocked) return;
+    var fails = (window.__yanioAssetFails || []).length;
     var done, total, unit;
     if (phase === 'data'){
       /* 数据阶段：等两个内部视图（聊天 / 手机）加载完，才算真正可用 */
@@ -181,7 +213,8 @@
     fill.style.width = pct + '%';
     var ms = Date.now() - t0;
     if (done >= total){
-      tip.textContent = (phase === 'data' ? '数据就绪' : '载入完成') + ' · 共 ' + total + ' ' + unit;
+      tip.textContent = (phase === 'data' ? '数据就绪' : '载入完成') + ' · 共 ' + total + ' ' + unit +
+        (fails ? '（' + fails + ' 个文件没下载成功）' : '');
     }
     else if (ms > SLOW_MS) tip.textContent = '还在载入 ' + pct + '%（网络有点慢，' + done + '/' + total + ' ' + unit + '）';
     else tip.textContent = '正在载入 ' + pct + '%（' + done + '/' + total + ' ' + unit + '）';
@@ -226,7 +259,10 @@
         <button class="home-notice" id="home-notice" type="button" aria-label="查看内测公告">
           <i class="hn-dot" aria-hidden="true"></i>
           <span class="hn-label" id="hn-label">内测公告</span>
-          <em class="hn-ver" id="hn-ver">v0.1.0</em>
+          <!-- 版号故意留空：唯一来源是 home/notice.js 的 APP.version（并与 version.json 同版）。
+               写死在这里会变成第二个真相——核心脚本没起来时它停在旧值，用户看到的就是
+               「刷新之后版本回退了」，其实只是没人来改这行字。 -->
+          <em class="hn-ver" id="hn-ver"></em>
         </button>
       </span>
       <span class="home-status">
@@ -350,38 +386,74 @@
 
 <!-- 字卡数据层：与聊天 / 查手机共用同一份素材与关闭状态 -->
 
-<script src="src/shared/config.js?v=20261216o"></script>
-<script src="src/shared/util.js?v=20261216r"></script>
-<script src="src/shared/linkcard.js?v=20261216o"></script>
-<script src="src/shared/store.js?v=20261219b"></script>
-<script src="src/shared/materials.js?v=20261216t"></script>
-<script src="src/shared/reply.js?v=20261219a"></script>
-<script src="src/shared/moments-config.js?v=20261216o"></script>
-<script src="src/shared/status-config.js?v=20261216o"></script>
-<script src="src/home/core.js?v=20261216p"></script>
-<script src="src/home/contacts.js?v=20261219a"></script>
-<script src="src/home/social.js?v=20261218a"></script>
-<script src="src/home/relay.js?v=20261217b"></script>
-<script src="src/home/clock.js?v=20261216o"></script>
-<script src="src/home/widgets.js?v=20261216o"></script>
-<script src="src/home/decor.js?v=20261214kd"></script>
-<script src="src/home/control.js?v=20261219d"></script>
-<script src="src/home/lockscreen.js?v=20261214kb"></script>
-<script src="src/home/moments.js?v=20261214w"></script>
-<script src="src/home/cards.js?v=20261214kb"></script>
-<script src="src/home/favorites.js?v=20261217a"></script>
-<script src="src/home/album.js?v=20261214kb"></script>
-<script src="src/home/data.js?v=20261216o"></script>
-<script src="src/home/storage.js?v=20261216o"></script>
-<script src="src/home/settings.js?v=20261214kb"></script>
-<script src="src/home/calls.js?v=20261214kb"></script>
-<script src="src/home/sms.js?v=20261214kb"></script>
-<script src="src/home/browser.js?v=20261214kb"></script>
-<script src="src/home/camera.js?v=20261214kb"></script>
-<script src="src/home/toast.js?v=20261214kb"></script>
-<script src="src/home/notice.js?v=20261214kc"></script>
-<script src="src/home/back.js?v=20261216o"></script>
-<script src="src/shared/mobile.js?v=20261216o"></script>
+<script src="src/shared/config.js?v=20261214kg"></script>
+<script src="src/shared/util.js?v=20261214kg"></script>
+<script src="src/shared/linkcard.js?v=20261214kg"></script>
+<script src="src/shared/store.js?v=20261214kg"></script>
+<script src="src/shared/materials.js?v=20261214kg"></script>
+<script src="src/shared/reply.js?v=20261214kg"></script>
+<script src="src/shared/moments-config.js?v=20261214kg"></script>
+<script src="src/shared/status-config.js?v=20261214kg"></script>
+<script src="src/home/core.js?v=20261214kg"></script>
+<script src="src/home/contacts.js?v=20261214kg"></script>
+<script src="src/home/social.js?v=20261214kg"></script>
+<script src="src/home/relay.js?v=20261214kg"></script>
+<script src="src/home/clock.js?v=20261214kg"></script>
+<script src="src/home/widgets.js?v=20261214kg"></script>
+<script src="src/home/decor.js?v=20261214kg"></script>
+<script src="src/home/control.js?v=20261214kg"></script>
+<script src="src/home/lockscreen.js?v=20261214kg"></script>
+<script src="src/home/moments.js?v=20261214kg"></script>
+<script src="src/home/cards.js?v=20261214kg"></script>
+<script src="src/home/favorites.js?v=20261214kg"></script>
+<script src="src/home/album.js?v=20261214kg"></script>
+<script src="src/home/data.js?v=20261214kg"></script>
+<script src="src/home/storage.js?v=20261214kg"></script>
+<script src="src/home/settings.js?v=20261214kg"></script>
+<script src="src/home/calls.js?v=20261214kg"></script>
+<script src="src/home/sms.js?v=20261214kg"></script>
+<script src="src/home/browser.js?v=20261214kg"></script>
+<script src="src/home/camera.js?v=20261214kg"></script>
+<script src="src/home/toast.js?v=20261214kg"></script>
+<script src="src/home/notice.js?v=20261214kg"></script>
+<script src="src/home/back.js?v=20261214kg"></script>
+<script src="src/shared/mobile.js?v=20261214kg"></script>
+
+<script>
+/* 桌面核心层看门狗（2026-12-14 刷新全黑/数据全空的根因兜底）：
+   core.js 没加载成功或中途抛错时，window.Home 就不存在，后面 clock / widgets / notice
+   等二十来个模块会连环抛「Cannot read properties of undefined」，桌面只剩静态 HTML/CSS：
+   时钟 --:--、今日留言与两个小组件全空、顶栏版号退回 HTML 里写死的默认值 ——
+   用户看到的就是「版本回退了、数据没了」。开屏层已经拦了一道，这里再兜一道：
+   即使开屏层早被拿掉（旧缓存 HTML），也把可点的重试铺出来，绝不把半死桌面留给用户。 */
+(function(){
+  var shown = false;
+  function ok(){ return !!(window.Home && typeof window.Home.$ === 'function'); }
+  function fails(){ return (window.__yanioAssetFails || []).length; }
+  function freshUrl(){ return location.pathname + '?fresh=' + Date.now() + (location.hash || ''); }
+  function show(){
+    if (shown || ok()) return;
+    shown = true;
+    var n = fails();
+    var text = '桌面没能初始化（关键脚本没加载完' + (n ? '，' + n + ' 个文件下载失败' : '') + '）· 点这里重新加载';
+    if (window.YanioBoot && typeof window.YanioBoot.fail === 'function'){ window.YanioBoot.fail(text); return; }
+    var box = document.createElement('div');
+    box.setAttribute('style', 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;' +
+      'justify-content:center;padding:24px;text-align:center;cursor:pointer;background:#f0f0f0;' +
+      'color:#2b2925;font:400 12.5px/1.9 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif');
+    box.textContent = text;
+    box.onclick = function(){ location.replace(freshUrl()); };
+    document.body.appendChild(box);
+  }
+  function check(left){
+    if (ok()) return;
+    if (left > 0){ setTimeout(function(){ check(left - 1); }, 1200); return; }
+    show();
+  }
+  if (document.readyState === 'complete') setTimeout(function(){ check(1); }, 200);
+  else window.addEventListener('load', function(){ setTimeout(function(){ check(1); }, 200); }, { once: true });
+})();
+</script>
 
 <div class="view-frame" id="view-chat" hidden><iframe id="chat-frame" title="聊天" allow="microphone; camera"></iframe></div>
 <div class="view-frame" id="view-phone" hidden><iframe id="phone-frame" title="TA 的手机" allow="camera; microphone"></iframe></div>
@@ -392,8 +464,8 @@
   var vp = document.getElementById('view-phone');
   var cf = document.getElementById('chat-frame');
   var pf = document.getElementById('phone-frame');
-  var CHAT_SRC = 'views/chat/index.html?v=20261218g';
-  var PHONE_SRC = 'views/phone/index.html?v=20261217b';
+  var CHAT_SRC = 'views/chat/index.html?v=20261214kg';
+  var PHONE_SRC = 'views/phone/index.html?v=20261214kg';
   var loaded = {};   // src 是否已经设置过
   var ready = {};    // iframe 是否已经加载完成
   var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开

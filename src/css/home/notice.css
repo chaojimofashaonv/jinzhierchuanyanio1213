@@ -190,6 +190,11 @@
 }
 .notice-btn.ghost:disabled{opacity:.5}
 .notice-btn.solid{background:linear-gradient(180deg,#35332d,#232119);color:#fbfaf6}
+/* 弱网说明：按钮下面一行小字，解释「强制拉取」什么时候用 */
+.notice-hint{
+  margin:7px 2px 0;font-size:9.5px;line-height:1.55;letter-spacing:.02em;
+  color:var(--ink-3,rgba(38,36,31,.42));
+}
 
 /* ---------------- 公告底 ---------------- */
 .notice-cue{

@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.3', build: '20261214b', date: '2026-12-14', name: '初雪内测' };
+  const APP = { version: '0.1.4', build: '20261214c', date: '2026-12-14', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -75,6 +75,7 @@
   let notesEl = null;
   let applyBtn = null;
   let checkBtn = null;
+  let forceBtn = null;
   let bodyEl = null;
   let cueEl = null;
   /* 只在全站第一次读公告时强制下滑到底才能关（beta.seenAt 还没写过）；
@@ -156,7 +157,7 @@
             '<h3><span>05</span>网络已有想法</h3>' +
             '<p>以下功能源于网络上已有的类似想法，但设计均由我独立完成：</p>' +
             '<p>换头像，灵感来自看到网络上有人提议小手机想要 chat 自己换头像。</p>' +
-            '<p>本网站不是小手机，是随机机制的二次梦女网站字卡传讯。</p>' +
+            '<p>本网站不是小手机，二次玄梦梦女网站字卡传讯。</p>' +
           '</section>' +
           '<section class="notice-sec notice-up">' +
             '<h3><span>06</span>版号与更新</h3>' +
@@ -166,8 +167,10 @@
             '<ul class="notice-notes" data-nt-notes></ul>' +
             '<div class="notice-acts">' +
               '<button class="notice-btn ghost" type="button" data-nt-check>检查更新</button>' +
+              '<button class="notice-btn ghost" type="button" data-nt-force>强制拉取</button>' +
               '<button class="notice-btn solid" type="button" data-nt-apply hidden>立即更新</button>' +
             '</div>' +
+            '<p class="notice-hint">网络不稳、或页面看着还像旧的：点「强制拉取」，忽略缓存重新下载最新版。</p>' +
           '</section>' +
         '</div>' +
         '<div class="notice-cue" data-nt-cue aria-hidden="true">' +
@@ -193,6 +196,7 @@
     notesEl = layer.querySelector('[data-nt-notes]');
     applyBtn = layer.querySelector('[data-nt-apply]');
     checkBtn = layer.querySelector('[data-nt-check]');
+    forceBtn = layer.querySelector('[data-nt-force]');
     bodyEl = layer.querySelector('.notice-body');
     cueEl = layer.querySelector('[data-nt-cue]');
     if (bodyEl) bodyEl.addEventListener('scroll', paintCue, { passive: true });
@@ -202,6 +206,7 @@
       if (e.target === layer) { closeNotice(); return; }
       if (e.target.closest('[data-nt-close]') || e.target.closest('[data-nt-enter]')) { closeNotice(); return; }
       if (e.target.closest('[data-nt-check]')) { check(false); return; }
+      if (e.target.closest('[data-nt-force]')) { forcePull(); return; }
       if (e.target.closest('[data-nt-apply]')) { applyUpdate(); return; }
     });
 
@@ -233,6 +238,7 @@
       checkBtn.disabled = checking;
       checkBtn.textContent = checking ? '拉取中…' : '检查更新';
     }
+    paintForce();
   }
 
   function markSeen() {
@@ -283,30 +289,60 @@
   });
 
   /* ---------------- 检查更新 / 拉取 ---------------- */
+  /* 弱网取版号：带超时的 fetch + 少量重试。cache:'no-store' 加随机参数，
+     中间代理 / 手机浏览器的缓存都绕开；超时靠 AbortController，别让一次卡死拖十秒。 */
+  function fetchVersion(timeoutMs, tries) {
+    return new Promise(function (resolve, reject) {
+      let n = 0;
+      function once() {
+        n++;
+        let ctl = null, timer = 0;
+        try { ctl = new AbortController(); } catch (e) { ctl = null; }
+        const opts = { cache: 'no-store' };
+        if (ctl) {
+          opts.signal = ctl.signal;
+          timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, timeoutMs);
+        }
+        fetch(VERSION_URL + '?t=' + Date.now() + '&r=' + Math.random().toString(36).slice(2), opts)
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            clearTimeout(timer);
+            if (!data || !data.version) throw new Error('bad manifest');
+            resolve(data);
+          })
+          .catch(function (err) {
+            clearTimeout(timer);
+            if (n < tries) setTimeout(once, 650);
+            else reject(err);
+          });
+      }
+      once();
+    });
+  }
+
   function check(manual) {
     if (checking) return;
     checking = true;
     lastCheckAt = Date.now();
     paintUpdateState();
-    const url = VERSION_URL + '?t=' + Date.now();
 
     function fail() {
       checking = false;
       checked = false;
       paintUpdateState();
-      if (manual) H.toast('暂时拉不到更新，确认用本地服务器打开后再试');
+      if (manual) H.toast('网络不稳，没拉到版号；可点「强制拉取」绕过缓存');
     }
 
     if (location.protocol === 'file:') { fail(); return; }
     if (typeof fetch !== 'function') { fail(); return; }
 
-    fetch(url, { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
+    /* 手动点「检查更新」别让人干等：一次 4.5 秒超时、不重试，失败就引导去强制拉取；
+       开屏 / 轮询的自动检查用两次重试，弱网多给点机会但不吵人 */
+    fetchVersion(manual ? 4500 : 6000, manual ? 1 : 2)
       .then(function (data) {
-        if (!data || !data.version) throw new Error('bad manifest');
         latest = data;
         hasUpdate = isNewer(data.version, APP.version);
         checking = false;
@@ -334,9 +370,54 @@
       .catch(fail);
   }
 
+  /* 强制拉取：弱网 / 页面像是旧的时的最后手段。
+     不等版号一定拿到 —— version.json 拉不到也照跳，用时间戳参数绕开缓存重下整页。 */
+  let forcing = false;
+  function paintForce() {
+    if (forceBtn) {
+      forceBtn.disabled = forcing;
+      forceBtn.textContent = forcing ? '正在拉取…' : '强制拉取';
+    }
+    if (checkBtn) checkBtn.disabled = checking || forcing;
+  }
+  function forcePull() {
+    if (forcing) return;
+    forcing = true;
+    paintForce();
+    H.toast('正在强制拉取最新版…');
+    let fired = false;
+    function go(build) {
+      if (fired) return;
+      fired = true;
+      const url = location.pathname + '?v=' + encodeURIComponent(build || 'force') +
+        '&fresh=' + Date.now();
+      try { sessionStorage.setItem('yanio.beta.pull', String(build || '')); } catch (e) {}
+      location.replace(url);
+    }
+    /* 弱网兜底：4 秒内不管版号拿没拿到都跳，别把人卡在「正在拉取」 */
+    const bail = setTimeout(function () { go(''); }, 4000);
+    /* 万一跳转被拦下（离线整页白屏前），12 秒后把按钮放回来，别把入口锁死 */
+    setTimeout(function () { forcing = false; paintForce(); }, 12000);
+    if (location.protocol === 'file:' || typeof fetch !== 'function') {
+      clearTimeout(bail);
+      go('');
+      return;
+    }
+    fetchVersion(3500, 1).then(function (data) {
+      clearTimeout(bail);
+      latest = data;
+      hasUpdate = isNewer(data.version, APP.version);
+      go(data.build || data.version);
+    }).catch(function () {
+      clearTimeout(bail);
+      go('');
+    });
+  }
+
   function applyUpdate() {
     const build = (latest && latest.build) || String(Date.now());
-    const url = location.pathname + '?v=' + encodeURIComponent(build);
+    /* 带时间戳：同一构建号重复拉也不会吃 HTTP 缓存（?fresh= 与开屏层的强刷口径一致） */
+    const url = location.pathname + '?v=' + encodeURIComponent(build) + '&fresh=' + Date.now();
     try { sessionStorage.setItem('yanio.beta.pull', String(build)); } catch (e) {}
     H.toast('正在拉取 v' + ((latest && latest.version) || '') + '…');
     setTimeout(function () { location.replace(url); }, 220);
@@ -435,6 +516,16 @@
     /* 每次打开页面都把公告铺在桌面上（对齐序字卡）；openNotice 内部会顺带检查更新 */
     setTimeout(openNotice, 420);
   }
+
+  /* 上一次点了「强制拉取 / 立即更新」：回到页面后报一声拉到了哪个构建，
+     让人知道这次重下的不是旧缓存 */
+  try {
+    const pulled = sessionStorage.getItem('yanio.beta.pull');
+    if (pulled !== null) {
+      sessionStorage.removeItem('yanio.beta.pull');
+      setTimeout(function () { H.toast('已更新 · 当前构建 ' + APP.build); }, 1400);
+    }
+  } catch (e) {}
 
   window.YanioBeta = {
     version: APP.version,
