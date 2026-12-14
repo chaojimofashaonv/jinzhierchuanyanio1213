@@ -196,12 +196,12 @@ h1,h2,h3,p{margin:0}
 
 .field{display:flex;flex-direction:column;gap:6px;padding:10px 0}
 .field > label{font-size:11.5px;color:var(--ink-3);letter-spacing:.05em}
-.field input[type=text],.field textarea{
+.field input[type=text],.field input[type=search],.field textarea{
   width:100%;border:1px solid var(--line);border-radius:12px;
   background:#fff;padding:10px 12px;font-size:14px;outline:none;
   transition:border-color .18s ease,box-shadow .18s ease;
 }
-.field input[type=text]:focus,.field textarea:focus{border-color:#d8d4cb;box-shadow:0 0 0 3px rgba(38,36,31,.06)}
+.field input[type=text]:focus,.field input[type=search]:focus,.field textarea:focus{border-color:#d8d4cb;box-shadow:0 0 0 3px rgba(38,36,31,.06)}
 .field textarea{resize:vertical;min-height:66px;line-height:1.6}
 
 .btn{
@@ -255,3 +255,10 @@ h1,h2,h3,p{margin:0}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
 }
+
+/* Chrome Android 键盘上方的自动填充白条只在非 search 输入上出现；
+   全站文本输入统一 type=search，这里抹掉 search 的浏览器原生样式 */
+input[type=search]{-webkit-appearance:none;appearance:none}
+input[type=search]::-webkit-search-cancel-button,
+input[type=search]::-webkit-search-results-button,
+input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}

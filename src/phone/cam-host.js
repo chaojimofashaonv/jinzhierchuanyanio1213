@@ -103,7 +103,7 @@
   function sheetAsk(title, opts) {
     return new Promise(function (resolve) {
       const maxLen = Number(opts && opts.maxLen) || 12;
-      const body = '<input class="cam-ask-input" id="cam-ask-input" maxlength="' + maxLen + '" placeholder="' + esc((opts && opts.placeholder) || '') + '">' +
+      const body = '<input type="search" class="cam-ask-input" id="cam-ask-input" maxlength="' + maxLen + '" placeholder="' + esc((opts && opts.placeholder) || '') + '">' +
         '<div class="cam-ask-btns"><button type="button" data-no>取消</button><button type="button" data-yes>确定</button></div>';
       const sh = Y.ui.sheet(title || '输入', body);
       const input = sh.el.querySelector('#cam-ask-input');

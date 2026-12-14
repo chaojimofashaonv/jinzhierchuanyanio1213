@@ -222,6 +222,24 @@
 }
 .notice-enter:active{transform:scale(.98)}
 
+/* 强制阅读：没读完锁住关闭 */
+.notice-x:disabled{opacity:.3;pointer-events:none}
+.notice-locktip{
+  margin:0 0 9px;text-align:center;
+  font-size:10px;font-weight:500;letter-spacing:.1em;
+  color:var(--ink-3);
+}
+.notice-locktip[hidden]{display:none}
+.notice-locktip.nudge{animation:lockNudge .5s ease}
+@keyframes lockNudge{0%,100%{transform:translateX(0)}22%{transform:translateX(-4px)}58%{transform:translateX(4px)}86%{transform:translateX(-2px)}}
+/* 提示行把页脚撑高了，锁定时箭头跟着抬到文字上方，别压字 */
+.notice-card.locked .notice-cue{bottom:calc(101px + var(--safe-b))}
+.notice-card.locked .notice-enter{
+  background:linear-gradient(180deg,#b7b4ac,#a3a099);
+  color:rgba(251,250,246,.75);box-shadow:none;cursor:not-allowed;
+}
+.notice-card.locked .notice-enter:active{transform:none}
+
 /* ---------------- 内测口令门 ---------------- */
 .beta-gate{
   position:absolute;inset:0;z-index:420;
@@ -310,4 +328,5 @@
   .notice-card,.notice-layer,.beta-card{animation:none}
   .home-notice.has-update .hn-dot{animation:none}
   .notice-card.scrollable:not(.scroll-end) .notice-cue{animation:none}
+  .notice-locktip.nudge{animation:none}
 }

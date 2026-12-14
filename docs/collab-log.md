@@ -1,4 +1,7 @@
 # yanio 协作日志
+
+- 2026-12-14 字卡库导入 JSON 提速：去重改 Set（每 path 建一次，不再逐条 .some 全量扫）、状态字卡攒缓冲最后一次性落盘、进度让帧改「每 25 张或 50ms 一次」（原来逐卡 rAF 是慢的主因）。改 home/cards.js；check-site 全绿，CDP 实测 3000 张两种格式均 ~2.0s 落库、0 控制台报错、显示正常。
+- 2026-12-14 强制阅读锁改口径＋修渲染：判据从「每版首读」改「全站首读一次」（seenAt 未写过才锁，刷版号重弹不再锁）；修提示字被下滑箭头圆圈压住（锁定时 cue 抬到 bottom:101px）与夜间模式页脚白渐变穿帮（night.css 接管 notice-foot/cue/锁定按钮，提示字改 var(--ink-3) 自适配）。改 home/notice.js、css/home/notice.css、css/home/night.css，index.html 版本号 bump（20261214kb/kc）；check-site 全绿，CDP 冒烟 9 项（浅/夜间无遮挡无穿帮、锁定/ESC拦截/解锁关闭/seenAt 写入/刷版号不锁反向对照）全过。
 - 2026-12-14 v0.1.3（build 20261214b）：notice.js 加使用中自动盯新版——60s 轮询 version.json + visibilitychange 切回补查（30s 节流）+ 已解锁老用户开屏即查；页面不刷新也会弹「发现新版本」。CDP 实测：开屏页面不动 60s 内胶囊自动变「新版」、解锁后刷新立即检查；notice.js 参数 bump 20261214kc。check-site 全绿。
 
 - 2026-12-14 聊天顶栏默认实心不透消息（92→100），输入栏默认去白雾垫层（92→0）；美化滑杆保留，旧档 92 一次性迁移。改 chat/settings.js、css/chat/{topbar,composer}.css、chat/index.html 版本 20261214ma；check-site 全绿，CDP 验旧档迁移/自调保留/夜间模式。

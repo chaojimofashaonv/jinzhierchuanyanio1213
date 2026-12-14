@@ -56,9 +56,18 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
 .post-quote:empty{display:none}
 .post-note{display:inline}
 .post-from{
-  display:block;margin-top:5px;
+  display:block;margin-top:5px;cursor:pointer;
   font-style:normal;font-size:9.5px;letter-spacing:.08em;
   color:rgba(38,36,31,.42);text-align:right;
+  transition:color .25s ease;
+}
+.post-from:hover{color:rgba(38,36,31,.78)}
+/* 点落款重抽：旧文案换新文案时整段轻淡入一次 */
+.post-quote.note-swap .post-note,
+.post-quote.note-swap .post-from{animation:note-swap .45s ease both}
+@keyframes note-swap{
+  from{opacity:0;transform:translateY(4px)}
+  to{opacity:1;transform:none}
 }
 /* ---------------- 照片墙下方两个正方形小组件 ---------------- */
 .home-widgets{

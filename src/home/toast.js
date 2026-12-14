@@ -29,7 +29,7 @@
       root.innerHTML =
         '<div class="ask-card" role="dialog" aria-modal="true">' +
         '<b>' + esc(title || '') + '</b>' +
-        '<input class="ask-input" type="text" maxlength="' + (opts.maxLen || 20) + '" ' +
+        '<input class="ask-input" type="search" maxlength="' + (opts.maxLen || 20) + '" ' +
         'placeholder="' + esc(opts.placeholder || '') + '">' +
         '<div class="ask-btns"><button type="button" class="ask-no">取消</button>' +
         '<button type="button" class="ask-ok">' + esc(opts.okLabel || '确定') + '</button></div>' +

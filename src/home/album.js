@@ -88,7 +88,7 @@
         }).join('');
         return '<div class="rp-card album-box">' +
           '<div class="rp-top"><span class="rp-name">管理分类</span><span class="rp-badge">照片会回到未分类</span></div>' +
-          '<div class="rp-fields"><div class="add-row"><input class="id-input" id="a-newcat" maxlength="12" placeholder="新分类名，例如：冬天">' +
+          '<div class="rp-fields"><div class="add-row"><input type="search" class="id-input" id="a-newcat" maxlength="12" placeholder="新分类名，例如：冬天">' +
           '<button class="id-btn" type="button" id="a-addcat">新建</button></div></div>' +
           '<div class="album-cat-list">' + (rows || '<div class="id-empty">还没有分类，先新建一个。</div>') + '</div>' +
           '</div>';

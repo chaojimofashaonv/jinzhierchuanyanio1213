@@ -391,7 +391,7 @@
           '<button class="sms-plus" id="sms-plus" type="button" aria-label="表情" aria-expanded="false">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>' +
           '</button>' +
-          '<input class="sms-input" id="sms-text" type="text" maxlength="200" enterkeyhint="send" placeholder="iMessage">' +
+          '<input class="sms-input" id="sms-text" type="search" maxlength="200" enterkeyhint="send" placeholder="iMessage">' +
           '<button class="sms-send" type="submit" aria-label="发送" disabled>' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.5V6.4M6.5 11.8 12 6.3l5.5 5.5"/></svg>' +
           '</button>' +

@@ -197,7 +197,7 @@
           '<b class="share-card-title">' + esc(title) + '</b>' +
           '<span class="share-card-url">' + esc(shortUrl(page.url)) + '</span>' +
         '</div>' +
-        '<label class="share-note"><input id="share-note" type="text" maxlength="40" placeholder="加一句话（可选）" autocomplete="off"></label>' +
+        '<label class="share-note"><input id="share-note" type="search" maxlength="40" placeholder="加一句话（可选）" autocomplete="off"></label>' +
         '<div class="share-actions">' +
           '<button type="button" class="ghost" data-share-cancel>取消</button>' +
           '<button type="button" class="primary" data-share-send>发送</button>' +
@@ -231,7 +231,7 @@
         '<div id="b-hero">' + H.hero('BROWSER', '站内搜一搜',
           '搜点什么，或者粘贴链接 / BV 号。结果在站内打开，顺手也能发给 TA。') + '</div>' +
         '<div class="rp-card browser-bar">' +
-          '<input class="id-input" id="b-q" type="text" placeholder="搜索、粘贴链接或 BV 号…" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
+          '<input class="id-input" id="b-q" type="search" placeholder="搜索、粘贴链接或 BV 号…" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
           '<button class="id-btn" id="b-go" type="button">搜索</button>' +
         '</div>' +
         '<div id="b-out"></div>' +
@@ -396,7 +396,7 @@
             '<div class="wc-head"><b>' + esc(who) + '</b><span>边看边聊 · 发的话也会进聊天记录</span></div>' +
             '<div class="wc-list" id="wc-list"></div>' +
             '<div class="wc-input">' +
-              '<input id="wc-text" type="text" maxlength="60" placeholder="说点什么…" autocomplete="off">' +
+              '<input id="wc-text" type="search" maxlength="60" placeholder="说点什么…" autocomplete="off">' +
               '<button id="wc-send" type="button">发送</button>' +
             '</div>' +
           '</div>' +

@@ -46,8 +46,9 @@ body.night .home-wall{
   box-shadow:0 18px 40px -28px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
 }
 body.night .post-handle,body.night .post-quote{color:var(--ink)}
-/* 每日留言落款：夜里转浅灰 */
+/* 每日留言落款：夜里转浅灰，悬停提亮提示可点重抽 */
 body.night .post-from{color:rgba(236,233,225,.45)}
+body.night .post-from:hover{color:rgba(236,233,225,.8)}
 body.night .post-handle-edit{background:rgba(255,255,255,.08);color:var(--ink-3)}
 body.night .post-ava{background:#2a2c33;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 body.night .w-card{
@@ -217,6 +218,9 @@ body.night .decor-bar{
 body.night .decor-bar-tools button{background:rgba(255,255,255,.06);color:var(--ink-2)}
 body.night .decor-bar-hint{color:var(--ink-3)}
 body.night .notice-card{background:#1b1d23;color:var(--ink);border-color:rgba(255,255,255,.07)}
+body.night .notice-foot{background:linear-gradient(180deg,rgba(27,29,35,0),#1b1d23 34%)}
+body.night .notice-cue{background:rgba(38,40,48,.92);border-color:rgba(255,255,255,.08);color:rgba(236,233,225,.5)}
+body.night .notice-card.locked .notice-enter{background:linear-gradient(180deg,#3a3d46,#2b2e36);color:rgba(236,233,225,.6)}
 body.night .night-veil.on{opacity:calc(var(--night-a,.34) * .42)}
 
 /* ---------------- 装修变量接管 ----------------

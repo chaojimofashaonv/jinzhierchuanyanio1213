@@ -31,6 +31,10 @@
     if (typeof w.weather.name !== 'string') w.weather.name = '';
     if (typeof w.weather.lat !== 'number') w.weather.lat = null;
     if (typeof w.weather.lon !== 'number') w.weather.lon = null;
+    /* 今日留言重抽计数：date 是最后一次重抽的日期，隔天自动归零 */
+    if (!w.noteReroll || typeof w.noteReroll !== 'object') w.noteReroll = { date: '', n: 0 };
+    if (typeof w.noteReroll.date !== 'string') w.noteReroll.date = '';
+    if (typeof w.noteReroll.n !== 'number') w.noteReroll.n = 0;
     return w;
   }
   function save() { H.save(); }
@@ -167,6 +171,25 @@
     return idx.slice(0, count).map(function (i) { return clipNote(pool[i]); });
   }
 
+  /* 重抽计数：跨天自动清零（只在自己被读写时校正，不额外定时器） */
+  function rerollState() {
+    const w = store();
+    const now = new Date();
+    const today = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+    if (w.noteReroll.date !== today) {
+      w.noteReroll.date = today;
+      if (w.noteReroll.n) { w.noteReroll.n = 0; save(); }
+    }
+    return w.noteReroll;
+  }
+  /* 点落款重抽：计数进种子，同一天内每点一次换一批 */
+  function rerollNotes() {
+    const r = rerollState();
+    r.n = (r.n || 0) + 1;
+    save();
+    paintPost();
+  }
+
   function dailyNotes() {
     let pool = bookTexts(['import.主字卡']);
     if (!pool.length) {
@@ -175,8 +198,9 @@
       pool = bookTexts(cats.map(function (c) { return c.path; }));
     }
     const now = new Date();
-    const seed = now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate();
-    /* 条数也由种子决定：2~5 张，当天不变 */
+    const r = rerollState();
+    const seed = now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate() + (r.n || 0) * 97;
+    /* 条数也由种子决定：2~5 张，当天重抽前不变 */
     const count = 2 + Math.floor(seededRnd(seed, 9) * 4);
     if (pool.length) return pickDaily(pool, Math.min(count, pool.length), seed);
     return pickDaily(NOTES, Math.min(count, NOTES.length), seed);
@@ -209,7 +233,7 @@
       }).join('');
       const name = chatInfo().peerName === '联系人' ? 'TA' : chatInfo().peerName;
       quote.innerHTML = '<span class="post-note">' + esc('“' + body + '”') + '</span>' +
-        '<em class="post-from">—— ' + esc(name) + '的今日留言</em>';
+        '<em class="post-from" title="点一下换一批留言">—— ' + esc(name) + '的今日留言</em>';
     }
   }
 
@@ -671,6 +695,18 @@
     handleEl.addEventListener('click', function (e) {
       e.stopPropagation();
       editMomentsName();
+    });
+  }
+  /* 点落款「××的今日留言」重抽一批（内容直接覆盖，带一个轻淡入） */
+  const quoteEl = document.getElementById('post-quote');
+  if (quoteEl) {
+    quoteEl.addEventListener('click', function (e) {
+      if (!e.target.closest('.post-from')) return;
+      e.stopPropagation();
+      rerollNotes();
+      quoteEl.classList.remove('note-swap');
+      void quoteEl.offsetWidth;
+      quoteEl.classList.add('note-swap');
     });
   }
   const cal = document.getElementById('w-cal');

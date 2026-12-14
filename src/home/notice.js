@@ -77,8 +77,8 @@
   let checkBtn = null;
   let bodyEl = null;
   let cueEl = null;
-  /* 首次读这版公告（或新版号首次弹出）时强制下滑到底才能关；
-     读到底后解锁。seenVersion 在关闭时写入，所以只锁第一次。 */
+  /* 只在全站第一次读公告时强制下滑到底才能关（beta.seenAt 还没写过）；
+     关闭时 markSeen 写入 seenAt，之后无论刷版号新弹多少次都不再锁。 */
   let needRead = false;
   let readDone = false;
 
@@ -244,8 +244,8 @@
   function openNotice() {
     ensureLayer();
     layer.hidden = false;
-    /* 这版公告第一次弹：锁住关闭，读到底才放行 */
-    needRead = beta.seenVersion !== APP.version;
+    /* 全站第一次弹公告：锁住关闭，读到底才放行 */
+    needRead = !beta.seenAt;
     readDone = false;
     /* 每次打开都从顶部开始 */
     if (bodyEl) bodyEl.scrollTop = 0;

@@ -7,20 +7,20 @@
   pointer-events:none;
 }
 /* 输入栏底下垫一条从透明到纸白的渐变（「输入栏不透明度」控制浓度），
+   默认 0%——只显示输入栏本体，不再垫白雾；想要垫层在美化里拉高。
    壁纸延伸到栏位时值为 0，完全不挡图。 */
 .app.has-bg .composer-wrap{
   background:linear-gradient(180deg,
     rgba(246,246,245,0) 0%,
-    var(--cs-input-bg-mid,rgba(246,246,245,.38)) 42%,
-    var(--cs-input-bg,rgba(246,246,245,.92)) 100%);
+    var(--cs-input-bg-mid,rgba(246,246,245,0)) 42%,
+    var(--cs-input-bg,rgba(246,246,245,0)) 100%);
 }
-/* 素白：同样垫一条，但短一些——到输入栏上沿（14px）就达到设定浓度，
-   调到 100% 时栏位实心，聊天记录不会透出来；调到 0 也不会挡纸面。 */
+/* 素白：同样垫一条，但短一些——到输入栏上沿（14px）就达到设定浓度。 */
 .app:not(.has-bg) .composer-wrap{
   background:linear-gradient(180deg,
     rgba(246,246,245,0) 0,
-    var(--cs-input-bg-mid,rgba(246,246,245,.38)) 10px,
-    var(--cs-input-bg,rgba(246,246,245,.92)) 14px);
+    var(--cs-input-bg-mid,rgba(246,246,245,0)) 10px,
+    var(--cs-input-bg,rgba(246,246,245,0)) 14px);
 }
 .composer{
   pointer-events:auto;

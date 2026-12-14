@@ -156,7 +156,7 @@
         '</div>' +
         '<div class="lib-apps" id="lib-apps" hidden></div>' +
         '<div class="lib-apps lib-cats" id="lib-cats" hidden></div>' +
-        '<div class="lib-search"><input class="id-input" id="lib-q" placeholder="搜一张字卡…" autocomplete="off"><span class="lib-count" id="lib-count"></span></div>' +
+        '<div class="lib-search"><input type="search" class="id-input" id="lib-q" placeholder="搜一张字卡…" autocomplete="off"><span class="lib-count" id="lib-count"></span></div>' +
         '<div id="lib-body"></div>' +
         '<div class="lib-tools" id="lib-tools"></div>' +
       '</div>';
@@ -366,13 +366,13 @@
       return '<div class="rp-card add-card">' +
         '<div class="rp-top"><span class="rp-name">添加字卡</span><span class="rp-badge">状态 / 心情</span></div>' +
         '<div class="rp-fields">' +
-          '<div class="add-row"><input class="id-input" id="add-chat" maxlength="12" placeholder="例如：开会中">' +
+          '<div class="add-row"><input type="search" class="id-input" id="add-chat" maxlength="12" placeholder="例如：开会中">' +
           '<button class="id-btn" type="button" data-add="chat">添加状态</button></div>' +
         '</div>' +
         '<div class="rp-line col">' +
           '<span class="rp-k">心情<small>一个 emoji + 一个词</small></span>' +
-          '<div class="add-row"><input class="id-input st-emoji-input" id="add-emoji" maxlength="4" placeholder="😊">' +
-          '<input class="id-input" id="add-mood" maxlength="8" placeholder="例如：放空">' +
+          '<div class="add-row"><input type="search" class="id-input st-emoji-input" id="add-emoji" maxlength="4" placeholder="😊">' +
+          '<input type="search" class="id-input" id="add-mood" maxlength="8" placeholder="例如：放空">' +
           '<button class="id-btn" type="button" data-add="mood">添加</button></div>' +
         '</div>' +
         '</div>';
@@ -1071,7 +1071,7 @@
       const rows = groups.map(function(g){
         const n = cards.filter(function(it){ return it && typeof it === 'object' && it.group === g; }).length;
         return '<div class="gm-row">' +
-          '<input class="id-input gm-name" maxlength="24" value="' + esc(g) + '" aria-label="分组名">' +
+          '<input type="search" class="id-input gm-name" maxlength="24" value="' + esc(g) + '" aria-label="分组名">' +
           '<span class="gm-count">' + n + ' 张</span>' +
           '<button class="id-btn" type="button" data-gm-rename="' + esc(g) + '">改名</button>' +
           '<button class="id-btn danger" type="button" data-gm-del="' + esc(g) + '">删除</button>' +
@@ -1085,7 +1085,7 @@
         '<div class="pv-list">' +
           (rows || '<div class="lib-empty">还没有分组，在下面建一个。</div>') +
           '<div class="gm-row gm-new">' +
-            '<input class="id-input" id="gm-new-name" maxlength="24" placeholder="新分组名">' +
+            '<input type="search" class="id-input" id="gm-new-name" maxlength="24" placeholder="新分组名">' +
             '<button class="id-btn" type="button" data-gm-new>新建</button>' +
           '</div>' +
           '<p class="rp-hint gm-hint">删除分组不会删字卡，里面的字卡回到未分组；分组名会同步到聊天表情面板等处。</p>' +
@@ -1109,19 +1109,47 @@
       let done = 0;
       const batch = [];
       const addedKeys = {};
+      /* 去重集合：每个 path 只把已有字卡的文字建一次 Set，不再逐条全量 .some 扫 */
+      const existing = {};
+      function existsIn(path, text){
+        if(!existing[path]){
+          const s = new Set();
+          MAT.imported(mid, path).forEach(function(it){ s.add(cardText(it)); });
+          existing[path] = s;
+        }
+        return existing[path].has(text);
+      }
+      /* 状态字卡不逐条读写 localStorage：循环里先攒进缓冲，最后一次性落盘 */
+      const pendingStatus = { chat: [], mood: [] };
+      const statusSeen = {
+        chat: new Set(statusChatCards().map(function(c){ return c.text; })),
+        mood: new Set(statusMoodCards().map(function(c){ return c.emoji + '|' + c.text; }))
+      };
+      function queueStatus(kind, item){
+        const text = String(item.text || '').slice(0, kind === 'chat' ? 12 : 8);
+        if(!text) return false;
+        const emoji = String(item.emoji || '💬').slice(0, 4) || '💬';
+        const k = kind === 'chat' ? text : (emoji + '|' + text);
+        if(statusSeen[kind].has(k)) return false;
+        statusSeen[kind].add(k);
+        pendingStatus[kind].push(kind === 'chat'
+          ? { id: statusUid(), text: text, tone: item.tone || 'online', weight: Number(item.weight) || 5, system: false }
+          : { id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', system: false });
+        return true;
+      }
+      let lastYieldAt = { done: 0, ts: 0 };
       for(const p of parsed){
         for(const x of p.items){
           const item = x.item || {};
           const hadImg = !!(item.src && /^data:/i.test(item.src));
           done++;
           if(x.path === 'status.聊天状态' || x.path === 'status.心情'){
-            if(addCustomStatus(x.path === 'status.心情' ? 'mood' : 'chat', item)) added++;
+            if(queueStatus(x.path === 'status.心情' ? 'mood' : 'chat', item)) added++;
             else skipped++;
           } else {
             const text = cardText(item);
             const key = x.path + '\u0000' + text;
-            /* 去重只查一次缓存，不再逐条 invalidate 导致反复全量解析 */
-            if(!text || addedKeys[key] || MAT.imported(mid, x.path).some(function(it){ return cardText(it) === text; })){
+            if(!text || addedKeys[key] || existsIn(x.path, text)){
               skipped++;
             } else {
               /* 备份里的 data: 图片转存 IndexedDB，字卡只留 mref，不撑爆 localStorage */
@@ -1136,10 +1164,18 @@
               added++;
             }
           }
-          prog.set(done, hadImg ? '转存图片中…' : '写入字卡中…');
-          await nextFrame();
+          /* 进度条不必逐条等帧：每 25 张或超过 50ms 才让出一次主线程。
+             之前每张都 rAF + setTimeout，大 JSON 逐卡一帧是导入慢的主因。 */
+          const now = performance.now();
+          if(hadImg || done - (lastYieldAt.done || 0) >= 25 || !lastYieldAt.ts || now - lastYieldAt.ts > 50){
+            prog.set(done, hadImg ? '转存图片中…' : '写入字卡中…');
+            await nextFrame();
+            lastYieldAt = { done: done, ts: performance.now() };
+          }
         }
       }
+      if(pendingStatus.chat.length) statusWrite(STATUS_CHAT_KEY, statusRead(STATUS_CHAT_KEY).concat(pendingStatus.chat));
+      if(pendingStatus.mood.length) statusWrite(STATUS_MOOD_KEY, statusRead(STATUS_MOOD_KEY).concat(pendingStatus.mood));
       if(batch.length) MAT.addTextBatch(mid, batch);
       if(added && MAT){
         const d = MAT.load(mid);

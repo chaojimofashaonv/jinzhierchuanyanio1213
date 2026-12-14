@@ -97,6 +97,8 @@
     night: { on: false, level: 34 },
     /* 免打扰：on=手动立即生效；mode=每晚策略；nightOn=今晚是否已生效 */
     dnd: { on: false, mode: 'ask', nightOn: false, by: '', askedDay: '' },
+    /* 全屏：tipOff=进全屏时不再弹浏览器限制提示 */
+    full: { tipOff: false },
     /* 我自己的锁屏：壁纸、时钟、一句话与底部快捷键 */
     lock: {
       wall: 'paper', custom: '', lightText: false,
@@ -138,7 +140,7 @@
     try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     const o = raw && typeof raw === 'object' ? raw : {};
     const out = JSON.parse(JSON.stringify(DEF));
-    ['sound', 'ring', 'keep', 'notify', 'voice', 'night', 'dnd', 'lock', 'diag'].forEach(function (k) {
+    ['sound', 'ring', 'keep', 'notify', 'voice', 'night', 'dnd', 'full', 'lock', 'diag'].forEach(function (k) {
       if (!o[k] || typeof o[k] !== 'object') o[k] = {};
     });
 
@@ -202,6 +204,8 @@
     out.dnd.nightOn = !!o.dnd.nightOn;
     out.dnd.by = str(o.dnd.by, '');
     out.dnd.askedDay = str(o.dnd.askedDay, '');
+
+    out.full.tipOff = !!o.full.tipOff;
 
     out.lock.wall = str(o.lock.wall, DEF.lock.wall);
     out.lock.custom = str(o.lock.custom, '');
@@ -414,6 +418,38 @@
         toast('以后不再问了');
       } else {
         S.dnd.askedDay = nightKey();
+        saveNow();
+      }
+      box.classList.remove('on');
+      setTimeout(function () { box.remove(); }, 220);
+    });
+  }
+
+  /* 全屏提示弹窗：进入全屏后讲清浏览器限制。
+     · 切后台会自动退出全屏、系统状态栏跟着回来 —— 浏览器限制；
+     · 长期全屏要走「添加到主屏幕」。可选「不再提醒」持久记住。 */
+  function showFullTip() {
+    if (S.full.tipOff || document.querySelector('.ctrl-ask')) return;
+    const box = document.createElement('div');
+    box.className = 'ctrl-ask';
+    box.innerHTML =
+      '<div class="ctrl-ask-scrim" data-fask="ok"></div>' +
+      '<div class="ctrl-ask-card" role="dialog" aria-modal="true" aria-label="全屏模式提示">' +
+        '<b>已进入全屏</b>' +
+        '<p>注意：把浏览器切到后台会<b style="color:#e5484d">自动退出全屏模式</b>。手机系统自带的顶部栏（状态栏）也会跟着回来——这是<b style="color:#e5484d">浏览器的限制</b>而非网站的问题。</p>' +
+        '<p>想长期使用全屏模式：把本网页「添加到主屏幕」，之后从桌面图标打开，就是不带地址栏的独立全屏应用。</p>' +
+        '<div class="ctrl-ask-acts">' +
+          '<button type="button" data-fask="off" class="ghost">不再提醒</button>' +
+          '<button type="button" data-fask="ok">知道了</button>' +
+        '</div>' +
+      '</div>';
+    HOME.appendChild(box);
+    setTimeout(function () { box.classList.add('on'); }, 20);
+    box.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-fask]');
+      if (!b) return;
+      if (b.dataset.fask === 'off') {
+        S.full.tipOff = true;
         saveNow();
       }
       box.classList.remove('on');
@@ -1086,6 +1122,11 @@
   }
   function toggle() { openOn ? close() : open(); }
 
+  /* 兜底入口：点左上角「yanio」字标直接拉控制中心。
+     顶部下滑在某些手机浏览器上会被页面滚动 / 手势冲突吃掉，点字标一定能开。 */
+  const brandBtn = document.getElementById('home-brand');
+  if (brandBtn) brandBtn.addEventListener('click', function () { open(); });
+
   layer.addEventListener('click', function (e) {
     if (e.target.closest('[data-ctrl-close]')) { close(); return; }
     const tile = e.target.closest('[data-ctrl]');
@@ -1101,8 +1142,15 @@
       setTimeout(function () { H.openApp('lockscreen'); }, 170);
       return;
     }
+    if (id === 'full') {
+      /* 快捷开关：直接切全屏，不再跳设置页。先在点击手势内发起全屏，
+         再收控制中心，避免延迟后手势失效被浏览器拦。 */
+      toggleFullscreen().then(function () { if (isFull()) showFullTip(); });
+      close();
+      return;
+    }
     close();
-    const app = id === 'full' ? 'fullscreen' : id === 'data' ? 'storage' : id;
+    const app = id === 'data' ? 'storage' : id;
     setTimeout(function () { H.openApp(app); }, 170);
   });
 
@@ -2022,12 +2070,13 @@
     const root = page(el);
     const full = isFull();
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('FULL', '全屏模式', '铺满整块屏幕，少一层浏览器边框。手机上通常只隐藏地址栏。') +
+      hero('FULL', '全屏模式', '铺满整块屏幕，少一层浏览器边框。控制中心的「全屏模式」格子点一下就能直接开关。') +
       group('g-full', '01', '全屏',
         card('全屏模式', { text: full ? '已全屏' : '窗口' }, null,
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="fs-toggle">' +
           (full ? '退出全屏' : '进入全屏') + '</button></div>' +
-          '<p class="rp-hint">浏览器要求点一下才能进入；按 Esc 或再点一次退出。</p>')) +
+          '<p class="rp-hint">浏览器要求点一下才能进入；按 Esc 或再点一次退出。</p>' +
+          '<p class="rp-hint">把浏览器切到后台会<span style="color:#e5484d">自动退出全屏</span>。手机系统自带的顶部栏也会跟着回来——这是<span style="color:#e5484d">浏览器的限制</span>而非网站的问题。想长期全屏：把网页「添加到主屏幕」后从桌面图标打开。</p>')) +
     '</div>';
     mount(root, function (act) {
       if (act === 'fs-toggle') toggleFullscreen().then(function () { H.openApp('fullscreen'); });

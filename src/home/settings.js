@@ -693,7 +693,7 @@
         '<span class="id-ava" data-id-ava="' + which + '">' + Y.util.personIcon() + '</span>' +
         '<div class="id-main">' +
           '<label class="id-field"><span>' + title + '<small>' + hint + '</small></span>' +
-            '<input class="id-input" type="text" maxlength="12" data-id-name="' + which + '" placeholder="' + esc(placeholder) + '">' +
+            '<input class="id-input" type="search" maxlength="12" data-id-name="' + which + '" placeholder="' + esc(placeholder) + '">' +
           '</label>' +
           (withUpload ? '<div class="id-chips" data-id-chips="' + which + '">' + nickChips(styleDoc(), which) + '</div>' : '') +
           (withUpload

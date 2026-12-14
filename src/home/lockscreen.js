@@ -322,9 +322,9 @@
       '<div class="rp-group"><h4 class="rp-gt"><span>03</span>文案</h4>' +
         '<div class="rp-card">' +
           '<label class="id-field"><span>锁屏名<small>显示在时钟下面，留空就用「我的手机」</small></span>' +
-            '<input class="id-input" type="text" maxlength="16" data-lk-text="name" value="' + esc(l.name) + '" placeholder="我的手机"></label>' +
+            '<input class="id-input" type="search" maxlength="16" data-lk-text="name" value="' + esc(l.name) + '" placeholder="我的手机"></label>' +
           '<label class="id-field" style="margin-top:10px"><span>一句话<small>最多 40 字，留空就不显示</small></span>' +
-            '<input class="id-input" type="text" maxlength="40" data-lk-text="quote" value="' + esc(l.quote) + '" placeholder="慢一点，也没关系。"></label>' +
+            '<input class="id-input" type="search" maxlength="40" data-lk-text="quote" value="' + esc(l.quote) + '" placeholder="慢一点，也没关系。"></label>' +
         '</div>' +
       '</div>' +
 

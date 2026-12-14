@@ -231,7 +231,7 @@
                 (av ? '' : personIcon()) + '</span>' +
               '<div class="contact-me-main">' +
                 '<span class="contact-me-k">我 · 本机</span>' +
-                '<input class="contact-me-input" id="contact-me-name" type="text" maxlength="12" value="' + esc(myName()) + '" placeholder="用户" aria-label="我的昵称" enterkeyhint="done">' +
+                '<input class="contact-me-input" id="contact-me-name" type="search" maxlength="12" value="' + esc(myName()) + '" placeholder="用户" aria-label="我的昵称" enterkeyhint="done">' +
                 '<small class="contact-me-hint">短信截图、聊天里对方看到的名字</small>' +
               '</div>' +
             '</div>' +
@@ -265,7 +265,7 @@
           '<div class="contact-group">' +
             '<label class="contact-line contact-name-field">' +
               '<span>通讯录昵称</span>' +
-              '<input class="contact-line-input" id="contact-sms-name" type="text" maxlength="12" value="' + esc(smsNameRaw()) + '" placeholder="跟随聊天昵称" aria-label="通讯录昵称" enterkeyhint="done">' +
+              '<input class="contact-line-input" id="contact-sms-name" type="search" maxlength="12" value="' + esc(smsNameRaw()) + '" placeholder="跟随聊天昵称" aria-label="通讯录昵称" enterkeyhint="done">' +
             '</label>' +
             '<div class="contact-line"><span>手机</span><b>' + esc(c.number) + '</b></div>' +
           '</div>' +

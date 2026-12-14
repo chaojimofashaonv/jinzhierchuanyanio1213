@@ -19,7 +19,7 @@
     avatarShape: 'rounded', avaGlow: true, avaSize: 40,
     fontFile: '',
     bgX: 50, bgY: 50, bgScale: 100,
-    barsFull: false, headOp: 92, inputOp: 92,
+    barsFull: false, headOp: 100, inputOp: 0,
     receipts: true,
     bubbleOn: false,
     inBg: 'rgba(255,255,255,.9)', inInk: '#26241f',
@@ -89,8 +89,14 @@
     out.bgX = num(out.bgX, 50, 0, 100);
     out.bgY = num(out.bgY, 50, 0, 100);
     out.bgScale = num(out.bgScale, 100, 100, 300);
-    out.headOp = num(out.headOp, 92, 0, 100);
-    out.inputOp = num(out.inputOp, 92, 0, 100);
+    out.headOp = num(out.headOp, 100, 0, 100);
+    out.inputOp = num(out.inputOp, 0, 0, 100);
+    /* 旧档一次性迁移：92 是两根栏的旧默认浓度。
+       顶栏升到 100（默认不透聊天记录，触屏上没有 backdrop-filter 兜底，
+       92% 会透出能认字的鬼影）；输入栏垫层降到 0（默认只显示输入栏本体，
+       不再垫一条白雾）。自己调过浓度的用户（不是 92）不受影响。 */
+    if(num(o.headOp, -1, 0, 100) === 92) out.headOp = 100;
+    if(num(o.inputOp, -1, 0, 100) === 92) out.inputOp = 0;
     out.barsFull = !!out.barsFull;
     /* 消息回执默认开；只有明确写过 false 才关闭 */
     out.receipts = out.receipts !== false;
@@ -441,8 +447,8 @@
   /* ---------------- 顶栏 / 输入栏 ---------------- */
   function applyBars(){
     var full = !!st.barsFull;
-    var head = full ? 0 : num(st.headOp, 92, 0, 100) / 100;
-    var input = full ? 0 : num(st.inputOp, 92, 0, 100) / 100;
+    var head = full ? 0 : num(st.headOp, 100, 0, 100) / 100;
+    var input = full ? 0 : num(st.inputOp, 0, 0, 100) / 100;
     /* 整条颜色都拼好再交给 CSS：部分 WebView 不认 color 里的 var() 透明通道 */
     setVar('--cs-head-bg', 'rgba(246,246,245,' + head + ')');
     setVar('--cs-head-bg-n', 'rgba(16,17,21,' + head + ')');
@@ -453,10 +459,10 @@
     var app = $('app');
     if(app) app.classList.toggle('bars-clear', full || head === 0);
     var h = $('csHeadOp'), i = $('csInputOp');
-    if(h && document.activeElement !== h) h.value = num(st.headOp, 92, 0, 100);
-    if(i && document.activeElement !== i) i.value = num(st.inputOp, 92, 0, 100);
-    setText('csHeadOpVal', (full ? 0 : num(st.headOp, 92, 0, 100)) + '%');
-    setText('csInputOpVal', (full ? 0 : num(st.inputOp, 92, 0, 100)) + '%');
+    if(h && document.activeElement !== h) h.value = num(st.headOp, 100, 0, 100);
+    if(i && document.activeElement !== i) i.value = num(st.inputOp, 0, 0, 100);
+    setText('csHeadOpVal', (full ? 0 : num(st.headOp, 100, 0, 100)) + '%');
+    setText('csInputOpVal', (full ? 0 : num(st.inputOp, 0, 0, 100)) + '%');
     var sw = $('csBarsFullSw');
     if(sw) sw.classList.toggle('on', full);
     var row = $('csBarsFull');
@@ -649,7 +655,7 @@
           }).join('') +
         '</div>' +
         '<div class="cs-color-row">' +
-          '<input class="cs-color-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
+          '<input type="search" class="cs-color-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
           '<button type="button" class="cs-color-ok" data-csapply>确定</button>' +
         '</div>' +
       '</div>';
@@ -1336,11 +1342,11 @@
     if($('csResetLook')) $('csResetLook').addEventListener('click', resetLook);
     if($('csBubbleReset')) $('csBubbleReset').addEventListener('click', resetBubbles);
     if($('csHeadOp')) $('csHeadOp').addEventListener('input', function(){
-      st.headOp = num(this.value, 92, 0, 100);
+      st.headOp = num(this.value, 100, 0, 100);
       save(); applyBars();
     });
     if($('csInputOp')) $('csInputOp').addEventListener('input', function(){
-      st.inputOp = num(this.value, 92, 0, 100);
+      st.inputOp = num(this.value, 0, 0, 100);
       save(); applyBars();
     });
 

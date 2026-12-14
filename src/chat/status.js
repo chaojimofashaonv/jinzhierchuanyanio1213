@@ -554,9 +554,9 @@
         '<div class="st-lab">心情</div><div class="st-chips" id="st-mood-chips"></div>' +
         '<div class="st-gt">手动输入</div>' +
         '<div class="st-me-fields">' +
-          '<input class="st-input" id="st-me-chat-in" maxlength="24" placeholder="在线状态，例如：在忙">' +
-          '<input class="st-input" id="st-me-mood-in" maxlength="24" placeholder="心情文字，例如：有点累">' +
-          '<input class="st-input st-emoji-in" id="st-me-emoji-in" maxlength="12" placeholder="表情">' +
+          '<input type="search" class="st-input" id="st-me-chat-in" maxlength="24" placeholder="在线状态，例如：在忙">' +
+          '<input type="search" class="st-input" id="st-me-mood-in" maxlength="24" placeholder="心情文字，例如：有点累">' +
+          '<input type="search" class="st-input st-emoji-in" id="st-me-emoji-in" maxlength="12" placeholder="表情">' +
         '</div>' +
         '<button class="st-go" type="button" id="st-me-save">保存我的状态</button>' +
       '</div>';

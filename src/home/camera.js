@@ -212,7 +212,7 @@
         /* 拍完预览 */
         '<div class="cam-review" id="cam-review" hidden>' +
           '<div class="cam-shot-wrap"><img class="cam-shot" id="cam-shot" alt="刚拍的照片"></div>' +
-          '<label class="cam-cap"><input id="cam-cap" type="text" maxlength="40" placeholder="添加文字备注…" autocomplete="off"></label>' +
+          '<label class="cam-cap"><input id="cam-cap" type="search" maxlength="40" placeholder="添加文字备注…" autocomplete="off"></label>' +
           '<div class="cam-filters" id="cam-filters">' +
             '<button type="button" class="on" data-filter="none">原图</button>' +
             '<button type="button" data-filter="mono">黑白</button>' +
