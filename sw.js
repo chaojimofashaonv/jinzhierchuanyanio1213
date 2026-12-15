@@ -8,7 +8,7 @@
       导航文档「先网络后缓存」，静态资源「先缓存」；天气 / MiniMax 等第三方一律不接管。
    本机调试（localhost / 127.0.0.1）默认不接管，地址带 ?sw=1 才开启离线缓存（注册时带 local=1），
    免得本地改完文件刷新还是旧的一份。 */
-var CACHE = 'yanio-offline-v1';
+var CACHE = 'yanio-offline-v2';
 var NAV_TIMEOUT = 4000;          // 首页最多等网络 4 秒，超时就用缓存（断网时 fetch 自己会立刻失败）
 var PRECACHE = ['./', 'manifest.webmanifest'];
 
@@ -56,7 +56,7 @@ function networkFirst(req) {
       settled = true;
       reject(new Error('nav-timeout'));
     }, NAV_TIMEOUT);
-    fetch(req).then(function (res) {
+    fetch(req, { cache: 'reload' }).then(function (res) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);

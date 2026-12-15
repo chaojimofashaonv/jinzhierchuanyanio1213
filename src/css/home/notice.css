@@ -361,3 +361,62 @@
   .notice-card.scrollable:not(.scroll-end) .notice-cue{animation:none}
   .notice-locktip.nudge{animation:none}
 }
+
+/* ---------------- 更新进度框（参考言字卡） ----------------
+   拉更新时固定在顶部中间的一张小纸卡：标题＋版本、进度条、已到 N/M 件。
+   层级压过公告卡与口令门，保证从任何一个入口点更新都看得见；关闭只收框，下载照常继续。 */
+.upgp{
+  position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);
+  transform:translateX(-50%);z-index:6000;
+  width:min(320px,calc(100vw - 28px));box-sizing:border-box;
+  padding:11px 13px 12px;border-radius:16px;
+  background:linear-gradient(180deg,#ffffff 0%,#fdfdfc 66%,#f8f8f8 100%);
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:0 24px 54px -30px rgba(20,24,30,.45),0 2px 8px -7px rgba(20,24,30,.14),inset 0 1px 0 #fff;
+  color:var(--ink);font-size:12px;line-height:1.5;
+  animation:upgpIn .2s cubic-bezier(.22,.6,.36,1);
+}
+.upgp[hidden]{display:none}
+.upgp-hd{display:flex;align-items:center;gap:6px}
+.upgp-t{font-size:12.5px;font-weight:700;letter-spacing:.3px}
+.upgp-v{font-size:11px;color:var(--ink-3);letter-spacing:.2px;font-variant-numeric:tabular-nums}
+.upgp-x{
+  margin-left:auto;width:24px;height:24px;border-radius:50%;
+  display:grid;place-items:center;color:var(--ink-3);
+  font-size:16px;line-height:1;cursor:pointer;
+}
+.upgp-x:active{opacity:.55}
+.upgp-bar{
+  height:4px;border-radius:999px;overflow:hidden;margin:8px 0 6px;
+  background:rgba(38,36,31,.09);
+}
+.upgp-fill{
+  display:block;height:100%;width:0;border-radius:inherit;
+  background:#232119;transition:width .25s ease;
+}
+.upgp[data-st="check"] .upgp-fill{width:34%;animation:upgpSweep 1.1s ease-in-out infinite}
+.upgp[data-st="fail"] .upgp-fill{width:100%;background:#b47383}
+.upgp-ft{display:flex;align-items:center;gap:8px}
+.upgp-s{font-size:11px;color:var(--ink-3);flex:1;min-width:0}
+.upgp-retry{
+  flex:none;border:0;background:none;padding:2px 4px;
+  font-family:inherit;font-size:11.5px;font-weight:700;color:#b47383;cursor:pointer;
+}
+.upgp-retry[hidden]{display:none}
+.upgp-retry:active{opacity:.55}
+@keyframes upgpSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+@keyframes upgpIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+body.night .upgp{
+  background:linear-gradient(180deg,#1f2128 0%,#1b1d23 100%);
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 26px 54px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .upgp-bar{background:rgba(236,233,225,.14)}
+body.night .upgp-fill{background:#ece9e1}
+body.night .upgp[data-st="fail"] .upgp-fill{background:#c88b97}
+body.night .upgp-retry{color:#e0b7c2}
+@media (prefers-reduced-motion:reduce){
+  .upgp{animation:none}
+  .upgp[data-st="check"] .upgp-fill{animation:none;width:100%;opacity:.5}
+  .upgp-fill{transition:none}
+}

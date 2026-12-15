@@ -1,5 +1,6 @@
 # yanio 协作日志
 
+- 2026-12-15 修线上拉取更新停在旧版且无进度框：上一版漏提交 `notice.js`/`notice.css`；版本升 0.1.8、构建 20261215c，SW 缓存升 v2 且导航回源绕过 HTTP 缓存。改 `home/notice.js`、`css/home/notice.css`、`sw.js`、`version.json`、三入口；check-site 绿，Chrome 进度框 7 项过。
 - 2026-12-15 字卡库「自行添加字卡 → 聊天」只保留主字卡/颜文字/emoji/表情包/图片/拍一拍/语音七个分类（系统预设页签不变），分类顺序同步；改 `home/cards.js`、`shared/materials.js`、version.json 与三入口（build 20261215b）；check-site 全绿，无头 Chrome 验证两页签分类与下拉。
 
 - 2026-12-15 拉取更新加进度框：拉新版入口并按清单逐件下载，顶部显示「正在更新 vX」与「已到 N/M 件 %」，失败可再试，拉齐自动带构建重开。改 `home/notice.js`、`css/home/notice.css`、`version.json`、三入口（build 20261215b）；check-site 绿，Chrome 实测 7 项过。

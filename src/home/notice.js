@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.6', build: '20261214x', date: '2026-12-14', name: '初雪内测' };
+  const APP = { version: '0.1.8', build: '20261215c', date: '2026-12-15', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -15,6 +15,7 @@
   /* 开屏公告第一栏「本次更新」：和 version.json 的 notes 同一份口径，
      直接写死在本地，离线 / 弱网也能看见这次改了什么（远程版号只用来发现更新）。 */
   const UPDATE_ITEMS = [
+    '更新进度框随本版真正发布：点「立即更新 / 强制拉取」顶部显示目标版本、已到 N/M 件与百分比，全部拉齐自动重开，失败可点「再试一次」',
     '我的默认昵称统一为「用户」：旧版写死的「序」不再出现，旧存档读取时自动归位，换设备也不会再出现有的机型显示「用户」、有的显示「序」',
     '查手机 → 通话不再凭空生出通话记录（旧版首次会造 7 条、每天再随机补一条），旧设备上的假记录会一次性清空',
     '最近通话可以删了：右上角「编辑」逐条删除，底部「清空全部记录」一次清完',
@@ -33,6 +34,7 @@
   let hasUpdate = false;
   let checking = false;
   let checked = false;
+  let updating = false;
 
   function readBeta() {
     let o = null;
@@ -260,14 +262,19 @@
     paintPill();
     if (!stateEl) return;
     let text = '尚未检查';
-    if (checking) text = '正在拉取…';
+    if (updating) text = '正在更新…';
+    else if (checking) text = '正在拉取…';
     else if (hasUpdate && latest) text = '发现新版本 v' + latest.version;
     else if (checked) text = '已是最新版本';
     stateEl.textContent = text;
     stateEl.classList.toggle('hot', !!hasUpdate);
-    if (applyBtn) applyBtn.hidden = !hasUpdate;
+    if (applyBtn) {
+      applyBtn.hidden = !hasUpdate;
+      applyBtn.disabled = updating;
+      applyBtn.textContent = updating ? '更新中…' : '立即更新';
+    }
     if (checkBtn) {
-      checkBtn.disabled = checking;
+      checkBtn.disabled = checking || updating;
       checkBtn.textContent = checking ? '拉取中…' : '检查更新';
     }
     paintForce();
@@ -402,57 +409,305 @@
       .catch(fail);
   }
 
+  /* ---------------- 更新进度框（和言字卡同一套：检查 → 逐件下载 → 重开/再试） ---------------- */
+  let upgpEl = null, upgpTimer = 0, upgpRetry = null, upgpMuted = false;
+
+  function upgpEnsure() {
+    if (upgpEl && document.body && document.body.contains(upgpEl)) return upgpEl;
+    if (!document.body) return null;
+    const d = document.createElement('div');
+    d.id = 'updProg'; d.className = 'upgp'; d.hidden = true;
+    d.setAttribute('role', 'group');
+    d.innerHTML = '<div class="upgp-hd"><span class="upgp-t" role="status" aria-live="polite">正在更新</span>' +
+      '<span class="upgp-v"></span><button type="button" class="upgp-x" aria-label="收起">×</button></div>' +
+      '<div class="upgp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="upgp-fill"></i></div>' +
+      '<div class="upgp-ft"><span class="upgp-s"></span><button type="button" class="upgp-retry" hidden>再试一次</button></div>';
+    d.querySelector('.upgp-x').addEventListener('click', function () {
+      upgpMuted = true;
+      upgpHide(0);
+    });
+    d.querySelector('.upgp-retry').addEventListener('click', function () {
+      const f = upgpRetry;
+      if (typeof f === 'function') { try { f(); } catch (e) {} }
+    });
+    document.body.appendChild(d);
+    upgpEl = d;
+    return d;
+  }
+
+  function upgpPaint(st, o) {
+    o = o || {};
+    const d = upgpEnsure();
+    if (!d) return null;
+    if (upgpTimer) { clearTimeout(upgpTimer); upgpTimer = 0; }
+    if (o.hide || (upgpMuted && st !== 'fail')) { d.hidden = true; return d; }
+    d.hidden = false;
+    d.dataset.st = st;
+    const q = function (s) { return d.querySelector(s); };
+    q('.upgp-t').textContent = o.title || '正在更新';
+    q('.upgp-v').textContent = o.ver || '';
+    q('.upgp-s').textContent = o.sub || '';
+    const fill = q('.upgp-fill'), bar = q('.upgp-bar');
+    if (st === 'dl' || st === 'done' || st === 'same') {
+      const pct = Math.max(0, Math.min(100, Math.round(o.pct || 0)));
+      fill.style.width = pct + '%';
+      if (bar) {
+        bar.setAttribute('aria-valuenow', String(pct));
+        bar.setAttribute('aria-valuetext', o.sub || (pct + '%'));
+      }
+    } else {
+      fill.style.width = '';
+      if (bar) {
+        bar.setAttribute('aria-valuenow', '0');
+        bar.setAttribute('aria-valuetext', o.sub || '正在检查');
+      }
+    }
+    const rt = q('.upgp-retry');
+    upgpRetry = (typeof o.retry === 'function') ? o.retry : null;
+    rt.hidden = !upgpRetry;
+    rt.textContent = o.retryLabel || '再试一次';
+    if (o.autoHide > 0) upgpTimer = setTimeout(function () { upgpHide(0); }, o.autoHide);
+    return d;
+  }
+
+  function upgpHide(ms) {
+    if (upgpTimer) { clearTimeout(upgpTimer); upgpTimer = 0; }
+    const go = function () { if (upgpEl) upgpEl.hidden = true; };
+    if (ms > 0) upgpTimer = setTimeout(go, ms);
+    else go();
+  }
+
+  function upgpVersion() {
+    return 'v' + ((latest && latest.version) || APP.version);
+  }
+
+  function upgpProg(done, total, okN) {
+    const pct = total > 0 ? Math.min(99, Math.round(done / total * 100)) : 0;
+    upgpPaint('dl', {
+      title: '正在更新', ver: upgpVersion(), pct: pct,
+      sub: '已到 ' + done + '/' + total + ' 件（' + pct + '%）· 别退出，拉完自己会重开'
+    });
+  }
+
+  function upgpFail(sub, retry) {
+    upgpPaint('fail', { title: '没更新成功', ver: upgpVersion(), sub: sub, retry: retry });
+  }
+
+  function upgpDone(targetUrl) {
+    upgpPaint('done', { title: '更新完成', ver: upgpVersion(), pct: 100, sub: '正在重开…' });
+    upgpTimer = setTimeout(function () {
+      if (!upgpEl || upgpEl.hidden) return;
+      upgpPaint('done', {
+        title: '更新完成', ver: upgpVersion(), pct: 100, sub: '没能自动重开 · 点这里',
+        retry: function () { try { location.replace(targetUrl); } catch (e) {} },
+        retryLabel: '重开'
+      });
+    }, 5000);
+  }
+
+  function fetchFresh(url, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      let done = false, ctl = null, timer = 0;
+      try { ctl = new AbortController(); } catch (e) { ctl = null; }
+      function fin(err, res) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (err) reject(err); else resolve(res);
+      }
+      timer = setTimeout(function () {
+        try { if (ctl) ctl.abort(); } catch (e) {}
+        fin(new Error('timeout'));
+      }, timeoutMs || 25000);
+      try {
+        const opts = { cache: 'reload', credentials: 'same-origin' };
+        if (ctl) opts.signal = ctl.signal;
+        fetch(url, opts).then(function (res) {
+          if (!res || !res.ok) fin(new Error('HTTP'));
+          else fin(null, res);
+        }, function (err) { fin(err); });
+      } catch (e) { fin(e); }
+    });
+  }
+
+  function parseAssetRefs(html, baseUrl) {
+    const out = [];
+    if (!html) return out;
+    let doc = null;
+    try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { doc = null; }
+    if (!doc) return out;
+    const nodes = doc.querySelectorAll('script[src], link[rel="stylesheet"][href]');
+    for (let i = 0; i < nodes.length; i++) {
+      const raw = nodes[i].getAttribute('src') || nodes[i].getAttribute('href') || '';
+      if (!raw) continue;
+      let abs = '';
+      try { abs = new URL(raw, baseUrl).href; } catch (e) { continue; }
+      if (abs.indexOf(location.origin + '/') !== 0) continue;
+      if (/\/version\.json(\?|$)/.test(abs)) continue;
+      out.push(abs);
+    }
+    return out;
+  }
+
+  async function cacheUpdateResponse(url, res) {
+    if (!res || !res.ok) return;
+    try {
+      if (!window.caches || typeof caches.open !== 'function') return;
+      const cache = await caches.open('yanio-offline-v2');
+      await cache.put(url, res.clone());
+    } catch (e) {}
+  }
+
+  /* 把新版整包拉进 HTTP 缓存（SW 在的话顺手进离线壳），逐件回报真实件数 */
+  async function prefetchUpdate(targetUrl, rootRes, rootHtml, onProg) {
+    const base = new URL('./', location.href).href;
+    const newBuild = (rootHtml.match(/<meta\s+name="yanio-build"\s+content="([^"]+)"/i) || [])[1] ||
+      (latest && latest.build) || '';
+    const docs = [{ url: targetUrl, res: rootRes, html: rootHtml, ok: true }];
+    const viewPaths = ['views/chat/index.html', 'views/phone/index.html'];
+    const viewDocs = await Promise.all(viewPaths.map(async function (p) {
+      let u = '';
+      try {
+        u = new URL(p + (newBuild ? '?v=' + encodeURIComponent(newBuild) : ''), base).href;
+        const res = await fetchFresh(u, 25000);
+        const html = await res.clone().text();
+        return { url: u, res: res, html: html, ok: true };
+      } catch (e) {
+        return { url: u || p, res: null, html: '', ok: false };
+      }
+    }));
+    const allDocs = docs.concat(viewDocs);
+    const seen = new Set();
+    const assets = [];
+    allDocs.forEach(function (d) {
+      parseAssetRefs(d.html, d.url).forEach(function (u) {
+        if (seen.has(u)) return;
+        seen.add(u);
+        assets.push(u);
+      });
+    });
+    const total = allDocs.length + assets.length;
+    let done = allDocs.length;
+    let okN = 0;
+    let failed = 0;
+    const failedNames = [];
+    allDocs.forEach(function (d) {
+      if (d.ok) okN++;
+      else failed++;
+    });
+    /* 文档本身也落一份，重开后导航和两个内部视图都有新版兜底 */
+    const shellKey = new URL('./', location.href).href;
+    for (let i = 0; i < allDocs.length; i++) {
+      const d = allDocs[i];
+      if (!d.res) continue;
+      if (i === 0) {
+        await cacheUpdateResponse(shellKey, d.res);
+        await cacheUpdateResponse(d.url, d.res);
+      } else {
+        await cacheUpdateResponse(d.url, d.res);
+      }
+    }
+    if (onProg) onProg(done, total, okN);
+    const deadline = Date.now() + 150000;
+    let cursor = 0;
+    const worker = async function () {
+      while (cursor < assets.length) {
+        const u = assets[cursor++];
+        const left = deadline - Date.now();
+        if (left <= 0) {
+          failed++;
+          if (failedNames.length < 5) failedNames.push(u.replace(location.origin + '/', ''));
+          done++;
+          if (onProg) onProg(done, total, okN);
+          continue;
+        }
+        try {
+          const res = await fetchFresh(u, Math.min(25000, left));
+          await cacheUpdateResponse(u, res);
+          okN++;
+        } catch (e) {
+          failed++;
+          if (failedNames.length < 5) failedNames.push(u.replace(location.origin + '/', ''));
+        }
+        done++;
+        if (onProg) onProg(done, total, okN);
+      }
+    };
+    const workers = [];
+    const n = Math.min(8, assets.length);
+    for (let i = 0; i < n; i++) workers.push(worker());
+    await Promise.all(workers);
+    return { ok: failed === 0, done: done, total: total, okN: okN, failed: failed, failedNames: failedNames };
+  }
+
+  async function runUpdate(opts) {
+    opts = opts || {};
+    if (updating) return false;
+    updating = true;
+    upgpMuted = false;
+    paintUpdateState();
+    const build = opts.build || (latest && latest.build) || (latest && latest.version) || String(Date.now());
+    const targetUrl = location.pathname + '?v=' + encodeURIComponent(build) + '&fresh=' + Date.now();
+    const retry = function () { runUpdate(opts); };
+    upgpPaint('check', { title: '正在更新', ver: upgpVersion(), sub: '正在检查新版本…' });
+    if (location.protocol === 'file:' || typeof fetch !== 'function') {
+      updating = false;
+      paintUpdateState();
+      upgpFail('这个环境没法在线更新 · 点「再试」或手动刷新', retry);
+      return false;
+    }
+    try {
+      const rootRes = await fetchFresh(targetUrl, 25000);
+      const rootHtml = await rootRes.clone().text();
+      upgpPaint('dl', { title: '正在更新', ver: upgpVersion(), pct: 0, sub: '准备开始下载…' });
+      const r = await prefetchUpdate(targetUrl, rootRes, rootHtml, upgpProg);
+      if (!r.ok) {
+        updating = false;
+        paintUpdateState();
+        const names = r.failedNames.length ? ' · 卡在 ' + r.failedNames.slice(0, 2).join('、') : '';
+        upgpFail('新版没下完（已下载 ' + r.okN + '/' + r.total + ' 件）' + names +
+          ' · 换个网络再点「再试一次」', retry);
+        return false;
+      }
+      try { sessionStorage.setItem('yanio.beta.pull', String(build)); } catch (e) {}
+      upgpDone(targetUrl);
+      setTimeout(function () { location.replace(targetUrl); }, 260);
+      /* 极少数环境会拦下 reload：3.5 秒后把按钮与状态放回来，别把入口锁死 */
+      setTimeout(function () { updating = false; paintUpdateState(); }, 3500);
+      return true;
+    } catch (e) {
+      updating = false;
+      paintUpdateState();
+      upgpFail('问不到新版本 · 连上网后点「再试一次」', retry);
+      return false;
+    }
+  }
+
   /* 强制拉取：弱网 / 页面像是旧的时的最后手段。
      不等版号一定拿到 —— version.json 拉不到也照跳，用时间戳参数绕开缓存重下整页。 */
   let forcing = false;
   function paintForce() {
     if (forceBtn) {
-      forceBtn.disabled = forcing;
-      forceBtn.textContent = forcing ? '正在拉取…' : '强制拉取';
+      forceBtn.disabled = forcing || updating;
+      forceBtn.textContent = (forcing || updating) ? '正在拉取…' : '强制拉取';
     }
-    if (checkBtn) checkBtn.disabled = checking || forcing;
+    if (checkBtn) checkBtn.disabled = checking || forcing || updating;
   }
   function forcePull() {
-    if (forcing) return;
+    if (forcing || updating) return;
     forcing = true;
     paintForce();
-    H.toast('正在强制拉取最新版…');
-    let fired = false;
-    function go(build) {
-      if (fired) return;
-      fired = true;
-      const url = location.pathname + '?v=' + encodeURIComponent(build || 'force') +
-        '&fresh=' + Date.now();
-      try { sessionStorage.setItem('yanio.beta.pull', String(build || '')); } catch (e) {}
-      location.replace(url);
-    }
-    /* 弱网兜底：4 秒内不管版号拿没拿到都跳，别把人卡在「正在拉取」 */
-    const bail = setTimeout(function () { go(''); }, 4000);
-    /* 万一跳转被拦下（离线整页白屏前），12 秒后把按钮放回来，别把入口锁死 */
-    setTimeout(function () { forcing = false; paintForce(); }, 12000);
-    if (location.protocol === 'file:' || typeof fetch !== 'function') {
-      clearTimeout(bail);
-      go('');
-      return;
-    }
-    fetchVersion(3500, 1).then(function (data) {
-      clearTimeout(bail);
-      latest = data;
-      hasUpdate = isNewer(data.version, APP.version);
-      go(data.build || data.version);
-    }).catch(function () {
-      clearTimeout(bail);
-      go('');
-    });
+    const done = function () {
+      forcing = false;
+      paintForce();
+    };
+    runUpdate({ build: (latest && latest.build) || '', force: true }).then(function (ok) {
+      if (!ok) done();
+    }, done);
   }
 
   function applyUpdate() {
-    const build = (latest && latest.build) || String(Date.now());
-    /* 带时间戳：同一构建号重复拉也不会吃 HTTP 缓存（?fresh= 与开屏层的强刷口径一致） */
-    const url = location.pathname + '?v=' + encodeURIComponent(build) + '&fresh=' + Date.now();
-    try { sessionStorage.setItem('yanio.beta.pull', String(build)); } catch (e) {}
-    H.toast('正在拉取 v' + ((latest && latest.version) || '') + '…');
-    setTimeout(function () { location.replace(url); }, 220);
+    runUpdate({ build: (latest && latest.build) || '' });
   }
 
   /* 使用中也会自动盯新版：页面一直开着不刷新的人也要能收到提醒。
