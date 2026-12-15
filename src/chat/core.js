@@ -118,16 +118,9 @@
      只出现在联系人发来的消息里（左侧 .msg.left），与昵称无关。显示节奏不做固定间隔，而是两层随机：
      1. 每次出现后，随机隐藏 12–78 秒（偏向短隐藏，偶尔安静一段）；
      2. 隐藏结束后，每条消息再临时抽一次 12%–60% 的显示概率。
-     所以有时两条连着出现，有时连续几条都没有。 */
-  const HR_RANGES = [
-    [60, 75, .15, '平静、放松'],
-    [76, 90, .25, '日常陪伴、轻微心动'],
-    [91, 105, .25, '害羞、紧张、心动'],
-    [106, 120, .20, '明显激动、亲密互动'],
-    [121, 135, .09, '强烈心动、情绪兴奋'],
-    [136, 150, .05, '非常激动、强烈情绪波动'],
-    [151, 160, .01, '短暂的高峰状态']
-  ];
+     所以有时两条连着出现，有时连续几条都没有。
+     区间与状态文案统一走 shared/heart.js，和 TA 手机「健康」共用一份。 */
+  const HEART = window.Y && window.Y.heart;
   const HR_HIDE_MIN = 12 * 1000;
   const HR_HIDE_MAX = 78 * 1000;
   const HR_REVEAL_MIN = .12;
@@ -135,12 +128,7 @@
   let hrNextAt = 0;
 
   function drawHr(){
-    let r = Math.random();
-    for(let i = 0; i < HR_RANGES.length; i++){
-      const row = HR_RANGES[i];
-      if(r < row[2]) return { bpm: row[0] + Math.floor(Math.random() * (row[1] - row[0] + 1)), status: row[3] };
-      r -= row[2];
-    }
+    if(HEART && HEART.draw) return HEART.draw();
     return { bpm: 68, status: '平静、放松' };
   }
 
@@ -413,6 +401,30 @@
     } catch(e) { out = []; }
     return out.length ? out[Math.floor(Math.random() * out.length)] : null;
   }
+  /* TA 主动拍你时抽一张拍一拍，并把所在分组的念法一起带出来
+     （面板里可按分组单独绑定，TA 抽到那一组的卡也按那一组念） */
+  function pickPokeCard(){
+    const M = window.Y && window.Y.materials;
+    if(!M || !M.pool) return { action: '', cfg: null };
+    let out = [];
+    try {
+      if(M.invalidate) M.invalidate();
+      out = M.pool(matId(), 'import.拍一拍') || [];
+    } catch(e) { out = []; }
+    if(!out.length) return { action: '', cfg: null };
+    const x = pickOne(out);
+    const t = String((x && (x.text || x.title || x.name)) || '').replace(/\s+/g, ' ').trim();
+    if(!t) return { action: '', cfg: null };
+    const system = !!(x && typeof x === 'object' && x.system);
+    const group = (x && typeof x === 'object' && x.group) ? String(x.group).trim() : (system ? '常用' : '未分组');
+    const key = (system ? 'preset' : 'added') + '::' + group;
+    let cfg = null;
+    try {
+      const R = window.Y && window.Y.reply;
+      if(R && R.pokeCfgFor) cfg = R.pokeCfgFor(key);
+    } catch(e) {}
+    return { action: t, cfg: cfg };
+  }
 
   /* 短句字卡池：拼句、引用、媒体都从这里取 */
   const BANKS = {
@@ -439,7 +451,6 @@
   ];
   const KAOMOJI = ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)'];
   const EMOJIS = ['🌙', '☕️', '❄️', '🐈', '🫧', '🌿', '🍂', '💭'];
-  const STICKERS = ['🐈', '🌙', '☁️', '🫧', '🍂', '☕️', '🐟', '🪿'];
   const QUIET_LINES = ['对方未读', '消息被阻挡 · 需要静心等待', '对方还没有看到', '那头安静了下来'];
 
   function bankFor(text){
@@ -514,8 +525,8 @@
     if(roll(m.sticker)){
       const card = pickMatItem('import.表情包');
       if(card && card.src) return { kind: 'image', src: String(card.src), text: card.text || '表情', sticker: 1 };
-      if(!card && matMuted('import.表情包')) return null;
-      return { kind: 'sticker', text: card ? card.text : pickOne(STICKERS) };
+      if(card && card.text) return { kind: 'sticker', text: card.text };
+      return null;
     }
     if(roll(m.image)){
       const card = pickImageCard('import.图片');
@@ -790,7 +801,7 @@
     } else if(item.kind === 'sticker'){
       inner = '<div class="msg-sticker" role="img" aria-label="表情">' + escHtml(item.text) + '</div>';
     } else if(item.kind === 'emoji'){
-      inner = '<div class="bubble emoji-only">' + escHtml(item.text) + '</div>';
+      inner = '<div class="bubble emoji-only' + (item.big ? ' big' : '') + '">' + escHtml(item.text) + '</div>';
     } else if(item.kind === 'voice'){
       inner = voiceInner(item.dur, item.audio);
     } else if(item.kind === 'card'){
@@ -939,7 +950,7 @@
     }
   }
 
-  /* 撤回：TA 按设置里的概率把刚回的那条收回去，点系统话可以看原文／截字。 */
+  /* 撤回：TA 按设置里的概率把刚回的那条收回去，点系统话可以看原文。 */
   function dropRecall(target, item, seq, again){
     if(!target || !target.isConnected || seq !== turnSeq) return;
     const sys = sysEl('对方撤回了一条消息', 'recall');
@@ -950,10 +961,7 @@
     sys.setAttribute('title', '点击查看撤回的消息');
     sys.setAttribute('aria-label', '对方撤回了一条消息，点击查看');
     markRecalled(target.dataset.mid);
-    /* 心率挂在被撤回那条消息的 meta 里：先摘出来，换完再放回系统话右侧，别跟着一起消失 */
-    const hr = target.querySelector('.hr');
     target.parentNode.replaceChild(sys, target);
-    if(hr) sys.appendChild(hr);
     if(!again) return;
     setTimeout(function(){
       if(seq !== turnSeq) return;
@@ -1046,7 +1054,7 @@
       return '<div class="rc-sticker" role="img" aria-label="撤回的表情">' + escHtml(item.text) + '</div>';
     }
     if(item.kind === 'emoji'){
-      return '<div class="rc-emoji">' + escHtml(item.text) + '</div>';
+      return '<div class="rc-emoji' + (item.big ? ' big' : '') + '">' + escHtml(item.text) + '</div>';
     }
     if(item.kind === 'voice'){
       return '<div class="rc-voice"><span class="rc-voice-ic">▶</span><b>语音</b><em>0:' +
@@ -1064,30 +1072,14 @@
   }
 
   /* 撤回的消息：贴着那行系统话上方弹出小气泡，不再铺一整页 */
-  function recallText(item){
-    if(!item) return '';
-    if(item.kind === 'text' || item.kind === 'emoji') return String(item.text || '').trim();
-    if(item.kind === 'card') return String(item.text || (item.card && item.card.quote) || '').trim();
-    return '';
-  }
-  function saveRecallText(item){
-    const text = recallText(item);
-    if(!text) return 'empty';
-    const M = window.Y && window.Y.materials;
-    if(!M || !M.snipText) return 'empty';
-    try { return M.snipText(matId(), text, '截字'); } catch(e) { return 'empty'; }
-  }
-
   function openRecall(item, anchor){
     if(!item || document.querySelector('.rc-pop')) return;
-    const saveable = !!recallText(item);
     const host = document.createElement('div');
     host.className = 'rc-pop';
     host.innerHTML =
       '<div class="rc-card" role="dialog" aria-label="撤回的消息">' +
         '<div class="rc-head"><b>撤回的消息</b>' +
           '<span class="rc-tools">' +
-            (saveable ? '<button type="button" class="rc-save" data-rc-save>截字</button>' : '') +
             '<button type="button" class="rc-x" data-rc-close aria-label="关闭">×</button>' +
           '</span></div>' +
         '<div class="rc-body">' + recallBody(item) + '</div>' +
@@ -1116,15 +1108,6 @@
     }
     host.addEventListener('click', function(e){
       if(e.target.closest('[data-rc-close]')){ close(); return; }
-      if(e.target.closest('[data-rc-save]')){
-        const r = saveRecallText(item);
-        if(r === 'added'){
-          close();
-          try { window.Y.util.toast('已截字，收进聊天字卡'); } catch(err) {}
-        }else{
-          try { window.Y.util.toast(r === 'dup' ? '这张字卡已经截过了' : '这张截不了'); } catch(err) {}
-        }
-      }
     });
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', outside, true);
@@ -1188,9 +1171,9 @@
     if(poke){
       markLastRead();
       await typingFor(420, 420);
-      const pcfg = pokeFmtOf(cfg);
-      const pokeCard = cardOr('import.拍一拍', '');
-      pushPokeMessage('ta', pokeCard, pcfg.fmt, pcfg.tpl);
+      const pk = pickPokeCard();
+      const pcfg = pk.cfg || pokeFmtOf(cfg);
+      pushPokeMessage('ta', pk.action, pcfg.fmt, pcfg.tpl);
       silentRun = 0;
       setStatus('yanio · 在线', false);
       return;
@@ -1340,9 +1323,12 @@
       if(src) sendCustom({ kind: 'image', src: src, text: text, sticker: 1 });
       else sendCustom({ kind: 'sticker', text: text });
     },
-    sendEmoji: function(text){
+    sendEmoji: function(text, opts){
       text = String(text || '').trim();
-      if(text) sendCustom({ kind: 'emoji', text: text });
+      if(!text) return;
+      var payload = { kind: 'emoji', text: text };
+      if(opts === true || (opts && opts.big)) payload.big = 1;
+      sendCustom(payload);
     },
     sendText: function(text){
       text = String(text || '').trim();
@@ -1853,6 +1839,7 @@
     if(item.pokeTpl) m.pokeTpl = item.pokeTpl;
     if(item.viaPhone) m.viaPhone = 1;
     if(item.sticker) m.sticker = 1;
+    if(item.big) m.big = 1;
     /* 联系人什么时候标星不在这里定：favorites.js 会按时间区间安排，
        过一阵（或 TA 事后翻聊天记录时）才写 taFav 亮星。 */
     doc.messages.push(m);
@@ -1877,6 +1864,7 @@
     const item = { kind: 'poke', text: String(action == null ? '' : action).trim(), pokeFmt: f, at: ts };
     if(f === 'tpl' && tpl) item.pokeTpl = String(tpl).slice(0, 120);
     const stick = nearBottom();
+    dropEmpty();
     const line = sysEl(pokeSayText(from, item.text, f, item.pokeTpl || ''), 'poke');
     chat.insertBefore(line, typing);
     recordMessage(from, item, line, ts);
@@ -1990,7 +1978,7 @@
     }
     return makeMsg(side, {
       kind: m.kind || 'text', text: m.text || '', dur: m.dur, audio: m.audio,
-      quote: m.quote, kao: m.kao, card: m.card, url: m.url, at: ts, viaPhone: m.viaPhone
+      quote: m.quote, kao: m.kao, card: m.card, url: m.url, big: m.big, at: ts, viaPhone: m.viaPhone
     });
   }
 

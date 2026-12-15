@@ -1583,7 +1583,7 @@
     { id: 'keep', name: '后台保活', icon: '<path d="M3.8 12h4l1.8-4.6 3.6 9.4 1.8-4.8h5.2"/>' },
     { id: 'notify', name: '通知弹窗', icon: '<path d="M5 5.2h14v10.4H9.2L5 18.8z"/><circle cx="12" cy="10.4" r="1"/>' },
     { id: 'voice', name: 'MiniMax', icon: '<rect x="9" y="3.4" width="6" height="10.2" rx="3"/><path d="M6.2 11.4a5.8 5.8 0 0 0 11.6 0M12 17.2v3.2M9.6 20.4h4.8"/>' },
-    { id: 'decor', name: '桌面美化', icon: '<path d="M5 19 15.2 8.8l2 2L7 20.8z"/><path d="M14.4 6.6l1.4-1.4a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5l-1.4 1.4"/>' },
+    { id: 'decor', name: '桌面美化', icon: '<path d="M10 2.8c.7 4.2 2.9 6.4 7.2 7.2-4.3.8-6.5 3-7.2 7.2-.7-4.2-2.9-6.4-7.2-7.2 4.3-.8 6.5-3 7.2-7.2z"/><path d="M18.4 3.4v3.6M16.6 5.2h3.6"/><path d="M17.6 14.4v2.8M16.2 15.8h2.8"/>' },
     { id: 'lock', name: '手机锁屏', icon: '<rect x="7" y="2.6" width="10" height="18.8" rx="2.6"/><path d="M10.4 5.4h3.2M10.6 18.6h2.8"/>' },
     { id: 'diag', name: '信息诊断', icon: '<path d="M4 13h3l1.6-3.4 2.6 7 1.8-4.6 1.4 2h5.6"/><circle cx="12" cy="12" r="8.2"/>' },
     { id: 'night', name: '夜间模式', icon: '<path d="M19.2 14.2A7.4 7.4 0 0 1 9.8 4.8a7.6 7.6 0 1 0 9.4 9.4z"/>' },
@@ -1593,6 +1593,7 @@
   ];
 
   let openOn = false;
+  let openedAt = 0;
   const layer = document.createElement('div');
   layer.className = 'ctrl-layer';
   layer.hidden = true;
@@ -1664,6 +1665,7 @@
   function open() {
     if (openOn) return;
     openOn = true;
+    openedAt = Date.now();
     paintGrid();
     if (sub) sub.textContent = dateLine() + ' · 点一格进入设置';
     layer.hidden = false;
@@ -1686,8 +1688,29 @@
   if (brandBtn) {
     let lastBrand = 0;
     let brandTimer = 0;
+    let brandTouchAt = 0;
+    let swallowTimer = 0;
+    let swallowBound = false;
     const cancelBrandTimer = function () {
       if (brandTimer) { clearTimeout(brandTimer); brandTimer = 0; }
+    };
+    /* 触屏按下就开面板时，浏览器仍会在松手后补发一次 click；此时面板还在下滑，
+       同一个坐标可能正好落在格子/遮罩上，触发选中或收起。把这次合成 click 吃掉。 */
+    const disarmSwallow = function () {
+      if (swallowTimer) { clearTimeout(swallowTimer); swallowTimer = 0; }
+      if (swallowBound) { swallowBound = false; window.removeEventListener('click', stopOneClick, true); }
+    };
+    const stopOneClick = function (e) {
+      disarmSwallow();
+      if (e && e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+      try { e.stopPropagation(); } catch (err) {}
+      try { e.stopImmediatePropagation(); } catch (err) {}
+    };
+    const armSwallow = function (ms) {
+      swallowBound = true;
+      window.addEventListener('click', stopOneClick, true);
+      if (swallowTimer) clearTimeout(swallowTimer);
+      swallowTimer = setTimeout(disarmSwallow, ms);
     };
     const openByBrand = function (e) {
       cancelBrandTimer();
@@ -1700,17 +1723,34 @@
       lastBrand = now;
       open();
     };
-    brandBtn.addEventListener('click', openByBrand);
-    /* 触屏上不能立刻在 pointerup / touchend 里打开：面板一盖上来，浏览器随后补发的
-       click 会落在遮罩或「完成」键上，把刚打开的控制中心又关掉。
-       点按优先让浏览器合成的 click 来开；只有不补 click 的旧 WebView 才走这条延迟兜底，
-       期间 click 一到就取消。 */
+    /* 触屏直接用 touchstart 开：部分安卓 Chrome 上点按的合成 click 会延迟到
+       320ms 兜底之后才补发，正好落在刚弹出的面板上把控制中心又关掉。
+       touchstart 里拦掉默认行为（不滚动、不补 click），面板按下去就开。
+       鼠标 / 键盘仍走 click。 */
+    brandBtn.addEventListener('touchstart', function (e) {
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+      brandTouchAt = Date.now();
+      armSwallow(900);
+      openByBrand(e);
+    }, { passive: false });
+    brandBtn.addEventListener('touchend', function () { armSwallow(500); }, { passive: true });
+    brandBtn.addEventListener('click', function (e) {
+      if (Date.now() - brandTouchAt < 700) {
+        if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+        return;
+      }
+      openByBrand(e);
+    });
+    /* 别让桌面「长按进入装修」接住按住 yanio 的手势 */
+    brandBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    brandBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); });
+    /* 兜底：不补 touchstart 的旧 WebView 在 pointerup / touchend 后延迟开 */
     const fallbackByBrand = function () {
       cancelBrandTimer();
       brandTimer = setTimeout(function () {
         brandTimer = 0;
         openByBrand();
-      }, 320);
+      }, 140);
     };
     brandBtn.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') fallbackByBrand(); });
     brandBtn.addEventListener('touchend', fallbackByBrand, { passive: true });
@@ -1719,7 +1759,12 @@
   }
 
   layer.addEventListener('click', function (e) {
-    if (e.target.closest('[data-ctrl-close]')) { close(); return; }
+    if (e.target.closest('[data-ctrl-close]')) {
+      /* 面板刚弹出的 450ms 内忽略关闭点击，挡住迟到的合成 click 落到遮罩/完成键 */
+      if (Date.now() - openedAt < 450) return;
+      close();
+      return;
+    }
     const tile = e.target.closest('[data-ctrl]');
     if (!tile) return;
     const id = tile.dataset.ctrl;

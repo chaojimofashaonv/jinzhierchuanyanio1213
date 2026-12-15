@@ -189,6 +189,7 @@
         { text: '😻', group: '小猫', system: true },
         { text: '🐾', group: '小猫', system: true },
         { text: '🐟', group: '小猫', system: true },
+        { text: '🪿', group: '小猫', system: true },
         { text: '🫧', group: '小猫', system: true },
         { text: '🌙', group: '小猫', system: true },
         { text: '🎀', group: '小猫', system: true },
@@ -205,16 +206,8 @@
         { text: '🌤️', group: '夜晚', system: true },
         { text: '📖', group: '夜晚', system: true }
       ],
-      '表情包': [
-        { text: '🐈', group: '常用', system: true },
-        { text: '🌙', group: '常用', system: true },
-        { text: '☁️', group: '常用', system: true },
-        { text: '🫧', group: '常用', system: true },
-        { text: '🍂', group: '常用', system: true },
-        { text: '☕️', group: '常用', system: true },
-        { text: '🐟', group: '常用', system: true },
-        { text: '🪿', group: '常用', system: true }
-      ],
+      /* 表情包只放用户自己上传的图；系统 emoji 预设留在 emoji 分类里 */
+      '表情包': [],
       /* 卡是一句动作（不带主语），发出去时按谁拍的现拼主语与名字（对齐序字卡） */
       '拍一拍': [
         { text: '拍了拍你的头', group: '常用', system: true },
@@ -1312,20 +1305,6 @@
     d.text[path].push(Object.assign({ id: U.uid('m'), at: Date.now() }, item));
     M.save(id);
     M.invalidate();
-  };
-
-  /* 截字：把一条现成消息的文字收进「主字卡」。
-     返回 added / dup / empty，聊天与撤回弹层共用。 */
-  M.snipText = function (id, text, group) {
-    const t = String(text == null ? '' : text).trim();
-    if (!t) return 'empty';
-    const d = M.load(id);
-    const dup = (d.text['import.主字卡'] || []).some(function (x) {
-      return String(x && (x.text || x.title || x.name) || '').trim() === t;
-    });
-    if (dup) return 'dup';
-    M.addText(id, 'import.主字卡', { text: t, group: group == null ? '截字' : String(group) });
-    return 'added';
   };
 
   /* 批量导入：整个列表只 save / invalidate 一次，避免逐条全量序列化卡住。

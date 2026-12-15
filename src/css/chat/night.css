@@ -80,6 +80,10 @@ html.night .app:not(.has-bg) .composer-wrap{
 /* 气泡 */
 html.night .msg.left .bubble{background:rgba(38,40,48,.96);color:#ece9e1;border-color:rgba(255,255,255,.06)}
 html.night .msg.right .bubble{background:rgba(58,61,70,.95);color:#f3f0e8;border-color:rgba(255,255,255,.06)}
+html.night .msg.left .bubble.emoji-only.big,
+html.night .msg.right .bubble.emoji-only.big{
+  background:none;border-color:transparent;box-shadow:none;color:inherit;
+}
 html.night .bubble .txt{color:inherit}
 html.night .bubble .msg-quote{background:rgba(255,255,255,.07)}
 html.night .bubble .msg-quote b{color:rgba(236,233,225,.66)}
@@ -147,7 +151,6 @@ html.night .ma-card{background:linear-gradient(180deg,#22242b,#1a1c21);border-co
 html.night .ma-card button{color:#ece9e1}
 html.night .ma-card button:active{background:rgba(255,255,255,.06)}
 html.night .ma-card button.danger{color:#e2a39b}
-html.night .rc-save{background:rgba(255,255,255,.08);color:rgba(236,233,225,.72)}
 html.night .ma-arrow{background:#22242b;border-color:rgba(255,255,255,.08)}
 html.night .ms-bar{background:rgba(24,26,32,.94);border-color:rgba(255,255,255,.08);color:#ece9e1}
 html.night .st-sheet,html.night .st-card{background:linear-gradient(160deg,rgba(42,44,40,.98),rgba(18,20,18,1));color:#f3f0e8}

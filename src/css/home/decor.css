@@ -6,8 +6,8 @@
    ============================================================ */
 
 /* ---------------- 装修变量（默认值＝原来的玻璃渐变） ----------------
-   --dc-op 是「小组件卡片不透明度」比例（decor.js 写入，1＝原样），
-   只乘玻璃卡自己的 alpha，卡上的文字不跟着变淡；dock 不参与。 */
+   --dc-op-<card> 是每张小组件卡片各自的整卡不透明度（decor.js 写），
+   卡片按类名把它接成自己的 --dc-op；玻璃与背景图一起变透明，文字不受影响。 */
 .home{
   --decor-glass:linear-gradient(152deg,rgba(255,255,255,calc(.8 * var(--dc-op,1))),rgba(244,240,232,calc(.52 * var(--dc-op,1))));
   --decor-card:linear-gradient(152deg,rgba(255,255,255,calc(.78 * var(--dc-op,1))),rgba(244,240,232,calc(.52 * var(--dc-op,1))));
@@ -78,14 +78,28 @@
 }
 
 /* ---------------- 玻璃与颜色（变量落点） ---------------- */
-.home-wall{background:var(--decor-glass)}
-.w-card{background:var(--decor-card)}
+/* 每张卡接自己的不透明度变量；克隆预览带着同样的类名，也会自动跟着变 */
+.home-wall{
+  --dc-op:var(--dc-op-post,1);
+  background:linear-gradient(152deg,rgba(255,255,255,calc(.8 * var(--dc-op,1))),rgba(244,240,232,calc(.52 * var(--dc-op,1))));
+}
+.w-card{
+  background:linear-gradient(152deg,rgba(255,255,255,calc(.78 * var(--dc-op,1))),rgba(244,240,232,calc(.52 * var(--dc-op,1))));
+}
+.w-weather{--dc-op:var(--dc-op-weather,1)}
+.w-cal{--dc-op:var(--dc-op-cal,1)}
+/* 自定义玻璃色：按每张卡自己的 --dc-op 乘进 alpha */
+.home.has-glass-tint .home-wall,
+.home.has-glass-tint .w-card{
+  background:rgba(var(--dc-glass-rgb,255,255,255),calc(var(--dc-glass-a,.78) * var(--dc-op,1)));
+}
 .dock{
   background:var(--decor-dock);
   -webkit-backdrop-filter:blur(var(--decor-dock-blur)) saturate(1.5);
   backdrop-filter:blur(var(--decor-dock-blur)) saturate(1.5);
 }
 .home-wall,.w-card{
+  isolation:isolate;
   -webkit-backdrop-filter:blur(var(--decor-blur)) saturate(1.12);
   backdrop-filter:blur(var(--decor-blur)) saturate(1.12);
 }
@@ -124,24 +138,29 @@
     0 2px 8px rgba(0,0,0,.045);
 }
 
-/* ---------------- 小组件卡片背景图 ---------------- */
-.w-card.has-img{
+/* ---------------- 小组件卡片背景图 ----------------
+   背景图放在 ::after 上（z-index:-1：玻璃之上、文字之下），整层乘 --dc-op，
+   所以调低整卡不透明度时图片真的会透出壁纸，而不是只把白纱洗淡。 */
+.w-card.has-img::after,
+.home-wall.has-img::after{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+  background-size:cover;background-position:center;
+  opacity:var(--dc-op,1);
+  pointer-events:none;
+}
+.w-card.has-img::after{
   background-image:
-    linear-gradient(180deg,rgba(255,255,255,calc(var(--dc-scrim,.44) * var(--dc-op,1))),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55 * var(--dc-op,1)))),
+    linear-gradient(180deg,rgba(255,255,255,var(--dc-scrim,.44)),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55))),
     var(--dc-img);
-  background-size:cover;
-  background-position:center;
 }
 /* 情侣头像 / 留言卡：同一套「图 + 白纱」，但多一档只管图片本身的浓度。
    --dc-post-op 是 0~1 的比例（decor.js 写）：1＝原图，0＝全白看不见；
    白纱用它的补数铺在图上，卡片上的字在背景之上，永远不跟着淡。 */
-.home-wall.has-img{
+.home-wall.has-img::after{
   background-image:
-    linear-gradient(180deg,rgba(255,255,255,calc(var(--dc-scrim,.44) * var(--dc-op,1))),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55 * var(--dc-op,1)))),
+    linear-gradient(180deg,rgba(255,255,255,var(--dc-scrim,.44)),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55))),
     linear-gradient(rgba(255,255,255,calc(1 - var(--dc-post-op,1))),rgba(255,255,255,calc(1 - var(--dc-post-op,1)))),
     var(--dc-img);
-  background-size:cover;
-  background-position:center;
 }
 
 /* ---------------- 装修模式：顶部工具条 ---------------- */

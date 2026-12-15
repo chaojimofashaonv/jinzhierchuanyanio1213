@@ -28,8 +28,9 @@ window.Y = window.Y || {};
     rn: { on: true, pct: 20, tipOn: true, tipPct: 35 },
     multi: { on: true, pct: 38, min: 2, max: 5, rand: true, syms: ['，', '。', '！', '？', '……', '——'] },
     /* 拍一拍卡上写的是一句动作（「拍了拍你的头」），发出去时按格式现拼主语与名字。
-       fmt：std 标准 / raw 原文 / subj 加名字 / tpl 自定义模板（占位符见 POKE_TPL_DEF）。 */
-    poke: { on: true, pct: 10, fmt: 'std', tpl: '' },
+       fmt：std 标准 / raw 原文 / subj 加名字 / tpl 自定义模板（占位符见 POKE_TPL_DEF）；
+       fmtByGroup：给某个分组单独绑一档念法（缺省跟随 fmt）。 */
+    poke: { on: true, pct: 10, fmt: 'std', tpl: '', fmtByGroup: {} },
     media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8 },
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
@@ -112,11 +113,20 @@ window.Y = window.Y || {};
     const tpl = typeof o.tpl === 'string'
       ? o.tpl.slice(0, 120)
       : (typeof d.tpl === 'string' ? d.tpl : '');
+    const byGroup = {};
+    const rawMap = (o.fmtByGroup && typeof o.fmtByGroup === 'object')
+      ? o.fmtByGroup
+      : (d.fmtByGroup && typeof d.fmtByGroup === 'object' ? d.fmtByGroup : {});
+    Object.keys(rawMap).forEach(function (k) {
+      const v = rawMap[k];
+      if (k && k.length <= 80 && POKE_FMTS.indexOf(v) >= 0) byGroup[k] = v;
+    });
     return {
       on: bool(o.on, d.on),
       pct: num(o.pct, d.pct, 0, 100),
       fmt: fmt,
-      tpl: tpl
+      tpl: tpl,
+      fmtByGroup: byGroup
     };
   }
   function normRecall(src, def) {
@@ -197,17 +207,60 @@ window.Y = window.Y || {};
     return clone(DEFAULTS);
   }
 
+  /* 拍一拍的设置要同时落到根上和聊天渠道（分开节奏时聊天页读 channels.chat） */
+  function pokeTargets(cur) {
+    const out = [];
+    if (cur && cur.poke) out.push(cur.poke);
+    if (cur && cur.channels && cur.channels.chat && cur.channels.chat.poke) out.push(cur.channels.chat.poke);
+    return out;
+  }
+
   /* 只改拍一拍的发送效果：面板里切四档 / 写模板走这里，其它回复设置原样保留。
-     分开节奏时聊天渠道有自己的整套，这里跟着一起改，免得聊天页读到的还是旧的。 */
+     fmt 传空（null）时只改模板，不改当前默认档。 */
   function setPokeFormat(fmt, tpl) {
     const cur = load();
-    const targets = [cur.poke];
-    if (cur.channels && cur.channels.chat && cur.channels.chat.poke) targets.push(cur.channels.chat.poke);
-    targets.forEach(function (p) {
+    pokeTargets(cur).forEach(function (p) {
       if (POKE_FMTS.indexOf(fmt) >= 0) p.fmt = fmt;
       if (typeof tpl === 'string') p.tpl = tpl.slice(0, 120);
     });
     return save(cur);
+  }
+
+  /* 某一组实际用哪套念法：组里绑过就听组的，否则跟全局默认。 */
+  function pokeCfgFor(gid, cfg) {
+    const all = cfg || load();
+    const body = cfgFor('chat', all);
+    const p = (body && body.poke) || (all && all.poke) || {};
+    const map = (p.fmtByGroup && typeof p.fmtByGroup === 'object') ? p.fmtByGroup : {};
+    const bound = gid && POKE_FMTS.indexOf(map[gid]) >= 0 ? map[gid] : '';
+    const fmt = bound || (POKE_FMTS.indexOf(p.fmt) >= 0 ? p.fmt : 'std');
+    return {
+      fmt: fmt,
+      tpl: typeof p.tpl === 'string' ? p.tpl : '',
+      bound: bound
+    };
+  }
+
+  /* 给某一组单独绑一档念法（只接受四条合法档位；模板仍共用全局那份） */
+  function pokeBindFormat(gid, fmt) {
+    if (!gid || POKE_FMTS.indexOf(fmt) < 0) return false;
+    const cur = load();
+    pokeTargets(cur).forEach(function (p) {
+      if (!p.fmtByGroup || typeof p.fmtByGroup !== 'object') p.fmtByGroup = {};
+      p.fmtByGroup[gid] = fmt;
+    });
+    save(cur);
+    return true;
+  }
+
+  function pokeUnbindFormat(gid) {
+    if (!gid) return false;
+    const cur = load();
+    pokeTargets(cur).forEach(function (p) {
+      if (p.fmtByGroup && typeof p.fmtByGroup === 'object') delete p.fmtByGroup[gid];
+    });
+    save(cur);
+    return true;
   }
 
   /* 拍一拍念法：卡上写的是一句动作（「拍了拍你的头」），按谁拍的现拼主语与名字。
@@ -268,7 +321,7 @@ window.Y = window.Y || {};
   /* ============================================================
      偷拿手机：TA 用我的口吻发一条
      · cards：字卡库「主字卡」（没有就退回通用回复卡）
-     · mine ：我以前发过的文字 / emoji（相当于自动截字）
+     · mine ：我以前发过的文字 / emoji
      · fwd  ：聊天里现成的一条消息，原样转发
      ============================================================ */
   function stealOf(cfg) {
@@ -410,6 +463,9 @@ window.Y = window.Y || {};
     POKE_FMT_NAME: clone(POKE_FMT_NAME),
     POKE_TPL_DEF: POKE_TPL_DEF,
     setPokeFormat: setPokeFormat,
+    pokeCfgFor: pokeCfgFor,
+    pokeBindFormat: pokeBindFormat,
+    pokeUnbindFormat: pokeUnbindFormat,
     pokeSay: pokeSay,
     paceFor: paceFor,
     cfgFor: cfgFor,

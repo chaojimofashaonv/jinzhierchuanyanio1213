@@ -1585,7 +1585,7 @@
             tile('撤回', num(px + 'recall.pct', cfg.recall.pct, 0, 100) + '<em>%</em>') +
             tile('再补发', num(px + 'recall.refixPct', cfg.recall.refixPct, 0, 100) + '<em>%</em>') +
           '</div>' +
-          '<p class="rp-hint">TA 撤回刚发的那条后按概率补发新的一句；点撤回提示可以「截字」收回来。</p>')
+          '<p class="rp-hint">TA 撤回刚发的那条后按概率补发新的一句；点撤回提示可以查看原文。</p>')
       );
   }
 

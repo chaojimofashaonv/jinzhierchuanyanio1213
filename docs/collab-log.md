@@ -1,7 +1,31 @@
 # yanio 协作日志
 
+- 2026-12-15 表情面板三端同步：短信 / 动态私信的表情面板补上标题行分组 chips（全部 + 各分组，超过 8 组走可搜索「选分组」弹层），与聊天表情面板一致；改 `home/{sms,moments}.js`、`css/home/{sms,moments}.css`；check-site 全绿，浏览器实测两端分组筛选通过。
+
+- 2026-12-15 修动态私信联系人表情包过大：TA 回话字卡图（kind:image + src）改按 sticker 样式 110px 渲染，与用户自己发的表情包统一；改 `home/moments.js`；check-site 全绿。
+
+- 2026-12-15 心率进查手机：新增 `shared/heart.js`、应用「健康」（今日曲线+互动峰值，同天稳定不写新键）、锁屏心率胶囊与半屏页；改 `chat/core.js`、`phone/ui.js`、`phone/data.js`、两入口、FILEMAP、AGENTS；check-site 绿，无头 Chrome 实测通过。
+
 - 2026-12-15 手机后台通知再修（v0.1.14 / build 20261215j）：保活音频照言字卡改 18kHz 低幅正弦（安卓 0.02 / iOS 0.002）、后台音量 0.2 并每 5 秒补播、切后台 0.5s/1.8s 重试；权限授予后手机自动开保活（手动关过不改回）；首次点页面自动请求权限并兼容旧 Safari 回调；旧档 `notify.on` 迁默认开；系统通知唯一 tag + urgency；后台测试先立即发再切后台弹；通知缓存键按构建号清旧壳并升 0.1.14 让旧页面提示更新。改 `home/control.js`、`sw.js`、`home/notice.js`、`version.json`、三入口、`AGENTS.md`。check-site 全绿；本地实测手机 UA 权限回调 + 自动保活（keepState.audio=true）、payload/唯一 tag、迁移、SW 点击路由。
+
+- 2026-12-15 复查拍一拍并补修：输入栏「拍」键按真实 pointerdown 会先收再开关不掉（面板外点击排除「拍」键与联系人头像）；TA 主动拍你也按卡片所在分组的绑定念法（`pickPokeCard`）；打开面板先退语音模式/失焦收起键盘并同步 aria-expanded，发送前先落盘模板；改 `chat/{poke,core}.js`；check-site 全绿，无头 Chrome 320×568 实测无横向溢出、空聊天拍后正常回话、分组绑定与「拍」键开合正常。
+
+- 2026-12-15 表情面板：移除「表情包→常用」8 个内置无图 emoji，并入系统预设 emoji（补 🪿）；emoji 可切换小气泡 / 大透明表情并落库；分组 chips 移到标题行，超 8 组走可搜索「选分组」弹层；去掉 TA 无表情包时的内置大 emoji 兜底；改 chat/{stickers,core}.js、css/chat/{stickers,messages,night}.css、shared/materials.js；check-site 全绿，浏览器实测通过。
+
+- 2026-12-15 拍一拍补两项：发送效果支持按分组单独绑定念法（`reply.v1` 的 `poke.fmtByGroup`，面板可固定/恢复跟随默认，消息按发送时格式落库）；输入栏新增「拍」键，空聊天/没有联系人消息头像时也能打开面板，发出后收起空状态；改 `chat/{poke,core}.js`、`css/chat/poke.css`、`views/chat/index.html`、`shared/reply.js`；check-site 全绿，无头 Chrome 验证空聊天拍一拍与 A/B 分组绑定独立生效。
+
+- 2026-12-15 彻底删除「截字」功能：删 shared/materials.js 的 snipText 与相关注释，同步 FILEMAP 说明；改 shared/{materials,reply}.js、FILEMAP.md；check-site 全绿。
 - 2026-12-15 修手机端后台通知不弹：`requestNotify` 兼容旧 Safari 回调式权限；旧档 `notify.on:false` 一次性迁成默认开（`migrated` 记忆手动关闭）；首次点页面自动请求权限（`asked`）；手机通知权限到位时自动开一次后台保活（`keepAuto`，用户手关后不再改）；每条系统通知用唯一 tag 不再被同 tag 顶掉；后台保活/权限/iPhone 标签页提示进设置页与通知弹窗状态；后台测试改为立即发一条 + 切后台再弹一条。改 `home/control.js`、`AGENTS.md`；check-site 全绿；实测回调式权限、自动保活、推送 payload/唯一 tag、老档迁移与手动关闭记忆。
+- 2026-12-15 撤回消息去掉未设计的「截字」按钮，心率不再跟到系统提示右侧；改 chat/core.js、css/chat/{messages,night}.css、home/settings.js；check-site 全绿。
+- 2026-12-15 修安卓 Chrome 点 yanio 打不开控制中心：touchstart 即开并吞掉同次合成 click，长按不误入装修；改 home/control.js；check-site 全绿，无头 Chrome 触屏/长按/鼠标验证通过。
+- 2026-12-15 拍一拍面板再修三处：模板输入时不整块重画（敲完直接点拍/卡片不再丢点击，收起时补存）、素材库异步就绪后未手动切书自动落到自行添加、停在未分组时新卡保持不分组；改 `chat/poke.js`；check-site 全绿，无头 Chrome 实测模板输入后直接点拍成功。
+
+- 2026-12-15 装修补全：小组件每卡独立整卡透明（含背景图透壁纸，兼容旧 card.op）、预览随桌面内容实时刷新、面板/色板夜间深色；改 `home/decor.js`、`css/home/{decor,night}.css`；check-site 绿，本地实测通过。
+- 2026-12-15 拍一拍面板补字卡库来源页签与分组：顶部「系统预设字卡 / 自行添加字卡」两本，书内按拍一拍分组 chips 筛选；有自建卡默认落在自行添加，现写存入当前自建分组；改 `chat/poke.js`、`css/chat/poke.css`；check-site 全绿，无头 Chrome 验证一轮切书、分组筛选与存入分组。
+
+- 2026-12-15 控制中心「桌面美化」图标由斜画笔改为四角星芒 + 两枚小星（同 stroke 1.75 线稿风格）；改 `home/control.js`；check-site 全绿，无头 Chrome 预览确认。
+- 2026-12-15 修拍一拍面板看不到字卡库已导入拍一拍：面板加「全部」默认视图并把导入/自建卡排在预设前（不同组同文案不再被去重吞掉），素材库从 IndexedDB 异步读完 / 字卡库更新时自动重画面板；改 `chat/poke.js`；check-site 全绿，无头 Chrome 验证大字卡库落 IDB 后刷新、导入拍一拍在全部/分组视图都显示。
+
 - 2026-12-15 修七处：聊天栏迁移一次性标记、昵称输入不污染库、H.contact 补聊天场景、预设主字卡不误关自建卡、设置改动态名同步旧动态、保存失败回滚提示、装修滑杆补标签。改 chat/settings、home 多文件、shared/store；check-site 绿。
 
 - 2026-12-15 拍一拍按序字卡重做：动作句预设、分组+原文/预览两列面板、只是拍一拍、现写存入/拍、发送效果四档，`kind:'poke'` 落库刷新仍在，TA 拍我也走同一套念法；改 `chat/{poke,core}.js`、`css/chat/poke.css`、`shared/{reply,materials}.js`、`home/{control,relay,favorites}.js`；check-site 全绿，无头 Chrome 验证预览/四档/模板/存入/导入序字卡/TA 回拍/刷新持久化。

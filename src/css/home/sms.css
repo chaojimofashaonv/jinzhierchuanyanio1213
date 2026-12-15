@@ -255,10 +255,69 @@
 }
 .se-pack span{font-size:9px;color:rgba(60,60,67,.35);font-variant-numeric:tabular-nums}
 .se-pack.on{background:#fff;color:#000;box-shadow:0 4px 10px -8px rgba(0,0,0,.5)}
-.se-main{flex:1;min-width:0;display:flex;flex-direction:column}
-.se-title{flex:none;display:flex;align-items:baseline;gap:7px;padding:9px 12px 2px}
-.se-title b{font-size:12.5px;font-weight:600;color:#000}
-.se-title span{font-size:10px;color:#8e8e93}
+.se-main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
+.se-title{flex:none;display:flex;flex-direction:column;gap:5px;padding:8px 12px 4px}
+.se-title-row{display:flex;align-items:center;gap:7px;min-width:0}
+.se-title b{flex:none;font-size:12.5px;font-weight:600;color:#000}
+.se-title-row span{flex:none;font-size:10px;color:#8e8e93;font-variant-numeric:tabular-nums}
+/* 当前分类的分组 chips：都显示；超过 8 组只留 全部 + 当前 + 选分组 */
+.se-groups{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.se-groups[hidden]{display:none}
+.se-gchip{
+  height:22px;padding:0 8px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:rgba(60,60,67,.58);
+  background:rgba(255,255,255,.7);
+  border:1px solid rgba(60,60,67,.08);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.se-gchip:active{transform:scale(.95)}
+.se-gchip.on{background:#000;border-color:#000;color:#fff}
+.se-gchip.se-gmore{color:rgba(60,60,67,.7);border-style:dashed}
+/* 分组太多时的选择弹层（覆盖右侧网格区，可搜索） */
+.se-gpick{
+  position:absolute;inset:0;z-index:4;
+  display:flex;flex-direction:column;
+  background:#f8f8f7;
+  overflow:hidden;
+}
+.se-gpick[hidden]{display:none}
+.se-gpick-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:7px 10px 5px 12px;
+  border-bottom:1px solid rgba(60,60,67,.08);
+}
+.se-gpick-head b{font-size:11.5px;font-weight:600;color:#000}
+.se-gpick-x{
+  width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:17px;line-height:1;color:#8e8e93;background:#e9e9eb;
+}
+.se-gpick-search{padding:8px 12px 4px}
+.se-gpick-q{
+  width:100%;height:30px;border-radius:999px;padding:0 12px;
+  border:1px solid rgba(60,60,67,.08);
+  background:rgba(255,255,255,.8);
+  font:inherit;font-size:11px;color:#000;outline:none;
+}
+.se-gpick-q:focus{background:#fff;border-color:rgba(180,115,131,.5)}
+.se-gpick-list{flex:1;min-height:0;overflow-y:auto;padding:2px 12px 14px;scrollbar-width:none}
+.se-gpick-list::-webkit-scrollbar{display:none}
+.se-grow{
+  display:flex;align-items:center;gap:8px;width:100%;
+  padding:9px 2px;
+  border-bottom:1px solid rgba(60,60,67,.08);
+  text-align:left;font:inherit;color:#000;
+}
+.se-grow:last-child{border-bottom:0}
+.se-grow.on{font-weight:600}
+.se-grow-nm{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:11.5px;
+}
+.se-grow-ct{flex:none;font-size:9.5px;color:#8e8e93;font-variant-numeric:tabular-nums}
+.se-gempty{padding:22px 8px;text-align:center;font-size:11px;color:#8e8e93}
 .se-grid{
   flex:1;min-height:0;overflow-y:auto;
   display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));

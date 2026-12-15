@@ -17,11 +17,12 @@
     clockTimer: null
   };
 
-  /* 桌面只有 9 个应用：聊天 / 短信 / 动态 / 通话时长 / 相册 / 相机 / 搜索记录 / 天气 / 收藏 */
+  /* 桌面 10 个应用：聊天 / 短信 / 动态 / 通话 / 相册 / 相机 / 浏览器 / 天气 / 收藏 / 健康（TA 的心率） */
   const GRID = [
     ['chat', 'sms', 'moments'],
     ['calls', 'album', 'camera'],
-    ['browser', 'weather', 'favs']
+    ['browser', 'weather', 'favs'],
+    ['health']
   ];
   const META = {
     chat: { label: '聊天', ico: 'chat' },
@@ -32,7 +33,8 @@
     camera: { label: '相机', ico: 'camera' },
     browser: { label: '浏览器', ico: 'browser' },
     weather: { label: '天气', ico: 'sun' },
-    favs: { label: '收藏', ico: 'fav' }
+    favs: { label: '收藏', ico: 'fav' },
+    health: { label: '健康', ico: 'heart' }
   };
 
   function data() { return PD.get(); }
@@ -120,6 +122,7 @@
     const peeks = d.peeks ? '已经解锁过 ' + d.peeks + ' 次' : '锁屏很安静';
     const pname = String((p && p.name) || '').trim();
     const owner = (d.phoneName && d.phoneName.indexOf('联系人') < 0) ? d.phoneName : ((pname && pname !== '联系人' && pname !== 'TA' ? pname : '梦角') + '的手机');
+    const heartPill = Y.phoneHeart ? Y.phoneHeart.lockPill(d) : '';
     $('#phone-body').innerHTML =
       '<div class="lock">' +
       '<div class="lock-top">' +
@@ -130,6 +133,7 @@
         '<div class="lock-clock">' + U.clock() + '</div>' +
         '<div class="lock-owner">' + U.esc(owner) + '</div>' +
         '<div class="lock-sub"><i></i><span>' + U.esc(peeks) + (caught ? ' · 今天被察觉 ' + caught + ' 次' : '') + '</span></div>' +
+        (heartPill ? '<div class="lock-heart-row">' + heartPill + '</div>' : '') +
       '</div>' +
       '<div class="lock-notifs">' + notifications(d) + '</div>' +
       '<div class="lock-bottom">' +
@@ -141,9 +145,24 @@
         '</div>' +
         '<div class="lock-peek">' + (d.peeks ? '梦角把手机放在桌上 · 上滑偷看' : '锁屏很安静 · 上滑偷看') + '</div>' +
       '</div>' +
-      '</div>';
+      '</div>' +
+      '<div class="pheart-sheet" id="lock-heart-sheet" hidden></div>';
     bindLock();
     statusBar('lock');
+  }
+
+  function openLockHeart() {
+    const host = document.getElementById('lock-heart-sheet');
+    if (!host || !Y.phoneHeart) return;
+    host.innerHTML = Y.phoneHeart.sheet(Y.phoneHeart.model(data()));
+    host.hidden = false;
+  }
+
+  function closeLockHeart() {
+    const host = document.getElementById('lock-heart-sheet');
+    if (!host) return;
+    host.hidden = true;
+    host.innerHTML = '';
   }
 
   function applyPhone() {
@@ -189,6 +208,28 @@
         setTimeout(() => go(app), 220);
       });
     });
+    document.querySelectorAll('[data-lock-heart]').forEach((el) => {
+      ['pointerdown', 'pointerup'].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation()));
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLockHeart();
+      });
+    });
+    const heartSheet = document.getElementById('lock-heart-sheet');
+    if (heartSheet) {
+      heartSheet.addEventListener('pointerdown', (e) => e.stopPropagation());
+      heartSheet.addEventListener('click', (e) => {
+        if (e.target.closest('[data-heart-close]') || e.target === heartSheet) {
+          closeLockHeart();
+          return;
+        }
+        if (e.target.closest('[data-heart-open]')) {
+          closeLockHeart();
+          unlock(true);
+          setTimeout(() => go('health'), 220);
+        }
+      });
+    }
   }
 
   /* ---------------- 桌面 ---------------- */
@@ -204,7 +245,7 @@
 
   function renderHome() {
     shellMode();
-    const grid = GRID.map((row) => '<div class="grid">' + row.map((k) => tile(k, false)).join('') + '</div>').join('');
+    const grid = GRID.map((row) => '<div class="grid' + (row.length < 3 ? ' grid-solo' : '') + '">' + row.map((k) => tile(k, false)).join('') + '</div>').join('');
     $('#phone-body').innerHTML =
       '<div class="home-wrap">' +
       '<div class="home-clock" id="home-clock">' + U.clock() + '</div>' +

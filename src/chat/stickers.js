@@ -1,8 +1,9 @@
 /* ============================================================
    yanio · 聊天：表情包页面
    - 表情按钮不再插一颗心，而是打开完整表情库
-   - 左侧分组 / 右侧网格；内置常用包 + 桌面字卡库导入的表情包
-   - 点一下直接以聊天气泡发出，并进入 TA 的回复队列
+   - 左侧分类 / 右侧网格；内置 emoji + 桌面字卡库的字卡
+   - 右侧标题行显示当前分类的全部分组（组多时收成「选分组」）
+   - emoji 可切换「小气泡」/「大透明表情」两种发送样式
    ============================================================ */
 (function(){
   "use strict";
@@ -15,7 +16,7 @@
   const app = document.getElementById('app') || document.body;
 
   /* 左侧只放这四类，和桌面「字卡库」的分类保持一致；
-     分类里的分组（字卡库的 group）在右侧网格里做小标题 */
+     分类里的分组（字卡库的 group）在右侧标题行做 chips，点哪个看哪个 */
   const CATS = [
     { key: 'kao', name: '颜文字', kind: 'text', path: 'import.颜文字' },
     { key: 'emoji', name: 'emoji', kind: 'emoji', path: 'import.emoji' },
@@ -53,6 +54,34 @@
     const m = mediaStore();
     try { if(m && m.src) return m.src(ref) || ''; } catch(e) {}
     return '';
+  }
+
+  /* 发送样式偏好（小气泡 / 大透明 emoji）存在 yanio.prefs.v1 里，跨刷新记住 */
+  function prefStore(){
+    try { if(window.Y && window.Y.store && window.Y.store.prefs) return window.Y.store; } catch(e) {}
+    try {
+      const p = window.parent;
+      if(p && p !== window && p.Y && p.Y.store && p.Y.store.prefs) return p.Y.store;
+    } catch(e) {}
+    return null;
+  }
+  function readBigPref(){
+    try {
+      const st = prefStore();
+      if(!st) return false;
+      const p = st.prefs() || {};
+      return !!p.emojiBig;
+    } catch(e) { return false; }
+  }
+  function saveBigPref(on){
+    try {
+      const st = prefStore();
+      if(!st) return;
+      const p = st.prefs() || {};
+      if(on) p.emojiBig = 1;
+      else delete p.emojiBig;
+      st.savePrefs(p);
+    } catch(e) {}
   }
 
   function buildCats(){
@@ -100,6 +129,19 @@
     return cats;
   }
 
+  function groupsOf(cat){
+    return cat ? cat.groups.filter(function(g){ return g.items.length; }) : [];
+  }
+  function isEmojiItem(item){
+    return !!item && !item.src && (item.kind === 'emoji' || item.kind === 'sticker');
+  }
+  function catHasEmoji(cat){
+    if(!cat) return false;
+    return cat.groups.some(function(g){
+      return g.items.some(isEmojiItem);
+    });
+  }
+
   function emptyHtml(key){
     if(key === 'sticker'){
       return '<div class="stk-empty"><b>还没有表情包</b><span>去桌面「字卡库 → 自行添加字卡」，选「表情包」上传图片，这里就会出现。</span></div>';
@@ -114,9 +156,12 @@
   }
 
   let sheet = null, packsEl = null, gridEl = null, titleEl = null, countEl = null;
+  let groupsEl = null, styleBtn = null, gpickEl = null, gpickListEl = null, gpickQEl = null;
   let cats = [];
   let flat = [];
   let active = 0;
+  let activeGroup = 'all';
+  let emojiBig = false;
 
   function ensure(){
     if(sheet) return;
@@ -134,8 +179,24 @@
       '<div class="stk-body">' +
         '<nav class="stk-packs" aria-label="表情分类"></nav>' +
         '<div class="stk-main">' +
-          '<div class="stk-title"><b></b><span></span></div>' +
+          '<div class="stk-title">' +
+            '<div class="stk-title-row">' +
+              '<b></b><span class="stk-count"></span>' +
+              '<button type="button" class="stk-style" aria-pressed="false">小气泡</button>' +
+            '</div>' +
+            '<div class="stk-groups" hidden></div>' +
+          '</div>' +
           '<div class="stk-grid"></div>' +
+          '<div class="stk-gpick" hidden>' +
+            '<header class="stk-gpick-head">' +
+              '<b>选择分组</b>' +
+              '<button type="button" class="stk-gpick-x" aria-label="关闭分组选择">×</button>' +
+            '</header>' +
+            '<div class="stk-gpick-search">' +
+              '<input type="search" class="stk-gpick-q" placeholder="搜索分组名…" autocomplete="off">' +
+            '</div>' +
+            '<div class="stk-gpick-list"></div>' +
+          '</div>' +
         '</div>' +
       '</div>' +
       '<p class="stk-foot">点一下直接发送 · 半屏浮层，收起后继续聊天</p>';
@@ -144,7 +205,12 @@
     packsEl = sheet.querySelector('.stk-packs');
     gridEl = sheet.querySelector('.stk-grid');
     titleEl = sheet.querySelector('.stk-title b');
-    countEl = sheet.querySelector('.stk-title span');
+    countEl = sheet.querySelector('.stk-count');
+    groupsEl = sheet.querySelector('.stk-groups');
+    styleBtn = sheet.querySelector('.stk-style');
+    gpickEl = sheet.querySelector('.stk-gpick');
+    gpickListEl = sheet.querySelector('.stk-gpick-list');
+    gpickQEl = sheet.querySelector('.stk-gpick-q');
 
     packsEl.addEventListener('click', function(e){
       const b = e.target.closest('[data-pack]');
@@ -152,6 +218,8 @@
       const i = Number(b.dataset.pack);
       if(!(i >= 0) || i === active) return;
       active = i;
+      activeGroup = 'all';
+      closeGpick();
       draw();
     });
 
@@ -166,9 +234,40 @@
       b.classList.add('pop');
     });
 
+    groupsEl.addEventListener('click', function(e){
+      const more = e.target.closest('[data-gpick-open]');
+      if(more){ openGpick(); return; }
+      const chip = e.target.closest('[data-gname]');
+      if(!chip) return;
+      const name = chip.dataset.gname || 'all';
+      if(name === activeGroup) return;
+      activeGroup = name;
+      draw();
+    });
+
+    styleBtn.addEventListener('click', function(){
+      emojiBig = !emojiBig;
+      saveBigPref(emojiBig);
+      updateStyleBtn();
+    });
+
+    gpickEl.addEventListener('click', function(e){
+      if(e.target.closest('.stk-gpick-x')){ closeGpick(); return; }
+      const row = e.target.closest('[data-gpick-set]');
+      if(!row) return;
+      activeGroup = row.dataset.gpickSet || 'all';
+      closeGpick();
+      draw();
+    });
+    gpickQEl.addEventListener('input', function(){
+      paintGpickRows(gpickQEl.value);
+    });
+
     sheet.querySelector('.stk-x').addEventListener('click', close);
     document.addEventListener('keydown', function(e){
-      if(e.key === 'Escape') close();
+      if(e.key !== 'Escape') return;
+      if(gpickEl && !gpickEl.hidden){ closeGpick(); return; }
+      close();
     });
     document.addEventListener('yanio-chat-settings', close);
     document.addEventListener('yanio-voice-mode', function(e){
@@ -193,6 +292,79 @@
     });
   }
 
+  function updateStyleBtn(){
+    if(!styleBtn) return;
+    styleBtn.textContent = emojiBig ? '大表情' : '小气泡';
+    styleBtn.classList.toggle('on', emojiBig);
+    styleBtn.setAttribute('aria-pressed', emojiBig ? 'true' : 'false');
+    styleBtn.setAttribute('aria-label', emojiBig
+      ? '发送样式：大透明表情，点击切换为小气泡'
+      : '发送样式：小气泡，点击切换为大透明表情');
+    styleBtn.title = emojiBig ? '当前：大透明表情（点击切回小气泡）' : '当前：小气泡（点击切换大透明表情）';
+  }
+
+  function renderGroups(cat, groups){
+    if(!groupsEl) return;
+    if(!groups.length){
+      groupsEl.hidden = true;
+      groupsEl.innerHTML = '';
+      return;
+    }
+    groupsEl.hidden = false;
+    function chip(name, label, count){
+      return '<button type="button" class="stk-gchip' + (activeGroup === name ? ' on' : '') +
+        '" data-gname="' + esc(name) + '">' + esc(label) + ' · ' + count + '</button>';
+    }
+    let html;
+    if(groups.length > 8){
+      html = chip('all', '全部', cat.count);
+      if(activeGroup !== 'all'){
+        const cur = groups.filter(function(g){ return g.name === activeGroup; })[0];
+        if(cur) html += chip(cur.name, cur.name, cur.items.length);
+      }
+      html += '<button type="button" class="stk-gchip stk-gmore" data-gpick-open="1">选分组 · ' + groups.length + '</button>';
+    } else {
+      html = chip('all', '全部', cat.count) + groups.map(function(g){
+        return chip(g.name, g.name, g.items.length);
+      }).join('');
+    }
+    groupsEl.innerHTML = html;
+  }
+
+  function gpickRows(q){
+    const cat = cats[active];
+    if(!cat) return '';
+    const groups = groupsOf(cat);
+    const norm = String(q || '').trim().toLowerCase();
+    const rows = [{ name: 'all', label: '全部', count: cat.count }].concat(groups.map(function(g){
+      return { name: g.name, label: g.name, count: g.items.length };
+    })).filter(function(x){
+      return !norm || String(x.label).toLowerCase().indexOf(norm) >= 0;
+    });
+    if(!rows.length) return '<div class="stk-gempty">没有匹配的分组</div>';
+    return rows.map(function(x){
+      return '<button type="button" class="stk-grow' + (activeGroup === x.name ? ' on' : '') +
+        '" data-gpick-set="' + esc(x.name) + '">' +
+        '<span class="stk-grow-nm">' + esc(x.label) + '</span>' +
+        '<span class="stk-grow-ct">' + x.count + ' 张</span></button>';
+    }).join('');
+  }
+  function paintGpickRows(q){
+    if(gpickListEl) gpickListEl.innerHTML = gpickRows(q);
+  }
+  function openGpick(){
+    const cat = cats[active];
+    if(!cat || !gpickEl) return;
+    gpickQEl.value = '';
+    paintGpickRows('');
+    gpickEl.hidden = false;
+  }
+  function closeGpick(){
+    if(!gpickEl) return;
+    gpickEl.hidden = true;
+    if(gpickQEl) gpickQEl.value = '';
+  }
+
   function draw(){
     const cat = cats[active];
     packsEl.innerHTML = cats.map(function(c, i){
@@ -204,20 +376,28 @@
     if(!cat){
       titleEl.textContent = '表情';
       countEl.textContent = '';
+      if(groupsEl){ groupsEl.hidden = true; groupsEl.innerHTML = ''; }
+      styleBtn.hidden = true;
       gridEl.innerHTML = '<div class="stk-empty"><b>还没有表情</b><span>去桌面「字卡库」上传表情包，这里就会显示。</span></div>';
       return;
     }
+    const groups = groupsOf(cat);
+    if(activeGroup !== 'all' && !groups.some(function(g){ return g.name === activeGroup; })) activeGroup = 'all';
     titleEl.textContent = cat.name;
     countEl.textContent = cat.count + ' 张';
+    renderGroups(cat, groups);
+    const showStyle = catHasEmoji(cat) && cat.count > 0;
+    styleBtn.hidden = !showStyle;
+    updateStyleBtn();
     if(!cat.count){
       gridEl.innerHTML = emptyHtml(cat.key);
       return;
     }
 
-    const groups = cat.groups.filter(function(g){ return g.items.length; });
-    const showGroup = groups.length > 1;
+    const shown = activeGroup === 'all' ? groups : groups.filter(function(g){ return g.name === activeGroup; });
+    const showGroup = activeGroup === 'all' && groups.length > 1;
     let html = '';
-    groups.forEach(function(g){
+    shown.forEach(function(g){
       if(showGroup){
         html += '<div class="stk-gtitle"><b>' + esc(g.name) + '</b><span>' + g.items.length + '</span></div>';
       }
@@ -246,10 +426,9 @@
     if(!C || !item) return;
     if(item.src){
       C.sendSticker({ src: item.src, text: item.text || '表情包' });
-    } else if(item.kind === 'emoji'){
-      C.sendEmoji(item.text);
-    } else if(item.kind === 'sticker'){
-      C.sendSticker({ text: item.text });
+    } else if(isEmojiItem(item)){
+      if(emojiBig) C.sendEmoji(item.text, true);
+      else C.sendEmoji(item.text);
     } else {
       C.sendText(item.text);
     }
@@ -270,8 +449,11 @@
     const C = window.YanioChat;
     try { if(C && C.inVoiceMode && C.inVoiceMode()) C.exitVoiceMode(); } catch(e) {}
     ensure();
+    emojiBig = readBigPref();
     cats = buildCats();
     active = defaultCat();
+    activeGroup = 'all';
+    closeGpick();
     draw();
     sheet.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
@@ -283,6 +465,7 @@
 
   function close(){
     if(!sheet || sheet.hidden) return;
+    closeGpick();
     sheet.classList.remove('show');
     btn.setAttribute('aria-expanded', 'false');
     setTimeout(function(){

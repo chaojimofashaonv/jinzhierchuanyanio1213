@@ -40,28 +40,28 @@ body.night .dock{
 }
 body.night .dock-app{color:rgba(236,233,225,.8)}
 
-/* 小组件 */
-body.night .home-wall{
+/* 小组件：夜间统一暗玻璃；自定义玻璃色在夜里也压成暗色 */
+body.night .home-wall,
+body.night .home.has-glass-tint .home-wall{
   background:rgba(26,28,34,calc(.72 * var(--dc-op,1)));
   border-color:rgba(255,255,255,.07);
   box-shadow:0 18px 40px -28px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);
 }
 body.night .post-handle,body.night .post-quote{color:var(--ink)}
 /* 带背景图的留言卡：白纱换黑纱，图片浓度仍走 --dc-post-op（1＝原图，0＝全黑看不见） */
-body.night .home-wall.has-img{
+body.night .home-wall.has-img::after{
   background-image:
-    linear-gradient(180deg,rgba(8,9,12,calc(var(--dc-scrim,.5) * var(--dc-op,1))),rgba(8,9,12,calc(var(--dc-scrim,.5) * .55 * var(--dc-op,1)))),
+    linear-gradient(180deg,rgba(8,9,12,var(--dc-scrim,.5)),rgba(8,9,12,calc(var(--dc-scrim,.5) * .55))),
     linear-gradient(rgba(8,9,12,calc(1 - var(--dc-post-op,1))),rgba(8,9,12,calc(1 - var(--dc-post-op,1)))),
     var(--dc-img);
-  background-size:cover;
-  background-position:center;
 }
 /* 每日留言落款：夜里转浅灰，悬停提亮提示可点重抽 */
 body.night .post-from{color:rgba(236,233,225,.45)}
 body.night .post-from:hover{color:rgba(236,233,225,.8)}
 body.night .post-handle-edit{background:rgba(255,255,255,.08);color:var(--ink-3)}
 body.night .post-ava{background:#2a2c33;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
-body.night .w-card{
+body.night .w-card,
+body.night .home.has-glass-tint .w-card{
   background:linear-gradient(152deg,rgba(38,40,48,calc(.84 * var(--dc-op,1))),rgba(23,25,31,calc(.7 * var(--dc-op,1))));
   border-color:rgba(255,255,255,.07);
   color:var(--ink);
@@ -103,12 +103,68 @@ body.night .dc-mini .dc-slider input[type=range]::-webkit-slider-thumb{backgroun
 body.night .dc-mini .dc-slider input[type=range]::-moz-range-track{background:rgba(236,233,225,.16)}
 body.night .dc-mini .dc-slider input[type=range]::-moz-range-progress{background:#ece9e1}
 body.night .dc-mini .dc-slider input[type=range]::-moz-range-thumb{background:#ece9e1;border-color:#1b1d23}
-body.night .dc-mini .dc-pv-slot{
+body.night .dc-pv-slot{
   background-color:#1c1e25;border-color:rgba(255,255,255,.06);
   background-image:
     linear-gradient(45deg,rgba(255,255,255,.045) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.045) 75%),
     linear-gradient(45deg,rgba(255,255,255,.045) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.045) 75%);
 }
+/* 装修面板夜间档：纸白面板换深灰，分组 / 按钮 / 滑杆 / 色块一起转暗 */
+body.night .dc-panel{
+  background:linear-gradient(180deg,#1b1d23,#15161b);
+  color:var(--ink);
+  box-shadow:0 -26px 64px -36px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
+}
+body.night .dc-tabs{background:#1b1d23;border-bottom-color:rgba(255,255,255,.06)}
+body.night .dc-tab{color:var(--ink-3)}
+body.night .dc-tab.on{color:var(--ink)}
+body.night .dc-tab.on::after{background:var(--ink)}
+body.night .dc-grab{background:rgba(236,233,225,.18)}
+body.night .dc-done{background:#ece9e1;color:#17181d}
+body.night .dc-title em,
+body.night .dc-kicker,
+body.night .dc-note,
+body.night .dc-empty,
+body.night .dc-val,
+body.night .dc-chev,
+body.night .dc-pv-empty{color:var(--ink-3)}
+body.night .dc-group{background:#22242b;border-color:rgba(255,255,255,.06);box-shadow:none}
+body.night .dc-group > * + *{border-top-color:rgba(255,255,255,.06)}
+body.night .dc-txt{color:var(--ink)}
+body.night .dc-txt em{color:var(--ink-3)}
+body.night .dc-btn{background:#ece9e1;color:#17181d}
+body.night .dc-btn.ghost{background:#2a2c34;color:var(--ink-2);border-color:rgba(255,255,255,.08)}
+body.night .dc-toggle{background:#2a2c34;border-color:rgba(255,255,255,.1)}
+body.night .dc-toggle i{background:#ece9e1}
+body.night .dc-toggle.on{background:#ece9e1;border-color:transparent}
+body.night .dc-toggle.on i{background:#17181d}
+body.night .dc-thumb{background:#2a2c34;border-color:rgba(255,255,255,.07)}
+body.night .dc-thumb.empty::after{color:var(--ink-3)}
+body.night .dc-prev{border-color:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+body.night .dc-icitem:active,body.night .dc-icitem.focus{background:rgba(255,255,255,.06)}
+body.night .dc-icbox{background:#2a2c34;border-color:rgba(255,255,255,.07);color:var(--ink)}
+body.night .dc-icitem i{color:var(--ink-3)}
+body.night .dc-album button{background:#2a2c34;border-color:rgba(255,255,255,.07)}
+body.night .dc-album .on{outline-color:#ece9e1}
+body.night .dc-sw.on::after{border-color:#ece9e1}
+body.night .dc-pick em{color:var(--ink-3)}
+body.night .dc-slider-k{color:var(--ink)}
+body.night .dc-slider-k em{color:var(--ink-3)}
+body.night .dc-step{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.09);color:var(--ink)}
+body.night .dc-step:active{background:rgba(255,255,255,.14)}
+body.night .dc-slider input[type=range]::-webkit-slider-runnable-track{
+  background:linear-gradient(90deg,#ece9e1 var(--dc-p,50%),rgba(236,233,225,.16) var(--dc-p,50%));
+}
+body.night .dc-slider input[type=range]::-webkit-slider-thumb{background:#ece9e1;border-color:#1b1d23}
+body.night .dc-slider input[type=range]::-moz-range-track{background:rgba(236,233,225,.16)}
+body.night .dc-slider input[type=range]::-moz-range-progress{background:#ece9e1}
+body.night .dc-slider input[type=range]::-moz-range-thumb{background:#ece9e1;border-color:#1b1d23}
+body.night .dc-danger button{color:#e08b84;text-decoration-color:rgba(224,139,132,.35)}
+body.night .dc-color-card{background:#1b1d23;border-color:rgba(255,255,255,.08);color:var(--ink);box-shadow:0 26px 64px -32px rgba(0,0,0,.8)}
+body.night .dc-color-head b{color:var(--ink)}
+body.night .dc-color-x{background:rgba(255,255,255,.07);color:var(--ink-2)}
+body.night .dc-pick-hex{background:#23252c;border-color:rgba(255,255,255,.1);color:var(--ink)}
+body.night .dc-pick-sw.on{box-shadow:0 0 0 2px #1b1d23,0 0 0 3.5px #ece9e1}
 
 /* 应用面板 */
 body.night .panel{
@@ -284,9 +340,9 @@ body.night .dock-app svg{
   box-shadow:0 0 0 .67px rgba(0,0,0,.25),0 2px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);
 }
 /* 带背景图的小组件卡：白纱换黑纱，不然夜里整块发白 */
-body.night .w-card.has-img{
+body.night .w-card.has-img::after{
   background-image:
-    linear-gradient(180deg,rgba(8,9,12,calc(var(--dc-scrim,.5) * var(--dc-op,1))),rgba(8,9,12,calc(var(--dc-scrim,.5) * .55 * var(--dc-op,1)))),
+    linear-gradient(180deg,rgba(8,9,12,var(--dc-scrim,.5)),rgba(8,9,12,calc(var(--dc-scrim,.5) * .55))),
     var(--dc-img);
 }
 /* 装修编辑态的虚线选框：深色档换成浅描边才看得见 */

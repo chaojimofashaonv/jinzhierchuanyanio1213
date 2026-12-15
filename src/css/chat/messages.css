@@ -369,6 +369,17 @@
   padding:8px 14px;font-size:22px;line-height:1.25;
   letter-spacing:.02em;
 }
+/* 大透明 emoji：不套气泡，整条就是一颗大表情 */
+.bubble.emoji-only.big{
+  padding:2px 6px 4px;
+  font-size:62px;line-height:1;
+  letter-spacing:0;
+  background:none;border-color:transparent;border-radius:0;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  filter:drop-shadow(0 10px 16px rgba(0,0,0,.28));
+  user-select:none;
+}
 
 /* 图片消息：不套气泡，只留一张圆角照片 */
 .msg .body .msg-pic{
@@ -446,25 +457,15 @@
   color:rgba(38,36,31,.5);
   background:rgba(255,255,255,.4);
 }
-/* 消息被撤回后，原来挂在它下面的心率跟到系统话右侧，不随消息一起消失。
-   .hr 本身也是 span，这里把系统话胶囊的样式全部摘掉，只留心率和数字。 */
-.sys-line span.hr{
-  margin-left:8px;padding:0;
-  color:rgba(38,36,31,.5);
-  background:none;border:0;border-radius:0;
-  box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;
-  text-shadow:none;
-}
 .sys-line.can-open{cursor:pointer}
-.sys-line.can-open > span:not(.hr){
+.sys-line.can-open > span{
   text-decoration:none;
   transition:background .15s ease;
 }
 @media (hover:hover){
-  .sys-line.can-open > span:not(.hr):hover{background:rgba(255,255,255,.62)}
+  .sys-line.can-open > span:hover{background:rgba(255,255,255,.62)}
 }
-.sys-line.can-open > span:not(.hr)::after{
+.sys-line.can-open > span::after{
   content:"查看";
   margin-left:7px;
   font-size:9px;letter-spacing:.05em;
@@ -472,7 +473,7 @@
 }
 .sys-line.can-open:focus,
 .sys-line.can-open:focus-visible{outline:none}
-.sys-line.can-open:focus-visible > span:not(.hr){box-shadow:0 0 0 3px rgba(38,36,31,.07)}
+.sys-line.can-open:focus-visible > span{box-shadow:0 0 0 3px rgba(38,36,31,.07)}
 
 /* 撤回消息：贴在系统提示上方的小气泡 */
 .rc-pop{
@@ -499,14 +500,6 @@
 .rc-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 0 8px}
 .rc-head b{font-family:var(--serif);font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--ink)}
 .rc-tools{display:flex;align-items:center;gap:6px}
-.rc-save{
-  height:24px;padding:0 9px;border-radius:999px;
-  background:rgba(38,36,31,.06);color:rgba(38,36,31,.62);
-  font-size:10px;line-height:1;letter-spacing:.06em;
-  outline:none;transition:transform .12s ease,background .14s ease;
-}
-.rc-save:active{transform:scale(.95)}
-@media (hover:hover){.rc-save:hover{background:rgba(38,36,31,.1)}}
 .rc-x{
   width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
   font-size:16px;line-height:1;color:rgba(38,36,31,.5);
@@ -540,6 +533,7 @@
 .rc-pic.sticker img{width:auto;max-width:100%;max-height:128px;object-fit:contain}
 .rc-sticker{font-size:52px;line-height:1;text-align:center;padding:8px 0 10px}
 .rc-emoji{font-size:34px;line-height:1.2;text-align:center;padding:6px 0 8px}
+.rc-emoji.big{font-size:56px;line-height:1.05}
 .rc-voice{
   display:flex;align-items:center;gap:10px;
   padding:10px 14px;border-radius:999px;

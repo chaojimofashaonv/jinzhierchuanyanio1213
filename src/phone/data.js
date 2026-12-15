@@ -447,7 +447,7 @@
         if (!Array.isArray(D[k])) D[k] = [];
       });
       /* 旧版通知里有备忘录 / 日历 / 文件这些已经移掉的应用，直接清掉 */
-      const apps = { chat: 1, sms: 1, moments: 1, calls: 1, album: 1, camera: 1, browser: 1, weather: 1, favs: 1 };
+      const apps = { chat: 1, sms: 1, moments: 1, calls: 1, album: 1, camera: 1, browser: 1, weather: 1, favs: 1, health: 1 };
       D.notifications = D.notifications.filter((n) => n && n.app && apps[n.app]);
       /* 旧通话只有「3 分 12 秒」这种字符串，补成秒数 */
       D.calls.forEach((c) => {

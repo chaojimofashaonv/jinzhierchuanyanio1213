@@ -274,7 +274,7 @@
   let composeVis = null, composePhoto = '';
   let dmFwdMenu = null, dmFwdPress = null, dmBubbleBound = false;
   let dmQuery = '', gifOpen = false;
-  let stkOpen = false, stkCats = [], stkFlat = [], stkActive = 0, stkOutsideBound = false;
+  let stkOpen = false, stkCats = [], stkFlat = [], stkActive = 0, stkGroup = 'all', stkOutsideBound = false;
   /* 私信分页：一次只铺最近 DM_PAGE 条，滚到顶再往前补 */
   const DM_PAGE = 40;
   let dmShown = DM_PAGE, renderedDmId = null, dmRenderedAt = 0;
@@ -1007,7 +1007,10 @@
       if (d !== day) { day = d; html += '<div class="x-dm-day">' + esc(d) + '</div>'; }
       const me = m.from === 'me';
       const side = me ? 'me' : 'them';
-      if (m.kind === 'image' || m.kind === 'gif') {
+      /* 回话字卡把带图的表情包/图片卡存成 kind:'image' + src（没有 img）；
+         这类图要按表情包尺寸渲染，跟用户自己发的 kind:'sticker' 一致 */
+      const cardSticker = !me && m.kind === 'image' && m.src && !m.img;
+      if ((m.kind === 'image' || m.kind === 'gif') && !cardSticker) {
         const ref = m.img || m.src || '';
         let src = m.kind === 'gif' ? ref : (H.photoSrc ? H.photoSrc({ src: ref }) : ref);
         if (!src && ref && window.Y && window.Y.store && window.Y.store.media) {
@@ -1021,7 +1024,7 @@
         return;
       }
       /* 从聊天转过来的表情包 / 语音：保留原生样式，不再只剩一串文字 */
-      if (m.kind === 'sticker') {
+      if (m.kind === 'sticker' || cardSticker) {
         const ref = m.src || m.img || '';
         /* 字卡库的表情包存在 IndexedDB，先同步取；取不到再异步补 */
         const src = shotBgSrc(ref);
@@ -1768,8 +1771,21 @@
       '<div class="x-stk-body">' +
         '<nav class="x-stk-packs" aria-label="表情分组"></nav>' +
         '<div class="x-stk-main">' +
-          '<div class="x-stk-title"><b></b><span></span></div>' +
+          '<div class="x-stk-title">' +
+            '<div class="x-stk-title-row"><b></b><span class="x-stk-count"></span></div>' +
+            '<div class="x-stk-groups" hidden></div>' +
+          '</div>' +
           '<div class="x-stk-grid"></div>' +
+          '<div class="x-stk-gpick" hidden>' +
+            '<header class="x-stk-gpick-head">' +
+              '<b>选择分组</b>' +
+              '<button type="button" class="x-stk-gpick-x" data-xstk-gpickclose aria-label="关闭分组选择">×</button>' +
+            '</header>' +
+            '<div class="x-stk-gpick-search">' +
+              '<input type="search" class="x-stk-gpick-q" id="x-stk-gpick-q" placeholder="搜索分组名…" autocomplete="off">' +
+            '</div>' +
+            '<div class="x-stk-gpick-list"></div>' +
+          '</div>' +
         '</div>' +
       '</div>' +
       '<p class="x-stk-foot">点一下直接发送 · 半屏浮层，收起后继续私信</p>' +
@@ -1784,13 +1800,88 @@
     }
     return 0;
   }
+  function stkGroupsOf(cat) {
+    return cat ? cat.groups.filter(function (g) { return g.items.length; }) : [];
+  }
+  function renderStkGroups(sheet, cat, groups) {
+    const groupsEl = sheet && sheet.querySelector('.x-stk-groups');
+    if (!groupsEl) return;
+    if (!groups.length) {
+      groupsEl.hidden = true;
+      groupsEl.innerHTML = '';
+      return;
+    }
+    groupsEl.hidden = false;
+    function chip(name, label, count) {
+      return '<button type="button" class="x-stk-gchip' + (stkGroup === name ? ' on' : '') +
+        '" data-xstk-gname="' + esc(name) + '">' + esc(label) + ' · ' + count + '</button>';
+    }
+    let html;
+    if (groups.length > 8) {
+      html = chip('all', '全部', cat.count);
+      if (stkGroup !== 'all') {
+        const cur = groups.filter(function (g) { return g.name === stkGroup; })[0];
+        if (cur) html += chip(cur.name, cur.name, cur.items.length);
+      }
+      html += '<button type="button" class="x-stk-gchip x-stk-gmore" data-xstk-gpickopen="1">选分组 · ' + groups.length + '</button>';
+    } else {
+      html = chip('all', '全部', cat.count) + groups.map(function (g) {
+        return chip(g.name, g.name, g.items.length);
+      }).join('');
+    }
+    groupsEl.innerHTML = html;
+  }
+  function stkGpickRows(q) {
+    const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
+    if (!sheet) return '';
+    const cat = stkCats[stkActive];
+    if (!cat) return '';
+    const groups = stkGroupsOf(cat);
+    const norm = String(q || '').trim().toLowerCase();
+    const rows = [{ name: 'all', label: '全部', count: cat.count }].concat(groups.map(function (g) {
+      return { name: g.name, label: g.name, count: g.items.length };
+    })).filter(function (x) {
+      return !norm || String(x.label).toLowerCase().indexOf(norm) >= 0;
+    });
+    if (!rows.length) return '<div class="x-stk-gempty">没有匹配的分组</div>';
+    return rows.map(function (x) {
+      return '<button type="button" class="x-stk-grow' + (stkGroup === x.name ? ' on' : '') +
+        '" data-xstk-gpickset="' + esc(x.name) + '">' +
+        '<span class="x-stk-grow-nm">' + esc(x.label) + '</span>' +
+        '<span class="x-stk-grow-ct">' + x.count + ' 张</span></button>';
+    }).join('');
+  }
+  function paintStkGpick(q) {
+    const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
+    const list = sheet && sheet.querySelector('.x-stk-gpick-list');
+    if (list) list.innerHTML = stkGpickRows(q);
+  }
+  function openStkGpick() {
+    const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
+    if (!sheet) return;
+    const gp = sheet.querySelector('.x-stk-gpick');
+    const q = sheet.querySelector('#x-stk-gpick-q');
+    if (!gp) return;
+    if (q) q.value = '';
+    paintStkGpick('');
+    gp.hidden = false;
+  }
+  function closeStkGpick() {
+    const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
+    const gp = sheet && sheet.querySelector('.x-stk-gpick');
+    if (!gp) return;
+    gp.hidden = true;
+    const q = sheet.querySelector('#x-stk-gpick-q');
+    if (q) q.value = '';
+  }
   function drawStk() {
     const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
     if (!sheet) return;
     const packsEl = sheet.querySelector('.x-stk-packs');
     const gridEl = sheet.querySelector('.x-stk-grid');
     const titleEl = sheet.querySelector('.x-stk-title b');
-    const countEl = sheet.querySelector('.x-stk-title span');
+    const countEl = sheet.querySelector('.x-stk-count');
+    const groupsEl = sheet.querySelector('.x-stk-groups');
     const cat = stkCats[stkActive];
     packsEl.innerHTML = stkCats.map(function (c, i) {
       return '<button type="button" class="x-stk-pack' + (i === stkActive ? ' on' : '') +
@@ -1800,17 +1891,21 @@
     if (!cat) {
       titleEl.textContent = '表情';
       countEl.textContent = '';
+      if (groupsEl) { groupsEl.hidden = true; groupsEl.innerHTML = ''; }
       gridEl.innerHTML = '<div class="x-stk-empty"><b>还没有表情</b><span>去桌面「字卡库」上传表情包，这里就会显示。</span></div>';
       return;
     }
+    const groups = stkGroupsOf(cat);
+    if (stkGroup !== 'all' && !groups.some(function (g) { return g.name === stkGroup; })) stkGroup = 'all';
     titleEl.textContent = cat.name;
     countEl.textContent = cat.count + ' 张';
+    renderStkGroups(sheet, cat, groups);
     if (!cat.count) { gridEl.innerHTML = stkEmpty(cat.key); return; }
 
-    const groups = cat.groups.filter(function (g) { return g.items.length; });
-    const showGroup = groups.length > 1;
+    const shown = stkGroup === 'all' ? groups : groups.filter(function (g) { return g.name === stkGroup; });
+    const showGroup = stkGroup === 'all' && groups.length > 1;
     let html = '';
-    groups.forEach(function (g) {
+    shown.forEach(function (g) {
       if (showGroup) {
         html += '<div class="x-stk-gtitle"><b>' + esc(g.name) + '</b><span>' + g.items.length + '</span></div>';
       }
@@ -1840,6 +1935,7 @@
     stkOpen = true;
     stkCats = buildStkCats();
     stkActive = defaultStkCat();
+    stkGroup = 'all';
     render();
     const next = $('#x-dm-input', bodyEl);
     if (next && keep) next.value = keep;
@@ -2379,10 +2475,31 @@
       return;
     }
     if (e.target.closest('[data-xstk-close]')) { closeStk(); return; }
+    if (e.target.closest('[data-xstk-gpickclose]')) { closeStkGpick(); return; }
+    const stkGpickOpen = e.target.closest('[data-xstk-gpickopen]');
+    if (stkGpickOpen) { openStkGpick(); return; }
+    const stkGchip = e.target.closest('[data-xstk-gname]');
+    if (stkGchip) {
+      const name = stkGchip.dataset.xstkGname || 'all';
+      if (name !== stkGroup) { stkGroup = name; drawStk(); }
+      return;
+    }
+    const stkGpickSet = e.target.closest('[data-xstk-gpickset]');
+    if (stkGpickSet) {
+      stkGroup = stkGpickSet.dataset.xstkGpickset || 'all';
+      closeStkGpick();
+      drawStk();
+      return;
+    }
     const stkPack = e.target.closest('[data-xstk-pack]');
     if (stkPack) {
       const i = Number(stkPack.dataset.xstkPack);
-      if (i >= 0 && i !== stkActive) { stkActive = i; drawStk(); }
+      if (i >= 0 && i !== stkActive) {
+        stkActive = i;
+        stkGroup = 'all';
+        closeStkGpick();
+        drawStk();
+      }
       return;
     }
     const stkItem = e.target.closest('[data-xstk-item]');
@@ -2565,6 +2682,8 @@
         if (list) list.innerHTML = dmRowsHtml();
       });
     }
+    const stkq = $('#x-stk-gpick-q', bodyEl);
+    if (stkq) stkq.addEventListener('input', function () { paintStkGpick(stkq.value); });
     bodyEl.querySelectorAll('.x-dm-bubble.media img').forEach(function (img) {
       function toBottom() {
         const sc = $('#x-scroll', bodyEl);

@@ -427,8 +427,21 @@
           '<div class="se-body">' +
             '<nav class="se-packs" id="se-packs" aria-label="表情分组"></nav>' +
             '<div class="se-main">' +
-              '<div class="se-title"><b id="se-title"></b><span id="se-count"></span></div>' +
+              '<div class="se-title">' +
+                '<div class="se-title-row"><b id="se-title"></b><span id="se-count"></span></div>' +
+                '<div class="se-groups" id="se-groups" hidden></div>' +
+              '</div>' +
               '<div class="se-grid" id="se-grid"></div>' +
+              '<div class="se-gpick" id="se-gpick" hidden>' +
+                '<header class="se-gpick-head">' +
+                  '<b>选择分组</b>' +
+                  '<button type="button" class="se-gpick-x" id="se-gpick-x" aria-label="关闭分组选择">×</button>' +
+                '</header>' +
+                '<div class="se-gpick-search">' +
+                  '<input type="search" class="se-gpick-q" id="se-gpick-q" placeholder="搜索分组名…" autocomplete="off">' +
+                '</div>' +
+                '<div class="se-gpick-list" id="se-gpick-list"></div>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           '<p class="se-foot">点一下直接发送</p>' +
@@ -454,10 +467,15 @@
     const gridEl = $('#se-grid', el);
     const seTitle = $('#se-title', el);
     const seCount = $('#se-count', el);
+    const seGroups = $('#se-groups', el);
+    const seGpick = $('#se-gpick', el);
+    const seGpickList = $('#se-gpick-list', el);
+    const seGpickQ = $('#se-gpick-q', el);
     const plus = $('#sms-plus', el);
     let emojiCats = [];
     let emojiFlat = [];
     let emojiActive = 0;
+    let emojiGroup = 'all';
 
     function syncSend() { send.disabled = !input.value.trim(); }
 
@@ -530,6 +548,70 @@
       return 0;
     }
 
+    function emojiGroupsOf(cat) {
+      return cat ? cat.groups.filter(function (g) { return g.items.length; }) : [];
+    }
+    function renderEmojiGroups(cat, groups) {
+      if (!seGroups) return;
+      if (!groups.length) {
+        seGroups.hidden = true;
+        seGroups.innerHTML = '';
+        return;
+      }
+      seGroups.hidden = false;
+      function chip(name, label, count) {
+        return '<button type="button" class="se-gchip' + (emojiGroup === name ? ' on' : '') +
+          '" data-gname="' + esc(name) + '">' + esc(label) + ' · ' + count + '</button>';
+      }
+      let html;
+      if (groups.length > 8) {
+        html = chip('all', '全部', cat.count);
+        if (emojiGroup !== 'all') {
+          const cur = groups.filter(function (g) { return g.name === emojiGroup; })[0];
+          if (cur) html += chip(cur.name, cur.name, cur.items.length);
+        }
+        html += '<button type="button" class="se-gchip se-gmore" data-gpick-open="1">选分组 · ' + groups.length + '</button>';
+      } else {
+        html = chip('all', '全部', cat.count) + groups.map(function (g) {
+          return chip(g.name, g.name, g.items.length);
+        }).join('');
+      }
+      seGroups.innerHTML = html;
+    }
+    function emojiGpickRows(q) {
+      const cat = emojiCats[emojiActive];
+      if (!cat) return '';
+      const groups = emojiGroupsOf(cat);
+      const norm = String(q || '').trim().toLowerCase();
+      const rows = [{ name: 'all', label: '全部', count: cat.count }].concat(groups.map(function (g) {
+        return { name: g.name, label: g.name, count: g.items.length };
+      })).filter(function (x) {
+        return !norm || String(x.label).toLowerCase().indexOf(norm) >= 0;
+      });
+      if (!rows.length) return '<div class="se-gempty">没有匹配的分组</div>';
+      return rows.map(function (x) {
+        return '<button type="button" class="se-grow' + (emojiGroup === x.name ? ' on' : '') +
+          '" data-gpick-set="' + esc(x.name) + '">' +
+          '<span class="se-grow-nm">' + esc(x.label) + '</span>' +
+          '<span class="se-grow-ct">' + x.count + ' 张</span></button>';
+      }).join('');
+    }
+    function paintEmojiGpick(q) {
+      if (seGpickList) seGpickList.innerHTML = emojiGpickRows(q);
+    }
+    function openEmojiGpick() {
+      const cat = emojiCats[emojiActive];
+      if (!cat || !seGpick) return;
+      seGpickQ.value = '';
+      paintEmojiGpick('');
+      seGpick.hidden = false;
+    }
+    function closeEmojiGpick() {
+      if (!seGpick) return;
+      seGpick.hidden = true;
+      if (seGpickQ) seGpickQ.value = '';
+    }
+
     function drawEmoji() {
       const cat = emojiCats[emojiActive];
       packsEl.innerHTML = emojiCats.map(function (c, i) {
@@ -541,20 +623,24 @@
       if (!cat) {
         seTitle.textContent = '表情';
         seCount.textContent = '';
+        if (seGroups) { seGroups.hidden = true; seGroups.innerHTML = ''; }
         gridEl.innerHTML = '<div class="se-empty"><b>还没有表情</b><span>去桌面「字卡库」上传表情包，这里就会显示。</span></div>';
         return;
       }
+      const groups = emojiGroupsOf(cat);
+      if (emojiGroup !== 'all' && !groups.some(function (g) { return g.name === emojiGroup; })) emojiGroup = 'all';
       seTitle.textContent = cat.name;
       seCount.textContent = cat.count + ' 张';
+      renderEmojiGroups(cat, groups);
       if (!cat.count) {
         gridEl.innerHTML = emojiEmpty(cat.key);
         return;
       }
 
-      const groups = cat.groups.filter(function (g) { return g.items.length; });
-      const showGroup = groups.length > 1;
+      const shown = emojiGroup === 'all' ? groups : groups.filter(function (g) { return g.name === emojiGroup; });
+      const showGroup = emojiGroup === 'all' && groups.length > 1;
       let html = '';
-      groups.forEach(function (g) {
+      shown.forEach(function (g) {
         if (showGroup) {
           html += '<div class="se-gtitle"><b>' + esc(g.name) + '</b><span>' + g.items.length + '</span></div>';
         }
@@ -600,6 +686,7 @@
     }
 
     function hideEmoji() {
+      closeEmojiGpick();
       sheet.hidden = true;
       plus.classList.remove('open');
       plus.setAttribute('aria-expanded', 'false');
@@ -613,6 +700,8 @@
       input.blur();
       emojiCats = buildEmojiCats();
       emojiActive = emojiDefaultCat();
+      emojiGroup = 'all';
+      closeEmojiGpick();
       drawEmoji();
       if (active) active.forceBottom = true;
       requestAnimationFrame(paintActive);
@@ -760,6 +849,8 @@
       const i = Number(b.dataset.pack);
       if (!(i >= 0) || i === emojiActive) return;
       emojiActive = i;
+      emojiGroup = 'all';
+      closeEmojiGpick();
       drawEmoji();
     });
     gridEl.addEventListener('click', function (e) {
@@ -767,6 +858,27 @@
       if (!b) return;
       const item = emojiFlat[Number(b.dataset.i)];
       if (item) sendEmoji(item);
+    });
+    if (seGroups) seGroups.addEventListener('click', function (e) {
+      const more = e.target.closest('[data-gpick-open]');
+      if (more) { openEmojiGpick(); return; }
+      const chip = e.target.closest('[data-gname]');
+      if (!chip) return;
+      const name = chip.dataset.gname || 'all';
+      if (name === emojiGroup) return;
+      emojiGroup = name;
+      drawEmoji();
+    });
+    if (seGpick) seGpick.addEventListener('click', function (e) {
+      if (e.target.closest('.se-gpick-x')) { closeEmojiGpick(); return; }
+      const row = e.target.closest('[data-gpick-set]');
+      if (!row) return;
+      emojiGroup = row.dataset.gpickSet || 'all';
+      closeEmojiGpick();
+      drawEmoji();
+    });
+    if (seGpickQ) seGpickQ.addEventListener('input', function () {
+      paintEmojiGpick(seGpickQ.value);
     });
     /* 点到表情面板外面（消息区、输入框、空白）就收起；不抢输入焦点 */
     el.addEventListener('pointerdown', function (e) {

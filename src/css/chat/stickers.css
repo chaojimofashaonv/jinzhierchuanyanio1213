@@ -68,13 +68,87 @@
 .stk-pack.on span{color:rgba(38,36,31,.44)}
 
 /* 右侧网格 */
-.stk-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.stk-main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
 .stk-title{
-  flex:none;display:flex;align-items:baseline;gap:7px;
-  padding:10px 13px 2px;
+  flex:none;display:flex;flex-direction:column;gap:5px;
+  padding:8px 12px 4px;
 }
-.stk-title b{font-size:12.5px;font-weight:600;color:#26241f}
-.stk-title span{font-size:10px;color:rgba(38,36,31,.4);font-variant-numeric:tabular-nums}
+.stk-title-row{display:flex;align-items:center;gap:7px;min-width:0}
+.stk-title b{flex:none;font-size:12.5px;font-weight:600;color:#26241f}
+.stk-count{flex:none;font-size:10px;color:rgba(38,36,31,.4);font-variant-numeric:tabular-nums}
+/* 发送样式切换：小气泡 / 大透明表情 */
+.stk-style{
+  margin-left:auto;flex:none;
+  height:24px;padding:0 9px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:rgba(38,36,31,.58);
+  background:rgba(255,255,255,.7);
+  border:1px solid rgba(38,36,31,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.stk-style:active{transform:scale(.95)}
+.stk-style.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+.stk-style[hidden]{display:none}
+/* 当前分类的分组 chips：都显示；超过 8 组只留 全部 + 当前 + 选分组 */
+.stk-groups{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.stk-groups[hidden]{display:none}
+.stk-gchip{
+  height:22px;padding:0 8px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:rgba(38,36,31,.55);
+  background:rgba(255,255,255,.62);
+  border:1px solid rgba(38,36,31,.07);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.stk-gchip:active{transform:scale(.95)}
+.stk-gchip.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+.stk-gchip.stk-gmore{color:rgba(38,36,31,.68);border-style:dashed}
+/* 分组太多时的选择弹层（覆盖右侧网格区，可搜索） */
+.stk-gpick{
+  position:absolute;inset:0;z-index:4;
+  display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#fcfcfb 0%,#f3f3f1 100%);
+  overflow:hidden;
+}
+.stk-gpick[hidden]{display:none}
+.stk-gpick-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:7px 10px 5px 12px;
+  border-bottom:1px solid rgba(38,36,31,.06);
+}
+.stk-gpick-head b{font-size:11.5px;font-weight:600;color:#26241f}
+.stk-gpick-x{
+  width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:17px;line-height:1;color:rgba(38,36,31,.5);
+}
+.stk-gpick-x:active{background:rgba(38,36,31,.08);color:#26241f}
+.stk-gpick-search{padding:8px 12px 4px}
+.stk-gpick-q{
+  width:100%;height:30px;border-radius:999px;padding:0 12px;
+  border:1px solid rgba(38,36,31,.08);
+  background:rgba(255,255,255,.72);
+  font:inherit;font-size:11px;color:#26241f;outline:none;
+}
+.stk-gpick-q:focus{background:#fff;border-color:rgba(180,115,131,.5)}
+.stk-gpick-list{flex:1;min-height:0;overflow-y:auto;padding:2px 12px 14px;scrollbar-width:none}
+.stk-gpick-list::-webkit-scrollbar{display:none}
+.stk-grow{
+  display:flex;align-items:center;gap:8px;width:100%;
+  padding:9px 2px;
+  border-bottom:1px solid rgba(38,36,31,.06);
+  text-align:left;font:inherit;color:#26241f;
+}
+.stk-grow:last-child{border-bottom:0}
+.stk-grow.on{font-weight:600}
+.stk-grow-nm{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:11.5px;
+}
+.stk-grow-ct{flex:none;font-size:9.5px;color:rgba(38,36,31,.4);font-variant-numeric:tabular-nums}
+.stk-gempty{padding:22px 8px;text-align:center;font-size:11px;color:rgba(38,36,31,.42)}
 .stk-grid{
   flex:1;min-height:0;overflow-y:auto;
   display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));

@@ -32,6 +32,19 @@
 }
 .pk-x:active{transform:scale(.97)}
 
+/* 字卡来源两本书：与字卡库「系统预设字卡 / 自行添加字卡」同一套叫法 */
+.pk-books{
+  flex:none;display:flex;gap:6px;margin-bottom:8px;
+}
+.pk-book{
+  flex:1 1 0;min-width:0;height:30px;padding:0 6px;border-radius:999px;
+  border:1px solid rgba(18,18,20,.1);background:rgba(18,18,20,.035);
+  color:rgba(38,36,31,.62);font-size:11px;letter-spacing:.02em;line-height:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.pk-book.on{background:#26241f;border-color:#26241f;color:#f7f5ef;font-weight:600}
+.pk-book:active{transform:scale(.97)}
+
 .pk-chips{
   flex:none;display:flex;gap:6px;overflow-x:auto;overscroll-behavior:contain;
   padding:0 1px 8px;border-bottom:1px solid rgba(18,18,20,.07);
@@ -85,6 +98,7 @@
 }
 .pk-fmt-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .pk-fmt-lb{flex:none;font-size:10px;letter-spacing:.06em;color:rgba(38,36,31,.45)}
+.pk-fmt-st{flex:1 1 auto;min-width:0;font-size:10.5px;line-height:1.4;color:rgba(38,36,31,.62)}
 .pk-fmt-b{
   height:26px;padding:0 10px;border-radius:999px;
   border:1px solid rgba(18,18,20,.1);background:rgba(18,18,20,.035);
@@ -123,6 +137,13 @@
 .pk-new button:active{transform:scale(.97)}
 
 .msg.left .avatar{cursor:pointer}
+
+/* 输入栏里的拍一拍入口：空聊天还没有联系人头像时也能打开面板 */
+.icon-btn.poke-key{
+  font-family:var(--serif);font-size:12px;letter-spacing:0;
+  line-height:1;padding-bottom:1px;
+}
+body.pov-ta #pokeBtn{display:none}
 /* 拍一拍系统话：和普通系统话同一套胶囊，字色提一档（动作比旁注更该被看见） */
 .sys-line.poke span{color:rgba(38,36,31,.68)}
 html.night .sys-line.poke span:not(.hr){color:rgba(255,255,255,.74)}
@@ -131,6 +152,8 @@ html.night .sys-line.poke span:not(.hr){color:rgba(255,255,255,.74)}
 html.night .pk-title{color:#f3f0e8}
 html.night .pk-title i{color:rgba(255,255,255,.36)}
 html.night .pk-x{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:rgba(255,255,255,.66)}
+html.night .pk-book{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.68)}
+html.night .pk-book.on{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.32);color:#fff}
 html.night .pk-chips{border-bottom-color:rgba(255,255,255,.08)}
 html.night .pk-chip{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.72)}
 html.night .pk-chip i{color:rgba(255,255,255,.45)}
@@ -144,6 +167,7 @@ html.night .pk-empty p{color:rgba(255,255,255,.78)}
 html.night .pk-go-cards{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16);color:rgba(255,255,255,.82)}
 html.night .pk-fmt{border-top-color:rgba(255,255,255,.08)}
 html.night .pk-fmt-lb{color:rgba(255,255,255,.48)}
+html.night .pk-fmt-st{color:rgba(255,255,255,.68)}
 html.night .pk-fmt-b{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.68)}
 html.night .pk-fmt-b.on{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.32);color:#fff}
 html.night .pk-fmt-tpl input,
