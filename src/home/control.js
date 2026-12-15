@@ -1056,11 +1056,21 @@
       const d = Y.store ? Y.store.chat() : null;
       if (d && d.profile && d.profile.name) return d.profile.name;
     } catch (e) {}
-    try { if (H.contact) return H.contact().name; } catch (e) {}
+    try { if (H.contact) return H.contact('chat').name; } catch (e) {}
     return 'TA';
   }
   function msgText(m) {
     if (!m) return '';
+    if (m.kind === 'poke') {
+      try {
+        if (window.Y && Y.reply && Y.reply.pokeSay) {
+          const d = Y.store ? Y.store.chat() : null;
+          const p = (d && d.profile) || {};
+          return Y.reply.pokeSay(m.from, m.text, { me: p.me || '用户', peer: p.name || peerName() }, m.pokeFmt || 'std', m.pokeTpl || '');
+        }
+      } catch (e) {}
+      return '[拍一拍]';
+    }
     switch (m.kind) {
       case 'image': return '[图片]';
       case 'audio': case 'voice': return '[语音]';
@@ -1463,20 +1473,37 @@
   const brandBtn = document.getElementById('home-brand');
   if (brandBtn) {
     let lastBrand = 0;
+    let brandTimer = 0;
+    const cancelBrandTimer = function () {
+      if (brandTimer) { clearTimeout(brandTimer); brandTimer = 0; }
+    };
     const openByBrand = function (e) {
+      cancelBrandTimer();
       if (e && e.cancelable) {
         /* 触屏上点按也可能被浏览器当成页面手势，拦住默认行为免得只闪一下 */
         try { e.preventDefault(); } catch (err) {}
       }
       const now = Date.now();
-      if (now - lastBrand < 450) return;
+      if (!openOn && now - lastBrand < 450) return;
       lastBrand = now;
       open();
     };
     brandBtn.addEventListener('click', openByBrand);
-    /* 部分国产浏览器 / 旧 WebView 在 touchend 后不补 click：补一条 pointerup / touchend 兜底 */
-    brandBtn.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') openByBrand(); });
-    brandBtn.addEventListener('touchend', function () { openByBrand(); }, { passive: false });
+    /* 触屏上不能立刻在 pointerup / touchend 里打开：面板一盖上来，浏览器随后补发的
+       click 会落在遮罩或「完成」键上，把刚打开的控制中心又关掉。
+       点按优先让浏览器合成的 click 来开；只有不补 click 的旧 WebView 才走这条延迟兜底，
+       期间 click 一到就取消。 */
+    const fallbackByBrand = function () {
+      cancelBrandTimer();
+      brandTimer = setTimeout(function () {
+        brandTimer = 0;
+        openByBrand();
+      }, 320);
+    };
+    brandBtn.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') fallbackByBrand(); });
+    brandBtn.addEventListener('touchend', fallbackByBrand, { passive: true });
+    brandBtn.addEventListener('pointercancel', cancelBrandTimer);
+    brandBtn.addEventListener('touchcancel', cancelBrandTimer);
   }
 
   layer.addEventListener('click', function (e) {
@@ -1522,7 +1549,7 @@
   /* 桌面下滑：顶部 170px 内向下拖 56px 打开 */
   let pull = null, pulledAt = 0, swallowClick = false;
   function blocked(t) {
-    return !!(t && t.closest && t.closest('.panel,.view-frame,.ctrl-layer,.call-layer,.decor-bar,.dc-layer,.dc-mini-layer,.w-sheet,.toast,input,textarea,select'));
+    return !!(t && t.closest && t.closest('.panel,.view-frame,.ctrl-layer,.call-layer,.decor-bar,.dc-layer,.dc-mini-layer,.w-sheet,.toast,input,textarea,select,.post-note'));
   }
   HOME.addEventListener('pointerdown', function (e) {
     swallowClick = false;
@@ -2131,7 +2158,7 @@
       group('g-voice', '01', '账号',
         card('MiniMax 语音', { key: 'mm', text: badgeText('mm') }, 'voice.on',
           '<label class="id-field"><span>API Key<small>只存在本机 localStorage，不上传</small></span>' +
-          '<input class="id-input" type="password" autocomplete="off" data-sys-text="voice.key" value="' +
+          '<input class="id-input" type="search" data-mask autocomplete="off" data-sys-text="voice.key" value="' +
           esc(S.voice.key) + '" placeholder="粘贴 Key"></label>' +
           '<p class="rp-hint">只填 Key 就能朗读，音色不用挑。</p>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="voice-play">念一句听听</button>' +
@@ -2139,7 +2166,7 @@
       group('g-voice-model', '02', '音色与微调',
         card('音色', null, null,
           '<label class="id-field"><span>voice_id<small>留空＝官方默认 ' + MM_DEF_VOICE + '；只有自己克隆 / 购买的音色才要填</small></span>' +
-          '<input class="id-input" autocomplete="off" data-sys-text="voice.voice" value="' +
+          '<input class="id-input" type="search" autocomplete="off" data-sys-text="voice.voice" value="' +
           esc(S.voice.voice) + '" placeholder="留空即可"></label>' +
           owned +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="mm-voices">读取我的音色</button></div>' +
@@ -2165,10 +2192,10 @@
       group('g-voice-adv', '04', '高级',
         card('老控制台 / 自建地址', null, null,
           '<label class="id-field"><span>GroupId<small>只有老控制台 Key 才要，新版平台留空</small></span>' +
-          '<input class="id-input" autocomplete="off" data-sys-text="voice.group" value="' +
+          '<input class="id-input" type="search" autocomplete="off" data-sys-text="voice.group" value="' +
           esc(S.voice.group) + '" placeholder="留空即可"></label>' +
           '<label class="id-field" style="margin-top:11px"><span>接口地址<small>留空＝自动轮询官方地址</small></span>' +
-          '<input class="id-input" autocomplete="off" data-sys-text="voice.host" value="' +
+          '<input class="id-input" type="search" autocomplete="off" data-sys-text="voice.host" value="' +
           esc(S.voice.host) + '" placeholder="https://api.minimaxi.com"></label>' +
           '<p class="rp-hint">这几项留空就是最省事的用法；填错反而会连不上。</p>')) +
     '</div>';
@@ -2611,7 +2638,7 @@
         card('屏幕诊断', { key: 'screen', text: '读取中' }, null,
           '<div class="diag-checks" data-screen-checks>正在检测…</div>' +
           '<label class="id-field st-kb"><span>键盘测试<small>点输入框弹出键盘，看「键盘让位」是否 ✓</small></span>' +
-          '<input class="id-input" data-kb-test autocomplete="off" placeholder="点这里，再切到键盘"></label>' +
+          '<input class="id-input" type="search" data-kb-test autocomplete="off" placeholder="点这里，再切到键盘"></label>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="screen-run">重新检测</button>' +
           '<button class="id-btn" type="button" data-sys-act="screen-copy">复制屏幕报告</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="screen-save">导出 .txt</button>' +

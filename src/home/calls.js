@@ -10,25 +10,35 @@
   const MAX_DIAL = 15;
 
   function contact() {
-    if (H.contact) return H.contact();
+    if (H.contact) return H.contact('sms');
     return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
   }
-  /* 我自己的昵称 / 头像：和桌面设置「形象」、通讯录共用同一份 */
+  /* 通讯录（短信）场景的昵称 / 头像：和桌面设置「形象 → 通讯录（短信）」共用同一份 */
+  function smsIdent() {
+    try {
+      if (H.identity && H.identity.get) return H.identity.get('sms');
+    } catch (e) {}
+    return null;
+  }
   function myName() {
-    try { if (H.identity && H.identity.name) return H.identity.name('me'); } catch (e) {}
+    const v = smsIdent();
+    if (v && v.me) return v.me;
     const c = contact();
     return String(c.me || '').trim() || '用户';
   }
   function myAvatar() {
-    try { if (H.identity && H.identity.avatar) return H.identity.avatar('me') || ''; } catch (e) {}
-    return '';
+    const v = smsIdent();
+    return v && v.meAvatar ? v.meAvatar : '';
   }
-  /* 通讯录里给联系人单独起的称呼（yanio.chat.style.v1 的 smsName），空着就跟随聊天昵称 */
+  function peerAvatar() {
+    const v = smsIdent();
+    return v && v.peerAvatar ? v.peerAvatar : '';
+  }
+  /* 通讯录昵称：独立库模式下就是通讯录（短信）这一套里的联系人昵称，不再只是跟随聊天的单字段 */
   function smsNameRaw() {
-    try {
-      const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {};
-      return String(st.smsName || '').trim();
-    } catch (e) { return ''; }
+    const v = smsIdent();
+    if (v) return String(v.peer || '').trim();
+    return String(contact().name || '').trim();
   }
   function durText(sec) {
     sec = Math.max(0, Number(sec) || 0);
@@ -179,6 +189,7 @@
     const pane = $('#calls-pane', el);
     const tabbar = $('#calls-tabbar', el);
     let dial = dialCache;
+    let contactAvaWho = null;
 
     function drawRecent() {
       const list = (H.S.calls || []).slice().sort(function (a, b) {
@@ -232,25 +243,26 @@
 
     function drawContacts() {
       const av = myAvatar();
+      const pav = peerAvatar();
       /* 通讯录列表：我的名片 + 联系人；点联系人再进详情 */
       if (contactView !== 'detail') {
         pane.innerHTML =
           '<div class="calls-scroll contact-scroll">' +
             '<div class="contact-sec">我的名片</div>' +
-            /* 这里直接改自己的昵称，聊天 / 短信 / 截图都会跟着变 */
+            /* 这里直接改通讯录（短信）场景自己的昵称，会收进这一栏的昵称库 */
             '<div class="contact-me">' +
-              '<span class="contact-me-ava"' + (av ? ' style="background-image:url(\'' + esc(av) + '\')"' : '') + '>' +
+              '<span class="contact-me-ava"' + (av ? ' style="background-image:url(\'' + esc(av) + '\')"' : '') + ' data-contact-ava="me" role="button" tabindex="0" title="点击更换头像" aria-label="更换我的头像">' +
                 (av ? '' : personIcon()) + '</span>' +
               '<div class="contact-me-main">' +
                 '<span class="contact-me-k">我 · 本机</span>' +
-                '<input class="contact-me-input" id="contact-me-name" type="search" maxlength="12" value="' + esc(myName()) + '" placeholder="用户" aria-label="我的昵称" enterkeyhint="done">' +
-                '<small class="contact-me-hint">短信截图、聊天里对方看到的名字</small>' +
+                '<input class="contact-me-input" id="contact-me-name" type="search" maxlength="16" value="' + esc(myName()) + '" placeholder="用户" aria-label="我的昵称" enterkeyhint="done">' +
+                '<small class="contact-me-hint">点左侧头像可更换 · 通讯录（短信）这一套里我的名字</small>' +
               '</div>' +
             '</div>' +
             '<div class="contact-sec">联系人</div>' +
             '<div class="contact-list">' +
               '<button class="contact-row" type="button" data-open-contact>' +
-                '<span class="contact-row-ava">' + personIcon() + '</span>' +
+                '<span class="contact-row-ava"' + (pav ? ' style="background-image:url(\'' + esc(pav) + '\')"' : '') + '>' + (pav ? '' : personIcon()) + '</span>' +
                 '<span class="contact-row-main">' +
                   '<b class="contact-row-name">' + esc(c.name) + '</b>' +
                   '<small class="contact-row-sub">手机 ' + esc(c.number) + '</small>' +
@@ -258,15 +270,16 @@
                 '<span class="contact-row-chev" aria-hidden="true">›</span>' +
               '</button>' +
             '</div>' +
-            '<p class="calls-foot">点联系人查看名片、发短信或呼叫。</p>' +
-          '</div>';
+            '<p class="calls-foot">点联系人查看名片、发短信或呼叫；进入后点头像可以换通讯录头像。</p>' +
+          '</div>' +
+          '<input type="file" accept="image/*" id="contact-ava-file" class="x-file-off" tabindex="-1" aria-hidden="true">';
         return;
       }
       pane.innerHTML =
         '<div class="calls-scroll contact-scroll">' +
           '<button class="contact-back" type="button" data-contact-back>‹ 通讯录</button>' +
           '<div class="contact-card">' +
-            '<span class="contact-ava">' + personIcon() + '</span>' +
+            '<span class="contact-ava"' + (pav ? ' style="background-image:url(\'' + esc(pav) + '\')"' : '') + ' data-contact-ava="peer" role="button" tabindex="0" title="点击更换头像" aria-label="更换联系人头像">' + (pav ? '' : personIcon()) + '</span>' +
             '<h2 class="contact-name">' + esc(c.name) + '</h2>' +
             '<div class="contact-quick">' +
               '<button class="qbtn sms" type="button" data-qact="sms">' + IC.sms + '<span>短信</span></button>' +
@@ -277,12 +290,13 @@
           '<div class="contact-group">' +
             '<label class="contact-line contact-name-field">' +
               '<span>通讯录昵称</span>' +
-              '<input class="contact-line-input" id="contact-sms-name" type="search" maxlength="12" value="' + esc(smsNameRaw()) + '" placeholder="跟随聊天昵称" aria-label="通讯录昵称" enterkeyhint="done">' +
+              '<input class="contact-line-input" id="contact-sms-name" type="search" maxlength="16" value="' + esc(smsNameRaw()) + '" placeholder="联系人" aria-label="通讯录昵称" enterkeyhint="done">' +
             '</label>' +
             '<div class="contact-line"><span>手机</span><b>' + esc(c.number) + '</b></div>' +
           '</div>' +
-          '<p class="calls-foot">通讯录昵称只改短信 / 通话 / 私信里的称呼，留空就跟随聊天里 TA 的名字。</p>' +
+          '<p class="calls-foot">点头像可以更换「通讯录（短信）」这一套的头像；通讯录昵称只改这一套里的称呼，留空恢复为「联系人」；动态私信请到设置「形象 → 动态及私信」里改。</p>' +
           '<p class="calls-foot">通话里不能打字；按住说话或切到点按发送，' + esc(c.name) + '会用主字卡回你。</p>' +
+          '<input type="file" accept="image/*" id="contact-ava-file" class="x-file-off" tabindex="-1" aria-hidden="true">' +
         '</div>';
     }
 
@@ -392,6 +406,13 @@
         drawContacts();
         return;
       }
+      const avaBtn = e.target.closest('[data-contact-ava]');
+      if (avaBtn) {
+        contactAvaWho = avaBtn.dataset.contactAva === 'me' ? 'me' : 'peer';
+        const inp = pane.querySelector('#contact-ava-file');
+        if (inp) { inp.value = ''; inp.click(); }
+        return;
+      }
       const contactBack = e.target.closest('[data-contact-back]');
       if (contactBack) {
         contactView = 'list';
@@ -448,55 +469,63 @@
       }
     });
 
-    /* 通讯录里直接改我的昵称：和设置「形象 → 我的昵称」是同一份（会收进昵称库） */
+    /* 通讯录里直接改我的昵称：写「通讯录（短信）」这一套（会收进这一栏的昵称库） */
     function saveMyName(input) {
       if (!input) return;
-      const v = String(input.value || '').trim().slice(0, 12) || '用户';
-      if (H.identity && H.identity.setName) {
-        H.identity.setName('me', v);
-      } else {
-        try {
-          const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {};
-          st.me = v;
-          localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st));
-          const d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
-          if (d && d.profile) {
-            d.profile.me = v;
-            localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
-          }
-        } catch (err) {}
+      const v = String(input.value || '').trim().slice(0, 16) || '用户';
+      const ok = !!(H.identity && H.identity.setName && H.identity.setName('sms', 'me', v));
+      if (!ok) {
+        H.toast('本地存储满了，昵称这次没保存上');
+        drawContacts();
+        return;
       }
       H.toast('我的昵称已设为「' + v + '」');
       drawContacts();
     }
-    /* 联系人的通讯录昵称：空着就跟随聊天里 TA 的名字 */
+    /* 联系人的通讯录昵称：写「通讯录（短信）」这一套；留空恢复默认「联系人」 */
     function saveContactName(input) {
       if (!input) return;
-      const v = String(input.value || '').trim().slice(0, 12);
-      if (H.identity && H.identity.setName) {
-        H.identity.setName('sms', v);
-      } else {
-        try {
-          const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {};
-          st.smsName = v;
-          localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st));
-        } catch (err) {}
+      const v = String(input.value || '').trim().slice(0, 16);
+      const ok = !!(H.identity && H.identity.setName && H.identity.setName('sms', 'peer', v));
+      if (!ok) {
+        H.toast('本地存储满了，昵称这次没保存上');
+        drawContacts();
+        return;
       }
       c = contact();
-      H.toast(v ? '通讯录昵称已改为「' + v + '」' : '通讯录昵称已跟随聊天昵称');
+      H.toast(v ? '通讯录昵称已改为「' + v + '」' : '通讯录昵称已恢复为「联系人」');
       drawContacts();
     }
     pane.addEventListener('change', function (e) {
       const target = e.target && e.target.closest ? e.target : null;
       if (!target) return;
       if (target.id === 'contact-me-name') { saveMyName(target); return; }
-      if (target.id === 'contact-sms-name') saveContactName(target);
+      if (target.id === 'contact-sms-name') { saveContactName(target); return; }
+      if (target.id === 'contact-ava-file') {
+        const f = target.files && target.files[0];
+        target.value = '';
+        const who = contactAvaWho;
+        contactAvaWho = null;
+        if (!f || !who) return;
+        if (H.identity && H.identity.uploadFile) {
+          H.identity.uploadFile('sms', who, f, function () {
+            c = contact();
+            if (lastTab === 'contacts') drawContacts();
+          });
+        }
+        return;
+      }
     });
     pane.addEventListener('keydown', function (e) {
       if (!e.target) return;
       if ((e.target.id === 'contact-me-name' || e.target.id === 'contact-sms-name') && e.key === 'Enter') {
         e.preventDefault();
         e.target.blur();
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-contact-ava]')) {
+        e.preventDefault();
+        e.target.click();
       }
     });
 

@@ -60,7 +60,7 @@
     let d = null;
     try { d = window.Y && window.Y.store ? window.Y.store.chat() : null; } catch (e) {}
     if (d && Array.isArray(d.messages)) return d;
-    const c = H.contact ? H.contact() : { id: 'ta', name: '联系人', me: '用户' };
+    const c = H.contact ? H.contact('chat') : { id: 'ta', name: '联系人', me: '用户' };
     return {
       v: 1,
       profile: { id: c.id, name: c.name, me: c.me, status: 'yanio · 在线' },
@@ -256,6 +256,8 @@
     if (!fresh.length) return;
     fresh.sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).forEach(function (m) {
       if (m.from !== 'me' || m.viaPhone || isForwarded(m)) return;
+      /* 拍一拍是聊天里的系统动作，不跟着监视转发当成一句话发去短信 / 私信 */
+      if (m.kind === 'poke') return;
       if (!hasContent(payload(m))) return;
       const s = load();
       if (!s.fwd.chat || !ready(s) || !won(s.fwd.pct)) return;

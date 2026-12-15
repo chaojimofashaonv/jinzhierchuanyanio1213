@@ -157,8 +157,9 @@
 .contact-row:active{background:rgba(0,0,0,.045)}
 .contact-row-ava{
   flex:none;width:40px;height:40px;border-radius:50%;
-  display:grid;place-items:center;
+  display:grid;place-items:center;overflow:hidden;
   color:#3b3a36;background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
 }
 .contact-row-ava svg{width:58%;height:58%;fill:currentColor}
@@ -186,6 +187,9 @@
   background-size:cover;background-position:center;
 }
 .contact-me-ava svg{width:58%;height:58%;fill:currentColor}
+.contact-me-ava[data-contact-ava],.contact-ava[data-contact-ava]{cursor:pointer}
+.contact-me-ava[data-contact-ava]:active,.contact-ava[data-contact-ava]:active{opacity:.82}
+.contact-ava[data-contact-ava]:focus-visible,.contact-me-ava[data-contact-ava]:focus-visible{outline:2px solid #007aff;outline-offset:2px}
 .contact-me-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .contact-me-k{
   font-size:10px;font-weight:600;letter-spacing:.08em;
@@ -205,9 +209,10 @@
 }
 .contact-ava{
   width:96px;height:96px;border-radius:50%;
-  display:grid;place-items:center;
+  display:grid;place-items:center;overflow:hidden;
   color:#3b3a36;
   background:linear-gradient(150deg,#f6f6f6,#d9dbe0);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 26px -16px rgba(40,50,70,.35);
 }
 .contact-ava svg{width:52%;height:52%;fill:currentColor}

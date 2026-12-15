@@ -264,6 +264,9 @@
 .id-ava svg{
   width:58%;height:58%;color:rgba(38,36,31,.42);
 }
+.id-ava[data-id-up]{cursor:pointer}
+.id-ava[data-id-up]:active{transform:scale(.96)}
+.id-ava[data-id-up]:focus-visible{outline:2px solid rgba(111,139,158,.6);outline-offset:2px}
 .id-ava.has-img svg{display:none}
 .id-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 .id-field{display:flex;flex-direction:column;gap:5px}
@@ -371,6 +374,11 @@ button.id-input:active{background:#fff}
   text-align:center;
   padding:3px 9px;
 }
+/* 库模式：独立库 / 共用池 */
+.id-mode-wrap{margin-top:14px}
+.id-mode-card .id-hint{margin-top:10px}
+.id-mode-seg{margin-top:10px}
+.id-mode-seg button{font-size:10.5px}
 @media (max-width:360px){
   .id-lib{grid-template-columns:repeat(3,1fr)}
   .id-ava{width:56px;height:56px;border-radius:19px}

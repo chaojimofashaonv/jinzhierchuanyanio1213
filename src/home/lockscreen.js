@@ -369,9 +369,9 @@
           '</div>' +
           '<div class="lk-pass-edit" hidden>' +
             '<label class="id-field" style="margin-top:12px"><span>4 位数字<small>忘记时可用内测口令强制解锁</small></span>' +
-              '<input class="id-input" type="password" inputmode="numeric" maxlength="4" data-lk-newpass placeholder="····"></label>' +
+              '<input class="id-input" type="search" data-mask inputmode="numeric" maxlength="4" data-lk-newpass placeholder="····"></label>' +
             '<label class="id-field" style="margin-top:10px"><span>再输一次确认</span>' +
-              '<input class="id-input" type="password" inputmode="numeric" maxlength="4" data-lk-newpass2 placeholder="····"></label>' +
+              '<input class="id-input" type="search" data-mask inputmode="numeric" maxlength="4" data-lk-newpass2 placeholder="····"></label>' +
             '<div class="id-acts" style="margin-top:10px">' +
               '<button class="id-btn" type="button" data-lk-act="pass-save">保存密码</button>' +
               '<button class="id-btn ghost" type="button" data-lk-act="pass-cancel">取消</button>' +

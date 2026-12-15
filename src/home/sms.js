@@ -11,7 +11,7 @@
     '<path d="M4.5 7.5 12 13l7.5-5.5"/></svg>';
 
   function contact() {
-    if (H.contact) return H.contact();
+    if (H.contact) return H.contact('sms');
     return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
   }
 
@@ -142,6 +142,10 @@
 
   /* 当前打开的这一页；换页后旧的 log 会脱离文档，后台回话仍然写进数据 */
   let active = null;
+  /* 「正在输入」按会话保存：换页时 DOM 会被拆掉，状态不能跟着丢。
+     id -> { at: 开始时间, token: 本轮标识 }，用于返回时恢复气泡和动画相位、也避免旧回话误收新气泡 */
+  const typingBy = Object.create(null);
+  let typingSeq = 0;
 
   /* 分页：一次只铺最近 / 已加载的那么多条，滚到顶再补一页 */
   const SMS_PAGE = 40;
@@ -295,23 +299,62 @@
     }
   }
 
-  function showTyping(on) {
+  /* 让三个点的动画接着之前的相位走，而不是每次重建 DOM 都从 0 重播 */
+  function applyTypingPhase(el, since) {
+    if (!el) return;
+    const base = [0, .15, .3];
+    const elapsed = Math.max(0, (Date.now() - (Number(since) || Date.now())) / 1000);
+    const dots = el.querySelectorAll('i');
+    for (let i = 0; i < dots.length; i++) {
+      dots[i].style.animationDelay = (base[i] - elapsed).toFixed(3) + 's';
+    }
+  }
+
+  function syncTyping() {
     const a = active;
     if (!a || !a.typing || !a.typing.isConnected) return;
+    const state = a.thread && typingBy[a.thread.id];
+    const on = !!state;
     a.typing.hidden = !on;
-    if (on && a.log) {
-      /* 正在往上翻旧短信时不把视野拽到底部 */
-      if (a.log.scrollHeight - a.log.scrollTop - a.log.clientHeight < 160) {
+    if (on) {
+      applyTypingPhase(a.typing, state.at);
+      if (a.log && a.log.scrollHeight - a.log.scrollTop - a.log.clientHeight < 160) {
+        /* 正在往上翻旧短信时不把视野拽到底部 */
         a.log.scrollTop = a.log.scrollHeight;
       }
     }
   }
 
+  function showTyping(thread, on) {
+    const id = thread && thread.id;
+    if (!id) return 0;
+    let token = 0;
+    if (on) {
+      token = ++typingSeq;
+      typingBy[id] = { at: Date.now(), token: token };
+    } else if (typingBy[id]) {
+      delete typingBy[id];
+    }
+    if (active && active.thread && active.thread.id === id) syncTyping();
+    return token;
+  }
+  /* 只收起自己那一轮的气泡：期间用户又发了一条并开了新一轮时，别把新气泡也收掉 */
+  function hideTyping(thread, token) {
+    const id = thread && thread.id;
+    if (!id) return;
+    const state = typingBy[id];
+    if (!state) return;
+    if (token && state.token !== token) return;
+    delete typingBy[id];
+    if (active && active.thread && active.thread.id === id) syncTyping();
+  }
+
   function deliver(t, items, i) {
     if (!t || i >= items.length) return;
-    if (i > 0) showTyping(true);
+    let token = 0;
+    if (i > 0) token = showTyping(t, true);
     setTimeout(function () {
-      showTyping(false);
+      if (i > 0) hideTyping(t, token);
       const it = items[i];
       const msg = typeof it === 'string' ? { text: it } : Object.assign({}, it);
       msg.from = 'them';
@@ -339,11 +382,11 @@
     if (silent) return;
     const pace = (window.Y && window.Y.reply && window.Y.reply.paceFor) ? window.Y.reply.paceFor('sms', conf) : conf.pace;
     const wait = Math.max(700, span(pace.min, pace.max) * 1000);
-    showTyping(true);
+    const t = thread || (active && active.thread);
+    if (!t) return;
+    const token = showTyping(t, true);
     setTimeout(function () {
-      showTyping(false);
-      const t = thread || (active && active.thread);
-      if (!t) return;
+      hideTyping(t, token);
       const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
@@ -707,6 +750,7 @@
 
     active = { el: el, log: log, typing: typing, thread: t, c: c, forceBottom: true, from: null, openedAt: Date.now() };
     paintActive();
+    syncTyping();
 
     plus.addEventListener('click', function () { openEmoji(sheet.hidden); });
     $('#se-close', el).addEventListener('click', function () { openEmoji(false); });

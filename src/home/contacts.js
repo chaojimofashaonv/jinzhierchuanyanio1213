@@ -17,32 +17,34 @@
     try { d = window.Y.store.chat(); } catch (e) {}
     return d;
   }
-  /* 桌面【设置 → 形象】里的通讯录昵称；留空就跟随聊天联系人昵称 */
-  function styleName() {
+  /* 按场景取身份：sms = 通讯录（短信），moments = 动态及私信。
+     三套身份 / 库由 Y.store.identity 统一解析（设置里可切独立库或共用池）。 */
+  function identView(ctx) {
     try {
-      const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}');
-      return String((st && st.smsName) || '').trim();
-    } catch (e) { return ''; }
+      if (window.Y && Y.store && Y.store.identity) return Y.store.identity.get(ctx || 'sms');
+    } catch (e) {}
+    return null;
   }
-  function profile() {
+  function profile(ctx) {
     const d = chatData();
     const p = (d && d.profile) || {};
-    let st = {};
-    try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) { st = {}; }
-    /* 我：形象页 / 通讯录里改过的名字优先于聊天档案里默认的「用户」；
-       旧版写死的「序」也是默认值，不当作改过的名字 */
-    const norm = function (v) { return (!v || v === '用户' || v === '我' || v === '序') ? '' : v; };
-    const a = norm(String(p.me || '').trim()), b = norm(String(st.me || '').trim());
-    const me = a || b || '用户';
+    const v = identView(ctx || 'sms');
+    if (v) {
+      return {
+        id: String(p.id || 'ta'),
+        name: String(v.peer || '').trim() || '联系人',
+        me: String(v.me || '').trim() || '用户'
+      };
+    }
     return {
       id: String(p.id || 'ta'),
-      name: styleName() || String(p.name || '').trim() || '联系人',
-      me: me
+      name: String(p.name || '').trim() || '联系人',
+      me: String(p.me || '').trim() || '用户'
     };
   }
 
-  H.contact = function () {
-    const p = profile();
+  H.contact = function (ctx) {
+    const p = profile(ctx || 'sms');
     return {
       id: p.id,
       name: p.name,
@@ -64,7 +66,7 @@
 
   /* ---------------- 在短信 / 动态里开账号 ---------------- */
   function ensureThread() {
-    const c = H.contact();
+    const c = H.contact('sms');
     const d = chatData();
     if (!Array.isArray(H.S.sms)) H.S.sms = [];
     const cid = threadId(c);
@@ -106,7 +108,7 @@
      和短信彻底分开：id 前缀 dm-，消息只进自己的 msgs。
      第一次需要时开一条空会话（不塞示例消息，免得多出一个未读）。 */
   function ensureDmThread() {
-    const c = H.contact();
+    const c = H.contact('moments');
     const d = chatData();
     if (!Array.isArray(H.S.sms)) H.S.sms = [];
     const cid = dmThreadId(c);
@@ -279,15 +281,18 @@
     }, (lo + Math.random() * (hi - lo)) * 1000);
   }
 
-  /* 启动 + 监听聊天资料变化 */
-  try { ensureThread(); } catch (e) {}
+  /* 启动 + 监听聊天资料 / 身份变化 */
+  try { ensureThread(); ensureDmThread(); } catch (e) {}
+  window.addEventListener('yanio:identity', function () {
+    try { ensureThread(); ensureDmThread(); } catch (e) {}
+  });
   window.addEventListener('storage', function (e) {
-    if (e && e.key === 'yanio.chat.v1') {
-      try { ensureThread(); } catch (err) {}
+    if (e && (e.key === 'yanio.chat.v1' || e.key === 'yanio.chat.style.v1')) {
+      try { ensureThread(); ensureDmThread(); } catch (err) {}
     }
   });
   window.addEventListener('focus', function () {
-    try { ensureThread(); } catch (e) {}
+    try { ensureThread(); ensureDmThread(); } catch (e) {}
   });
   setTimeout(maybePoke, 4000);
   setInterval(maybePoke, 5 * 60e3);

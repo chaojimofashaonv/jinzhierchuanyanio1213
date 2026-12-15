@@ -202,10 +202,13 @@
 }
 .dc-mini{
   position:relative;z-index:1;width:100%;max-width:360px;
+  max-height:calc(100% - 28px);overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:none;
   padding:14px 14px 8px;border-radius:20px;
   background:#fbfaf6;color:#26241f;
   box-shadow:0 26px 60px -30px rgba(0,0,0,.6);
 }
+.dc-mini::-webkit-scrollbar{display:none}
 .dc-mini-head{display:flex;align-items:baseline;gap:8px;margin:0 2px 10px}
 .dc-mini-head b{font-family:var(--serif);font-size:16px;font-weight:600;letter-spacing:.08em}
 .dc-mini-head em{font-style:normal;font-size:10px;color:rgba(38,36,31,.42)}
@@ -223,6 +226,14 @@
   margin-top:4px;min-height:34px;background:none;border:0;
   color:rgba(38,36,31,.42);font-size:11.5px;
 }
+.dc-mini-actrow{display:flex;gap:8px;margin-top:8px}
+.dc-mini-actrow .dc-mini-btn{margin-top:0;flex:1}
+.dc-slider-group{
+  margin-top:10px;border-radius:14px;overflow:hidden;
+  background:rgba(38,36,31,.035);
+  border:1px solid rgba(38,36,31,.04);
+}
+.dc-slider-group > * + *{border-top:1px solid rgba(0,0,0,.05)}
 
 /* ---------------- 装修面板（mochi 式底部翻页） ---------------- */
 .dc-layer{
@@ -346,6 +357,47 @@
   content:"—";font-size:12px;color:rgba(38,36,31,.3);
 }
 
+/* 小组件卡片：真实预览 + 背景操作条 */
+.dc-carditem{display:block}
+.dc-cardbar{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 13px 11px;
+}
+.dc-pv-slot{
+  display:flex;align-items:center;justify-content:center;
+  margin:11px 13px 0;padding:12px;border-radius:14px;
+  background-color:#f3f2ee;
+  background-image:
+    linear-gradient(45deg,rgba(38,36,31,.045) 25%,transparent 25%,transparent 75%,rgba(38,36,31,.045) 75%),
+    linear-gradient(45deg,rgba(38,36,31,.045) 25%,transparent 25%,transparent 75%,rgba(38,36,31,.045) 75%);
+  background-size:16px 16px;background-position:0 0,8px 8px;
+  border:1px solid rgba(38,36,31,.05);
+  overflow:hidden;
+}
+.dc-mini .dc-pv-slot{margin:2px 0 2px}
+.dc-pv-slot .dc-pv-clone{
+  pointer-events:none!important;user-select:none;
+  margin:0!important;outline:0!important;
+  animation:none!important;transition:none!important;
+}
+.dc-pv-slot .dc-pv-clone.w-card{
+  width:140px!important;max-width:100%;height:auto;flex:none;
+}
+.dc-pv-slot .dc-pv-clone.home-wall{
+  width:236px!important;max-width:100%!important;
+  padding:12px 14px 11px;border-radius:22px;
+}
+.dc-pv-slot .dc-pv-clone.home-wall .post-ava{width:46px;height:46px}
+.dc-pv-slot .dc-pv-clone.home-wall .post-ava-me{margin-left:-12px}
+.dc-pv-slot .dc-pv-clone.home-wall .post-handle{margin-top:10px}
+.dc-pv-slot .dc-pv-clone.home-wall .post-quote{--note-lh:1.75;margin-top:7px;font-size:10.5px;line-height:var(--note-lh)}
+.dc-pv-slot .dc-pv-clone.home-wall .post-note{max-height:3.5em}
+.dc-pv-slot .dc-pv-clone .w-temp{font-size:30px}
+.dc-pv-slot .dc-pv-clone .w-day{font-size:34px}
+.dc-pv-slot .dc-pv-clone .w-kicker{font-size:9px}
+.dc-pv-slot .dc-pv-clone .w-meta{font-size:8px}
+.dc-pv-empty{font-size:11px;color:rgba(38,36,31,.4)}
+
 /* 按钮 */
 .dc-acts{display:flex;flex-wrap:wrap;gap:8px;padding:11px 13px}
 .dc-btn{
@@ -451,33 +503,50 @@
 }
 .dc-pick-row .dc-btn{flex:none;min-height:38px;padding:0 16px;border-radius:12px;font-size:12px}
 
-/* 滑杆 */
-.dc-slider{display:flex;flex-direction:column;gap:5px;padding:11px 13px}
+/* 滑杆：大滑轨 + 大圆点 + 两侧 − / ＋ 步进按钮，手指更好拖也好点 */
+.dc-slider{display:flex;flex-direction:column;gap:6px;padding:11px 13px}
 .dc-slider-k{
   display:flex;align-items:baseline;justify-content:space-between;gap:10px;
-  font-size:12px;color:#26241f;
+  font-size:12px;color:inherit;
 }
 .dc-slider-k em{
-  font-style:normal;font-size:11px;color:rgba(38,36,31,.4);
+  font-style:normal;font-size:11px;color:rgba(38,36,31,.45);
   font-variant-numeric:tabular-nums;
 }
+.dc-slider-ctl{display:flex;align-items:center;gap:8px}
+.dc-step{
+  flex:none;width:34px;height:34px;border-radius:11px;
+  display:grid;place-items:center;
+  background:rgba(38,36,31,.055);
+  border:1px solid rgba(38,36,31,.08);
+  color:inherit;font-size:18px;line-height:1;
+  transition:transform .12s ease,background .14s ease;
+}
+.dc-step:active{transform:scale(.94);background:rgba(38,36,31,.11)}
 .dc-slider input[type=range]{
   -webkit-appearance:none;appearance:none;
-  width:100%;height:20px;margin:0;background:transparent;
+  flex:1;min-width:0;height:34px;margin:0;background:transparent;
+  cursor:pointer;touch-action:pan-y;
 }
 .dc-slider input[type=range]::-webkit-slider-runnable-track{
-  height:3px;border-radius:3px;background:rgba(38,36,31,.14);
+  height:5px;border-radius:5px;
+  background:linear-gradient(90deg,#26241f var(--dc-p,50%),rgba(38,36,31,.14) var(--dc-p,50%));
 }
 .dc-slider input[type=range]::-webkit-slider-thumb{
-  -webkit-appearance:none;width:16px;height:16px;margin-top:-6.5px;
+  -webkit-appearance:none;width:22px;height:22px;margin-top:-8.5px;
   border-radius:50%;background:#26241f;
-  box-shadow:0 1px 3px rgba(0,0,0,.3);
+  border:3px solid #fbfaf6;
+  box-shadow:0 2px 6px rgba(0,0,0,.28);
 }
 .dc-slider input[type=range]::-moz-range-track{
-  height:3px;border-radius:3px;background:rgba(38,36,31,.14);
+  height:5px;border-radius:5px;background:rgba(38,36,31,.14);
+}
+.dc-slider input[type=range]::-moz-range-progress{
+  height:5px;border-radius:5px;background:#26241f;
 }
 .dc-slider input[type=range]::-moz-range-thumb{
-  width:16px;height:16px;border:0;border-radius:50%;background:#26241f;
+  width:16px;height:16px;border:3px solid #fbfaf6;border-radius:50%;background:#26241f;
+  box-shadow:0 2px 6px rgba(0,0,0,.28);
 }
 
 /* 相册缩略图 */

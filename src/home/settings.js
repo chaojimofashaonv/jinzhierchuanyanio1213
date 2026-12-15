@@ -326,23 +326,21 @@
   }
 
   /* ---------------- 头像和昵称库 ----------------
-     聊天 / 动态 / 短信共用这一份身份：
-     - 昵称与头像存 yanio.chat.style.v1（聊天设置同一个键）；
-     - 昵称同时写回 yanio.chat.v1 的 profile，旧聊天页与手机读得到；
-     - 通讯录昵称单独存 st.smsName，留空就跟随联系人昵称。 */
+     三个场景：聊天 / 通讯录（短信）/ 动态及私信。
+     解析与写回统一走 Y.store.identity：
+     - 独立库（默认）：三处各自一套当前昵称 / 头像 + 昵称库 + 头像库；
+     - 共用池：三处共用同一份 root 身份与池，任意一处改完全站同步；
+     - 旧数据没有 idViews 时自动由 root / smsName / x.ui.name 推导。 */
   const STYLE_KEY = 'yanio.chat.style.v1';
   const CHAT_KEY = 'yanio.chat.v1';
   const LIB_MAX = 12;
   const NICK_MAX = 12;
-  /* 单张头像在 localStorage 里的字符预算。
-     一张 320px 的 PNG 头像能吃掉 200KB，12 张就够把配额顶满；
-     顶满之后所有写 style 键的动作都会「静默失败」——开关点了弹回去、
-     上传头像报「处理后还是太大 / 本地空间不够」，都是这一件事的两种表现。 */
   const AVA_CHARS = 24000;
-  /* 只认本机压缩出来的 base64 位图 / SVG：拼进 style 属性时不会带引号或括号 */
+  const SLIM_OVER = 40000;
   const IMG_RE = /^data:image\/(?:png|jpe?g|webp|gif|svg\+xml);base64,[a-z0-9+/=]+$/i;
-  /* 自动换形象：到点先掷概率，中了才从库里挑一张 / 一个。
-     默认 TA 开着（库里至少两张 / 两个才会真的换），我自己默认关。 */
+  const REF_RE = /^mref:[a-z0-9._-]+$/i;
+  function isAvaSrc(v) { return typeof v === 'string' && (IMG_RE.test(v) || REF_RE.test(v)); }
+  const ID_CTXS = ['chat', 'sms', 'moments'];
   const SWAP_DEFAULT = {
     peer: { on: true, pct: 30, min: 240, max: 720, avatar: true, nick: true, next: 0 },
     me: { on: false, pct: 30, min: 240, max: 720, avatar: true, nick: true, next: 0 }
@@ -357,7 +355,6 @@
     b = Math.max(a, Number(b) || a);
     return a + Math.floor(Math.random() * (b - a + 1));
   }
-
   function readJSON(key) {
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
   }
@@ -371,9 +368,6 @@
       return false;
     }
   }
-  /* 写外观键的统一出口：存不下别装没事。
-     以前 writeJSON 失败是静默的，开关刚点亮就被 syncIdentity 从存储里读回旧值弹回去，
-     用户看到的就是「这个按钮要开好几次」。现在改成：说清楚 + 立刻开始压缩头像。 */
   function commitStyle(st, failMsg) {
     if (writeJSON(STYLE_KEY, st)) return true;
     H.toast(failMsg || '本地存储空间不足，这次没保存上；正在压缩头像库，稍等再点一次');
@@ -388,29 +382,18 @@
     const d = readJSON(CHAT_KEY);
     return d && Array.isArray(d.messages) ? d : null;
   }
-  function identName(which) {
-    const st = styleDoc(), d = chatDoc(), p = (d && d.profile) || {};
-    if (which === 'me') {
-      /* chat.profile 里可能还留着默认的「用户」，这时优先用形象页 / 通讯录里改过的名字；
-         旧版把默认昵称写死成「序」，按默认值处理，不当作改过的名字显示 */
-      const legacy = function (v) { return !v || v === '用户' || v === '我' || v === '序'; };
-      const a = String(p.me || '').trim(), b = String(st.me || '').trim();
-      if (a && !legacy(a)) return a;
-      if (b && !legacy(b)) return b;
-      return '用户';
-    }
-    if (which === 'sms') {
-      return String(st.smsName || '').trim() || String(p.name || st.peer || '联系人').trim() || '联系人';
-    }
-    return String(p.name || st.peer || '联系人').trim() || '联系人';
+  function identApi() {
+    return window.Y && Y.store && Y.store.identity ? Y.store.identity : null;
   }
-  function identAvatar(which) {
-    const st = styleDoc();
-    const v = which === 'me' ? st.meAvatar : st.peerAvatar;
-    return typeof v === 'string' && IMG_RE.test(v) ? v : '';
+  function parseTarget(str) {
+    const p = String(str || '').split(':');
+    return { ctx: ID_CTXS.indexOf(p[0]) >= 0 ? p[0] : 'chat', who: p[1] === 'peer' ? 'peer' : 'me' };
   }
-  /* 头像库条目：新格式 {src, who:'me'|'peer'|'both'}；
-     早先版本存的是字符串，读的时候统一补成 both。 */
+  function targetKey(ctx, who) { return ctx + ':' + who; }
+  function sceneLabel(ctx) {
+    const ID = identApi();
+    return (ID && ID.labels && ID.labels[ctx]) || ctx;
+  }
   function libEntries(st) {
     const raw = st && st.avaLib;
     if (!Array.isArray(raw)) return [];
@@ -422,53 +405,13 @@
         src = x.src;
         who = x.who === 'me' || x.who === 'peer' ? x.who : 'both';
       }
-      if (typeof src !== 'string' || src.length >= 420000 || !IMG_RE.test(src)) return;
+      if (!isAvaSrc(src)) return;
+      if (!REF_RE.test(src) && src.length >= 420000) return;
       if (!out.some(function (e) { return e.src === src; })) out.push({ src: src, who: who });
     });
     return out.slice(0, LIB_MAX);
   }
-  /* 昵称库：改过 / 用过的名字会自动收进来，最多 12 个 */
-  function nickList(st, which) {
-    const raw = st && st.nickLib && st.nickLib[which];
-    if (!Array.isArray(raw)) return [];
-    const out = [];
-    raw.forEach(function (x) {
-      const s = String(x || '').trim().slice(0, 12);
-      if (s && out.indexOf(s) < 0) out.push(s);
-    });
-    return out.slice(0, NICK_MAX);
-  }
-  function nickChips(st, which) {
-    const list = nickList(st, which);
-    const cur = identName(which);
-    const all = list.slice();
-    if (cur && all.indexOf(cur) < 0) all.unshift(cur);
-    if (!all.some(function (n) { return n !== '用户' && n !== '联系人'; })) {
-      return '<p class="id-note">改一次昵称后会自动收进昵称库；存下两个就能随机换。</p>';
-    }
-    return all.map(function (name) {
-      const on = name === cur;
-      const inLib = list.indexOf(name) >= 0;
-      return '<span class="id-chip' + (on ? ' on' : '') + '">' +
-        '<button type="button" data-id-nick-set="' + which + '" data-id-nick-name="' + esc(name) + '">' + esc(name) + '</button>' +
-        (inLib ? '<button type="button" class="x" data-id-nick-del="' + which + '" data-id-nick-name="' + esc(name) + '" aria-label="删除昵称">×</button>' : '') +
-      '</span>';
-    }).join('');
-  }
-  function pickAvatar(st, which) {
-    const cur = which === 'me' ? st.meAvatar : st.peerAvatar;
-    const pool = libEntries(st).filter(function (e) {
-      return (e.who === which || e.who === 'both') && e.src !== cur;
-    });
-    if (!pool.length) return '';
-    return pool[Math.floor(Math.random() * pool.length)].src;
-  }
-  function pickNick(st, which) {
-    const cur = identName(which);
-    const pool = nickList(st, which).filter(function (n) { return n !== cur; });
-    if (!pool.length) return '';
-    return pool[Math.floor(Math.random() * pool.length)];
-  }
+
   function swapState(st) {
     const raw = st && st.swap && typeof st.swap === 'object' ? st.swap : {};
     const out = {};
@@ -495,7 +438,6 @@
   function swapSum(c) {
     if (!c.on) return '关';
     const what = (c.avatar ? '头像' : '') + (c.avatar && c.nick ? ' + ' : '') + (c.nick ? '昵称' : '');
-    /* 「头像 + 昵称」用不换行空格整段带走，窄屏折行时不会把「昵称」单独甩到下一行 */
     return c.pct + '% · ' + c.min + '~' + c.max + ' 分钟 · ' + (what || '未选内容').replace(/ \+ /g, '\u00A0+\u00A0');
   }
   function setSwapOn(owner) {
@@ -534,9 +476,14 @@
     commitStyle(st, '本地存储满了，这个数值没保存上');
     return c;
   }
-
-  /* 到点：先掷概率；中了才从各自的库里挑新头像 / 新昵称，然后重新计时 */
+  function swapContexts() {
+    const ID = identApi();
+    return ID && ID.mode(styleDoc()) === 'shared' ? ['chat'] : ['chat', 'sms', 'moments'];
+  }
+  /* 到点：先掷概率；中了再从每个启用场景各自的库里挑新头像 / 新昵称，然后重新计时 */
   function maybeSwap(owner) {
+    const ID = identApi();
+    if (!ID) return false;
     const st0 = styleDoc();
     const c = swapState(st0)[owner];
     const now = Date.now();
@@ -548,120 +495,155 @@
         putSwap(s, owner, cc);
         writeJSON(STYLE_KEY, s);
       }
-      return;
+      return false;
     }
     if (!c.next) {
       c.next = now + rndInt(c.min, c.max) * 60000;
       const s = styleDoc();
       putSwap(s, owner, c);
       writeJSON(STYLE_KEY, s);
-      return;
+      return false;
     }
-    if (now < c.next) return;
+    if (now < c.next) return false;
+    let changed = false;
     if (Math.random() * 100 < c.pct) {
-      if (c.avatar) {
-        const src = pickAvatar(styleDoc(), owner);
-        if (src) setIdentAvatar(owner, src, { pool: true });
-      }
-      if (c.nick) {
-        const name = pickNick(styleDoc(), owner);
-        if (name) setIdentName(owner, name, false);
-      }
+      swapContexts().forEach(function (ctx) {
+        if (c.avatar) {
+          const src = ID.pickAvatar(ctx, owner);
+          if (src) { ID.setAvatar(ctx, owner, src, { pool: true, silent: true }); changed = true; }
+        }
+        if (c.nick) {
+          const name = ID.pickNick(ctx, owner);
+          if (name) { ID.setName(ctx, owner, name, { remember: false, silent: true }); changed = true; }
+        }
+      });
     }
     const s = styleDoc();
     const cc = swapState(s)[owner];
     cc.next = now + rndInt(cc.min, cc.max) * 60000;
     putSwap(s, owner, cc);
     writeJSON(STYLE_KEY, s);
+    if (changed) afterIdentity(false);
+    return changed;
   }
   function tickSwap() {
-    /* 自动轮换是定时任务，不是用户刚点过设置：写盘时静音「已保存」 */
     const run = function () {
       ['peer', 'me'].forEach(function (w) {
         try { maybeSwap(w); } catch (e) {}
       });
     };
-    if (Y.util && Y.util.quiet) Y.util.quiet(run); else run();
+    const go = function () {
+      if (Y.util && Y.util.quiet) Y.util.quiet(run); else run();
+    };
+    /* 头像库图片在 IndexedDB：等媒体库加载完再抽，避免抽到还没解析的 mref */
+    const ready = Y.store && Y.store.media && Y.store.media.ready;
+    if (ready && typeof ready.then === 'function') ready.then(go, go);
+    else go();
   }
 
-  /* 通知聊天 / 动态 / 桌面照片墙：身份变了 */
-  function afterIdentity() {
-    try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (e) {}
-    try { if (H.ensureContactThread) H.ensureContactThread(); } catch (e) {}
+  function emitIdentity() {
     try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (e) {}
   }
-
-  function rememberNick(st, which, name) {
-    const s = String(name || '').trim().slice(0, 12);
-    if (!s || s === (which === 'me' ? '用户' : '联系人')) return;
-    const cur = nickList(st, which);
-    if (!st.nickLib || typeof st.nickLib !== 'object') st.nickLib = {};
-    /* 已在库里就保持原位置：以前每次点昵称都会把新旧两个名字重新 unshift，
-       点 B 再点 A 时排序就会来回跳、选中的总被顶到第二个。 */
-    if (cur.indexOf(s) >= 0) {
-      st.nickLib[which] = cur;
-      return;
-    }
-    cur.push(s);
-    while (cur.length > NICK_MAX) cur.shift();
-    st.nickLib[which] = cur;
+  /* 通知聊天 / 动态 / 桌面照片墙：身份变了 */
+  function afterIdentity(alreadyEmitted) {
+    try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (e) {}
+    try { if (H.ensureContactThread) H.ensureContactThread(); } catch (e) {}
+    try { if (H.ensureDmThread) H.ensureDmThread(); } catch (e) {}
+    if (!alreadyEmitted) emitIdentity();
   }
 
-  function setIdentName(which, value, remember) {
-    const st = styleDoc();
-    const v = String(value || '').trim();
-    if (which === 'sms') {
-      st.smsName = v;
+  function applyIdentName(ctx, who, value, remember, oldPeerOverride, oldValueOverride) {
+    const ID = identApi();
+    if (!ID) return false;
+    const wantRemember = remember !== false;
+    let oldMomentsPeer = '';
+    try {
+      oldMomentsPeer = (oldPeerOverride != null && oldPeerOverride !== '') ? oldPeerOverride : ID.get('moments').peer;
+    } catch (e) {}
+    /* 输入防抖期间（remember:false）只更新当前显示，不写昵称库；
+       最终提交时若跨过了中间值，用这次编辑开始前的旧值补进昵称库，
+       避免半截昵称或中间值混进库。 */
+    if (oldValueOverride != null && wantRemember) {
+      if (!ID.setName(ctx, who, value, { remember: false })) return false;
+      try {
+        if (oldValueOverride) ID.rememberNick(ctx, who, oldValueOverride);
+        ID.rememberNick(ctx, who, value);
+      } catch (e) {}
     } else {
-      const val = v || (which === 'me' ? '用户' : '联系人');
-      /* 改完把新名字收进昵称库；旧名字要在改名之前取，否则已经拿到新值了 */
-      if (remember) {
-        const old = identName(which);
-        rememberNick(st, which, old);
-        rememberNick(st, which, val);
-      }
-      if (which === 'me') st.me = val; else st.peer = val;
-      const d = chatDoc();
-      if (d && d.profile) {
-        if (which === 'me') d.profile.me = val; else d.profile.name = val;
-        writeJSON(CHAT_KEY, d);
-      }
+      if (!ID.setName(ctx, who, value, { remember: wantRemember })) return false;
     }
-    commitStyle(st, '本地存储满了，昵称这次没保存上；已在压缩头像库，稍等再试');
-    afterIdentity();
-  }
-
-  /* 给通讯录 / 其它面板共用：读当前昵称和头像，改名走同一套逻辑（会收进昵称库） */
-  H.identity = {
-    name: identName,
-    avatar: identAvatar,
-    setName: function (which, value) { setIdentName(which, value, true); }
-  };
-
-  function setIdentAvatar(which, data, opts) {
-    const st = styleDoc();
-    if (which === 'me') st.meAvatar = data || ''; else st.peerAvatar = data || '';
-    /* 手动上传 / 从库里点选：把这张图归到对应的人；自动轮换只挑不登记 */
-    if (data && !(opts && opts.pool)) {
-      const lib = libEntries(st);
-      const hit = lib.filter(function (e) { return e.src === data; })[0];
-      if (hit) {
-        if (hit.who !== 'both' && hit.who !== which) {
-          hit.who = 'both';
-          st.avaLib = lib;
+    /* 共用池下改任意一处的联系人昵称、或独立库下改动态这一套，都会改变动态里的 TA：
+       旧动态 / 评论 / 点赞里的作者名也要同步，否则会变成另一个陌生人。
+       动态资料页自己改名时已经调过重命名，这里只在最终保存时补一次。 */
+    if (wantRemember) {
+      try {
+        const newMomentsPeer = ID.get('moments').peer;
+        if (oldMomentsPeer && newMomentsPeer && oldMomentsPeer !== newMomentsPeer &&
+            typeof H.momentsRenamePeer === 'function') {
+          H.momentsRenamePeer(oldMomentsPeer, newMomentsPeer);
         }
-      } else {
-        lib.unshift({ src: data, who: which });
-        st.avaLib = lib.slice(0, LIB_MAX);
-      }
+      } catch (e) {}
     }
-    if (!commitStyle(st, '本地存储满了，头像这次没换上；已在压缩头像库，稍等再试')) {
-      slimAvatars(true);
-      return false;
-    }
-    afterIdentity();
+    afterIdentity(true);
+    if (identityEl) syncIdentity(identityEl);
     return true;
   }
+  function applyIdentAvatar(ctx, who, data, opts) {
+    const ID = identApi();
+    if (!ID) return false;
+    if (!ID.setAvatar(ctx, who, data, opts || {})) return false;
+    afterIdentity(true);
+    if (identityEl) syncIdentity(identityEl);
+    return true;
+  }
+  function applyNickLib(ctx, who, list) {
+    const ID = identApi();
+    if (!ID) return false;
+    if (!ID.setNickLib(ctx, who, list)) {
+      H.toast('本地存储满了，这个昵称没删掉');
+      return false;
+    }
+    afterIdentity(true);
+    return true;
+  }
+  function applyAvaLib(ctx, list) {
+    const ID = identApi();
+    if (!ID) return false;
+    if (!ID.setAvaLib(ctx, list)) {
+      H.toast('本地存储满了，这张还没从库里删掉');
+      return false;
+    }
+    afterIdentity(true);
+    return true;
+  }
+
+  /* 给通讯录 / 其它面板共用：按场景读昵称和头像，改名走同一套逻辑（会收进对应库） */
+  H.identity = {
+    get: function (ctx) {
+      const ID = identApi();
+      return ID ? ID.get(ctx) : { me: '用户', peer: '联系人', meAvatar: '', peerAvatar: '', nickLib: { me: [], peer: [] }, avaLib: [] };
+    },
+    name: function (which, ctx) {
+      const v = H.identity.get(ctx || 'chat');
+      return v[which === 'me' ? 'me' : 'peer'] || (which === 'me' ? '用户' : '联系人');
+    },
+    avatar: function (which, ctx) {
+      const v = H.identity.get(ctx || 'chat');
+      return v[which === 'me' ? 'meAvatar' : 'peerAvatar'] || '';
+    },
+    setName: function (ctx, which, value, remember) {
+      if (ID_CTXS.indexOf(ctx) < 0) { value = which; which = ctx; ctx = 'chat'; }
+      return applyIdentName(ctx, which, value, remember);
+    },
+    setAvatar: function (ctx, which, data, opts) {
+      if (ID_CTXS.indexOf(ctx) < 0) { data = which; which = ctx; ctx = 'chat'; }
+      return applyIdentAvatar(ctx, which, data, opts);
+    },
+    /* 给通讯录 / 其他面板共用：压缩并保存选中的头像文件；done(ok) 用于就地重画 */
+    uploadFile: function (ctx, which, file, done) {
+      readAvatarFile(file, ctx, which, done);
+    }
+  };
 
   let webpOK = null;
   function canWebp() {
@@ -673,9 +655,6 @@
     } catch (e) { webpOK = false; }
     return webpOK;
   }
-  /* 头像按正方形居中裁切：聊天里是 cover，先裁好就不会在圆角里变形。
-     一律走有损编码（webp，不支持就 jpeg）：头像最大只显示 56px，
-     留 320px 的 PNG 纯属浪费配额——那是「头像库把本地存满」的元凶。 */
   function encodeSquare(img, maxSide, quality) {
     const iw = img.naturalWidth || img.width || 1;
     const ih = img.naturalHeight || img.height || 1;
@@ -692,7 +671,6 @@
       ctx.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, 0, 0, w, w);
       url = canWebp() ? c.toDataURL('image/webp', quality) : '';
       if (url.indexOf('data:image/webp') !== 0) {
-        /* 透明 PNG 转 jpeg 会把空白变黑，先铺纸白 */
         ctx.globalCompositeOperation = 'destination-over';
         ctx.fillStyle = '#f2f2f2';
         ctx.fillRect(0, 0, w, w);
@@ -701,27 +679,31 @@
     } catch (e) { url = ''; }
     return url;
   }
-  function readAvatarFile(file, which) {
-    if (!file) return;
-    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || '')) { H.toast('请选择一张图片'); return; }
-    if (file.size > 12 * 1024 * 1024) { H.toast('图片太大，换一张 12MB 以内的'); return; }
+  function readAvatarFile(file, ctx, who, done) {
+    const finish = function (ok) {
+      if (done) { try { done(ok); } catch (e) {} }
+    };
+    if (!file) { finish(false); return; }
+    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || '')) { H.toast('请选择一张图片'); finish(false); return; }
+    if (file.size > 12 * 1024 * 1024) { H.toast('图片太大，换一张 12MB 以内的'); finish(false); return; }
     const reader = new FileReader();
+    reader.onerror = function () { H.toast('读取图片失败，换一张试试'); finish(false); };
     reader.onload = function () {
       const img = new Image();
       img.onload = function () {
-        /* 从大到小试，第一张进预算的就用；都在预算内，正常一张 8~16KB */
         const sizes = [160, 128, 112, 96, 72];
         for (let i = 0; i < sizes.length; i++) {
           const data = encodeSquare(img, sizes[i], .84);
-          if (data && data.length <= AVA_CHARS && setIdentAvatar(which, data)) {
-            H.toast(which === 'me' ? '我的头像已更新' : '联系人头像已更新');
-            if (identityEl) syncIdentity(identityEl);
+          if (data && data.length <= AVA_CHARS && applyIdentAvatar(ctx, who, data)) {
+            H.toast(who === 'me' ? '我的头像已更新' : '联系人头像已更新');
+            finish(true);
             return;
           }
         }
         H.toast('这张图处理后还是太大，或本地空间不够，换一张小一点的吧');
+        finish(false);
       };
-      img.onerror = function () { H.toast('这张图片读不出来，换一张试试'); };
+      img.onerror = function () { H.toast('这张图片读不出来，换一张试试'); finish(false); };
       img.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
@@ -731,33 +713,66 @@
   let pendingAvatar = null;
   let nameTimer = null;
   let pendingName = null;
+  /* 一次连续输入会话：记编辑开始前的昵称 / 动态联系人昵称，最终提交时用来收进昵称库和重命名旧动态 */
+  let nameEdit = null;
   let numTimer = null;
   let numPending = null;
 
   /* ---------------- 头像瘦身（老数据的自救） ----------------
-     旧版头像走 320px PNG，一张 150~250KB，12 张就能把 5MB 的 localStorage 顶满；
-     顶满以后开关存不上、新头像也传不进来 —— 只把「以后的新图」压小救不了已经开始报警的机器，
-     所以这里把库里现存的大图重编码一遍（128px 有损，一张 8~16KB）。
-     只动 avaLib / meAvatar / peerAvatar 三个字段，写之前重新读一遍，
-     免得把聊天页 / 动态页同时改的外观顺手冲掉。 */
-  const SLIM_OVER = 40000;   // 超过这个字符数就算「胖图」
+     只动当前头像与各场景头像库；写之前重新读一遍，免得把别处刚改的外观冲掉。 */
   let slimRunning = false;
   let slimDone = false;
   let slimWait = [];
 
+  function rawLib(raw) {
+    const out = [];
+    if (!Array.isArray(raw)) return out;
+    raw.forEach(function (x) {
+      let src = '', who = 'both';
+      if (typeof x === 'string') src = x;
+      else if (x && typeof x === 'object') {
+        src = x.src;
+        who = x.who === 'me' || x.who === 'peer' ? x.who : 'both';
+      }
+      if (isAvaSrc(src)) out.push({ src: src, who: who });
+    });
+    return out;
+  }
+  function collectBigAvatars(st0) {
+    const big = [];
+    const add = function (v) { if (typeof v === 'string' && v.length > SLIM_OVER) big.push(v); };
+    ['meAvatar', 'peerAvatar'].forEach(function (k) { add(st0[k]); });
+    libEntries(st0).forEach(function (e) { add(e.src); });
+    if (st0.idViews && typeof st0.idViews === 'object') {
+      Object.keys(st0.idViews).forEach(function (c) {
+        const v = st0.idViews[c];
+        if (!v || typeof v !== 'object') return;
+        ['meAvatar', 'peerAvatar'].forEach(function (k) { add(v[k]); });
+        rawLib(v.avaLib).forEach(function (e) { add(e.src); });
+      });
+    }
+    const uniq = [];
+    big.forEach(function (s) { if (uniq.indexOf(s) < 0) uniq.push(s); });
+    return uniq;
+  }
+  function slimLib(raw, map) {
+    const out = [], seen = [];
+    rawLib(raw).forEach(function (e) {
+      const src = map[e.src] || e.src;
+      if (!src) return;
+      if (!REF_RE.test(src) && (src.length >= 420000 || !IMG_RE.test(src))) return;
+      if (seen.indexOf(src) >= 0) return;
+      seen.push(src);
+      out.push({ src: src, who: e.who });
+    });
+    return out.slice(0, LIB_MAX);
+  }
   function slimAvatars(force, done) {
     if (done) slimWait.push(done);
     if (slimRunning) return;
     if (slimDone && !force) { flushSlim(false); return; }
     const st0 = styleDoc();
-    const big = [];
-    ['meAvatar', 'peerAvatar'].forEach(function (k) {
-      const v = st0[k];
-      if (typeof v === 'string' && v.length > SLIM_OVER) big.push(v);
-    });
-    libEntries(st0).forEach(function (e) { if (e.src.length > SLIM_OVER) big.push(e.src); });
-    const uniq = [];
-    big.forEach(function (s) { if (uniq.indexOf(s) < 0) uniq.push(s); });
+    const uniq = collectBigAvatars(st0);
     if (!uniq.length) { slimDone = true; flushSlim(false); return; }
     slimRunning = true;
     const map = {};
@@ -768,21 +783,23 @@
       slimDone = true;
       if (!changed) { flushSlim(false); return; }
       const st = styleDoc();
-      const seen = [];
-      const lib = [];
-      libEntries(st).forEach(function (e) {
-        const src = map[e.src] || e.src;
-        if (seen.indexOf(src) >= 0) return;
-        seen.push(src);
-        lib.push({ src: src, who: e.who });
-      });
-      st.avaLib = lib.slice(0, LIB_MAX);
       ['meAvatar', 'peerAvatar'].forEach(function (k) {
         const v = st[k];
         if (typeof v === 'string' && map[v]) st[k] = map[v];
       });
+      if (Array.isArray(st.avaLib)) st.avaLib = slimLib(st.avaLib, map);
+      if (st.idViews && typeof st.idViews === 'object') {
+        Object.keys(st.idViews).forEach(function (c) {
+          const v = st.idViews[c];
+          if (!v || typeof v !== 'object') return;
+          ['meAvatar', 'peerAvatar'].forEach(function (k) {
+            if (typeof v[k] === 'string' && map[v[k]]) v[k] = map[v[k]];
+          });
+          if (Array.isArray(v.avaLib)) v.avaLib = slimLib(v.avaLib, map);
+        });
+      }
       if (writeJSON(STYLE_KEY, st)) {
-        try { afterIdentity(); } catch (e) {}
+        try { afterIdentity(false); } catch (e) {}
         if (identityEl) syncIdentity(identityEl);
         flushSlim(true);
       } else {
@@ -795,7 +812,6 @@
       const img = new Image();
       img.onload = function () {
         const small = encodeSquare(img, 128, .8);
-        /* 解不出来就保留原图（宁可占地方，也别把用户的图弄丢） */
         map[src] = small && small.length <= SLIM_OVER ? small : '';
         if (map[src]) changed = true;
         next();
@@ -811,40 +827,80 @@
     list.forEach(function (fn) { try { fn(ok); } catch (e) {} });
   }
 
-  function identCard(which, title, hint, placeholder, withUpload) {
-    return '<div class="rp-card id-card" data-id-card="' + which + '">' +
+  function nickChips(ctx, who) {
+    const ID = identApi();
+    if (!ID) return '';
+    const v = ID.get(ctx);
+    const list = v.nickLib[who] || [];
+    const cur = who === 'me' ? v.me : v.peer;
+    const all = list.slice();
+    if (cur && all.indexOf(cur) < 0) all.unshift(cur);
+    const def = who === 'me' ? (ctx === 'moments' && v.mode !== 'shared' ? 'yanio' : '用户') : '联系人';
+    if (!all.some(function (n) { return n !== def && n !== '我' && n !== '序'; })) {
+      return '<p class="id-note">改一次昵称后会自动收进这里；存下两个就能随机换。</p>';
+    }
+    const target = targetKey(ctx, who);
+    return all.map(function (name) {
+      const on = name === cur;
+      const inLib = list.indexOf(name) >= 0;
+      return '<span class="id-chip' + (on ? ' on' : '') + '">' +
+        '<button type="button" data-id-nick-set="' + target + '" data-id-nick-name="' + esc(name) + '">' + esc(name) + '</button>' +
+        (inLib ? '<button type="button" class="x" data-id-nick-del="' + target + '" data-id-nick-name="' + esc(name) + '" aria-label="删除昵称">×</button>' : '') +
+      '</span>';
+    }).join('');
+  }
+
+  function identCard(ctx, who, title, hint, placeholder) {
+    const v = identApi() ? identApi().get(ctx) : { me: '用户', peer: '联系人', meAvatar: '', peerAvatar: '' };
+    const cur = who === 'me' ? v.me : v.peer;
+    const ava = who === 'me' ? v.meAvatar : v.peerAvatar;
+    const target = targetKey(ctx, who);
+    return '<div class="rp-card id-card" data-id-card="' + target + '">' +
       '<div class="id-profile">' +
-        '<span class="id-ava" data-id-ava="' + which + '">' + Y.util.personIcon() + '</span>' +
+        '<span class="id-ava' + (ava ? ' has-img' : '') + '" data-id-ava="' + target + '" data-id-up="' + target + '" role="button" tabindex="0" title="点击更换头像" aria-label="更换头像"' + (ava ? ' style="background-image:url(\'' + esc(ava) + '\')"' : '') + '>' + Y.util.personIcon() + '</span>' +
         '<div class="id-main">' +
           '<label class="id-field"><span>' + title + '<small>' + hint + '</small></span>' +
-            '<input class="id-input" type="search" maxlength="12" data-id-name="' + which + '" placeholder="' + esc(placeholder) + '">' +
+            '<input class="id-input" type="search" maxlength="16" data-id-name="' + target + '" value="' + esc(cur) + '" placeholder="' + esc(placeholder) + '">' +
           '</label>' +
-          (withUpload ? '<div class="id-chips" data-id-chips="' + which + '">' + nickChips(styleDoc(), which) + '</div>' : '') +
-          (withUpload
-            ? '<div class="id-acts">' +
-                '<button class="id-btn" type="button" data-id-up="' + which + '">上传头像</button>' +
-                '<button class="id-btn ghost" type="button" data-id-default="' + which + '" hidden>恢复默认</button>' +
-              '</div>'
-            : '<p class="id-note">头像跟随上面的联系人头像。</p>') +
+          '<div class="id-chips" data-id-chips="' + target + '">' + nickChips(ctx, who) + '</div>' +
+          '<div class="id-acts">' +
+            '<button class="id-btn" type="button" data-id-up="' + target + '">上传头像</button>' +
+            '<button class="id-btn ghost" type="button" data-id-default="' + target + '"' + (ava ? '' : ' hidden') + '>恢复默认</button>' +
+          '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
   }
 
-  function libHtml(lib) {
-    if (!lib.length) return '<p class="id-empty" style="grid-column:1/-1">还没有头像。上传一张后会收进这里，下次换头像就不用再找图了。</p>';
+  function libHtml(ctx, lib, shared) {
+    if (!lib.length) {
+      return '<p class="id-empty" style="grid-column:1/-1">' +
+        (shared ? '还没有头像。上传一张后会收进这个三处共用的头像库。' : '还没有头像。上传一张后会收进「' + esc(sceneLabel(ctx)) + '」的头像库。') +
+        '</p>';
+    }
     return lib.map(function (item, i) {
       const who = item.who === 'me' ? '我' : item.who === 'peer' ? 'TA' : '共用';
       return '<div class="id-lib-item">' +
         '<span class="id-lib-pic" style="background-image:url(' + item.src + ')"></span>' +
         '<span class="id-lib-tag">' + who + '</span>' +
         '<div class="id-lib-acts">' +
-          '<button type="button" data-id-lib-me="' + i + '">我</button>' +
-          '<button type="button" data-id-lib-peer="' + i + '">TA</button>' +
-          '<button type="button" class="del" data-id-lib-del="' + i + '" aria-label="从头像库删除">×</button>' +
+          '<button type="button" data-id-lib-set="' + ctx + ':me" data-id-lib-idx="' + i + '">我</button>' +
+          '<button type="button" data-id-lib-set="' + ctx + ':peer" data-id-lib-idx="' + i + '">TA</button>' +
+          '<button type="button" class="del" data-id-lib-del="' + ctx + '" data-id-lib-idx="' + i + '" aria-label="从头像库删除">×</button>' +
         '</div>' +
       '</div>';
     }).join('');
+  }
+  function libCard(ctx, shared) {
+    const v = identApi() ? identApi().get(ctx) : { avaLib: [] };
+    return '<div class="rp-card id-lib-card" data-id-lib-card="' + ctx + '">' +
+      '<div class="rp-top"><span class="rp-name">头像库</span><span class="rp-badge" data-id-lib-count="' + ctx + '">' + v.avaLib.length + ' 张</span></div>' +
+      '<div class="id-lib" data-id-lib="' + ctx + '">' + libHtml(ctx, v.avaLib, shared) + '</div>' +
+      '<p class="id-hint">' +
+        (shared ? '三处共用这一个头像库；点小图底部「我 / TA」直接换到当前身份，× 只从库里删掉，不影响当前头像。'
+          : '点小图底部「我 / TA」直接换到「' + esc(sceneLabel(ctx)) + '」的当前头像；× 只从这一栏的库里删掉，不影响当前头像。') +
+      '</p>' +
+    '</div>';
   }
 
   function swapOn(owner, on) {
@@ -872,100 +928,153 @@
           tile('最短', swapNum(owner, 'min', c.min, 10080) + '<em>分钟</em>') +
           tile('最长', swapNum(owner, 'max', c.max, 10080) + '<em>分钟</em>') +
         '</div>' +
-        line('换头像', '从属于这个人的头像库里抽一张', swapFlag(owner, 'avatar', c.avatar)) +
-        line('换昵称', '从昵称库里抽一个', swapFlag(owner, 'nick', c.nick)) +
+        line('换头像', '从当前场景属于这个人的头像库里抽一张', swapFlag(owner, 'avatar', c.avatar)) +
+        line('换昵称', '从当前场景的昵称库里抽一个', swapFlag(owner, 'nick', c.nick)) +
       '</div>' +
     '</div>';
   }
 
+  function modeCard(mode) {
+    const shared = mode === 'shared';
+    return '<div class="rp-card id-mode-card" data-id-mode-card>' +
+      '<div class="rp-top">' +
+        '<span class="rp-name">库模式</span>' +
+        '<span class="rp-badge" data-id-mode-sum>' + (shared ? '共用池' : '独立库') + '</span>' +
+      '</div>' +
+      '<div class="rp-seg id-mode-seg" role="group" aria-label="库模式">' +
+        '<button type="button" data-id-mode="split"' + (shared ? '' : ' class="on"') + '>独立库</button>' +
+        '<button type="button" data-id-mode="shared"' + (shared ? ' class="on"' : '') + '>共用池</button>' +
+      '</div>' +
+      '<p class="id-hint">' +
+        (shared
+          ? '三处共用下面同一份昵称、头像和两个库；在聊天 / 通讯录 / 动态及私信任意一处改，另外两处一起变。'
+          : '聊天 / 通讯录（短信）/ 动态及私信各有自己的昵称、头像和两个库，改一处不会串到另外两处。') +
+      '</p>' +
+    '</div>';
+  }
+
   function identityHtml() {
+    const ID = identApi();
     const st = styleDoc();
+    const mode = ID ? ID.mode(st) : 'split';
     const sw = swapState(st);
+    const shared = mode === 'shared';
+    const jump = shared
+      ? '<button type="button" data-id-jump="id-g-me">我</button>' +
+        '<button type="button" data-id-jump="id-g-peer">联系人</button>' +
+        '<button type="button" data-id-jump="id-g-swap">自动更换</button>' +
+        '<button type="button" data-id-jump="id-g-lib">头像库</button>'
+      : '<button type="button" data-id-jump="id-g-chat">聊天</button>' +
+        '<button type="button" data-id-jump="id-g-sms">通讯录</button>' +
+        '<button type="button" data-id-jump="id-g-moments">动态及私信</button>' +
+        '<button type="button" data-id-jump="id-g-swap">自动更换</button>';
+    const body = shared
+      ? group('id-g-me', '01', '我',
+          identCard('chat', 'me', '我的昵称', '聊天、通讯录、动态及私信里共用', '用户')) +
+        group('id-g-peer', '02', '联系人',
+          identCard('chat', 'peer', '联系人昵称', '聊天、通讯录、动态及私信里共用', '联系人')) +
+        group('id-g-swap', '03', '自动更换',
+          swapCard('peer', 'TA 会自己换', sw.peer) +
+          swapCard('me', '我也会换', sw.me) +
+          '<p class="id-hint">共用池模式下，到点从共用池里各抽一张头像 / 一个昵称，三处一起换；库里只有一张 / 一个时不会换，刚开启时先等一个间隔。</p>') +
+        group('id-g-lib', '04', '头像库', libCard('chat', true))
+      : group('id-g-chat', '01', '聊天',
+          identCard('chat', 'me', '我的昵称', '聊天里我的名字', '用户') +
+          identCard('chat', 'peer', '联系人昵称', '聊天里 TA 的名字', '联系人') +
+          libCard('chat')) +
+        group('id-g-sms', '02', '通讯录（短信）',
+          identCard('sms', 'me', '我的昵称', '短信、通话和通讯录里我的名字', '用户') +
+          identCard('sms', 'peer', '联系人昵称', '短信、通话和通讯录里 TA 的名字', '联系人') +
+          libCard('sms') +
+          '<p class="id-hint">这一栏只影响通讯录（短信）；动态里的私信请用下面「动态及私信」那一套。</p>') +
+        group('id-g-moments', '03', '动态及私信',
+          identCard('moments', 'me', '我的昵称', '动态、评论和私信里我的名字', 'yanio') +
+          identCard('moments', 'peer', '联系人昵称', '动态、评论和私信里 TA 的名字', '联系人') +
+          libCard('moments')) +
+        group('id-g-swap', '04', '自动更换',
+          swapCard('peer', 'TA 会自己换', sw.peer) +
+          swapCard('me', '我也会换', sw.me) +
+          '<p class="id-hint">独立库模式下，到点三处各自从自己的库里抽并各自更新当前头像 / 昵称；某一处库里只有一张 / 一个时那一处不换，刚开启时先等一个间隔。</p>');
     return '<div class="rp-sec id-sec">' +
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">IDENTITY</span>' +
         '<h3 class="rp-hero-t">头像和昵称库</h3>' +
-        '<p class="rp-hero-p">聊天和动态共用这一份昵称与头像；短信 / 通讯录可以单独起一个称呼。昵称改完立即同步，头像会压成小图存在本机，并自动收进下面的头像库。</p>' +
+        '<p class="rp-hero-p">聊天、通讯录（短信）、动态及私信各有自己的头像、昵称和库；也可以切到共用池让三处共用一份。昵称改完立即同步，头像会压成小图存在本机，并自动收进对应场景的头像库。</p>' +
       '</div>' +
-      '<div class="rp-jump">' +
-        '<button type="button" data-id-jump="id-g-me">我</button>' +
-        '<button type="button" data-id-jump="id-g-peer">联系人</button>' +
-        '<button type="button" data-id-jump="id-g-sms">通讯录</button>' +
-        '<button type="button" data-id-jump="id-g-swap">自动更换</button>' +
-        '<button type="button" data-id-jump="id-g-lib">头像库</button>' +
-      '</div>' +
-
-      group('id-g-me', '01', '我',
-        identCard('me', '我的昵称', '聊天、动态里显示的名字', '用户', true)) +
-
-      group('id-g-peer', '02', '联系人',
-        identCard('peer', '联系人昵称', '聊天、动态里 TA 的名字', '联系人', true)) +
-
-      group('id-g-sms', '03', '通讯录',
-        identCard('sms', '通讯录昵称', '短信、通话和动态私信里的名字', '跟随联系人昵称', false) +
-        '<p class="id-hint">留空就跟随上面的联系人昵称；填了以后只改短信 / 通讯录这一边。</p>') +
-
-      group('id-g-swap', '04', '自动更换',
-        swapCard('peer', 'TA 会自己换', sw.peer) +
-        swapCard('me', '我也会换', sw.me) +
-        '<p class="id-hint">到点先掷概率，中了才换；头像只从属于这个人的库图里抽，昵称从昵称库抽，不会连着两次一样。库里只有一张 / 一个时不会换，刚开启时先等一个间隔。</p>') +
-
-      group('id-g-lib', '05', '头像库',
-        '<div class="rp-card id-lib-card">' +
-          '<div class="id-lib" data-id-lib>' + libHtml(libEntries(st)) + '</div>' +
-          '<p class="id-hint">点小图底部的「我 / TA」直接把这张图换上；× 只从库里删掉，不影响当前头像。</p>' +
-        '</div>') +
-
+      '<div class="id-mode-wrap">' + modeCard(mode) + '</div>' +
+      '<div class="rp-jump">' + jump + '</div>' +
+      body +
       '<button class="rp-reset" type="button" id="id-reset">恢复头像和昵称默认值</button>' +
       '<input type="file" accept="image/*" data-id-file class="x-file-off" tabindex="-1" aria-hidden="true">' +
     '</div>';
   }
 
-  function paintIdentityAvatar(which, data) {
+  function paintIdentityAvatar(ctx, who, data) {
     if (!identityEl) return;
-    const node = identityEl.querySelector('[data-id-ava="' + which + '"]');
+    const target = targetKey(ctx, who);
+    const node = identityEl.querySelector('[data-id-ava="' + target + '"]');
     if (!node) return;
     node.classList.toggle('has-img', !!data);
     node.style.backgroundImage = data ? 'url("' + data + '")' : '';
-    const rm = identityEl.querySelector('[data-id-default="' + which + '"]');
+    const card = node.closest ? node.closest('[data-id-card]') : null;
+    const rm = card ? card.querySelector('[data-id-default]') : identityEl.querySelector('[data-id-default="' + target + '"]');
     if (rm) rm.hidden = !data;
+  }
+
+  function seedNickLibs() {
+    const ID = identApi();
+    if (!ID) return;
+    const mode = ID.mode(styleDoc());
+    const ctxs = mode === 'shared' ? ['chat'] : ['chat', 'sms', 'moments'];
+    /* 正在输入的那个昵称先别收进库：防抖提交是 remember:false 的中间值，
+       等 change / blur 真正保存时再由 setName 收进昵称库。 */
+    const active = document.activeElement;
+    let editing = null;
+    if (active && active.dataset && active.dataset.idName) editing = parseTarget(active.dataset.idName);
+    ctxs.forEach(function (ctx) {
+      const v = ID.get(ctx);
+      ['me', 'peer'].forEach(function (who) {
+        if (editing && editing.ctx === ctx && editing.who === who) return;
+        const cur = who === 'me' ? v.me : v.peer;
+        const def = who === 'me' ? (ctx === 'moments' && mode !== 'shared' ? 'yanio' : '用户') : '联系人';
+        if (!cur || cur === def || cur === '我' || cur === '序') return;
+        if ((v.nickLib[who] || []).indexOf(cur) >= 0) return;
+        const list = (v.nickLib[who] || []).slice();
+        list.push(cur);
+        ID.setNickLib(ctx, who, list, { silent: true });
+      });
+    });
   }
 
   function syncIdentity(el) {
     identityEl = el;
-    /* 昵称库还空着时，先收进当前正在用的名字（通讯录 / 聊天里改过的名字，设置里也能看到） */
-    (function () {
-      const s = styleDoc();
-      let dirty = false;
-      ['me', 'peer'].forEach(function (w) {
-        if (nickList(s, w).length) return;
-        rememberNick(s, w, identName(w));
-        if (nickList(s, w).length) dirty = true;
-      });
-      if (dirty) writeJSON(STYLE_KEY, s);
-    })();
-    const st = styleDoc();
-    const meN = identName('me'), peerN = identName('peer');
-    const inputs = {
-      me: meN,
-      peer: peerN,
-      sms: String(st.smsName || '')
-    };
+    const ID = identApi();
+    if (!ID) return;
+    seedNickLibs();
     el.querySelectorAll('[data-id-name]').forEach(function (input) {
       if (document.activeElement === input) return;
-      const v = inputs[input.dataset.idName];
-      if (v != null && input.value !== v) input.value = v;
-      if (input.dataset.idName === 'sms') input.placeholder = '跟随联系人昵称 · ' + peerN;
+      const t = parseTarget(input.dataset.idName);
+      const v = ID.get(t.ctx);
+      const cur = t.who === 'me' ? v.me : v.peer;
+      if (input.value !== cur) input.value = cur;
     });
     el.querySelectorAll('[data-id-chips]').forEach(function (node) {
-      node.innerHTML = nickChips(st, node.dataset.idChips);
+      const t = parseTarget(node.dataset.idChips);
+      node.innerHTML = nickChips(t.ctx, t.who);
     });
-    paintIdentityAvatar('me', identAvatar('me'));
-    paintIdentityAvatar('peer', identAvatar('peer'));
-    paintIdentityAvatar('sms', identAvatar('peer'));
-    const lib = el.querySelector('[data-id-lib]');
-    if (lib) lib.innerHTML = libHtml(libEntries(st));
-    syncSwap(el, st);
+    el.querySelectorAll('[data-id-ava]').forEach(function (node) {
+      const t = parseTarget(node.dataset.idAva);
+      const v = ID.get(t.ctx);
+      paintIdentityAvatar(t.ctx, t.who, t.who === 'me' ? v.meAvatar : v.peerAvatar);
+    });
+    el.querySelectorAll('[data-id-lib]').forEach(function (node) {
+      const ctx = node.dataset.idLib;
+      const shared = ID.mode(styleDoc()) === 'shared';
+      node.innerHTML = libHtml(ctx, ID.get(ctx).avaLib, shared);
+      const cnt = el.querySelector('[data-id-lib-count="' + ctx + '"]');
+      if (cnt) cnt.textContent = ID.get(ctx).avaLib.length + ' 张';
+    });
+    syncSwap(el, styleDoc());
   }
 
   function syncSwap(el, st) {
@@ -1002,11 +1111,28 @@
     const p = pendingName;
     pendingName = null;
     if (nameTimer) { clearTimeout(nameTimer); nameTimer = null; }
-    setIdentName(p.which, p.value, p.remember);
+    const t = parseTarget(p.target);
+    const final = p.remember !== false;
+    const session = nameEdit && nameEdit.target === p.target ? nameEdit : null;
+    if (final) nameEdit = null;
+    applyIdentName(t.ctx, t.who, p.value, p.remember,
+      final && session ? session.oldMomentsPeer : '',
+      final && session ? session.oldValue : null);
     if (identityEl) syncIdentity(identityEl);
   }
-  function scheduleName(which, value) {
-    pendingName = { which: which, value: value, remember: false };
+  function scheduleName(target, value) {
+    if (!nameEdit || nameEdit.target !== target) {
+      let oldValue = '', oldMomentsPeer = '';
+      try {
+        const ID = identApi();
+        const t = parseTarget(target);
+        const v = ID ? ID.get(t.ctx) : null;
+        if (v) oldValue = t.who === 'me' ? v.me : v.peer;
+        if (ID) oldMomentsPeer = ID.get('moments').peer;
+      } catch (e) {}
+      nameEdit = { target: target, oldValue: oldValue, oldMomentsPeer: oldMomentsPeer };
+    }
+    pendingName = { target: target, value: value, remember: false };
     if (nameTimer) clearTimeout(nameTimer);
     nameTimer = setTimeout(commitPendingName, 300);
   }
@@ -1022,17 +1148,42 @@
         }
         return;
       }
+      const modeBtn = e.target.closest('[data-id-mode]');
+      if (modeBtn) {
+        const ID = identApi();
+        if (!ID) return;
+        commitPendingName();
+        let oldMomentsPeer = '';
+        try { oldMomentsPeer = ID.get('moments').peer; } catch (e) {}
+        const mode = modeBtn.dataset.idMode === 'shared' ? 'shared' : 'split';
+        if (!ID.setMode(mode)) {
+          H.toast('本地存储满了，模式没切换；已在压缩头像库，稍等再点一次');
+          return;
+        }
+        try {
+          const newMomentsPeer = ID.get('moments').peer;
+          if (oldMomentsPeer && newMomentsPeer && oldMomentsPeer !== newMomentsPeer &&
+              typeof H.momentsRenamePeer === 'function') {
+            H.momentsRenamePeer(oldMomentsPeer, newMomentsPeer);
+          }
+        } catch (e) {}
+        afterIdentity(true);
+        paintSettings(el);
+        H.toast(mode === 'shared' ? '已切换为共用池：三处共用一份昵称、头像和库' : '已切换为独立库：三处各自使用自己的库');
+        return;
+      }
       const up = e.target.closest('[data-id-up]');
       if (up) {
-        pendingAvatar = up.dataset.idUp;
+        pendingAvatar = parseTarget(up.dataset.idUp);
         const file = el.querySelector('[data-id-file]');
         if (file) { file.value = ''; file.click(); }
+        else H.toast('没找到上传入口，刷新页面再试');
         return;
       }
       const def = e.target.closest('[data-id-default]');
       if (def) {
-        if (setIdentAvatar(def.dataset.idDefault, '')) {
-          syncIdentity(el);
+        const t = parseTarget(def.dataset.idDefault);
+        if (applyIdentAvatar(t.ctx, t.who, '')) {
           H.toast('已恢复默认头像');
         } else {
           H.toast('本地空间不够，暂时改不了头像');
@@ -1052,63 +1203,58 @@
       }
       const chipSet = e.target.closest('[data-id-nick-set]');
       if (chipSet) {
-        setIdentName(chipSet.dataset.idNickSet, chipSet.dataset.idNickName, true);
-        syncIdentity(el);
+        const t = parseTarget(chipSet.dataset.idNickSet);
+        applyIdentName(t.ctx, t.who, chipSet.dataset.idNickName, true);
         return;
       }
       const chipDel = e.target.closest('[data-id-nick-del]');
       if (chipDel) {
-        const which = chipDel.dataset.idNickDel;
+        const t = parseTarget(chipDel.dataset.idNickDel);
         const name = chipDel.dataset.idNickName;
-        const st = styleDoc();
-        const list = nickList(st, which).filter(function (n) { return n !== name; });
-        if (!st.nickLib || typeof st.nickLib !== 'object') st.nickLib = {};
-        st.nickLib[which] = list;
-        commitStyle(st, '本地存储满了，这个昵称没删掉');
-        syncIdentity(el);
+        const ID = identApi();
+        if (!ID) return;
+        const cur = ID.get(t.ctx).nickLib[t.who] || [];
+        const list = cur.filter(function (n) { return n !== name; });
+        if (applyNickLib(t.ctx, t.who, list) && identityEl) syncIdentity(identityEl);
         return;
       }
-      const libMe = e.target.closest('[data-id-lib-me]');
-      const libPeer = e.target.closest('[data-id-lib-peer]');
-      const libDel = e.target.closest('[data-id-lib-del]');
-      if (libMe || libPeer || libDel) {
-        const lib = libEntries(styleDoc());
-        const i = Number((libMe || libPeer || libDel).dataset[libMe ? 'idLibMe' : libPeer ? 'idLibPeer' : 'idLibDel']);
-        const src = lib[i] && lib[i].src;
+      const libSet = e.target.closest('[data-id-lib-set]');
+      if (libSet) {
+        const t = parseTarget(libSet.dataset.idLibSet);
+        const ID = identApi();
+        if (!ID) return;
+        const lib = ID.get(t.ctx).avaLib;
+        const src = lib[Number(libSet.dataset.idLibIdx)] && lib[Number(libSet.dataset.idLibIdx)].src;
         if (!src) return;
-        if (libDel) {
-          const st = styleDoc();
-          st.avaLib = lib.filter(function (x) { return x.src !== src; });
-          commitStyle(st, '本地存储满了，这张还没从库里删掉');
-          syncIdentity(el);
-          H.toast('已从头像库移除');
-          return;
-        }
-        if (setIdentAvatar(libMe ? 'me' : 'peer', src)) {
-          syncIdentity(el);
-          H.toast(libMe ? '我的头像已更新' : '联系人头像已更新');
+        if (applyIdentAvatar(t.ctx, t.who, src)) {
+          H.toast(t.who === 'me' ? '我的头像已更新' : '联系人头像已更新');
         } else {
           H.toast('本地空间放不下这张头像，换一张小一点的吧');
         }
         return;
       }
+      const libDel = e.target.closest('[data-id-lib-del]');
+      if (libDel) {
+        const ctx = libDel.dataset.idLibDel;
+        const ID = identApi();
+        if (!ID) return;
+        const lib = ID.get(ctx).avaLib;
+        const src = lib[Number(libDel.dataset.idLibIdx)] && lib[Number(libDel.dataset.idLibIdx)].src;
+        if (!src) return;
+        applyAvaLib(ctx, lib.filter(function (x) { return x.src !== src; }));
+        if (identityEl) syncIdentity(identityEl);
+        H.toast('已从头像库移除');
+        return;
+      }
       if (e.target.closest('#id-reset')) {
-        H.confirm('恢复默认', '把头像和昵称恢复成默认值？头像库 / 昵称库会留着，聊天记录不动。', '恢复').then(function (ok) {
+        H.confirm('恢复默认', '把三处的头像和昵称恢复成默认值？各场景的头像库 / 昵称库会留着，聊天记录不动。', '恢复').then(function (ok) {
           if (!ok) return;
-          const st = styleDoc();
-          st.peer = '联系人';
-          st.me = '用户';
-          st.smsName = '';
-          st.peerAvatar = '';
-          st.meAvatar = '';
-          commitStyle(st, '本地存储满了，头像没恢复成默认值');
-          const d = chatDoc();
-          if (d && d.profile) {
-            d.profile.name = '联系人';
-            d.profile.me = '用户';
-            writeJSON(CHAT_KEY, d);
+          const ID = identApi();
+          if (!ID || !ID.resetAll()) {
+            H.toast('本地存储满了，头像没恢复成默认值');
+            return;
           }
-          afterIdentity();
+          afterIdentity(true);
           syncIdentity(el);
           H.toast('头像和昵称已恢复默认');
         });
@@ -1130,30 +1276,33 @@
       if (file) {
         const f = file.files && file.files[0];
         file.value = '';
-        if (pendingAvatar) readAvatarFile(f, pendingAvatar);
+        if (pendingAvatar) readAvatarFile(f, pendingAvatar.ctx, pendingAvatar.who);
         pendingAvatar = null;
         return;
       }
       const input = e.target.closest('[data-id-name]');
       if (input) {
-        pendingName = { which: input.dataset.idName, value: input.value, remember: true };
+        pendingName = { target: input.dataset.idName, value: input.value, remember: true };
         commitPendingName();
         return;
       }
       const sn = e.target.closest('[data-id-swap-num]');
       if (sn) {
         flushSwapNum();
-        syncSwap(el);
+        syncSwap(el, styleDoc());
       }
     });
 
-    /* 回车即算改完，顺手把这个昵称收进昵称库 */
     el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const upKey = e.target.closest && e.target.closest('.id-ava[data-id-up]');
+        if (upKey) { e.preventDefault(); upKey.click(); return; }
+      }
       if (e.key !== 'Enter') return;
       const input = e.target.closest('[data-id-name]');
       if (!input) return;
       e.preventDefault();
-      pendingName = { which: input.dataset.idName, value: input.value, remember: true };
+      pendingName = { target: input.dataset.idName, value: input.value, remember: true };
       commitPendingName();
       input.blur();
     });
@@ -1774,6 +1923,13 @@
   window.addEventListener('storage', function (e) {
     if (e && e.key === STYLE_KEY && identityEl && H.current === 'settings') syncIdentity(identityEl);
   });
+  /* 旧头像 / 壁纸迁进 IndexedDB、媒体库加载完成后再按 mref 解析结果重画头像库 */
+  function onMediaSync() {
+    if (identityEl && H.current === 'settings') syncIdentity(identityEl);
+    try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (e) {}
+  }
+  window.addEventListener('yanio-media-ready', onMediaSync);
+  window.addEventListener('yanio-media-updated', onMediaSync);
 
   /* 自动换形象：每 30 秒看一次有没有到点；回到页面时也补一次 */
   setInterval(tickSwap, 30000);

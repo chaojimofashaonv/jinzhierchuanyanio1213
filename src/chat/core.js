@@ -289,7 +289,7 @@
     name: { on: true, mode: 'fast' },
     rn: { on: true, pct: 20, tipOn: true, tipPct: 35 },
     multi: { on: true, pct: 38, min: 2, max: 5, rand: true, syms: ['，', '。', '！', '？', '……', '——'] },
-    poke: { on: true, pct: 10 },
+    poke: { on: true, pct: 10, fmt: 'std', tpl: '' },
     media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8 },
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
@@ -470,7 +470,15 @@
   }
   function pickCards(bank, n){
     const base = cardSource(bank);
-    const pool = (base.length ? base : (BANKS[bank] || BANKS.idle)).slice();
+    let pool;
+    if(base.length){
+      pool = base.slice();
+    } else {
+      const bankPaths = BANK_PATHS[bank] || BANK_PATHS.idle;
+      /* 字卡库里这一组系统预设被整组或全卡关掉时，不再拿内置池兜底 */
+      if((bankPaths || []).length && bankPaths.every(function(p){ return matMuted(p); })) return [];
+      pool = (BANKS[bank] || BANKS.idle).slice();
+    }
     const out = [];
     let bag = pool.slice();
     while(out.length < n){
@@ -528,7 +536,9 @@
     const n = (cfg.multi.on && roll(cfg.multi.pct))
       ? cfg.multi.min + Math.floor(Math.random() * Math.max(1, cfg.multi.max - cfg.multi.min + 1))
       : 1;
-    const item = { kind: 'text', text: joinCards(pickCards(bank, n), cfg) };
+    const cards = pickCards(bank, n);
+    if(!cards.length) return null;
+    const item = { kind: 'text', text: joinCards(cards, cfg) };
     if(quote) item.quote = quote;
     if(cfg.kao.on && roll(cfg.kao.pct)){
       const kao = cardOr('import.颜文字', pickOne(KAOMOJI));
@@ -543,7 +553,10 @@
     const bank = bankFor(job.text || lastMineText);
     const quote = chooseQuote(cfg, lastMineQuote, lastTaQuote);
     const out = [];
-    for(let i = 0; i < count; i++) out.push(composeOne(cfg, bank, i === 0 ? quote : null));
+    for(let i = 0; i < count; i++){
+      const it = composeOne(cfg, bank, i === 0 ? quote : null);
+      if(it) out.push(it);
+    }
     return out;
   }
 
@@ -585,6 +598,33 @@
     if(!me || me === '序' || me === '我') me = '用户';
     var peer = String(p.name || '').trim() || '联系人';
     return { me: me, peer: peer };
+  }
+  function pokeFmtOf(cfg){
+    var p = (cfg && cfg.poke) || FALLBACK.poke;
+    var fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
+    return {
+      fmt: fmts.indexOf(p.fmt) >= 0 ? p.fmt : 'std',
+      tpl: typeof p.tpl === 'string' ? p.tpl : ''
+    };
+  }
+  /* 拍一拍念法：卡上写的是动作原文，主语与名字在这里现拼（对齐序字卡） */
+  function pokeSayText(from, action, fmt, tpl){
+    var R = window.Y && window.Y.reply;
+    if(R && R.pokeSay) return R.pokeSay(from, action, chatNames(), fmt, tpl);
+    var n = chatNames();
+    var a = String(action == null ? '' : action).trim();
+    if(!a) return from === 'me' ? (n.me + '拍了拍' + n.peer) : (n.peer + ' 拍了拍' + n.me);
+    if(fmt === 'raw') return a;
+    var act = a.replace(/^我/, '');
+    if(fmt === 'subj') return (from === 'me' ? n.me : n.peer) + ' ' + act;
+    if(fmt === 'tpl'){
+      var t = String(tpl || '').trim() || '{拍} {动作}';
+      return t.replace(/\{我\}/g, n.me).replace(/\{TA\}/g, n.peer)
+        .replace(/\{拍\}/g, from === 'me' ? n.me : n.peer)
+        .replace(/\{被拍\}/g, from === 'me' ? n.peer : n.me)
+        .replace(/\{动作\}/g, act);
+    }
+    return from === 'me' ? (n.me + act.replace(/你(?!们)/g, n.peer)) : (n.peer + ' ' + act.replace(/你(?!们)/g, n.me));
   }
   function viaSenderName(from){
     var n = chatNames();
@@ -834,15 +874,30 @@
   }
   function markLastUnread(){ markPending('未读'); }
 
+  /* 聊天页藏在桌面后面时是 display:none，CSS 动画会被取消、回来从头开始；
+     记下这一轮何时开始，重新显示时把三个点的时间轴拨回原来的相位。 */
+  let typingSince = 0;
+  function applyTypingPhase(){
+    if(!typing.classList.contains('show')) return;
+    const base = [0, .16, .32];
+    const elapsed = Math.max(0, (Date.now() - typingSince) / 1000);
+    const dots = typing.querySelectorAll('.bubble span');
+    for(let i = 0; i < dots.length; i++){
+      dots[i].style.animationDelay = (base[i] - elapsed).toFixed(3) + 's';
+    }
+  }
   function showTyping(){
+    if(!typing.classList.contains('show')) typingSince = Date.now();
     typing.classList.add('show');
     typing.setAttribute('aria-hidden', 'false');
+    applyTypingPhase();
     setStatus('正在输入…', true);
     if(nearBottom()) scrollBottom(true);
   }
   function hideTyping(){
     typing.classList.remove('show');
     typing.setAttribute('aria-hidden', 'true');
+    typingSince = 0;
   }
 
   function shouldSilent(cfg){
@@ -904,6 +959,7 @@
       if(seq !== turnSeq) return;
       const now = replyCfg();
       const one = composeOne(now, bankFor(lastMineText), null);
+      if(!one) return;
       const stick = nearBottom();
       const el = makeReply(one);
       chat.insertBefore(el, typing);
@@ -1132,10 +1188,9 @@
     if(poke){
       markLastRead();
       await typingFor(420, 420);
+      const pcfg = pokeFmtOf(cfg);
       const pokeCard = cardOr('import.拍一拍', '');
-      const stickPoke = nearBottom();
-      chat.insertBefore(sysEl(pokeCard ? '对方拍了拍你 · ' + pokeCard : '对方拍了拍你', 'poke'), typing);
-      if(stickPoke) scrollBottom(true);
+      pushPokeMessage('ta', pokeCard, pcfg.fmt, pcfg.tpl);
       silentRun = 0;
       setStatus('yanio · 在线', false);
       return;
@@ -1145,6 +1200,11 @@
     markLastRead();
 
     const items = composeBatch(cfg, { text: job.text || lastMineText, cap: fast ? 1 : 0 });
+    if(!items.length){
+      hideTyping();
+      setStatus('yanio · 在线', false);
+      return;
+    }
     const batch = [];
     for(let i = 0; i < items.length; i++){
       if(i > 0) showTyping();
@@ -1295,7 +1355,24 @@
     sendVoice: sendVoice,
     inVoiceMode: function(){ return form.classList.contains('voice-on'); },
     exitVoiceMode: function(){ setVoiceMode(false); },
-    /* 拍一拍面板拍了 TA：走同一套回复队列，按回复设置回话 */
+    /* 拍一拍：面板预览与发送都走这一套（动作原文入库，主语名字现拼） */
+    pokeSay: function(from, action, fmt, tpl){
+      return pokeSayText(from, action, fmt, tpl);
+    },
+    sendPoke: function(action, fmt, tpl){
+      if(PREVIEW) return;
+      var p = pokeFmtOf(replyCfg());
+      var f = fmt || p.fmt;
+      var t = tpl != null ? tpl : p.tpl;
+      pushPokeMessage('me', action, f, t);
+      /* 拍完 TA 走同一套回复队列，按回复设置回话 */
+      setTimeout(function(){
+        if(PREVIEW) return;
+        turnSeq++;
+        enqueue({ type: 'poke', text: lastMineText, seq: turnSeq });
+      }, 620);
+    },
+    /* 兼容旧调用：只触发 TA 回话，不落拍一拍 */
     pokeReply: function(){
       turnSeq++;
       enqueue({ type: 'poke', text: lastMineText, seq: turnSeq });
@@ -1772,6 +1849,8 @@
     if(item.kao) m.kao = item.kao;
     if(item.card) m.card = item.card;
     if(item.url) m.url = item.url;
+    if(item.pokeFmt) m.pokeFmt = item.pokeFmt;
+    if(item.pokeTpl) m.pokeTpl = item.pokeTpl;
     if(item.viaPhone) m.viaPhone = 1;
     if(item.sticker) m.sticker = 1;
     /* 联系人什么时候标星不在这里定：favorites.js 会按时间区间安排，
@@ -1787,6 +1866,22 @@
     }
     document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
     return m;
+  }
+
+  /* 落一条拍一拍：系统话居中一行（与序字卡同口径），动作原文入库、刷新后还在。
+     记录发送那一刻的格式与模板，之后改设置不会把已经拍出去的那句重新排版。 */
+  function pushPokeMessage(from, action, fmt, tpl){
+    const ts = Date.now();
+    const fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
+    const f = fmts.indexOf(fmt) >= 0 ? fmt : 'std';
+    const item = { kind: 'poke', text: String(action == null ? '' : action).trim(), pokeFmt: f, at: ts };
+    if(f === 'tpl' && tpl) item.pokeTpl = String(tpl).slice(0, 120);
+    const stick = nearBottom();
+    const line = sysEl(pokeSayText(from, item.text, f, item.pokeTpl || ''), 'poke');
+    chat.insertBefore(line, typing);
+    recordMessage(from, item, line, ts);
+    if(stick) scrollBottom(true);
+    return line;
   }
 
   /* ---------- 进页面时按存储渲染 ---------- */
@@ -1869,9 +1964,18 @@
     return el;
   }
 
+  function pokeLineEl(m){
+    const sys = sysEl(pokeSayText(m.from, m.text || '', m.pokeFmt || 'std', m.pokeTpl || ''), 'poke');
+    const ts = msgAt(m) || Date.now();
+    sys.dataset.mid = m.id;
+    sys.dataset.at = String(ts);
+    return sys;
+  }
+
   function msgEl(m, lazy){
     const side = m.from === 'me' ? 'me' : 'ta';
     const ts = msgAt(m) || Date.now();
+    if(m.kind === 'poke') return pokeLineEl(m);
     if(m.kind === 'pic' || m.kind === 'image'){
       if(!m.img && !m.src){
         /* 只有素材编号的示例图（TA 手机里那些）；拿不到素材就不渲染空图 */
@@ -2163,7 +2267,7 @@
   }
   function isDrawn(mid){
     if(!mid) return true;
-    var items = chat.querySelectorAll('article.msg');
+    var items = chat.querySelectorAll('article.msg, .sys-line.poke[data-mid]');
     for(var i = 0; i < items.length; i++){
       if(items[i].dataset.mid === mid) return true;
     }
@@ -2201,7 +2305,10 @@
   /* ---------- 初始定位 ---------- */
   /* 从桌面重新掀开聊天时回到底部，新分享的网页卡不会停在输入框后面 */
   window.addEventListener('message', function(e){
-    if(e && e.data === 'yanio:shown') setTimeout(function(){ scrollBottom(false); }, 30);
+    if(e && e.data === 'yanio:shown'){
+      applyTypingPhase();
+      setTimeout(function(){ scrollBottom(false); applyTypingPhase(); }, 30);
+    }
   });
   function initScroll(){
     chat.scrollTop = chat.scrollHeight;

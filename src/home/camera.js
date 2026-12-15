@@ -943,7 +943,7 @@
       paintLib();
       const active = activeItem();
       const hasLib = !!(active && (active.src || refSrc(active.ref)));
-      const peer = (H.contact && H.contact().name) || 'TA';
+      const peer = (H.contact && H.contact('chat').name) || 'TA';
       const go = $('#cam-sheet-go', el);
       go.disabled = !hasLib;
       go.textContent = '问 ' + peer.slice(0, 6) + ' 一起拍';
@@ -1096,7 +1096,7 @@
         return;
       }
       const go = $('#cam-sheet-go', el);
-      const peer = (H.contact && H.contact().name) || 'TA';
+      const peer = (H.contact && H.contact('chat').name) || 'TA';
       const cfg = replyCfg();
       const pool = mainCardTexts();
       const rn = cfg ? cfg.rn : null;

@@ -75,11 +75,11 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | 键 | 用途 |
 |---|---|
 | `yanio.glass.home.v1` | 桌面状态（动态/相册/短信/通话/搜索；动态可选 `by/byId/comments/likes`、`vis:'contacts'` 仅联系人可见、`shot`（TA 截的聊天/短信/私信截图卡片，含 `look` 美化快照：壁纸/气泡/字体/头像形状）；相册含 `photoCats` 与照片 `cat` 分类字段；小组件可选 `widgets`（`wall.me/peer` 照片、`anniv.start` 纪念日、`weather.name/lat/lon` 城市），旧数据自动补空） |
-| `yanio.chat.v1` | 聊天消息与角色档案（聊天视图、手机、桌面收藏共用） |
-| `yanio.chat.style.v1` | 聊天外观（昵称/背景/气泡/头像；可选 `smsName` 通讯录昵称、`avaLib` 头像库、`nickLib` 昵称库、`swap` 自动轮换概率/间隔） |
+| `yanio.chat.v1` | 聊天消息与角色档案（聊天视图、手机、桌面收藏共用；消息 `kind:'poke'` 存拍一拍动作原文，可选 `pokeFmt`/`pokeTpl` 记发送时的念法） |
+| `yanio.chat.style.v1` | 聊天外观（昵称/背景/气泡/头像；可选 `smsName` 旧通讯录昵称、`avaLib` 头像库、`nickLib` 昵称库、`swap` 自动轮换概率/间隔；`idPool` 为 `split` 独立库 / `shared` 共用池，`idViews.{sms,moments}` 各存一套当前昵称头像与 `nickLib`/`avaLib`，root 字段在独立库下即聊天那一套） |
 | `yanio.chat.cleared.v1` | 聊天是否被清空过 |
 | `yanio.chat.names.v2` | 昵称迁移标记（旧昵称字段迁到新结构后写一次，避免重复迁移） |
-| `yanio.reply.v1` | 回复设置（桌面设置写入，聊天页读取；`pace` 统一节奏，`channels.mode='split'` 时聊天 / 短信 / 私信各用 `channels.{chat,sms,dm}` 的节奏，默认 `unified`；`steal` 为偷拿手机的概率 / 冷却 / 来源） |
+| `yanio.reply.v1` | 回复设置（桌面设置写入，聊天页读取；`pace` 统一节奏，`channels.mode='split'` 时聊天 / 短信 / 私信各用 `channels.{chat,sms,dm}` 的节奏，默认 `unified`；`poke` 含拍一拍代替回话概率 `pct/on` 与念法 `fmt(std/raw/subj/tpl)/tpl`；`steal` 为偷拿手机的概率 / 冷却 / 来源） |
 | `yanio.status.chat.cards.v1` | 联系人和我的在线状态字卡 |
 | `yanio.status.mood.cards.v1` | 联系人和我的心情字卡 |
 | `yanio.status.disabled.v1` | 被停用的状态 / 心情字卡 |

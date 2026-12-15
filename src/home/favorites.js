@@ -12,6 +12,7 @@
   }
   function msgText(m){
     if(!m) return '[消息]';
+    if(m.kind === 'poke') return '[拍一拍] ' + (m.text || '');
     if(m.kind === 'pic' || m.kind === 'image') return m.text ? '[图片] ' + m.text : '[图片]';
     if(m.kind === 'voice') return '[语音 ' + (m.dur || 4) + '″]' + (m.text && m.text !== '（语音）' ? ' ' + m.text : '');
     if(m.kind === 'sticker') return '[表情] ' + (m.text || '');

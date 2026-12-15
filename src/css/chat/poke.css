@@ -1,7 +1,7 @@
-/* 拍一拍面板：复用 status 的 st-sheet 玻璃卡与 st-chips，这里只补拍一拍自己的部分 */
-/* 点聊天左侧（联系人）消息头像打开拍一拍 */
+/* 拍一拍面板：按序字卡口径 —— 标题「拍 · 名字」+ 分组 chips + 两列动作卡
+   （卡上原文 / 发出去的样子）+ 发送效果 + 现写一句（存入 / 拍）。
+   复用 status 的 st-sheet 玻璃卡，贴到输入框上方半屏浮着，聊天消息仍然看得见。 */
 
-/* 不做整页蒙层：贴到输入框上方，像表情面板一样半屏浮着，聊天消息仍然看得见 */
 .poke-sheet{
   inset:auto 10px calc(100px + env(safe-area-inset-bottom)) 10px;
   display:block;z-index:66;
@@ -10,30 +10,147 @@
 .poke-sheet .st-backdrop{display:none}
 .poke-sheet .st-panel{
   width:100%;max-width:none;
-  max-height:min(52vh,440px);
-  padding:16px 16px 14px;
+  max-height:min(64vh,540px);
+  padding:14px 14px 12px;
   border-radius:20px;
+  display:flex;flex-direction:column;overflow:hidden;
   box-shadow:0 22px 54px -26px rgba(16,20,24,.5),0 2px 10px -6px rgba(16,20,24,.18);
 }
 
+.pk-hd{display:flex;align-items:center;gap:8px;flex:none;margin-bottom:8px}
+.pk-title{
+  flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:5px;
+  font-family:var(--serif);font-size:15px;font-weight:500;letter-spacing:.12em;
+  color:#26241f;
+}
+.pk-title i{font-style:normal;color:rgba(38,36,31,.4)}
+.pk-title span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-x{
+  flex:none;height:28px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(18,18,20,.1);background:rgba(18,18,20,.045);
+  color:rgba(38,36,31,.58);font-size:11px;letter-spacing:.06em;
+}
+.pk-x:active{transform:scale(.97)}
+
+.pk-chips{
+  flex:none;display:flex;gap:6px;overflow-x:auto;overscroll-behavior:contain;
+  padding:0 1px 8px;border-bottom:1px solid rgba(18,18,20,.07);
+  scrollbar-width:none;
+}
+.pk-chips[hidden]{display:none}
+.pk-chips::-webkit-scrollbar{display:none}
+.pk-chip{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;
+  padding:6px 10px;border-radius:999px;
+  border:1px solid rgba(18,18,20,.1);background:rgba(18,18,20,.035);
+  color:rgba(38,36,31,.68);font-size:11px;line-height:1.3;white-space:nowrap;
+}
+.pk-chip i{font-style:normal;font-family:var(--mono,ui-monospace,monospace);font-size:10px;color:rgba(38,36,31,.42)}
+.pk-chip.on{background:#26241f;border-color:#26241f;color:#f7f5ef;font-weight:600}
+.pk-chip.on i{color:rgba(255,255,255,.62)}
+.pk-chip:active{transform:scale(.97)}
+
+.pk-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.pk-list{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-content:start;
+  padding:8px 0 2px;
+  scrollbar-width:none;
+}
+.pk-list::-webkit-scrollbar{display:none}
+.pk-i{
+  display:block;width:100%;min-width:0;text-align:left;
+  padding:8px 9px;border-radius:11px;border:1px solid rgba(18,18,20,.09);
+  background:rgba(255,255,255,.72);color:#26241f;cursor:pointer;
+  transition:background .14s ease,transform .1s ease;
+}
+.pk-i:active{transform:scale(.985);background:rgba(18,18,20,.06)}
+.pk-i:only-child{grid-column:1/-1}
+.pk-say{display:block;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.pk-line{display:block;margin-top:2px;font-size:10px;line-height:1.5;color:rgba(38,36,31,.5);overflow-wrap:anywhere}
+.pk-empty{
+  grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:5px;
+  padding:8px 4px 4px;font-size:11px;line-height:1.7;color:rgba(38,36,31,.52);
+}
+.pk-empty p{margin:0;color:rgba(38,36,31,.72);font-family:var(--serif);font-size:12px;letter-spacing:.06em}
+.pk-go-cards{
+  height:30px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(18,18,20,.14);background:#fff;
+  color:rgba(38,36,31,.78);font-size:11px;letter-spacing:.04em;
+}
+
+.pk-fmt{
+  flex:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(18,18,20,.07);
+  display:flex;flex-direction:column;gap:6px;
+}
+.pk-fmt-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pk-fmt-lb{flex:none;font-size:10px;letter-spacing:.06em;color:rgba(38,36,31,.45)}
+.pk-fmt-b{
+  height:26px;padding:0 10px;border-radius:999px;
+  border:1px solid rgba(18,18,20,.1);background:rgba(18,18,20,.035);
+  color:rgba(38,36,31,.62);font-size:10.5px;line-height:1;
+}
+.pk-fmt-b.on{background:#26241f;border-color:#26241f;color:#f7f5ef;font-weight:600}
+.pk-fmt-tpl{display:flex;flex-direction:column;gap:3px}
+.pk-fmt-tpl[hidden]{display:none}
+.pk-fmt-tpl input{
+  width:100%;height:32px;padding:0 11px;box-sizing:border-box;
+  border:1px solid rgba(18,18,20,.12);border-radius:999px;
+  background:rgba(255,255,255,.78);font:inherit;font-size:12px;color:#26241f;
+  outline:none;-webkit-appearance:none;appearance:none;
+}
+.pk-fmt-tpl input:focus{border-color:rgba(18,18,20,.3)}
+.pk-fmt-tip{font-size:9.5px;line-height:1.6;color:rgba(38,36,31,.42);overflow-wrap:anywhere}
+
+.pk-new{
+  flex:none;display:flex;align-items:center;gap:6px;
+  margin-top:8px;padding-top:8px;border-top:1px solid rgba(18,18,20,.07);
+}
+.pk-new input{
+  flex:1 1 auto;min-width:0;height:34px;padding:0 12px;box-sizing:border-box;
+  border:1px solid rgba(18,18,20,.12);border-radius:999px;
+  background:rgba(255,255,255,.8);font:inherit;font-size:12.5px;color:#26241f;
+  outline:none;-webkit-appearance:none;appearance:none;
+}
+.pk-new input:focus{border-color:rgba(18,18,20,.3)}
+.pk-new input::placeholder{color:rgba(38,36,31,.4);font-size:11.5px}
+.pk-new button{
+  flex:none;height:34px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(18,18,20,.1);background:rgba(18,18,20,.045);
+  color:rgba(38,36,31,.68);font-size:11px;letter-spacing:.04em;
+}
+.pk-new [data-poke-go]{background:#26241f;border-color:#26241f;color:#f7f5ef;font-weight:600}
+.pk-new button:active{transform:scale(.97)}
+
 .msg.left .avatar{cursor:pointer}
-.poke-preview .avatar{
-  width:26px;height:26px;flex:none;
-  border-radius:8px;font-size:12px;
-}
-body.ava-round .poke-preview .avatar{border-radius:50%}
-.poke-preview-t{
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:rgba(38,36,31,.6);
-}
-.st-chip.custom{
-  background:rgba(18,18,20,.045);
-  border-color:rgba(18,18,20,.09);
-  color:rgba(38,36,31,.72);
-}
-html.night .poke-preview-t{color:rgba(255,255,255,.78)}
-html.night .st-chip.custom{
-  background:rgba(255,255,255,.11);
-  border-color:rgba(255,255,255,.16);
-  color:rgba(255,255,255,.86);
-}
+/* 拍一拍系统话：和普通系统话同一套胶囊，字色提一档（动作比旁注更该被看见） */
+.sys-line.poke span{color:rgba(38,36,31,.68)}
+html.night .sys-line.poke span:not(.hr){color:rgba(255,255,255,.74)}
+
+/* 夜间 */
+html.night .pk-title{color:#f3f0e8}
+html.night .pk-title i{color:rgba(255,255,255,.36)}
+html.night .pk-x{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:rgba(255,255,255,.66)}
+html.night .pk-chips{border-bottom-color:rgba(255,255,255,.08)}
+html.night .pk-chip{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.72)}
+html.night .pk-chip i{color:rgba(255,255,255,.45)}
+html.night .pk-chip.on{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.32);color:#fff}
+html.night .pk-chip.on i{color:rgba(255,255,255,.7)}
+html.night .pk-i{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1);color:#f3f0e8}
+html.night .pk-i:active{background:rgba(255,255,255,.12)}
+html.night .pk-line{color:rgba(255,255,255,.52)}
+html.night .pk-empty{color:rgba(255,255,255,.55)}
+html.night .pk-empty p{color:rgba(255,255,255,.78)}
+html.night .pk-go-cards{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16);color:rgba(255,255,255,.82)}
+html.night .pk-fmt{border-top-color:rgba(255,255,255,.08)}
+html.night .pk-fmt-lb{color:rgba(255,255,255,.48)}
+html.night .pk-fmt-b{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.68)}
+html.night .pk-fmt-b.on{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.32);color:#fff}
+html.night .pk-fmt-tpl input,
+html.night .pk-new input{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#f3f0e8}
+html.night .pk-fmt-tpl input::placeholder,
+html.night .pk-new input::placeholder{color:rgba(255,255,255,.4)}
+html.night .pk-fmt-tip{color:rgba(255,255,255,.42)}
+html.night .pk-new{border-top-color:rgba(255,255,255,.08)}
+html.night .pk-new button{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:rgba(255,255,255,.74)}
+html.night .pk-new [data-poke-go]{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.3);color:#fff}

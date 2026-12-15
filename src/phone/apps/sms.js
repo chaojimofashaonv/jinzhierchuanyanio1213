@@ -169,7 +169,7 @@
 
       const compose = '<form class="psms-compose" id="psms-form" autocomplete="off">' +
         '<button class="psms-plus" type="button" aria-label="更多">＋</button>' +
-        '<input class="psms-input" id="psms-text" maxlength="200" placeholder="iMessage" enterkeyhint="send">' +
+        '<input class="psms-input" id="psms-text" type="search" maxlength="200" placeholder="iMessage" enterkeyhint="send">' +
         '<button class="psms-send" type="submit" aria-label="发送" disabled>' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.5V6.4M6.5 11.8 12 6.3l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</button>' +

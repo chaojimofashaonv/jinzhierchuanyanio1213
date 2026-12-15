@@ -28,7 +28,12 @@
     catch (e) { U.saveFail('数据太大，这次没保存上'); return false; }
     try { localStorage.setItem(key, raw); return true; }
     catch (e) {
-      U.saveFail('本地存储满了，这次设置没保存上；请先清理相册 / 备份后重试');
+      const name = (e && e.name) || '';
+      const code = e && e.code;
+      const quota = name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014;
+      U.saveFail(quota
+        ? '本地存储满了，这次设置没保存上；请先清理相册 / 备份后重试'
+        : '本地存储不可用（浏览器禁用了存储或处于无痕模式），这次没保存上');
       return false;
     }
   };
@@ -456,7 +461,113 @@
   /* ---------- 媒体库：Images 存 IndexedDB，JSON 里只留 mref ---------- */
   const DB_NAME = 'yanio-media';
   const DB_STORE = 'blobs';
+  const STYLE_KEY = 'yanio.chat.style.v1';
   let dbPromise = null;
+  let mediaBootPromise = null;
+
+  function refNameFor(prefix, dataUrl) {
+    let h = 2166136261;
+    for (let i = 0; i < dataUrl.length; i++) {
+      h ^= dataUrl.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (prefix || 'img') + '-' + (h >>> 0).toString(36) + '-' + dataUrl.length.toString(36);
+  }
+
+  function idbPutBlob(db, name, data) {
+    return new Promise(function (resolve) {
+      try {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(data, name);
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { resolve(false); };
+        tx.onabort = function () { resolve(false); };
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  /* 旧版把头像库 / 聊天壁纸整段 base64 放在 yanio.chat.style.v1 里，
+     配额一满所有设置保存都会失败。启动加载媒体库时顺手把它们搬进 IndexedDB，
+     同一张图只存一份（文件名按内容哈希），style 里只留 mref 引用。 */
+  async function migrateStyleMedia(db) {
+    if (!db) return false;
+    let raw = null;
+    try { raw = localStorage.getItem(STYLE_KEY); } catch (e) { return false; }
+    if (!raw) return false;
+    let st = null;
+    try { st = JSON.parse(raw); } catch (e) { return false; }
+    if (!st || typeof st !== 'object') return false;
+    const map = new Map();
+    let changed = false;
+    async function toRef(src, prefix) {
+      if (typeof src !== 'string' || src.indexOf('data:image/') !== 0) return src;
+      if (map.has(src)) { changed = true; return map.get(src); }
+      const name = refNameFor(prefix, src);
+      const ok = await idbPutBlob(db, name, src);
+      if (!ok) return src;
+      const ref = 'mref:' + name;
+      map.set(src, ref);
+      memRaw.set(name, src);
+      memUrl.set(name, src);
+      changed = true;
+      return ref;
+    }
+    async function convLib(lib) {
+      if (!Array.isArray(lib)) return lib;
+      const out = [];
+      for (let i = 0; i < lib.length; i++) {
+        const it = lib[i];
+        if (typeof it === 'string') out.push(await toRef(it, 'ava'));
+        else if (it && typeof it === 'object' && typeof it.src === 'string') {
+          const src = await toRef(it.src, 'ava');
+          out.push(src === it.src ? it : Object.assign({}, it, { src: src }));
+        } else out.push(it);
+      }
+      return out;
+    }
+    if (Array.isArray(st.avaLib)) st.avaLib = await convLib(st.avaLib);
+    if (st.idViews && typeof st.idViews === 'object') {
+      for (const c of Object.keys(st.idViews)) {
+        const v = st.idViews[c];
+        if (v && typeof v === 'object' && Array.isArray(v.avaLib)) v.avaLib = await convLib(v.avaLib);
+      }
+    }
+    if (Array.isArray(st.bgList)) {
+      const out = [];
+      for (let i = 0; i < st.bgList.length; i++) out.push(await toRef(st.bgList[i], 'chat-bg'));
+      st.bgList = out;
+    }
+    if (typeof st.bg === 'string' && st.bg) st.bg = await toRef(st.bg, 'chat-bg');
+    if (!changed || !map.size) return false;
+    /* 写回前重新读一遍最新 style，只替换映射里的旧 dataURL，别覆盖这期间刚改的字段 */
+    let cur = null;
+    try { cur = JSON.parse(localStorage.getItem(STYLE_KEY) || 'null'); } catch (e) { cur = null; }
+    if (!cur || typeof cur !== 'object') cur = st;
+    const repl = function (s) { return (typeof s === 'string' && map.has(s)) ? map.get(s) : s; };
+    const applyLib = function (lib) {
+      if (!Array.isArray(lib)) return;
+      for (let i = 0; i < lib.length; i++) {
+        const it = lib[i];
+        if (typeof it === 'string') lib[i] = repl(it);
+        else if (it && typeof it === 'object' && typeof it.src === 'string') it.src = repl(it.src);
+      }
+    };
+    if (Array.isArray(cur.avaLib)) applyLib(cur.avaLib);
+    if (cur.idViews && typeof cur.idViews === 'object') {
+      Object.keys(cur.idViews).forEach(function (c) {
+        const v = cur.idViews[c];
+        if (v && typeof v === 'object' && Array.isArray(v.avaLib)) applyLib(v.avaLib);
+      });
+    }
+    if (Array.isArray(cur.bgList)) {
+      for (let i = 0; i < cur.bgList.length; i++) cur.bgList[i] = repl(cur.bgList[i]);
+    }
+    if (typeof cur.bg === 'string') cur.bg = repl(cur.bg);
+    try { localStorage.setItem(STYLE_KEY, JSON.stringify(cur)); }
+    catch (e) { return false; }
+    try { window.dispatchEvent(new CustomEvent('yanio-media-updated')); } catch (e) {}
+    return true;
+  }
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -482,6 +593,7 @@
   S.media = {
     ready: Promise.resolve(),
     boot() {
+      if (mediaBootPromise) return mediaBootPromise;
       const p = (async () => {
         try { if (S.materialsReady) await S.materialsReady; } catch (e) {}
         const db = await openDB();
@@ -575,10 +687,43 @@
             memRaw.set(name, data);
             memUrl.set(name, data);
           });
+          await migrateStyleMedia(db);
         } catch (e) {}
+        try { window.dispatchEvent(new CustomEvent('yanio-media-ready')); } catch (e) {}
       })();
+      mediaBootPromise = p;
       this.ready = p;
       return p;
+    },
+
+    /* 同步拿到引用名（按内容哈希，同一张图永远同一个名字）：身份库 / 头像用来去重。 */
+    refFor(prefix, dataUrl) {
+      if (!dataUrl || typeof dataUrl !== 'string' || dataUrl.indexOf('data:') !== 0) return dataUrl || '';
+      if (!('indexedDB' in window)) return dataUrl;
+      return 'mref:' + refNameFor(prefix || 'img', dataUrl);
+    },
+
+    /* 同步保存图片到 IndexedDB：立刻返回 mref 并把地址放进内存缓存，
+       实际写盘异步进行；IDB 不可用 / 写失败时退回 localStorage 兜底键。 */
+    hold(dataUrl, prefix) {
+      if (!dataUrl || typeof dataUrl !== 'string' || dataUrl.indexOf('data:') !== 0) return dataUrl || '';
+      const name = refNameFor(prefix || 'img', dataUrl);
+      const ref = 'mref:' + name;
+      memRaw.set(name, dataUrl);
+      memUrl.set(name, dataUrl);
+      if (!('indexedDB' in window)) {
+        try { localStorage.setItem('yanio.media.' + name, dataUrl); return ref; }
+        catch (e) { memRaw.delete(name); memUrl.delete(name); return dataUrl; }
+      }
+      openDB().then(function (db) {
+        if (!db) return false;
+        return idbPutBlob(db, name, dataUrl);
+      }).then(function (ok) {
+        if (!ok) throw new Error('idb');
+      }).catch(function () {
+        try { localStorage.setItem('yanio.media.' + name, dataUrl); } catch (e) {}
+      });
+      return ref;
     },
 
     /* force=true：不管多小都进 IndexedDB（字卡库批量导入用）。
@@ -801,7 +946,8 @@
     try { if (S.materialsReady) await S.materialsReady; } catch (e) {}
     if (payload.media && typeof payload.media === 'object') {
       for (const name of Object.keys(payload.media)) {
-        await S.media.put(name, payload.media[name]);
+        /* 备份里的 mref 按原名还原，小图也要强制落 IDB，否则引用会失效 */
+        await S.media.put(name, payload.media[name], true);
       }
     }
     /* v2：整份覆盖，备份里没有的本机 yanio.* 键也一起收掉 */
@@ -920,5 +1066,568 @@
     idbDelete(id);
   };
 
+  /* ---------- 身份：聊天 / 通讯录（短信）/ 动态及私信 ----------
+     同一个 yanio.chat.style.v1 里存三套身份与池：
+     · idPool = 'split'（默认）| 'shared'：独立库时各场景各用各的；共用池时三处共用 root。
+     · root 字段（me/peer/meAvatar/peerAvatar/nickLib/avaLib）在独立库模式下就是「聊天」这一套，
+       所以聊天页、状态、收藏、手机等老代码不用改就能读到聊天身份；
+     · idViews.sms / idViews.moments 存另外两套的当前昵称 / 头像与昵称库 / 头像库；
+     · 旧数据没有 idViews 时由 root 现场推导（通讯录沿用 smsName，动态沿用 x.ui.name），
+       不会改坏老存档。 */
+  (function () {
+    const STYLE_KEY = 'yanio.chat.style.v1';
+    const UI_KEY = 'yanio.x.ui.v1';
+    const CTXS = ['chat', 'sms', 'moments'];
+    const LIB_MAX = 12;
+    const NICK_MAX = 12;
+    const NAME_MAX = 16;
+    const IMG_RE = /^data:image\/(?:png|jpe?g|webp|gif|svg\+xml);base64,[a-z0-9+/=]+$/i;
+    const REF_RE = /^mref:[a-z0-9._-]+$/i;
+    const DEFAULT_PEER = '联系人';
+
+    function styleRaw() {
+      const o = S.load(STYLE_KEY, null);
+      return o && typeof o === 'object' ? o : {};
+    }
+    function chatRaw() {
+      const o = S.load(K.chat, null);
+      return o && typeof o === 'object' ? o : null;
+    }
+    function uiRaw() {
+      const o = S.load(UI_KEY, null);
+      return o && typeof o === 'object' ? o : {};
+    }
+    function clean(v, max) {
+      return String(v == null ? '' : v).trim().slice(0, max || NAME_MAX);
+    }
+    function validImg(v, maxLen) {
+      return typeof v === 'string' && v.length <= (maxLen || 420000) && IMG_RE.test(v);
+    }
+    function isAvaRef(v) { return typeof v === 'string' && REF_RE.test(v); }
+    function validStoredAva(v) { return validImg(v) || isAvaRef(v); }
+    function resolveAvaSrc(v) {
+      if (typeof v !== 'string' || !v) return '';
+      if (!isAvaRef(v)) return validImg(v, 1600000) ? v : '';
+      try {
+        const m = S.media;
+        const out = m && m.src ? (m.src(v) || '') : '';
+        return out && validImg(out, 1600000) ? out : '';
+      } catch (e) { return ''; }
+    }
+    function holdAva(src) {
+      if (typeof src !== 'string' || !src) return '';
+      if (isAvaRef(src)) return src;
+      if (!validImg(src, 1600000)) return '';
+      try {
+        const m = S.media;
+        if (m && m.hold) return m.hold(src, 'ava');
+      } catch (e) {}
+      return src;
+    }
+    function storedAvaFor(src, curLib) {
+      if (!src || typeof src !== 'string') return '';
+      if (isAvaRef(src)) return src;
+      if (!validImg(src, 1600000)) return '';
+      let wantRef = '';
+      try { if (S.media && S.media.refFor) wantRef = S.media.refFor('ava', src); } catch (e) {}
+      if (Array.isArray(curLib)) {
+        for (let i = 0; i < curLib.length; i++) {
+          const e = curLib[i];
+          const es = e && typeof e === 'object' ? e.src : e;
+          if (es === src || (wantRef && es === wantRef)) return es;
+          if (isAvaRef(es) && resolveAvaSrc(es) === src) return es;
+        }
+      }
+      return holdAva(src);
+    }
+    function sameAva(a, b) {
+      if (a === b) return true;
+      if (isAvaRef(a) && resolveAvaSrc(a) === b) return true;
+      if (isAvaRef(b) && resolveAvaSrc(b) === a) return true;
+      return false;
+    }
+    function resolveAvaLib(list) {
+      return (list || []).map(function (e) {
+        const raw = e && e.src;
+        const shown = isAvaRef(raw) ? (resolveAvaSrc(raw) || raw) : raw;
+        return { src: shown, who: e.who };
+      });
+    }
+    function isDefaultMe(ctx, v) {
+      v = String(v == null ? '' : v).trim();
+      if (!v || v === '用户' || v === '我' || v === '序') return true;
+      return ctx === 'moments' && v === 'yanio';
+    }
+    function isDefaultPeer(v) {
+      v = String(v == null ? '' : v).trim();
+      return !v || v === DEFAULT_PEER || v === 'TA' || v === 'ta' || v === '梦角' || v === '言';
+    }
+    function normNickList(raw) {
+      if (!Array.isArray(raw)) return [];
+      const out = [];
+      raw.forEach(function (x) {
+        const s = clean(x, NICK_MAX);
+        if (s && out.indexOf(s) < 0) out.push(s);
+      });
+      return out.slice(-NICK_MAX);
+    }
+    function normNickLib(raw) {
+      const o = raw && typeof raw === 'object' ? raw : {};
+      return { me: normNickList(o.me), peer: normNickList(o.peer) };
+    }
+    function normAvaLib(raw) {
+      if (!Array.isArray(raw)) return [];
+      const out = [];
+      raw.forEach(function (x) {
+        let src = '', who = 'both';
+        if (typeof x === 'string') src = x;
+        else if (x && typeof x === 'object') {
+          src = x.src;
+          who = x.who === 'me' || x.who === 'peer' ? x.who : 'both';
+        }
+        if (!validStoredAva(src)) return;
+        if (!out.some(function (e) { return e.src === src; })) out.push({ src: src, who: who });
+      });
+      return out.slice(0, LIB_MAX);
+    }
+    function cloneNick(lib) {
+      return { me: lib.me.slice(), peer: lib.peer.slice() };
+    }
+    function cloneAva(list) {
+      return list.map(function (e) { return { src: e.src, who: e.who }; });
+    }
+    function rememberNick(lib, who, name, ctx) {
+      const s = clean(name, NICK_MAX);
+      if (!s) return;
+      if (who === 'me' ? isDefaultMe(ctx, s) : isDefaultPeer(s)) return;
+      const list = Array.isArray(lib[who]) ? lib[who].slice() : [];
+      if (list.indexOf(s) >= 0) { lib[who] = list; return; }
+      list.push(s);
+      while (list.length > NICK_MAX) list.shift();
+      lib[who] = list;
+    }
+    function mergeNickLib(target, extra) {
+      ['me', 'peer'].forEach(function (who) {
+        const merged = (target[who] || []).slice();
+        (extra[who] || []).forEach(function (n) {
+          if (merged.indexOf(n) < 0) merged.push(n);
+        });
+        while (merged.length > NICK_MAX) merged.shift();
+        target[who] = merged;
+      });
+    }
+    function mergeAvaLib(target, extra) {
+      extra.forEach(function (e) {
+        const hit = target.filter(function (x) { return sameAva(x.src, e.src); })[0];
+        if (hit) {
+          /* 同图尽量保留 mref 引用，少占 localStorage */
+          if (!isAvaRef(hit.src) && isAvaRef(e.src)) hit.src = e.src;
+          if (hit.who !== e.who) hit.who = 'both';
+        } else if (target.length < LIB_MAX) {
+          target.push({ src: e.src, who: e.who });
+        }
+      });
+    }
+    function rootView(st, chat) {
+      const p = (chat && chat.profile) || {};
+      const pm = clean(p.me, NAME_MAX), sm = clean(st.me, NAME_MAX);
+      const pn = clean(p.name, NAME_MAX), sn = clean(st.peer, NAME_MAX);
+      const me = !isDefaultMe('chat', pm) ? pm : (!isDefaultMe('chat', sm) ? sm : '用户');
+      const peer = !isDefaultPeer(pn) ? pn : (!isDefaultPeer(sn) ? sn : (pn || sn || DEFAULT_PEER));
+      return {
+        me: me,
+        peer: peer,
+        meAvatar: validImg(st.meAvatar, 1600000) ? st.meAvatar : '',
+        peerAvatar: validImg(st.peerAvatar, 1600000) ? st.peerAvatar : '',
+        nickLib: normNickLib(st.nickLib),
+        avaLib: normAvaLib(st.avaLib)
+      };
+    }
+    function fallbackView(st, ctx, root, ui) {
+      const lib = { nickLib: cloneNick(root.nickLib), avaLib: cloneAva(root.avaLib) };
+      if (ctx === 'sms') {
+        const smsName = clean(st.smsName, NAME_MAX);
+        const peer = smsName || root.peer;
+        rememberNick(lib.nickLib, 'me', root.me, 'sms');
+        rememberNick(lib.nickLib, 'peer', peer, 'sms');
+        return {
+          me: root.me, peer: peer,
+          meAvatar: root.meAvatar, peerAvatar: root.peerAvatar,
+          nickLib: lib.nickLib, avaLib: lib.avaLib
+        };
+      }
+      const dyn = clean(ui && ui.name, NAME_MAX);
+      const me = dyn || 'yanio';
+      rememberNick(lib.nickLib, 'me', me, 'moments');
+      rememberNick(lib.nickLib, 'peer', root.peer, 'moments');
+      return {
+        me: me, peer: root.peer,
+        meAvatar: root.meAvatar, peerAvatar: root.peerAvatar,
+        nickLib: lib.nickLib, avaLib: lib.avaLib
+      };
+    }
+    function splitView(st, ctx, root, ui) {
+      const base = fallbackView(st, ctx, root, ui);
+      const raw = st.idViews && st.idViews[ctx] && typeof st.idViews[ctx] === 'object' ? st.idViews[ctx] : null;
+      if (!raw) return base;
+      const rMe = clean(raw.me, NAME_MAX);
+      const rPeer = clean(raw.peer, NAME_MAX);
+      return {
+        me: typeof raw.me === 'string' && rMe ? rMe : base.me,
+        peer: typeof raw.peer === 'string' && rPeer ? rPeer : base.peer,
+        meAvatar: typeof raw.meAvatar === 'string' ? (validImg(raw.meAvatar, 1600000) ? raw.meAvatar : '') : base.meAvatar,
+        peerAvatar: typeof raw.peerAvatar === 'string' ? (validImg(raw.peerAvatar, 1600000) ? raw.peerAvatar : '') : base.peerAvatar,
+        nickLib: raw.nickLib ? normNickLib(raw.nickLib) : base.nickLib,
+        avaLib: raw.avaLib ? normAvaLib(raw.avaLib) : base.avaLib
+      };
+    }
+    function viewFrom(st, ctx, root, ui) {
+      const mode = ID.mode(st);
+      if (mode === 'shared' || ctx === 'chat') {
+        return {
+          me: root.me, peer: root.peer,
+          meAvatar: root.meAvatar, peerAvatar: root.peerAvatar,
+          nickLib: cloneNick(root.nickLib), avaLib: cloneAva(root.avaLib)
+        };
+      }
+      return splitView(st, ctx, root, ui);
+    }
+    function putView(st, ctx, view, mode) {
+      if (mode === 'shared' || ctx === 'chat') {
+        st.me = view.me;
+        st.peer = view.peer;
+        st.meAvatar = view.meAvatar || '';
+        st.peerAvatar = view.peerAvatar || '';
+        st.nickLib = { me: view.nickLib.me.slice(), peer: view.nickLib.peer.slice() };
+        st.avaLib = cloneAva(view.avaLib);
+      } else {
+        if (!st.idViews || typeof st.idViews !== 'object') st.idViews = {};
+        st.idViews[ctx] = {
+          me: view.me, peer: view.peer,
+          meAvatar: view.meAvatar || '', peerAvatar: view.peerAvatar || '',
+          nickLib: { me: view.nickLib.me.slice(), peer: view.nickLib.peer.slice() },
+          avaLib: cloneAva(view.avaLib)
+        };
+      }
+    }
+    /* 独立库模式下各场景要互相隔离：在写聊天（root）之前，先把还没落盘的
+       通讯录 / 动态及私信按当前 root 固化一份，之后改聊天就不会跟着串过去。 */
+    function ensureSplitViews(st, root, ui) {
+      if (ID.mode(st) !== 'split') return;
+      if (!st.idViews || typeof st.idViews !== 'object') st.idViews = {};
+      ['sms', 'moments'].forEach(function (c) {
+        const raw = st.idViews[c] && typeof st.idViews[c] === 'object' ? st.idViews[c] : null;
+        const base = fallbackView(st, c, root, ui);
+        if (raw) {
+          const rMe = clean(raw.me, NAME_MAX), rPeer = clean(raw.peer, NAME_MAX);
+          st.idViews[c] = {
+            me: typeof raw.me === 'string' && rMe ? rMe : base.me,
+            peer: typeof raw.peer === 'string' && rPeer ? rPeer : base.peer,
+            meAvatar: typeof raw.meAvatar === 'string' ? (validImg(raw.meAvatar, 1600000) ? raw.meAvatar : '') : base.meAvatar,
+            peerAvatar: typeof raw.peerAvatar === 'string' ? (validImg(raw.peerAvatar, 1600000) ? raw.peerAvatar : '') : base.peerAvatar,
+            nickLib: raw.nickLib ? normNickLib(raw.nickLib) : cloneNick(base.nickLib),
+            avaLib: raw.avaLib ? normAvaLib(raw.avaLib) : cloneAva(base.avaLib)
+          };
+          return;
+        }
+        st.idViews[c] = {
+          me: base.me, peer: base.peer,
+          meAvatar: base.meAvatar, peerAvatar: base.peerAvatar,
+          nickLib: cloneNick(base.nickLib), avaLib: cloneAva(base.avaLib)
+        };
+      });
+    }
+    function saveUiName(name, ui, wantSave) {
+      const v = clean(name, NAME_MAX);
+      if (!v) return false;
+      const next = ui && typeof ui === 'object' ? Object.assign({}, ui) : {};
+      if (next.name === v) return false;
+      next.name = v;
+      return wantSave ? S.saveRaw(UI_KEY, next) : true;
+    }
+    function saveChatProfile(chat, me, peer, wantSave) {
+      if (!chat || !chat.profile) return false;
+      let dirty = false;
+      if (me != null && chat.profile.me !== me) { chat.profile.me = me; dirty = true; }
+      if (peer != null && chat.profile.name !== peer) { chat.profile.name = peer; dirty = true; }
+      return dirty && wantSave ? S.saveRaw(K.chat, chat) : dirty;
+    }
+    function emit(ctx, who) {
+      try {
+        window.dispatchEvent(new CustomEvent('yanio:identity', { detail: { ctx: ctx, who: who } }));
+      } catch (e) {}
+    }
+
+    const ID = {};
+    ID.contexts = CTXS;
+    ID.labels = { chat: '聊天', sms: '通讯录（短信）', moments: '动态及私信' };
+    ID.mode = function (st) {
+      st = st || styleRaw();
+      return st.idPool === 'shared' ? 'shared' : 'split';
+    };
+    ID.get = function (ctx) {
+      ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';
+      const st = styleRaw(), chat = chatRaw(), ui = uiRaw();
+      const root = rootView(st, chat);
+      const v = viewFrom(st, ctx, root, ui);
+      /* 库里的头像可能是 IndexedDB 的 mref 引用：读出去时换成 dataURL 给 UI / CSS。
+         媒体库还没加载完时保留原引用占位，等 yanio-media-ready 后重画即可。 */
+      v.avaLib = resolveAvaLib(v.avaLib);
+      v.mode = ID.mode(st);
+      v.ctx = ctx;
+      return v;
+    };
+    ID.setMode = function (mode) {
+      mode = mode === 'shared' ? 'shared' : 'split';
+      const st = styleRaw();
+      const cur = ID.mode(st);
+      if (cur === mode) return true;
+      const chat = chatRaw(), ui = uiRaw();
+      const root = rootView(st, chat);
+      if (mode === 'shared') {
+        const lib = { nickLib: cloneNick(root.nickLib), avaLib: cloneAva(root.avaLib) };
+        ['sms', 'moments'].forEach(function (c) {
+          const v = splitView(st, c, root, ui);
+          mergeNickLib(lib.nickLib, v.nickLib);
+          mergeAvaLib(lib.avaLib, v.avaLib);
+        });
+        st.me = root.me;
+        st.peer = root.peer;
+        st.meAvatar = root.meAvatar;
+        st.peerAvatar = root.peerAvatar;
+        st.nickLib = lib.nickLib;
+        st.avaLib = lib.avaLib;
+        st.idPool = 'shared';
+        if (!S.saveRaw(STYLE_KEY, st)) return false;
+        try { saveChatProfile(chat, root.me, root.peer, true); } catch (e) {}
+        try { saveUiName(root.me, ui, true); } catch (e) {}
+      } else {
+        const oldViews = st.idViews && typeof st.idViews === 'object' ? st.idViews : {};
+        const views = Object.assign({}, oldViews);
+        ['sms', 'moments'].forEach(function (c) {
+          const seeded = fallbackView(st, c, root, ui);
+          const merged = { nickLib: cloneNick(seeded.nickLib), avaLib: cloneAva(seeded.avaLib) };
+          const old = oldViews[c] && typeof oldViews[c] === 'object' ? oldViews[c] : null;
+          if (old) {
+            mergeNickLib(merged.nickLib, normNickLib(old.nickLib));
+            mergeAvaLib(merged.avaLib, normAvaLib(old.avaLib));
+          }
+          views[c] = {
+            me: root.me, peer: root.peer,
+            meAvatar: root.meAvatar, peerAvatar: root.peerAvatar,
+            nickLib: merged.nickLib, avaLib: merged.avaLib
+          };
+        });
+        st.idViews = views;
+        st.idPool = 'split';
+        if (!S.saveRaw(STYLE_KEY, st)) return false;
+      }
+      emit('all', '');
+      return true;
+    };
+    ID.setName = function (ctx, who, value, opts) {
+      opts = opts || {};
+      ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';
+      if (who !== 'me' && who !== 'peer') return false;
+      const st = styleRaw(), chat = chatRaw(), ui = uiRaw();
+      const prevStyleRaw = (function () { try { return localStorage.getItem(STYLE_KEY); } catch (e) { return null; } })();
+      const mode = ID.mode(st);
+      const root = rootView(st, chat);
+      const cur = viewFrom(st, ctx, root, ui);
+      const remember = opts.remember !== false;
+      let val = clean(value, NAME_MAX);
+      if (!val || (who === 'me' && (val === '我' || val === '序'))) {
+        val = who === 'me' ? (ctx === 'moments' && mode !== 'shared' ? 'yanio' : '用户') : DEFAULT_PEER;
+      }
+      const view = {
+        me: cur.me, peer: cur.peer,
+        meAvatar: cur.meAvatar, peerAvatar: cur.peerAvatar,
+        nickLib: cloneNick(cur.nickLib), avaLib: cloneAva(cur.avaLib)
+      };
+      if (remember) {
+        rememberNick(view.nickLib, who, cur[who], ctx);
+        rememberNick(view.nickLib, who, val, ctx);
+      }
+      view[who] = val;
+      if (mode === 'split' && ctx === 'chat') ensureSplitViews(st, root, ui);
+      putView(st, ctx, view, mode);
+      if (!S.saveRaw(STYLE_KEY, st)) return false;
+      let profileOk = true;
+      try {
+        if (mode === 'shared' || ctx === 'chat') {
+          const p = chat && chat.profile;
+          const need = !!(p && ((who === 'me' && p.me !== val) || (who === 'peer' && p.name !== val)));
+          if (need) profileOk = !!saveChatProfile(chat, who === 'me' ? val : null, who === 'peer' ? val : null, true);
+        }
+        if (profileOk) {
+          if (mode === 'shared') {
+            if (who === 'me') saveUiName(val, ui, true);
+          } else if (ctx === 'moments' && who === 'me') {
+            saveUiName(val, ui, true);
+          }
+        }
+      } catch (e) { profileOk = false; }
+      if (!profileOk) {
+        /* 聊天档案写不下时把外观键回滚，避免 root 与 profile 两套昵称不一致 */
+        try {
+          if (prevStyleRaw == null) localStorage.removeItem(STYLE_KEY);
+          else localStorage.setItem(STYLE_KEY, prevStyleRaw);
+        } catch (e) {}
+        return false;
+      }
+      if (!opts.silent) emit(ctx, who);
+      return true;
+    };
+    ID.setAvatar = function (ctx, who, data, opts) {
+      opts = opts || {};
+      ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';
+      if (who !== 'me' && who !== 'peer') return false;
+      let val = data ? String(data) : '';
+      if (val && isAvaRef(val)) {
+        val = resolveAvaSrc(val) || '';
+        if (!val) return false;
+      }
+      if (val && !validImg(val, 1600000)) return false;
+      const st = styleRaw(), chat = chatRaw(), ui = uiRaw();
+      const mode = ID.mode(st);
+      const root = rootView(st, chat);
+      const cur = viewFrom(st, ctx, root, ui);
+      const view = {
+        me: cur.me, peer: cur.peer,
+        meAvatar: cur.meAvatar, peerAvatar: cur.peerAvatar,
+        nickLib: cloneNick(cur.nickLib), avaLib: cloneAva(cur.avaLib)
+      };
+      if (val && !opts.pool) {
+        /* 当前头像仍内联存小图，保证所有视图同步能画；头像库里的图走 IndexedDB mref */
+        const stored = storedAvaFor(val, view.avaLib);
+        const hit = stored ? view.avaLib.filter(function (e) { return e.src === stored || sameAva(e.src, val); })[0] : null;
+        if (hit) {
+          if (!isAvaRef(hit.src) && isAvaRef(stored)) hit.src = stored;
+          if (hit.who !== 'both' && hit.who !== who) hit.who = 'both';
+        } else if (stored) {
+          view.avaLib.unshift({ src: stored, who: who });
+          if (view.avaLib.length > LIB_MAX) view.avaLib.length = LIB_MAX;
+        }
+      }
+      if (who === 'me') view.meAvatar = val; else view.peerAvatar = val;
+      if (mode === 'split' && ctx === 'chat') ensureSplitViews(st, root, ui);
+      putView(st, ctx, view, mode);
+      if (!S.saveRaw(STYLE_KEY, st)) return false;
+      if (!opts.silent) emit(ctx, who);
+      return true;
+    };
+    ID.setNickLib = function (ctx, who, list, opts) {
+      opts = opts || {};
+      ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';
+      if (who !== 'me' && who !== 'peer') return false;
+      const st = styleRaw(), chat = chatRaw(), ui = uiRaw();
+      const mode = ID.mode(st);
+      const root = rootView(st, chat);
+      const cur = viewFrom(st, ctx, root, ui);
+      const view = {
+        me: cur.me, peer: cur.peer,
+        meAvatar: cur.meAvatar, peerAvatar: cur.peerAvatar,
+        nickLib: cloneNick(cur.nickLib), avaLib: cloneAva(cur.avaLib)
+      };
+      view.nickLib[who] = normNickList(list);
+      if (mode === 'split' && ctx === 'chat') ensureSplitViews(st, root, ui);
+      putView(st, ctx, view, mode);
+      if (!S.saveRaw(STYLE_KEY, st)) return false;
+      if (!opts.silent) emit(ctx, who);
+      return true;
+    };
+    ID.setAvaLib = function (ctx, list, opts) {
+      opts = opts || {};
+      ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';
+      const st = styleRaw(), chat = chatRaw(), ui = uiRaw();
+      const mode = ID.mode(st);
+      const root = rootView(st, chat);
+      const cur = viewFrom(st, ctx, root, ui);
+      const curLib = Array.isArray(cur.avaLib) ? cur.avaLib : [];
+      const seen = [];
+      const nextLib = [];
+      normAvaLib(list).forEach(function (e) {
+        const stored = storedAvaFor(e.src, curLib);
+        if (!stored || seen.indexOf(stored) >= 0) return;
+        seen.push(stored);
+        nextLib.push({ src: stored, who: e.who });
+      });
+      const view = {
+        me: cur.me, peer: cur.peer,
+        meAvatar: cur.meAvatar, peerAvatar: cur.peerAvatar,
+        nickLib: cloneNick(cur.nickLib), avaLib: nextLib.slice(0, LIB_MAX)
+      };
+      if (mode === 'split' && ctx === 'chat') ensureSplitViews(st, root, ui);
+      putView(st, ctx, view, mode);
+      if (!S.saveRaw(STYLE_KEY, st)) return false;
+      if (!opts.silent) emit(ctx, '');
+      return true;
+    };
+    ID.pickAvatar = function (ctx, who) {
+      const v = ID.get(ctx);
+      const cur = who === 'me' ? v.meAvatar : v.peerAvatar;
+      const pool = v.avaLib.filter(function (e) {
+        return (e.who === who || e.who === 'both') && e.src && !isAvaRef(e.src) &&
+          validImg(e.src, 1600000) && e.src !== cur;
+      });
+      if (!pool.length) return '';
+      return pool[Math.floor(Math.random() * pool.length)].src;
+    };
+    ID.pickNick = function (ctx, who) {
+      const v = ID.get(ctx);
+      const cur = who === 'me' ? v.me : v.peer;
+      const pool = v.nickLib[who].filter(function (n) { return n !== cur; });
+      if (!pool.length) return '';
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+    ID.resetAll = function (opts) {
+      opts = opts || {};
+      const st = styleRaw();
+      const mode = ID.mode(st);
+      st.me = '用户';
+      st.peer = DEFAULT_PEER;
+      st.smsName = '';
+      st.meAvatar = '';
+      st.peerAvatar = '';
+      if (st.idViews && typeof st.idViews === 'object') {
+        ['sms', 'moments'].forEach(function (c) {
+          const v = st.idViews[c];
+          if (!v || typeof v !== 'object') return;
+          v.me = c === 'moments' ? 'yanio' : '用户';
+          v.peer = DEFAULT_PEER;
+          v.meAvatar = '';
+          v.peerAvatar = '';
+        });
+      }
+      if (!S.saveRaw(STYLE_KEY, st)) return false;
+      try {
+        const chat = chatRaw();
+        if (chat && chat.profile) {
+          chat.profile.name = DEFAULT_PEER;
+          chat.profile.me = '用户';
+          S.saveRaw(K.chat, chat);
+        }
+        const ui = uiRaw();
+        if (mode === 'shared') saveUiName('用户', ui, true);
+        else if (Object.prototype.hasOwnProperty.call(ui, 'name')) saveUiName('yanio', ui, true);
+      } catch (e) {}
+      if (!opts.silent) emit('all', '');
+      return true;
+    };
+    ID.rememberNick = function (ctx, who, name) {
+      ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';
+      if (who !== 'me' && who !== 'peer') return;
+      const cur = ID.get(ctx);
+      const lib = cloneNick(cur.nickLib);
+      rememberNick(lib, who, name, ctx);
+      ID.setNickLib(ctx, who, lib[who], { silent: true });
+    };
+    S.identity = ID;
+  })();
+
   Y.store = S;
+
+  /* 所有视图（桌面 / 聊天 iframe / 手机 iframe）都引了 store.js：
+     一进来就把媒体库读进内存并迁移旧大图，身份库里的 mref 头像才拿得到地址。 */
+  try { S.media.boot(); } catch (e) {}
 })();

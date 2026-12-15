@@ -50,7 +50,7 @@
   }
   function contactName() {
     try {
-      const c = H.contact && H.contact();
+      const c = H.contact && H.contact('chat');
       if (c && c.name) return c.name;
     } catch (e) {}
     return 'TA';

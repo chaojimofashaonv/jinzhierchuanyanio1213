@@ -53,8 +53,18 @@
     return s;
   }
 
-  /* 聊天里的头像 / 昵称（聊天设置写入 style.v1，档案写入 chat.v1） */
+  /* 聊天里的头像 / 昵称：按「聊天」这一套身份读（共用池模式下即三处共用） */
   function chatInfo() {
+    const ID = window.Y && window.Y.store && window.Y.store.identity;
+    if (ID) {
+      const v = ID.get('chat');
+      return {
+        peerName: String(v.peer || '联系人'),
+        meName: String(v.me || '用户'),
+        peerAva: v.peerAvatar || '',
+        meAva: v.meAvatar || ''
+      };
+    }
     const st = readJSON(STYLE_KEY) || {};
     const d = readJSON(CHAT_KEY);
     const p = (d && d.profile) || {};
@@ -120,8 +130,6 @@
     '看到这条的时候，记得抬头看看天。',
     '没什么事，就是想和你说一声晚安。'
   ];
-  /* 每条留言的截断长度：拼成一段散文后别太长 */
-  const NOTE_MAX = 24;
 
   function bookId() {
     const d = readJSON(CHAT_KEY);
@@ -159,10 +167,6 @@
     return x - Math.floor(x);
   }
 
-  function clipNote(s) {
-    return s.length > NOTE_MAX ? s.slice(0, NOTE_MAX).replace(/[，。、；：,.!?！？]$/, '') + '…' : s;
-  }
-
   /* 洗牌后取前 n 条：种子稳定 ⇒ 当天抽到的字卡与顺序都不变 */
   function pickDaily(pool, count, seed) {
     const idx = pool.map(function (_, i) { return i; });
@@ -170,7 +174,7 @@
       const j = Math.floor(seededRnd(seed, i + 17) * (i + 1)) % (i + 1);
       const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
     }
-    return idx.slice(0, count).map(function (i) { return clipNote(pool[i]); });
+    return idx.slice(0, count).map(function (i) { return pool[i]; });
   }
 
   /* 重抽计数：跨天自动清零（只在自己被读写时校正，不额外定时器） */
@@ -208,20 +212,40 @@
     return pickDaily(NOTES, Math.min(count, NOTES.length), seed);
   }
 
-  /* 动态昵称：存在 yanio.x.ui.v1.name，默认 yanio；情侣卡与动态页共用同一份 */
+  /* 动态昵称：按「动态及私信」这一套身份读，改完写回并收进该场景昵称库 */
   function momentsName() {
+    const ID = window.Y && window.Y.store && window.Y.store.identity;
+    if (ID) return String(ID.get('moments').me || 'yanio');
     const ui = readJSON(X_UI_KEY) || {};
     const n = typeof ui.name === 'string' ? ui.name.trim() : '';
     return n ? n.slice(0, 16) : 'yanio';
   }
   function setMomentsName(v) {
-    const n = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 16);
-    const ui = readJSON(X_UI_KEY) || {};
-    ui.name = n;
-    try { localStorage.setItem(X_UI_KEY, JSON.stringify(ui)); } catch (e) { return false; }
+    const n = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'yanio';
+    const ID = window.Y && window.Y.store && window.Y.store.identity;
+    if (ID) {
+      if (!ID.setName('moments', 'me', n, { remember: true })) return false;
+    } else {
+      const ui = readJSON(X_UI_KEY) || {};
+      ui.name = n;
+      try { localStorage.setItem(X_UI_KEY, JSON.stringify(ui)); } catch (e) { return false; }
+    }
     paintPost();
-    try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (e) {}
+    if (!ID) { try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (e) {} }
     return true;
+  }
+
+  /* 留言超出两行时，右下角显示省略号提示；滑到底后收起（内容仍在框里，可继续上下滑） */
+  function syncQuote() {
+    const quote = document.getElementById('post-quote');
+    if (!quote) return;
+    const wrap = quote.querySelector('.post-note-wrap');
+    const note = quote.querySelector('.post-note');
+    if (!wrap || !note) return;
+    const over = note.scrollHeight > note.clientHeight + 1;
+    const atEnd = !over || note.scrollTop + note.clientHeight >= note.scrollHeight - 1;
+    wrap.classList.toggle('is-long', over);
+    wrap.classList.toggle('at-end', atEnd);
   }
 
   function paintPost() {
@@ -229,13 +253,27 @@
     if (handle && !handle.classList.contains('editing')) handle.textContent = '@' + momentsName();
     const quote = document.getElementById('post-quote');
     if (quote) {
+      const oldNote = quote.querySelector('.post-note');
+      const oldText = oldNote ? oldNote.textContent : '';
+      const oldTop = oldNote ? oldNote.scrollTop : 0;
       /* 拼成一段散文：卡与卡之间按句读衔接，缺句号的补上；末尾落「××的今日留言」 */
       const body = dailyNotes().map(function (s) {
         return /[。！？…~～”」』.]$/.test(s) ? s : s + '。';
       }).join('');
       const name = chatInfo().peerName === '联系人' ? 'TA' : chatInfo().peerName;
-      quote.innerHTML = '<span class="post-note">' + esc('“' + body + '”') + '</span>' +
+      quote.innerHTML = '<span class="post-note-wrap">' +
+          '<span class="post-note">' + esc('“' + body + '”') + '</span>' +
+          '<i class="post-more" aria-hidden="true">…</i>' +
+        '</span>' +
         '<em class="post-from" title="点一下换一批留言">—— ' + esc(name) + '的今日留言</em>';
+      const nextNote = quote.querySelector('.post-note');
+      if (nextNote) {
+        /* 60s 定时刷新内容没变时保留阅读滚动位置；换了一批留言就回到开头 */
+        nextNote.scrollTop = nextNote.textContent === oldText ? oldTop : 0;
+        nextNote.addEventListener('scroll', syncQuote, { passive: true });
+      }
+      syncQuote();
+      requestAnimationFrame(syncQuote);
     }
   }
 
@@ -247,7 +285,7 @@
     handle.textContent = '';
     const input = document.createElement('input');
     input.className = 'post-handle-edit';
-    input.type = 'text';
+    input.type = 'search';
     input.maxLength = 17;
     input.value = '@' + momentsName();
     input.setAttribute('aria-label', '修改动态昵称');
@@ -420,7 +458,7 @@
       '<div class="w-sheet-head"><b>天气城市</b>' +
         '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
       '<p class="w-sheet-note">输入城市名联网获取真实天气，也可以直接用当前位置。</p>' +
-      '<div class="field-row"><input class="input" id="w-city-q" maxlength="24" placeholder="例如：上海" value="' +
+      '<div class="field-row"><input class="input" id="w-city-q" type="search" maxlength="24" placeholder="例如：上海" value="' +
         esc(p.name === '当前位置' ? '' : (p.name || '')) + '"><button class="btn small" type="button" id="w-city-go">搜索</button></div>' +
       '<div class="w-city-list" id="w-city-list"><div class="w-city-empty">当前：' + esc(p.name || DEFAULT_CITY.name) + '</div></div>' +
       '<div class="w-sheet-btns"><button class="w-btn ghost" type="button" id="w-geo">使用当前位置</button></div>'
@@ -734,6 +772,7 @@
   H.widgets = { refresh: refresh, setWall: setWall, openWallSheet: openWallSheet, wallInfo: wallInfo };
 
   refresh();
+  window.addEventListener('resize', syncQuote);
   bootWeather();
   setInterval(refresh, 60000);
   setInterval(bootWeather, 30 * 60000);

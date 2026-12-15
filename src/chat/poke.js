@@ -1,10 +1,11 @@
 /* ============================================================
    拍一拍：点聊天里左侧（联系人）消息头像打开拍一拍面板
-   参考「情绪字卡」的做法：
-   - 系统预设拍一拍 + 字卡库「拍一拍」分类合并出 chips，点卡直接拍
-   - 拍了在聊天流里落一条系统话「你拍了拍「TA」 · 后缀」（与 TA 拍你同一套胶囊）
-   - 拍完 TA 走 core 的回复队列回话（window.YanioChat.pokeReply）
-   - 不新增存储键：预设写在代码里，自定义卡读字卡库 import.拍一拍
+   按序字卡口径：
+   - 字卡是一句动作（「拍了拍你的头」），不是后缀；面板同时预览发出去的样子
+   - 第一条永远是「只是拍一拍」（空动作，不靠库）
+   - 分组 chips + 两列动作卡；没有字卡时面板也还在，给去字卡库的入口
+   - 底部现写一句：存入当前组 / 拍（动作原文入库，主语名字现拼）
+   - 发送效果：标准 / 原文 / 加名字 / 自定义模板，记在每条拍一拍消息上
    - 梦角视角（?pov=ta）不开这个面板
    ============================================================ */
 (function(){
@@ -13,9 +14,8 @@
   if(/(?:^|[?&])pov=ta(?:&|$)/.test(location.search)) return;
   if(window.YANIO_PREVIEW) return;
 
-  /* 系统预设拍一拍已写入字卡库 import.拍一拍 的内置卡（shared/materials.js），
-     和自定义卡共用同一份池子，字卡库里关掉哪张这里就少哪张。 */
   var sheet = null;
+  var curGroup = '';
 
   function readChatDoc(){
     try {
@@ -23,77 +23,84 @@
       return d && typeof d === 'object' ? d : null;
     } catch(e) { return null; }
   }
-  function peerName(){
+  function names(){
     var d = readChatDoc();
-    return (d && d.profile && d.profile.name) || '联系人';
+    var p = (d && d.profile) || {};
+    var me = String(p.me || '').trim();
+    if(!me || me === '序' || me === '我') me = '用户';
+    var top = document.querySelector('.peer-name');
+    var peer = String(p.name || '').trim() ||
+      (top ? String(top.textContent || '').replace(/\s+/g, ' ').trim() : '') || '联系人';
+    return { me: me, peer: peer };
   }
+  function peerName(){ return names().peer; }
   function matId(){
     var d = readChatDoc();
     return (d && d.profile && d.profile.id) || 'ta';
-  }
-  /* 字卡库「拍一拍」分类：桌面刚加的卡，聊天页（iframe 常驻）也能立刻读到 */
-  function pokeItems(){
-    var M = window.Y && window.Y.materials;
-    if(!M || !M.pool) return [];
-    var out = [];
-    try {
-      if(M.invalidate) M.invalidate();
-      var id = matId();
-      M.pool(id, 'import.拍一拍').forEach(function(x){
-        var t = x && (x.text || x.title || x.name);
-        t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
-        if(!t) return;
-        var custom = !(x && typeof x === 'object' && x.system);
-        out.push({ id: (x && x.id) || ('mat-' + t), text: t, custom: custom });
-      });
-    } catch(e) { out = []; }
-    return out;
-  }
-  /* 预设在前，自定义在后，按文字去重 */
-  function pokeCards(){
-    var seen = {}, out = [];
-    pokeItems().forEach(function(c){
-      if(seen[c.text]) return;
-      seen[c.text] = 1;
-      out.push(c);
-    });
-    return out;
   }
   function escHtml(s){
     return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function toast(msg){
+    try { if(window.Y && Y.util && Y.util.toast) Y.util.toast(msg); } catch(e) {}
+  }
+  function replyApi(){ return window.Y && window.Y.reply; }
+  function pokeCfg(){
+    var R = replyApi();
+    if(!R || !R.load) return { fmt: 'std', tpl: '' };
+    try {
+      var all = R.load();
+      var c = R.cfgFor ? R.cfgFor('chat', all) : all;
+      var p = (c && c.poke) || (all && all.poke) || {};
+      return {
+        fmt: typeof p.fmt === 'string' ? p.fmt : 'std',
+        tpl: typeof p.tpl === 'string' ? p.tpl : ''
+      };
+    } catch(e) { return { fmt: 'std', tpl: '' }; }
+  }
+  function say(from, action, cfg){
+    cfg = cfg || pokeCfg();
+    if(window.YanioChat && typeof window.YanioChat.pokeSay === 'function'){
+      return window.YanioChat.pokeSay(from, action, cfg.fmt, cfg.tpl);
+    }
+    var R = replyApi();
+    if(R && R.pokeSay) return R.pokeSay(from, action, names(), cfg.fmt, cfg.tpl);
+    return String(action == null ? '' : action).trim();
+  }
 
-  /* ---------- 拍 ---------- */
-  function nearBottom(){
-    var chat = document.getElementById('chat');
-    if(!chat) return true;
-    return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 140;
+  /* 面板浏览口径（「我发」）：库里的拍一拍全部端出来，哪怕在字卡库里停用了
+     也还能挑出来发；TA 主动拍你时抽卡仍走 materials.pool（尊重开关）。 */
+  function allPokeItems(){
+    var M = window.Y && window.Y.materials;
+    if(!M) return [];
+    var id = matId();
+    var out = [], seen = {};
+    function add(x){
+      if(!x) return;
+      var t = typeof x === 'string' ? x : (x.text || x.title || x.name || '');
+      t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
+      if(!t || seen[t]) return;
+      seen[t] = 1;
+      var group = typeof x === 'object' && x.group ? String(x.group).trim() : '';
+      out.push({ text: t, group: group || '常用', custom: !(typeof x === 'object' && x.system) });
+    }
+    try {
+      if(M.invalidate) M.invalidate();
+      (M.builtin ? (M.builtin('import.拍一拍') || []) : []).forEach(add);
+      (M.imported ? (M.imported(id, 'import.拍一拍') || []) : []).forEach(add);
+    } catch(e) {}
+    return out;
   }
-  function scrollBottom(smooth){
-    var chat = document.getElementById('chat');
-    if(!chat) return;
-    try { chat.scrollTo({ top: chat.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); }
-    catch(e) { chat.scrollTop = chat.scrollHeight; }
-  }
-  function poke(suffix){
-    var chat = document.getElementById('chat');
-    var typing = document.getElementById('typing');
-    if(!chat || !typing) return;
-    var line = document.createElement('div');
-    line.className = 'sys-line poke';
-    var span = document.createElement('span');
-    span.textContent = '你拍了拍「' + peerName() + '」' + (suffix ? ' · ' + suffix : '');
-    line.appendChild(span);
-    var stick = nearBottom();
-    chat.insertBefore(line, typing);
-    if(stick) scrollBottom(true);
-    closeSheet();
-    /* 拍完 TA 按回复设置回话 */
-    setTimeout(function(){
-      if(window.YanioChat && window.YanioChat.pokeReply) window.YanioChat.pokeReply();
-    }, 620);
+  function groupsOf(items){
+    var order = [], map = {};
+    items.forEach(function(it){
+      var g = it.group || '常用';
+      if(!map[g]){ map[g] = []; order.push(g); }
+      map[g].push(it);
+    });
+    return order.map(function(n){ return { name: n, items: map[n] }; });
   }
 
   /* ---------- 面板 ---------- */
@@ -103,78 +110,221 @@
     el.hidden = true;
     el.innerHTML =
       '<div class="st-backdrop" data-poke-close></div>' +
-      '<div class="st-panel" role="dialog" aria-modal="true" aria-label="拍一拍">' +
-        '<div class="st-head"><b>拍一拍</b><button class="st-close" type="button" data-poke-close aria-label="关闭">×</button></div>' +
-        '<div class="st-me-preview poke-preview" id="poke-preview"></div>' +
-        '<button class="st-go st-go-me" type="button" id="poke-random">随便拍一下</button>' +
-        '<div class="st-gt">拍一拍字卡 · 点了就拍</div>' +
-        '<div class="st-chips" id="poke-chips"></div>' +
-        '<div class="st-note" id="poke-note"></div>' +
-        '<button class="st-go ghost" type="button" id="poke-go-cards">去字卡库添加拍一拍</button>' +
+      '<div class="st-panel pk-panel" role="dialog" aria-modal="true" aria-label="拍一拍">' +
+        '<div class="pk-hd">' +
+          '<div class="pk-title"><b>拍</b><i>·</i><span id="poke-target"></span></div>' +
+          '<button class="pk-x" type="button" data-poke-close aria-label="收起">收起</button>' +
+        '</div>' +
+        '<div class="pk-chips" id="poke-chips" hidden></div>' +
+        '<div class="pk-body">' +
+          '<div class="pk-list" id="poke-list"></div>' +
+          '<div class="pk-fmt" id="poke-fmt"></div>' +
+        '</div>' +
+        '<div class="pk-new">' +
+          '<input id="poke-input" type="search" maxlength="40" autocomplete="off" placeholder="写一句：拍了拍你的头">' +
+          '<button type="button" data-poke-save>存入</button>' +
+          '<button type="button" data-poke-go>拍</button>' +
+        '</div>' +
       '</div>';
+
     el.addEventListener('click', function(e){
       if(e.target.closest('[data-poke-close]')){ closeSheet(); return; }
-      if(e.target.closest('#poke-random')){
-        var cards = pokeCards();
-        var pick = cards[Math.floor(Math.random() * cards.length)];
-        poke(pick ? pick.text : '');
+      var g = e.target.closest('[data-poke-group]');
+      if(g){ curGroup = g.dataset.pokeGroup || ''; renderSheet(); return; }
+      var act = e.target.closest('[data-poke-action]');
+      if(act){ doPoke(act.dataset.pokeAction || ''); return; }
+      var fmt = e.target.closest('[data-poke-fmt]');
+      if(fmt){ setFmt(fmt.dataset.pokeFmt || 'std', null); return; }
+      if(e.target.closest('[data-poke-go]')){
+        var inp = el.querySelector('#poke-input');
+        doPoke(inp ? inp.value.trim() : '');
         return;
       }
-      var chip = e.target.closest('[data-poke-suffix]');
-      if(chip){ poke(chip.dataset.pokeSuffix); return; }
-      if(e.target.closest('#poke-go-cards')){
+      if(e.target.closest('[data-poke-save]')){
+        var inp2 = el.querySelector('#poke-input');
+        saveAction(inp2 ? inp2.value.trim() : '');
+        return;
+      }
+      if(e.target.closest('[data-poke-cards]')){
         closeSheet();
         if(window.parent && window.parent !== window){
           try { window.parent.postMessage('yanio:cards', '*'); } catch(e2) {}
         } else {
           location.href = 'index.html';
         }
+        return;
       }
+    });
+    el.addEventListener('keydown', function(e){
+      if(e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      var inp = e.target.closest('#poke-input, #poke-tpl');
+      if(!inp) return;
+      e.preventDefault();
+      if(inp.id === 'poke-input'){
+        doPoke(inp.value.trim());
+      } else {
+        setFmt('tpl', inp.value);
+      }
+    });
+    el.addEventListener('change', function(e){
+      var tpl = e.target.closest('#poke-tpl');
+      if(tpl) setFmt('tpl', tpl.value);
     });
     (document.getElementById('app') || document.body).appendChild(el);
     return el;
   }
+
+  function setFmt(fmt, tpl){
+    var R = replyApi();
+    if(!R || !R.setPokeFormat) return;
+    R.setPokeFormat(fmt, tpl == null ? undefined : tpl);
+    renderSheet();
+  }
+
   function renderSheet(){
     if(!sheet) return;
-    var preview = sheet.querySelector('#poke-preview');
-    if(preview){
-      preview.innerHTML = '';
-      /* 预览头像：顶栏的优先，兜底拿左侧消息里的 */
-      var ava = document.querySelector('.topbar .peer .avatar') ||
-                document.querySelector('.msg.left .avatar');
-      if(ava) preview.appendChild(ava.cloneNode(true));
-      var t = document.createElement('span');
-      t.className = 'poke-preview-t';
-      t.textContent = '轻轻拍一下「' + peerName() + '」，看 TA 什么反应';
-      preview.appendChild(t);
+    var target = sheet.querySelector('#poke-target');
+    if(target) target.textContent = peerName();
+
+    var items = allPokeItems();
+    var groups = groupsOf(items);
+    if(!groups.some(function(g){ return g.name === curGroup; })){
+      curGroup = groups.length ? groups[0].name : '';
     }
+    var cfg = pokeCfg();
+
     var chips = sheet.querySelector('#poke-chips');
     if(chips){
-      chips.innerHTML = pokeCards().map(function(c){
-        return '<button class="st-chip' + (c.custom ? ' custom' : '') + '" type="button" data-poke-suffix="' + escHtml(c.text) + '">' +
-          '<span>' + escHtml(c.text) + '</span></button>';
-      }).join('');
+      if(groups.length){
+        chips.hidden = false;
+        chips.innerHTML = groups.map(function(g){
+          return '<button type="button" class="pk-chip' + (g.name === curGroup ? ' on' : '') +
+            '" data-poke-group="' + escHtml(g.name) + '">' + escHtml(g.name) +
+            '<i>' + g.items.length + '</i></button>';
+        }).join('');
+      } else {
+        chips.hidden = true;
+        chips.innerHTML = '';
+      }
     }
-    var all = pokeItems();
-    var custom = all.filter(function(c){ return c.custom; }).length;
-    var preset = all.length - custom;
-    var note = sheet.querySelector('#poke-note');
-    if(note){
-      note.textContent = '预设 ' + preset + ' 条' + (custom ? '，字卡库自定义 ' + custom + ' 条' : '') +
-        '。点字卡直接拍；想要自己的拍一拍，去桌面「字卡库 → 自行添加字卡 → 聊天 → 拍一拍」加。';
+
+    var list = sheet.querySelector('#poke-list');
+    if(list){
+      var cur = null;
+      groups.forEach(function(g){ if(g.name === curGroup) cur = g; });
+      var html =
+        '<button type="button" class="pk-i" data-poke-action="">' +
+          '<span class="pk-say">只是拍一拍</span>' +
+          '<span class="pk-line">' + escHtml(say('me', '', cfg)) + '</span>' +
+        '</button>';
+      if(cur && cur.items.length){
+        html += cur.items.map(function(it){
+          return '<button type="button" class="pk-i" data-poke-action="' + escHtml(it.text) + '">' +
+            '<span class="pk-say">' + escHtml(it.text) + '</span>' +
+            '<span class="pk-line">' + escHtml(say('me', it.text, cfg)) + '</span>' +
+          '</button>';
+        }).join('');
+      } else {
+        html += '<div class="pk-empty">' +
+          '<p>还没有拍一拍字卡。</p>' +
+          '<span>写一句动作存进来，或去字卡库「聊天字卡 → 拍一拍」添几张。</span>' +
+          '<button class="pk-go-cards" type="button" data-poke-cards>去字卡库</button>' +
+        '</div>';
+      }
+      list.innerHTML = html;
+    }
+
+    var fmtBar = sheet.querySelector('#poke-fmt');
+    if(fmtBar){
+      var R = replyApi();
+      var fmts = (R && R.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
+      var fnames = (R && R.POKE_FMT_NAME) || { std: '标准', raw: '原文', subj: '加名字', tpl: '自定义' };
+      var tplDef = (R && R.POKE_TPL_DEF) || '{拍} {动作}';
+      fmtBar.innerHTML =
+        '<div class="pk-fmt-row"><span class="pk-fmt-lb">发送效果</span>' +
+          fmts.map(function(k){
+            return '<button type="button" class="pk-fmt-b' + (k === cfg.fmt ? ' on' : '') +
+              '" data-poke-fmt="' + escHtml(k) + '">' + escHtml(fnames[k] || k) + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="pk-fmt-tpl"' + (cfg.fmt === 'tpl' ? '' : ' hidden') + '>' +
+          '<input id="poke-tpl" type="search" maxlength="120" autocomplete="off" placeholder="' +
+            escHtml(tplDef) + '" value="' + escHtml(cfg.tpl) + '">' +
+          '<span class="pk-fmt-tip">{我} 我的称呼 · {TA} 对方 · {拍} 谁拍的 · {被拍} 被拍的人 · {动作} 卡上原文</span>' +
+        '</div>';
     }
   }
+
+  function focusInput(){
+    if(!sheet) return;
+    var inp = sheet.querySelector('#poke-input');
+    if(inp){ try { inp.focus(); } catch(e) {} }
+  }
+
+  function doPoke(action){
+    var cfg = pokeCfg();
+    var act = String(action == null ? '' : action).trim();
+    closeSheet();
+    if(window.YanioChat && typeof window.YanioChat.sendPoke === 'function'){
+      window.YanioChat.sendPoke(act, cfg.fmt, cfg.tpl);
+      return;
+    }
+    /* 兜底：core 没加载时也落一行系统话 */
+    var chat = document.getElementById('chat');
+    var typing = document.getElementById('typing');
+    if(!chat || !typing) return;
+    var line = document.createElement('div');
+    line.className = 'sys-line poke';
+    var span = document.createElement('span');
+    span.textContent = say('me', act, cfg);
+    line.appendChild(span);
+    chat.insertBefore(line, typing);
+    chat.scrollTop = chat.scrollHeight;
+    setTimeout(function(){
+      if(window.YanioChat && window.YanioChat.pokeReply) window.YanioChat.pokeReply();
+    }, 620);
+  }
+
+  function saveAction(text){
+    var t = String(text == null ? '' : text).trim();
+    if(!t){ toast('先写一句要做的事，比如「拍了拍你的头」。'); focusInput(); return; }
+    var M = window.Y && window.Y.materials;
+    if(!M || !M.addText){ toast('字卡库还没准备好'); return; }
+    var groups = groupsOf(allPokeItems());
+    var gname = curGroup || (groups[0] && groups[0].name) || '常用';
+    var dup = groups.some(function(g){
+      return g.name === gname && g.items.some(function(it){ return it.text === t; });
+    });
+    if(dup){
+      toast('这句已经在「' + gname + '」里了');
+      return;
+    }
+    try {
+      if(M.invalidate) M.invalidate();
+      M.addText(matId(), 'import.拍一拍', { text: t, group: gname });
+      if(M.invalidate) M.invalidate();
+    } catch(e) {}
+    curGroup = gname;
+    var inp = sheet && sheet.querySelector('#poke-input');
+    if(inp) inp.value = '';
+    toast('存进「' + gname + '」，下次从上面挑。');
+    renderSheet();
+  }
+
   function openSheet(){
     if(!sheet) sheet = buildSheet();
     renderSheet();
     sheet.hidden = false;
+    var inp = sheet.querySelector('#poke-input');
+    if(inp) inp.value = '';
   }
   function closeSheet(){
     if(sheet) sheet.hidden = true;
   }
 
   /* ---------- 点聊天左侧（联系人）消息头像打开 ----------
-     消息是动态插的，挂 #chat 事件委托；顶栏头像归状态面板（status.js） */
+     消息是动态插的，挂 #chat 事件委托；顶栏头像归状态面板（status.js）
+     只开不关：面板已经开着时再点头像保持原样（点头像的意图是「拍他」） */
   (function bindMsgAvatar(){
     var chat = document.getElementById('chat');
     if(!chat) return;
@@ -184,6 +334,7 @@
       var msg = ava.closest('.msg.left');
       if(!msg || msg.id === 'typing') return;
       e.stopPropagation();
+      if(sheet && !sheet.hidden) return;
       openSheet();
     });
   })();

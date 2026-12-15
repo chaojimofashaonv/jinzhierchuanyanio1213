@@ -19,7 +19,7 @@
     avatarShape: 'rounded', avaGlow: true, avaSize: 40,
     fontFile: '',
     bgX: 50, bgY: 50, bgScale: 100,
-    barsFull: false, headOp: 100, inputOp: 0,
+    barsFull: false, headOp: 0, inputOp: 0,
     /* 顶栏按钮（yanio / ⋯）的白玻璃遮罩：默认跟原来一样带着；
        关掉后按钮没有底，聊天记录可以直接从按钮底下滚过去（美化里可切）。 */
     pillMask: true,
@@ -109,6 +109,14 @@
     applyReceipts();
     applyLayout();
   });
+  /* 旧壁纸迁进 IndexedDB / 媒体库加载完：bgList 里的 mref 这时才解析得出地址 */
+  function onMediaSync(){
+    st = load();
+    applyAvatars();
+    applyBg();
+  }
+  window.addEventListener('yanio-media-ready', onMediaSync);
+  window.addEventListener('yanio-media-updated', onMediaSync);
 
   function $(id){ return document.getElementById(id); }
   var esc = (window.Y && window.Y.util && window.Y.util.esc) || function(s){ return String(s == null ? '' : s); };
@@ -130,14 +138,18 @@
     out.bgX = num(out.bgX, 50, 0, 100);
     out.bgY = num(out.bgY, 50, 0, 100);
     out.bgScale = num(out.bgScale, 100, 100, 300);
-    out.headOp = num(out.headOp, 100, 0, 100);
+    out.headOp = num(out.headOp, 0, 0, 100);
     out.inputOp = num(out.inputOp, 0, 0, 100);
-    /* 旧档一次性迁移：92 是两根栏的旧默认浓度。
-       顶栏升到 100（默认不透聊天记录，触屏上没有 backdrop-filter 兜底，
-       92% 会透出能认字的鬼影）；输入栏垫层降到 0（默认只显示输入栏本体，
-       不再垫一条白雾）。自己调过浓度的用户（不是 92）不受影响。 */
-    if(num(o.headOp, -1, 0, 100) === 92) out.headOp = 100;
-    if(num(o.inputOp, -1, 0, 100) === 92) out.inputOp = 0;
+    /* 旧档一次性迁移到新默认（顶栏 0% 透明 / 输入栏 0% 透明）：
+       92 是更早的默认浓度；上一版默认是顶栏 100 / 输入栏 0，再上一版是顶栏 0 / 输入栏 100。
+       迁移后用 barsV 记账，之后用户主动调回这些组合也不会再被覆盖。 */
+    out.barsV = 2;
+    if(!(Number(o.barsV) >= 2)){
+      if(num(o.headOp, -1, 0, 100) === 92) out.headOp = 100;
+      if(num(o.inputOp, -1, 0, 100) === 92) out.inputOp = 0;
+      if(out.headOp === 0 && out.inputOp === 100){ out.headOp = D.headOp; out.inputOp = D.inputOp; }
+      if(out.headOp === 100 && out.inputOp === 0){ out.headOp = D.headOp; out.inputOp = D.inputOp; }
+    }
     out.barsFull = !!out.barsFull;
     out.pillMask = !!out.pillMask;
     /* 消息回执默认开；只有明确写过 false 才关闭 */
@@ -214,11 +226,19 @@
   function writeChat(d){
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(d)); } catch(e) {}
   }
+  function identApi(){
+    try { return window.Y && window.Y.store && window.Y.store.identity ? window.Y.store.identity : null; }
+    catch(e) { return null; }
+  }
   function peerName(){
+    var ID = identApi();
+    if(ID){ var v = ID.get('chat'); if(v && v.peer) return v.peer; }
     var d = chatData();
     return (d && d.profile && d.profile.name) || st.peer || '联系人';
   }
   function meName(){
+    var ID = identApi();
+    if(ID){ var w = ID.get('chat'); if(w && w.me) return w.me; }
     var d = chatData();
     var v = String((d && d.profile && d.profile.me) || st.me || '').trim();
     /* 默认昵称就是「用户」；旧版写死的「序」属于默认值，不显示成名字 */
@@ -253,13 +273,25 @@
   function setNames(which, value){
     var v = String(value || '').trim();
     if(!v) v = which === 'peer' ? '联系人' : '用户';
-    if(which === 'peer') st.peer = v; else st.me = v;
-    var d = chatData();
-    if(d && d.profile){
-      if(which === 'peer') d.profile.name = v; else d.profile.me = v;
-      writeChat(d);
+    var ID = identApi();
+    if(ID && ID.setName){
+      /* 写「聊天」这一套（共用池模式会同步三处）；改名同时收进聊天昵称库 */
+      if(!ID.setName('chat', which, v, { remember: true })){
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('本地存储满了，昵称这次没保存上');
+        applyNames();
+        return;
+      }
+    }else{
+      if(which === 'peer') st.peer = v; else st.me = v;
+      var d = chatData();
+      if(d && d.profile){
+        if(which === 'peer') d.profile.name = v; else d.profile.me = v;
+        writeChat(d);
+      }
+      save();
     }
-    save();
+    if(which === 'peer') st.peer = v; else st.me = v;
+    if(!PREVIEW) setTimeout(refreshLive, 0);
     applyNames();
   }
 
@@ -312,6 +344,16 @@
   }
   function commitAvatar(which, data){
     var k = avaKey(which), old = st[k];
+    var ID = identApi();
+    if(ID && ID.setAvatar){
+      /* 写「聊天」这一套头像并自动收进聊天头像库；共用池模式下三处一起变 */
+      if(!ID.setAvatar('chat', which, data || '', {})) return false;
+      st[k] = data;
+      avaTouched[k] = true;
+      if(!PREVIEW) setTimeout(refreshLive, 0);
+      applyAvatars();
+      return true;
+    }
     st[k] = data;
     avaTouched[k] = true;
     if(save()){ applyAvatars(); return true; }
@@ -320,8 +362,18 @@
     return false;
   }
   function resetAvatar(which){
-    st[avaKey(which)] = '';
-    avaTouched[avaKey(which)] = true;
+    var k = avaKey(which);
+    var ID = identApi();
+    if(ID && ID.setAvatar){
+      ID.setAvatar('chat', which, '', { pool: true });
+      st[k] = '';
+      avaTouched[k] = true;
+      if(!PREVIEW) setTimeout(refreshLive, 0);
+      applyAvatars();
+      return;
+    }
+    st[k] = '';
+    avaTouched[k] = true;
     save();
     applyAvatars();
   }
@@ -504,7 +556,7 @@
   /* ---------------- 顶栏 / 输入栏 ---------------- */
   function applyBars(){
     var full = !!st.barsFull;
-    var head = full ? 0 : num(st.headOp, 100, 0, 100) / 100;
+    var head = full ? 0 : num(st.headOp, 0, 0, 100) / 100;
     var input = full ? 0 : num(st.inputOp, 0, 0, 100) / 100;
     /* 整条颜色都拼好再交给 CSS：部分 WebView 不认 color 里的 var() 透明通道 */
     setVar('--cs-head-bg', 'rgba(246,246,245,' + head + ')');
@@ -523,9 +575,9 @@
     if(pm) { pm.classList.toggle('on', !!st.pillMask); pm.setAttribute('aria-checked', st.pillMask ? 'true' : 'false'); }
     if(pms) pms.classList.toggle('on', !!st.pillMask);
     var h = $('csHeadOp'), i = $('csInputOp');
-    if(h && document.activeElement !== h) h.value = num(st.headOp, 100, 0, 100);
+    if(h && document.activeElement !== h) h.value = num(st.headOp, 0, 0, 100);
     if(i && document.activeElement !== i) i.value = num(st.inputOp, 0, 0, 100);
-    setText('csHeadOpVal', (full ? 0 : num(st.headOp, 100, 0, 100)) + '%');
+    setText('csHeadOpVal', (full ? 0 : num(st.headOp, 0, 0, 100)) + '%');
     setText('csInputOpVal', (full ? 0 : num(st.inputOp, 0, 0, 100)) + '%');
     var sw = $('csBarsFullSw');
     if(sw) sw.classList.toggle('on', full);
@@ -1420,7 +1472,7 @@
     if($('csResetLook')) $('csResetLook').addEventListener('click', resetLook);
     if($('csBubbleReset')) $('csBubbleReset').addEventListener('click', resetBubbles);
     if($('csHeadOp')) $('csHeadOp').addEventListener('input', function(){
-      st.headOp = num(this.value, 100, 0, 100);
+      st.headOp = num(this.value, 0, 0, 100);
       save(); applyBars();
     });
     if($('csInputOp')) $('csInputOp').addEventListener('input', function(){

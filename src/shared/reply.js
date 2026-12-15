@@ -27,7 +27,9 @@ window.Y = window.Y || {};
     name: { on: true, mode: 'fast' },
     rn: { on: true, pct: 20, tipOn: true, tipPct: 35 },
     multi: { on: true, pct: 38, min: 2, max: 5, rand: true, syms: ['，', '。', '！', '？', '……', '——'] },
-    poke: { on: true, pct: 10 },
+    /* 拍一拍卡上写的是一句动作（「拍了拍你的头」），发出去时按格式现拼主语与名字。
+       fmt：std 标准 / raw 原文 / subj 加名字 / tpl 自定义模板（占位符见 POKE_TPL_DEF）。 */
+    poke: { on: true, pct: 10, fmt: 'std', tpl: '' },
     media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8 },
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
@@ -100,6 +102,23 @@ window.Y = window.Y || {};
     const o = obj(src);
     return { on: bool(o.on, def.on), pct: num(o.pct, def.pct, 0, 100), selfPct: num(o.selfPct, def.selfPct, 0, 100) };
   }
+  const POKE_FMTS = ['std', 'raw', 'subj', 'tpl'];
+  const POKE_FMT_NAME = { std: '标准', raw: '原文', subj: '加名字', tpl: '自定义' };
+  const POKE_TPL_DEF = '{拍} {动作}';
+  function normPoke(src, def) {
+    const o = obj(src);
+    const d = obj(def);
+    const fmt = POKE_FMTS.indexOf(o.fmt) >= 0 ? o.fmt : (POKE_FMTS.indexOf(d.fmt) >= 0 ? d.fmt : 'std');
+    const tpl = typeof o.tpl === 'string'
+      ? o.tpl.slice(0, 120)
+      : (typeof d.tpl === 'string' ? d.tpl : '');
+    return {
+      on: bool(o.on, d.on),
+      pct: num(o.pct, d.pct, 0, 100),
+      fmt: fmt,
+      tpl: tpl
+    };
+  }
   function normRecall(src, def) {
     const o = obj(src);
     return { on: bool(o.on, def.on), pct: num(o.pct, def.pct, 0, 100), refixPct: num(o.refixPct, def.refixPct, 0, 100) };
@@ -123,7 +142,7 @@ window.Y = window.Y || {};
       pace: normPace(o.pace, def.pace),
       name: normName(o.name, def.name),
       rn: normRn(o.rn, def.rn),
-      poke: normOnPct(o.poke, def.poke),
+      poke: normPoke(o.poke, def.poke),
       multi: normMulti(o.multi, def.multi),
       media: normMedia(o.media, def.media),
       kao: normOnPct(o.kao, def.kao),
@@ -176,6 +195,51 @@ window.Y = window.Y || {};
   function reset() {
     try { localStorage.removeItem(KEY); } catch (e) {}
     return clone(DEFAULTS);
+  }
+
+  /* 只改拍一拍的发送效果：面板里切四档 / 写模板走这里，其它回复设置原样保留。
+     分开节奏时聊天渠道有自己的整套，这里跟着一起改，免得聊天页读到的还是旧的。 */
+  function setPokeFormat(fmt, tpl) {
+    const cur = load();
+    const targets = [cur.poke];
+    if (cur.channels && cur.channels.chat && cur.channels.chat.poke) targets.push(cur.channels.chat.poke);
+    targets.forEach(function (p) {
+      if (POKE_FMTS.indexOf(fmt) >= 0) p.fmt = fmt;
+      if (typeof tpl === 'string') p.tpl = tpl.slice(0, 120);
+    });
+    return save(cur);
+  }
+
+  /* 拍一拍念法：卡上写的是一句动作（「拍了拍你的头」），按谁拍的现拼主语与名字。
+     口径照序字卡 XZ.pokeSay：
+       action=''            → 只是拍一下
+       我拍 TA：我的称呼 + 动作，句里的「你」换成 TA 的名字
+       TA 拍我：TA 的名字 + 动作，句里的「你」换成我的称呼
+     raw 原文 / subj 只加主语（摘掉句首「我」）/ tpl 自定义占位符。 */
+  function pokeSay(from, action, names, fmt, tpl) {
+    const n = obj(names);
+    let me = String(n.me == null ? '' : n.me).trim();
+    if (!me || me === '序' || me === '我') me = '用户';
+    const peer = String(n.peer == null ? '' : n.peer).trim() || '联系人';
+    const a = String(action == null ? '' : action).trim();
+    if (!a) return from === 'me' ? (me + '拍了拍' + peer) : (peer + ' 拍了拍' + me);
+    fmt = POKE_FMTS.indexOf(fmt) >= 0 ? fmt : 'std';
+    if (fmt === 'raw') return a;
+    /* 句首的「我」是卡里带的主语，拼主语时先摘掉，免得「用户 用户拍了拍…」 */
+    const act = a.replace(/^我/, '');
+    const who = from === 'me' ? me : peer;
+    const other = from === 'me' ? peer : me;
+    if (fmt === 'subj') return who + ' ' + act;
+    if (fmt === 'tpl') {
+      const t = String(tpl == null ? '' : tpl).trim() || POKE_TPL_DEF;
+      return t.replace(/\{我\}/g, me)
+        .replace(/\{TA\}/g, peer)
+        .replace(/\{拍\}/g, who)
+        .replace(/\{被拍\}/g, other)
+        .replace(/\{动作\}/g, act);
+    }
+    if (from === 'me') return me + act.replace(/你(?!们)/g, peer);
+    return peer + ' ' + act.replace(/你(?!们)/g, me);
   }
 
   /* 取某个渠道的整套回复配置：unified 用统一值，split 用该渠道自己的整套。
@@ -342,6 +406,11 @@ window.Y = window.Y || {};
     save: save,
     reset: reset,
     normalize: normalize,
+    POKE_FMTS: POKE_FMTS.slice(),
+    POKE_FMT_NAME: clone(POKE_FMT_NAME),
+    POKE_TPL_DEF: POKE_TPL_DEF,
+    setPokeFormat: setPokeFormat,
+    pokeSay: pokeSay,
     paceFor: paceFor,
     cfgFor: cfgFor,
     seedFor: seedFor,

@@ -68,8 +68,16 @@
     return out.slice(0, 160);
   }
 
-  /* ---------------- 联系人 ---------------- */
+  /* ---------------- 联系人（动态及私信这一套身份） ---------------- */
+  function identView() {
+    try {
+      if (window.Y && window.Y.store && window.Y.store.identity) return window.Y.store.identity.get('moments');
+    } catch (e) {}
+    return null;
+  }
   function myName() {
+    const v = identView();
+    if (v && v.me) return String(v.me);
     try {
       const d = window.Y && window.Y.store && window.Y.store.chat();
       const me = d && d.profile && d.profile.me;
@@ -82,9 +90,10 @@
       const d = window.Y && window.Y.store && window.Y.store.chat();
       const p = d && d.profile;
       if (!p || !(p.name || p.id)) return null;
+      const v = identView();
       return {
         id: String(p.id || 'ta'),
-        name: String(p.name || '').trim() || '联系人'
+        name: String((v && v.peer) || p.name || '').trim() || '联系人'
       };
     } catch (e) {}
     return null;
@@ -376,7 +385,14 @@
     const list = Array.isArray(threadMsgs) && threadMsgs.length ? threadMsgs : [msg];
     const picked = list.map(shotItem).filter(Boolean).slice(-6);
     if (!picked.length) return null;
-    return { source: source, msgs: picked, at: Date.now(), look: captureLook() };
+    return { source: source, msgs: picked, at: Date.now(), look: captureLook(source) };
+  }
+  function shotIdent(source) {
+    try {
+      const ID = window.Y && window.Y.store && window.Y.store.identity;
+      if (!ID) return null;
+      return ID.get(source === 'sms' ? 'sms' : source === 'dm' ? 'moments' : 'chat');
+    } catch (e) { return null; }
   }
 
   /* 截图时把聊天美化一起存一份：壁纸 / 气泡 / 字号 / 字体 / 头像形状，
@@ -428,7 +444,7 @@
       return String(ui.handle || '').replace(/^@+/, '').trim().slice(0, 24);
     } catch (e) { return ''; }
   }
-  function captureLook() {
+  function captureLook(source) {
     let st = {};
     try { st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) {}
     let p = {};
@@ -441,6 +457,8 @@
     let bg = idx >= 0 && idx < list.length ? String(list[idx] || '') : '';
     /* dataURL 壁纸可能很大，别把 localStorage 撑爆；mref 引用很短，正常存 */
     if (bg.length > 260000) bg = '';
+    /* 截图里的「我」按来源场景取：聊天 / 短信 / 动态及私信（私信）三套身份各自独立 */
+    const v = shotIdent(source);
     return Object.assign(captureMeLook(), {
       bgRef: bg,
       bgX: num2(st.bgX, 50, 0, 100),
@@ -461,7 +479,7 @@
       fontFile: String(st.fontFile || ''),
       fontCss: String(st.fontCss || '').slice(0, 4000),
       bubbleCss: String(st.bubbleCss || '').slice(0, 4000),
-      meName: pickMeName(p.me, st.me),
+      meName: v ? v.me : pickMeName(p.me, st.me),
       meHandle: captureMeHandle()
     });
   }
@@ -601,8 +619,11 @@
     const st = (function () {
       try { return JSON.parse(localStorage.getItem('yanio.chat.style.v1') || '{}') || {}; } catch (e) { return {}; }
     })();
-    const meAva = /^data:image\//i.test(st.meAvatar || '') && String(st.meAvatar).length < 60000 ? st.meAvatar : '';
-    const peerAva = /^data:image\//i.test(st.peerAvatar || '') && String(st.peerAvatar).length < 60000 ? st.peerAvatar : '';
+    const sv = shotIdent(src);
+    const meSrc = sv ? sv.meAvatar : st.meAvatar;
+    const peerSrc = sv ? sv.peerAvatar : st.peerAvatar;
+    const meAva = /^data:image\//i.test(meSrc || '') && String(meSrc).length < 60000 ? meSrc : '';
+    const peerAva = /^data:image\//i.test(peerSrc || '') && String(peerSrc).length < 60000 ? peerSrc : '';
     const round = look.avatarShape === 'circle';
     const avatarR = round ? ava / 2 : 9;
 

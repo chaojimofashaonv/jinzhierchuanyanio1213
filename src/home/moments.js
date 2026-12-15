@@ -9,11 +9,15 @@
   const UI_KEY = 'yanio.x.ui.v1';
 
   /* ---------------- 身份 ----------------
-     头像和聊天共用（设置 → 形象 写入 style.v1 的 peerAvatar / meAvatar）；
-     动态昵称单独一份，存在 yanio.x.ui.v1.name，默认 yanio，情侣卡可直接改。
-     身份变了（同一页的设置面板或 iframe 里的聊天页）就重读一次再渲染。 */
+     动态及私信这一套由 Y.store.identity 统一解析：
+     独立库时读 idViews.moments（含昵称库 / 头像库），共用池时读三处共用的 root；
+     yanio.x.ui.v1.name 仍保留同步，老数据（没有 idViews）也会沿用旧动态昵称。
+     身份变了（设置面板、聊天设置或 iframe 里的聊天页）就重读一次再渲染。 */
   function readStore(key) {
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function identApi() {
+    try { return window.Y && window.Y.store && window.Y.store.identity; } catch (e) { return null; }
   }
   function dynamicName() {
     const ui = readStore(UI_KEY) || {};
@@ -43,6 +47,22 @@
     return /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(v) ? v : '';
   }
   function loadIdentity() {
+    const ID = identApi();
+    if (ID) {
+      const v = ID.get('moments');
+      const sms = ID.get('sms'), chat = ID.get('chat');
+      const aliases = [v.peer, sms.peer, chat.peer].filter(function (x, i, arr) {
+        return x && arr.indexOf(x) === i;
+      });
+      return {
+        me: String(v.me || 'yanio').trim() || 'yanio',
+        peer: String(v.peer || '联系人').trim() || '联系人',
+        peerAlias: aliases,
+        meAva: v.meAvatar || '',
+        peerAva: v.peerAvatar || '',
+        mode: v.mode
+      };
+    }
     const st = readStore('yanio.chat.style.v1') || {};
     const d = readStore('yanio.chat.v1');
     const p = (d && d.profile) || {};
@@ -55,7 +75,8 @@
       peer: peer,
       peerAlias: [peer, sms].filter(Boolean),
       meAva: img(st.meAvatar),
-      peerAva: img(st.peerAvatar)
+      peerAva: img(st.peerAvatar),
+      mode: 'split'
     };
   }
   let IDENT = loadIdentity();
@@ -247,7 +268,9 @@
   /* 从时间线点自己的头像进来时，「我」页的返回回到原页而不是关面板 */
   let meBack = '';
   /* replyCtx：正在回复谁。{postId, toName?, quote?}，null＝普通发帖 */
-  let draft = '', replyCtx = null, dmTypingId = null;
+  let draft = '', replyCtx = null;
+  /* 「正在输入」按私信会话保存：切页 / 关掉动态面板时 DOM 会重建，状态和动画相位不能跟着丢 */
+  const dmTyping = Object.create(null);
   let composeVis = null, composePhoto = '';
   let dmFwdMenu = null, dmFwdPress = null, dmBubbleBound = false;
   let dmQuery = '', gifOpen = false;
@@ -369,7 +392,7 @@
   }
   /* 私信自 2026-12-14 起独立：只读 dm-<联系人id>，不再和短信共用一条会话 */
   function dmThreads() {
-    const c = typeof H.contact === 'function' ? H.contact() : null;
+    const c = typeof H.contact === 'function' ? H.contact('moments') : null;
     if (!c) return [];
     if (typeof H.ensureDmThread === 'function') {
       try { H.ensureDmThread(); } catch (e) {}
@@ -391,7 +414,7 @@
     return m.text || '';
   }
   function primaryThreadId() {
-    const c = typeof H.contact === 'function' ? H.contact() : null;
+    const c = typeof H.contact === 'function' ? H.contact('moments') : null;
     return c ? 'dm-' + c.id : '';
   }
   function isPrimaryThread(t) { return !!t && t.id === primaryThreadId(); }
@@ -584,7 +607,7 @@
       radius: st.radius, fontSize: st.fontSize, bubbleAlpha: st.bubbleAlpha, bubblePad: st.bubblePad,
       avatarShape: st.avatarShape,
       fontFamily: st.fontFamily, fontFile: st.fontFile, fontCss: st.fontCss, bubbleCss: st.bubbleCss,
-      meName: pickMeName(p.me, st.me),
+      meName: IDENT.me || pickMeName(p.me, st.me),
       meHandle: customHandle()
     });
   }
@@ -1040,8 +1063,14 @@
     if (lastMsg && lastMsg.from === 'me' && (dmRead[t.id] || 0) >= (Number(lastMsg.at) || 0)) {
       html += '<div class="x-dm-seen">已读</div>';
     }
-    if (dmTypingId === t.id) {
-      html += '<div class="x-dm-line them"><div class="x-dm-bubble them x-dm-typing"><i></i><i></i><i></i></div></div>';
+    if (dmTyping[t.id]) {
+      /* 重建 DOM 时按已等待时间偏移，三个点接着原相位跳动 */
+      const elapsed = Math.max(0, (Date.now() - dmTyping[t.id]) / 1000);
+      const delays = [0, .15, .3].map(function (d) {
+        return ' style="animation-delay:' + (d - elapsed).toFixed(3) + 's"';
+      });
+      html += '<div class="x-dm-line them"><div class="x-dm-bubble them x-dm-typing">' +
+        '<i' + delays[0] + '></i><i' + delays[1] + '></i><i' + delays[2] + '></i></div></div>';
     }
     return html;
   }
@@ -1080,8 +1109,12 @@
     refreshDmBody(t, true);
   }
   function setDmTyping(id, on) {
-    if (on) dmTypingId = id;
-    else if (dmTypingId === id) dmTypingId = null;
+    if (!id) return;
+    if (on) {
+      if (!dmTyping[id]) dmTyping[id] = Date.now();
+    } else {
+      delete dmTyping[id];
+    }
     if (page === 'dm' && dmId === id) {
       const t = threadOf(id);
       if (t) refreshDmBody(t);
@@ -1300,7 +1333,7 @@
     const bio = USER_BIOS[hashStr('bio|' + nm) % USER_BIOS.length];
     /* 只有聊天里那一位联系人能在这里改资料 */
     let contactId = '';
-    try { contactId = (typeof H.contact === 'function' && H.contact() || {}).id || ''; } catch (e) {}
+    try { contactId = (typeof H.contact === 'function' && H.contact('moments') || {}).id || ''; } catch (e) {}
     const isContact = IDENT.peerAlias.indexOf(nm) >= 0 || (!!userId && userId === contactId);
     const peerBannerImg = isContact ? peerBanner() : '';
     return '<div class="x-prof-banner">' +
@@ -1338,12 +1371,12 @@
         '<button class="x-edit-imgbtn" type="button" data-xeditava>更换头像</button>' +
       '</div>' +
       '<label class="x-edit-field"><span>昵称</span>' +
-        '<input id="x-edit-name" maxlength="16" value="' + esc(meName()) + '" placeholder="yanio"></label>' +
+        '<input id="x-edit-name" type="search" maxlength="16" value="' + esc(meName()) + '" placeholder="yanio"></label>' +
       '<label class="x-edit-field"><span>@用户名</span>' +
-        '<div class="x-edit-at"><i>@</i><input id="x-edit-handle" maxlength="20" value="' + esc(customHandle()) + '" placeholder="' + esc(meName()) + '"></div></label>' +
+        '<div class="x-edit-at"><i>@</i><input id="x-edit-handle" type="search" maxlength="20" value="' + esc(customHandle()) + '" placeholder="' + esc(meName()) + '"></div></label>' +
       '<label class="x-edit-field"><span>简介</span>' +
         '<textarea id="x-edit-bio" maxlength="120" rows="3" placeholder="介绍一下自己…">' + esc(meBio() || (H.S.profile && H.S.profile.status) || '') + '</textarea></label>' +
-      '<p class="x-edit-hint">头像和昵称与聊天共用；@用户名和背景图只在动态里显示。</p>' +
+      '<p class="x-edit-hint">' + (IDENT.mode === 'shared' ? '头像和昵称与聊天、通讯录共用；' : '头像和昵称只用于「动态及私信」这一套；') + '@用户名和背景图只在动态里显示。</p>' +
       '<button class="x-edit-save" type="button" data-xeditsave>保存</button>' +
       '<input type="file" id="x-edit-ava-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
       '<input type="file" id="x-edit-banner-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
@@ -1367,12 +1400,12 @@
         '<button class="x-edit-imgbtn" type="button" data-xeditpeerava>更换头像</button>' +
       '</div>' +
       '<label class="x-edit-field"><span>昵称</span>' +
-        '<input id="x-edit-peer-name" maxlength="16" value="' + esc(nm) + '" placeholder="联系人"></label>' +
+        '<input id="x-edit-peer-name" type="search" maxlength="16" value="' + esc(nm) + '" placeholder="联系人"></label>' +
       '<label class="x-edit-field"><span>@用户名</span>' +
-        '<div class="x-edit-at"><i>@</i><input id="x-edit-peer-handle" maxlength="20" value="' + esc(peerHandle()) + '" placeholder="' + esc(handleFor(nm, userId).replace(/^@/, '')) + '"></div></label>' +
+        '<div class="x-edit-at"><i>@</i><input id="x-edit-peer-handle" type="search" maxlength="20" value="' + esc(peerHandle()) + '" placeholder="' + esc(handleFor(nm, userId).replace(/^@/, '')) + '"></div></label>' +
       '<label class="x-edit-field"><span>简介</span>' +
         '<textarea id="x-edit-peer-bio" maxlength="120" rows="3" placeholder="' + esc(fallbackBio) + '">' + esc(peerBio()) + '</textarea></label>' +
-      '<p class="x-edit-hint">头像和昵称与聊天共用；@用户名、背景图和简介只在动态里显示。</p>' +
+      '<p class="x-edit-hint">' + (IDENT.mode === 'shared' ? '头像和昵称与聊天、通讯录共用；' : '头像和昵称只用于「动态及私信」这一套；') + '@用户名、背景图和简介只在动态里显示。</p>' +
       '<button class="x-edit-save" type="button" data-xeditusersave>保存</button>' +
       '<input type="file" id="x-edit-peer-ava-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
       '<input type="file" id="x-edit-peer-banner-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
@@ -1404,67 +1437,51 @@
     reader.readAsDataURL(file);
   }
 
-  /* 改昵称：和桌面设置 形象 保持同一份（style.me + chat.profile.me） */
+  /* 改昵称 / 头像：写「动态及私信」这一套（共用池模式下 Y.store.identity 会同步 root） */
   function applyMyName(raw) {
     const val = String(raw || '').trim().slice(0, 16) || 'yanio';
-    const ui = uiDoc();
-    ui.name = val;
-    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {}
-    const st = readStore('yanio.chat.style.v1') || {};
-    st.me = val;
-    try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {}
-    const d = readStore('yanio.chat.v1');
-    if (d && d.profile) {
-      d.profile.me = val;
-      try { localStorage.setItem('yanio.chat.v1', JSON.stringify(d)); } catch (e) {}
+    const ID = identApi();
+    if (ID) {
+      if (!ID.setName('moments', 'me', val, { remember: true, silent: true })) return false;
+    } else {
+      const ui = uiDoc();
+      ui.name = val;
+      try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {}
     }
-    if (val !== '用户') {
-      const lib = st.nickLib && typeof st.nickLib === 'object' ? st.nickLib : {};
-      const list = (Array.isArray(lib.me) ? lib.me : []).filter(n => n !== val);
-      list.unshift(val);
-      lib.me = list.slice(0, 12);
-      st.nickLib = lib;
-      try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {}
-    }
+    return true;
   }
   function applyMyAvatar(src) {
+    const ID = identApi();
+    if (ID) {
+      if (!ID.setAvatar('moments', 'me', src || '', { silent: true })) {
+        H.toast('本地空间不够，换一张小一点的吧');
+        return false;
+      }
+      return true;
+    }
     const st = readStore('yanio.chat.style.v1') || {};
     st.meAvatar = src || '';
-    const lib = Array.isArray(st.avaLib) ? st.avaLib.slice() : [];
-    if (src) {
-      const hit = lib.filter(e => e && (e.src || e) === src)[0];
-      if (hit) { if (typeof hit === 'object') hit.who = 'both'; }
-      else lib.unshift({ src: src, who: 'me' });
-      st.avaLib = lib.slice(0, 12);
-    }
     try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {
       H.toast('本地空间不够，换一张小一点的吧');
       return false;
     }
     return true;
   }
-  /* 改联系人昵称：和桌面设置 → 形象 同步（style.peer + chat.profile.name） */
+  /* 改联系人昵称：写「动态及私信」这一套；动态里 TA 发过的帖子同步改名 */
   function applyPeerName(raw) {
     const val = String(raw || '').trim().slice(0, 16) || '联系人';
     const old = IDENT.peer;
-    const st = readStore('yanio.chat.style.v1') || {};
-    st.peer = val;
-    const lib = st.nickLib && typeof st.nickLib === 'object' ? st.nickLib : {};
-    const list = (Array.isArray(lib.peer) ? lib.peer : []).filter(n => n !== val);
-    if (val !== '联系人') list.unshift(val);
-    if (old && old !== val && old !== '联系人') list.push(old);
-    lib.peer = list.slice(0, 12);
-    st.nickLib = lib;
-    try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {}
-    const d = readStore('yanio.chat.v1');
-    if (d && d.profile) {
-      d.profile.name = val;
-      try { localStorage.setItem('yanio.chat.v1', JSON.stringify(d)); } catch (e) {}
+    const ID = identApi();
+    if (ID) {
+      if (!ID.setName('moments', 'peer', val, { remember: true, silent: true })) return false;
+    } else {
+      const st = readStore('yanio.chat.style.v1') || {};
+      st.peer = val;
+      try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {}
     }
-    /* 短信 / 私信会话名跟着换，动态里 TA 发过的帖子也不留旧名字 */
-    try { if (H.ensureContactThread) H.ensureContactThread(); } catch (e) {}
-    renameContactPosts(old, val, (typeof H.contact === 'function' && H.contact() || {}).id);
+    renameContactPosts(old, val, (typeof H.contact === 'function' && H.contact('moments') || {}).id);
     if (following.has(old)) { following.delete(old); following.add(val); saveUI(); }
+    return true;
   }
   function renameContactPosts(oldName, newName, contactId) {
     if (!oldName || !newName || oldName === newName) return;
@@ -1488,16 +1505,23 @@
     });
     if (dirty) H.save();
   }
+  /* 给桌面设置「形象」共用：联系人昵称从别处改掉时，旧动态 / 评论 / 点赞里的作者名也一起改 */
+  H.momentsRenamePeer = function (oldName, newName) {
+    if (!oldName || !newName || oldName === newName) return;
+    renameContactPosts(oldName, newName, (typeof H.contact === 'function' && H.contact('moments') || {}).id);
+    if (following.has(oldName)) { following.delete(oldName); following.add(newName); saveUI(); }
+  };
   function applyPeerAvatar(src) {
+    const ID = identApi();
+    if (ID) {
+      if (!ID.setAvatar('moments', 'peer', src || '', { silent: true })) {
+        H.toast('本地空间不够，换一张小一点的吧');
+        return false;
+      }
+      return true;
+    }
     const st = readStore('yanio.chat.style.v1') || {};
     st.peerAvatar = src || '';
-    const lib = Array.isArray(st.avaLib) ? st.avaLib.slice() : [];
-    if (src) {
-      const hit = lib.filter(e => e && (e.src || e) === src)[0];
-      if (hit) { if (typeof hit === 'object') hit.who = 'both'; }
-      else lib.unshift({ src: src, who: 'peer' });
-      st.avaLib = lib.slice(0, 12);
-    }
     try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {
       H.toast('本地空间不够，换一张小一点的吧');
       return false;
@@ -1508,13 +1532,19 @@
     const nameEl = $('#x-edit-peer-name', bodyEl);
     const handleEl = $('#x-edit-peer-handle', bodyEl);
     const bioEl = $('#x-edit-peer-bio', bodyEl);
+    const prevUiRaw = localStorage.getItem(UI_KEY);
     const ui = uiDoc();
     const h = (handleEl ? handleEl.value : '').replace(/^@+/, '').replace(/[^\w\u4e00-\u9fa5-]/g, '').slice(0, 20).trim();
     if (h) ui.peerHandle = h; else delete ui.peerHandle;
     const bio = (bioEl ? bioEl.value : '').trim().slice(0, 120);
     if (bio) ui.peerBio = bio; else delete ui.peerBio;
     try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { H.toast('本地空间不够'); return; }
-    applyPeerName(nameEl ? nameEl.value : '');
+    if (!applyPeerName(nameEl ? nameEl.value : '')) {
+      try { if (prevUiRaw == null) localStorage.removeItem(UI_KEY); else localStorage.setItem(UI_KEY, prevUiRaw); } catch (e) {}
+      IDENT = loadIdentity();
+      H.toast('本地存储满了，昵称这次没保存上');
+      return;
+    }
     IDENT = loadIdentity();
     userName = IDENT.peer;
     page = 'user';
@@ -1528,6 +1558,7 @@
     const nameEl = $('#x-edit-name', bodyEl);
     const handleEl = $('#x-edit-handle', bodyEl);
     const bioEl = $('#x-edit-bio', bodyEl);
+    const prevUiRaw = localStorage.getItem(UI_KEY);
     const ui = uiDoc();
     ui.name = (nameEl ? nameEl.value : '').trim().slice(0, 16) || 'yanio';
     const h = (handleEl ? handleEl.value : '').replace(/^@+/, '').replace(/[^\w\u4e00-\u9fa5-]/g, '').slice(0, 20).trim();
@@ -1535,7 +1566,12 @@
     const bio = (bioEl ? bioEl.value : '').trim().slice(0, 120);
     if (bio) ui.bio = bio; else delete ui.bio;
     try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { H.toast('本地空间不够'); return; }
-    applyMyName(ui.name);
+    if (!applyMyName(ui.name)) {
+      try { if (prevUiRaw == null) localStorage.removeItem(UI_KEY); else localStorage.setItem(UI_KEY, prevUiRaw); } catch (e) {}
+      IDENT = loadIdentity();
+      H.toast('本地存储满了，昵称这次没保存上');
+      return;
+    }
     IDENT = loadIdentity();
     try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (e) {}
     try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (e) {}
@@ -1925,7 +1961,7 @@
         '<button class="x-dm-tool" type="button" data-xdm-gif aria-label="发送 GIF">' + IC.gif + '</button>' +
         '<button class="x-dm-tool" type="button" data-xdm-emoji aria-label="表情" aria-haspopup="dialog" aria-expanded="' + (stkOpen ? 'true' : 'false') + '">' + IC.emoji + '</button>' +
       '</span>' +
-      '<input id="x-dm-input" maxlength="300" placeholder="' + esc(ph) + '">' +
+      '<input id="x-dm-input" type="search" maxlength="300" placeholder="' + esc(ph) + '">' +
       '<input type="file" id="x-dm-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
       '<button class="x-dm-send" type="submit" aria-label="发送">' + IC.send + '</button></form>';
   }
@@ -2334,7 +2370,7 @@
     if (e.target.closest('[data-xbm-back]')) { page = 'settings'; render(); return; }
     const dm = e.target.closest('[data-xdm]');
     if (dm) { dmId = dm.dataset.xdm; readThreads.add(dmId); saveUI(); render(); return; }
-    if (e.target.closest('[data-xdm-back]')) { dmId = null; dmTypingId = null; stkOpen = false; gifOpen = false; render(); return; }
+    if (e.target.closest('[data-xdm-back]')) { dmId = null; stkOpen = false; gifOpen = false; render(); return; }
     if (e.target.closest('[data-xdm-more]')) { loadOlderDm(); return; }
     if (e.target.closest('[data-xpoke]')) {
       if (page === 'dm' && dmId && typeof H.contactPoke === 'function') {
@@ -2699,7 +2735,6 @@
     replyCtx = null;
     composeVis = null;
     composePhoto = '';
-    dmTypingId = null;
     settingsFrom = 'home';
     confirmClear = false;
     resetLists();
@@ -2768,7 +2803,6 @@
     if (H.current !== 'moments' || !bodyEl) return;
     const lm = t.msgs && t.msgs.length ? t.msgs[t.msgs.length - 1] : null;
     if (looking && lm) markDmRead(id, lm.at || Date.now());
-    if (dmTypingId === id) dmTypingId = null;
     if (page === 'dm' && dmId === id) {
       refreshDmBody(t);
     } else if (page === 'dm' && !dmId) {

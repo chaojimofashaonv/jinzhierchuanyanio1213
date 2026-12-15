@@ -275,9 +275,11 @@
       if (src) el.style.setProperty('--dc-img', 'url("' + src.replace(/"/g, '%22') + '")');
       else el.style.removeProperty('--dc-img');
     });
-    /* 留言卡（情侣头像卡）的背景图单独一档浓度：走 --dc-post-op，与卡片玻璃的 --dc-op 互不干扰 */
+    /* 留言卡（情侣头像卡）的背景图单独一档浓度：走 --dc-post-op，与卡片玻璃的 --dc-op 互不干扰。
+       挂在 home 上而不是卡片自己身上：装修面板里的克隆预览也能跟着变量实时变化。 */
     const postEl = $('#home-wall');
-    if (postEl) postEl.style.setProperty('--dc-post-op', String(num(D.card.postOp, 100, 0, 100) / 100));
+    if (postEl) postEl.style.removeProperty('--dc-post-op');
+    home.style.setProperty('--dc-post-op', String(num(D.card.postOp, 100, 0, 100) / 100));
     home.style.setProperty('--dc-scrim', String(D.card.scrim / 100));
     /* 卡片不透明度：走 --dc-op 比例，玻璃渐变 / 夜间深卡的 alpha 会乘上它，
        文字不跟着淡。用户自定义过玻璃色时，applyGlass 写的是实色 rgba，
@@ -428,11 +430,18 @@
   function slider(path, label, min, max, unit, def) {
     const cur = getPath(path);
     const val = (cur === '' || cur == null) ? def : Number(cur);
-    return '<label class="dc-slider">' +
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    return '<div class="dc-slider">' +
       '<span class="dc-slider-k">' + label + '<em>' + val + unit + '</em></span>' +
-      '<input type="range" min="' + min + '" max="' + max + '" value="' + val +
-        '" data-dc-range="' + path + '" data-dc-unit="' + unit.replace(/"/g, '') + '">' +
-    '</label>';
+      '<div class="dc-slider-ctl">' +
+        '<button type="button" class="dc-step" data-dc-step="' + path + '" data-dc-delta="-5" aria-label="' + esc(label + '减少') + '">−</button>' +
+        '<input type="range" min="' + min + '" max="' + max + '" step="1" value="' + val +
+          '" style="--dc-p:' + pct.toFixed(1) + '%" ' +
+          'aria-label="' + esc(label) + '" ' +
+          'data-dc-range="' + path + '" data-dc-unit="' + unit.replace(/"/g, '') + '">' +
+        '<button type="button" class="dc-step" data-dc-step="' + path + '" data-dc-delta="5" aria-label="' + esc(label + '增加') + '">＋</button>' +
+      '</div>' +
+    '</div>';
   }
   function swatch(path, value, cls, label, cur) {
     return '<button class="dc-sw ' + cls + (cur === value ? ' on' : '') + '" type="button" ' +
@@ -458,6 +467,40 @@
   function thumbHtml(src, ava) {
     return '<span class="dc-thumb' + (ava ? ' ava' : '') + (src ? '' : ' empty') + '">' +
       (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</span>';
+  }
+
+  /* 桌面小组件：卡片 key ↔ 桌面上的真实元素 / 中文名 */
+  const CARD_INFO = {
+    post: { sel: '#home-wall', name: '情侣头像卡' },
+    weather: { sel: '#w-weather', name: '天气卡' },
+    cal: { sel: '#w-cal', name: '日历卡' }
+  };
+
+  /* 真实预览：把桌面上的卡片克隆一份进面板 / 小菜单。
+     克隆保留 has-img、--dc-img 等内容与样式，透明度 / 蒙版变量直接继承 home，
+     所以拖滑杆时预览和桌面卡片一起实时变化。 */
+  function hydratePreviews(root) {
+    if (!root) return;
+    root.querySelectorAll('[data-dc-pv]').forEach(function (slot) {
+      const key = slot.dataset.dcPv;
+      const info = CARD_INFO[key];
+      const srcEl = info ? $(info.sel) : null;
+      slot.innerHTML = '';
+      if (!srcEl) { slot.innerHTML = '<span class="dc-pv-empty">暂无预览</span>'; return; }
+      const clone = srcEl.cloneNode(true);
+      if (clone.id) clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
+      clone.querySelectorAll('button,input,textarea,select,a,[tabindex]').forEach(function (n) {
+        n.setAttribute('tabindex', '-1');
+      });
+      clone.classList.add('dc-pv-clone');
+      clone.setAttribute('aria-hidden', 'true');
+      if (clone.tagName === 'BUTTON') {
+        clone.setAttribute('type', 'button');
+        clone.setAttribute('tabindex', '-1');
+      }
+      slot.appendChild(clone);
+    });
   }
   function appList() {
     const out = [];
@@ -525,16 +568,18 @@
         '<span class="dc-chev">›</span>' +
       '</button>';
     };
-    const cardRow = function (key, label) {
+    const cardBlock = function (key, label) {
       const ref = D.card[key];
       const src = ref ? mediaSrc(ref) : '';
-      return '<div class="dc-row static">' +
-        thumbHtml(src, false) +
-        '<span class="dc-txt">' + label + '<em>' + (src ? '已加背景图' : '还没选图片') + '</em></span>' +
-        '<span class="dc-inline">' +
-          '<button class="dc-btn mini" type="button" data-dc-card-up="' + key + '">上传</button>' +
-          '<button class="dc-btn mini ghost" type="button" data-dc-card-clear="' + key + '">清除</button>' +
-        '</span>' +
+      return '<div class="dc-carditem">' +
+        '<div class="dc-pv-slot' + (key === 'post' ? ' post' : '') + '" data-dc-pv="' + key + '" aria-hidden="true"></div>' +
+        '<div class="dc-cardbar">' +
+          '<span class="dc-txt">' + label + '<em>' + (src ? '已加背景图 · 点桌面卡片也能调透明度' : '还没选图片') + '</em></span>' +
+          '<span class="dc-inline">' +
+            '<button class="dc-btn mini" type="button" data-dc-card-up="' + key + '">' + (src ? '换图' : '上传') + '</button>' +
+            (src ? '<button class="dc-btn mini ghost" type="button" data-dc-card-clear="' + key + '">清除</button>' : '') +
+          '</span>' +
+        '</div>' +
       '</div>';
     };
     return '<div class="dc-kicker">留言卡照片</div>' +
@@ -542,16 +587,19 @@
         photoRow('me', '我的照片', info.me) +
         photoRow('peer', 'TA 的照片', info.peer) +
       '</div>' +
-      '<div class="dc-kicker">卡片背景</div>' +
+      '<div class="dc-kicker">卡片预览与背景</div>' +
       '<div class="dc-group">' +
-        cardRow('post', '情侣头像卡') +
-        cardRow('weather', '天气卡') +
-        cardRow('cal', '日历卡') +
-        slider('card.postOp', '背景图不透明度', 0, 100, '%', 100) +
+        cardBlock('post', '情侣头像卡') +
+        cardBlock('weather', '天气卡') +
+        cardBlock('cal', '日历卡') +
+      '</div>' +
+      '<div class="dc-kicker">透明度与蒙版</div>' +
+      '<div class="dc-group">' +
         slider('card.op', '卡片不透明度', 0, 100, '%', 100) +
+        slider('card.postOp', '留言卡背景图不透明度', 0, 100, '%', 100) +
         slider('card.scrim', '白色蒙版', 0, 90, '%', 44) +
       '</div>' +
-      '<p class="dc-note">卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。「背景图不透明度」只管图片本身：调到 0 图就看不见了，字一直不受影响。「卡片不透明度」调的是卡片玻璃，调低后壁纸会透出来。</p>';
+      '<p class="dc-note">上面是桌面卡片的真实预览，拖滑杆时一起变化；点桌面上的任意小组件也能直接开透明度。卡片加图后会盖一层白色蒙版，保证上面的温度、日期还看得清；蒙版越淡，图越明显。「背景图不透明度」只管留言卡图片本身：调到 0 图就看不见了，字一直不受影响。「卡片不透明度」调的是卡片玻璃，调低后壁纸会透出来。</p>';
   };
 
   PANES.icons = function () {
@@ -660,6 +708,7 @@
     const body = sheet.querySelector('.dc-body');
     const top = body ? body.scrollTop : 0;
     pane.innerHTML = PANES[tab]();
+    hydratePreviews(pane);
     if (body) body.scrollTop = top;
     syncWallPreview();
   }
@@ -668,7 +717,10 @@
     if (!sheet) return;
     TABS.forEach(function (t) {
       const pane = sheet.querySelector('.dc-pane[data-pane="' + t[0] + '"]');
-      if (pane && PANES[t[0]]) pane.innerHTML = PANES[t[0]]();
+      if (pane && PANES[t[0]]) {
+        pane.innerHTML = PANES[t[0]]();
+        hydratePreviews(pane);
+      }
     });
     syncWallPreview();
   }
@@ -700,7 +752,7 @@
     bar = document.createElement('div');
     bar.className = 'decor-bar';
     bar.innerHTML =
-      '<span class="decor-bar-hint">装修模式 · 点图标换图 · 点卡片设背景</span>' +
+      '<span class="decor-bar-hint">装修模式 · 点图标换图 · 点卡片设背景 / 透明度</span>' +
       '<button class="decor-bar-done" type="button" data-decor-done>完成</button>' +
       '<div class="decor-bar-tools">' +
         '<button type="button" data-decor-open="wall">壁纸</button>' +
@@ -801,7 +853,10 @@
     el.innerHTML = '<div class="dc-mini-mask" data-dc-mini-close></div>' + html;
     home.appendChild(el);
     mini = el;
+    hydratePreviews(el);
+    el.addEventListener('input', onRangeInput);
     el.addEventListener('click', function (e) {
+      if (onStepClick(e)) return;
       if (e.target.closest('[data-dc-mini-close]')) { closeMini(); return; }
       const up = e.target.closest('[data-dc-mini-up]');
       if (up) { const key = up.dataset.dcMiniUp; closeMini(); askFile('icon', key); return; }
@@ -832,14 +887,23 @@
     );
   }
   function openCardMenu(key) {
+    const info = CARD_INFO[key];
+    if (!info) return;
     const custom = !!D.card[key];
-    const CARD_NAME = { weather: '天气卡', cal: '日历卡', post: '情侣头像卡' };
     openMini(
-      '<div class="dc-mini" role="dialog" aria-modal="true" aria-label="卡片背景">' +
-        '<div class="dc-mini-head"><b>' + esc(CARD_NAME[key] || '小组件') + '</b><em>小组件背景</em></div>' +
-        '<button class="dc-mini-btn" type="button" data-dc-mini-card-up="' + key + '">上传背景图</button>' +
-        (custom ? '<button class="dc-mini-btn ghost" type="button" data-dc-mini-card-clear="' + key + '">清除背景</button>' : '') +
-        '<button class="dc-mini-btn cancel" type="button" data-dc-mini-close>取消</button>' +
+      '<div class="dc-mini dc-card-menu" role="dialog" aria-modal="true" aria-label="' + esc(info.name) + '背景与透明度">' +
+        '<div class="dc-mini-head"><b>' + esc(info.name) + '</b><em>背景与透明度</em></div>' +
+        '<div class="dc-pv-slot' + (key === 'post' ? ' post' : '') + '" data-dc-pv="' + key + '" aria-hidden="true"></div>' +
+        '<div class="dc-mini-actrow">' +
+          '<button class="dc-mini-btn" type="button" data-dc-mini-card-up="' + key + '">' + (custom ? '更换背景图' : '上传背景图') + '</button>' +
+          (custom ? '<button class="dc-mini-btn ghost" type="button" data-dc-mini-card-clear="' + key + '">清除背景</button>' : '') +
+        '</div>' +
+        '<div class="dc-slider-group">' +
+          slider('card.op', '卡片不透明度', 0, 100, '%', 100) +
+          (key === 'post' ? slider('card.postOp', '背景图不透明度', 0, 100, '%', 100) : '') +
+          slider('card.scrim', '白色蒙版（越大图越淡）', 0, 90, '%', 44) +
+        '</div>' +
+        '<button class="dc-mini-btn cancel" type="button" data-dc-mini-close>关闭</button>' +
       '</div>'
     );
   }
@@ -966,6 +1030,7 @@
 
   function bindSheet(el) {
     el.addEventListener('click', function (e) {
+      if (onStepClick(e)) return;
       if (e.target.closest('[data-dc-close]')) { closeSheet(); return; }
       const tabBtn = e.target.closest('[data-dc-tab]');
       if (tabBtn) { setTab(tabBtn.dataset.dcTab, ''); return; }
@@ -1042,15 +1107,43 @@
       }
     });
 
-    el.addEventListener('input', function (e) {
-      const range = e.target.closest('[data-dc-range]');
-      if (!range) return;
-      setPath(range.dataset.dcRange, Number(range.value));
-      const em = range.closest('.dc-slider') ? range.closest('.dc-slider').querySelector('em') : null;
-      if (em) em.textContent = range.value + (range.dataset.dcUnit || '');
-      applyAll();
-      save();
-    });
+    el.addEventListener('input', onRangeInput);
+  }
+
+  /* 滑杆与 − / ＋ 步进按钮共用：无论面板还是点卡片的小菜单都用这一套 */
+  function fillRange(range) {
+    if (!range) return;
+    const min = Number(range.min) || 0;
+    const max = Number(range.max) || 100;
+    const cur = Number(range.value) || 0;
+    const pct = max > min ? ((cur - min) / (max - min)) * 100 : 0;
+    range.style.setProperty('--dc-p', pct.toFixed(1) + '%');
+  }
+  function onRangeInput(e) {
+    const range = e.target && e.target.closest ? e.target.closest('[data-dc-range]') : null;
+    if (!range) return;
+    setPath(range.dataset.dcRange, Number(range.value));
+    const wrap = range.closest('.dc-slider');
+    const em = wrap ? wrap.querySelector('em') : null;
+    if (em) em.textContent = range.value + (range.dataset.dcUnit || '');
+    fillRange(range);
+    applyAll();
+    save();
+  }
+  function onStepClick(e) {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-dc-step]') : null;
+    if (!btn) return false;
+    const wrap = btn.closest('.dc-slider');
+    const range = wrap ? wrap.querySelector('[data-dc-range]') : null;
+    if (!range) return true;
+    const min = Number(range.min);
+    const max = Number(range.max);
+    const next = Math.max(min, Math.min(max, Number(range.value) + Number(btn.dataset.dcDelta || 0)));
+    if (next !== Number(range.value)) {
+      range.value = String(next);
+      onRangeInput({ target: range });
+    }
+    return true;
   }
 
   function setPreset(id) {
@@ -1115,10 +1208,12 @@
 
   /* ---------------- 长按 / 右键 ---------------- */
   function skipTarget(t) {
-    return !!(t && t.closest && t.closest('.panel,.view-frame,.w-sheet,.dc-layer,.dc-mini-layer,.decor-bar,.call-layer,.toast,input,textarea,select'));
+    return !!(t && t.closest && t.closest('.panel,.view-frame,.w-sheet,.dc-layer,.dc-mini-layer,.decor-bar,.call-layer,.toast,input,textarea,select,.post-note'));
   }
 
   function onDown(e) {
+    /* 新手势开始＝上一发长按补发的 click 已经结束，放宽屏蔽，别吃掉紧接着的点击 */
+    if (suppressEl) { suppressEl = null; suppressUntil = 0; }
     if (decorOn || e.button === 2 || e.isPrimary === false) return;
     if (!home || skipTarget(e.target)) return;
     const appBtn = e.target.closest ? e.target.closest('[data-app]') : null;
@@ -1127,8 +1222,6 @@
     press = {
       x: e.clientX,
       y: e.clientY,
-      kind: appBtn ? 'icons' : widgetBtn ? 'widgets' : 'wall',
-      key: appBtn ? appBtn.dataset.app : '',
       el: appBtn || widgetBtn || null,
       timer: setTimeout(firePress, 520)
     };
@@ -1143,22 +1236,9 @@
       suppressUntil = Date.now() + 900;
     }
     try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+    /* 长按只负责进入装修模式，不再直接弹被长按按钮的专属菜单；
+       进入后点图标 / 卡片才会打开对应编辑。 */
     enterDecor();
-    if (p.kind === 'icons' && p.key) {
-      openIconMenu(p.key);
-    } else if (p.kind === 'widgets') {
-      const el = p.el;
-      if (el && el.matches && el.matches('[data-wall]')) {
-        if (H.widgets && H.widgets.openWallSheet) H.widgets.openWallSheet(el.dataset.wall);
-      } else if (el && el.id === 'home-wall') {
-        /* 长按留言卡本体（不是头像）：直接进这张卡的背景图菜单 */
-        openCardMenu('post');
-      } else if (el && (el.id === 'w-weather' || el.id === 'w-cal')) {
-        openCardMenu(el.id === 'w-weather' ? 'weather' : 'cal');
-      } else {
-        openSheet('widgets', '');
-      }
-    }
   }
   function onMove(e) {
     if (!press) return;
@@ -1191,11 +1271,11 @@
       return;
     }
     if (e.target.closest('[data-wall]')) return;   // 交给留言卡自己的换照片弹层
-    const card = e.target.closest('#w-weather,#w-cal');
+    const card = e.target.closest('#w-weather,#w-cal,#home-wall');
     if (card) {
       e.preventDefault();
       e.stopPropagation();
-      openCardMenu(card.id === 'w-weather' ? 'weather' : 'cal');
+      openCardMenu(card.id === 'w-weather' ? 'weather' : card.id === 'w-cal' ? 'cal' : 'post');
     }
   }, true);
   home.addEventListener('pointerdown', onDown);
@@ -1206,13 +1286,8 @@
     if (decorOn) { e.preventDefault(); return; }
     if (skipTarget(e.target)) return;
     e.preventDefault();
-    const appBtn = e.target.closest ? e.target.closest('[data-app]') : null;
-    const wallBtn = e.target.closest ? e.target.closest('[data-wall]') : null;
-    const cardBtn = e.target.closest ? e.target.closest('#w-weather,#w-cal') : null;
+    /* 右键和长按同口径：只进入装修模式，不直接弹某个图标的菜单 */
     enterDecor();
-    if (appBtn) openIconMenu(appBtn.dataset.app);
-    else if (wallBtn) { if (H.widgets && H.widgets.openWallSheet) H.widgets.openWallSheet(wallBtn.dataset.wall); }
-    else if (cardBtn) openCardMenu(cardBtn.id === 'w-weather' ? 'weather' : 'cal');
   });
   document.addEventListener('keydown', function (e) {
     if (!decorOn || e.key !== 'Escape') return;

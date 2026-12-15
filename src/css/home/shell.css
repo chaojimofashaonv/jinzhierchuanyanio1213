@@ -105,3 +105,5 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 input[type=search]::-webkit-search-cancel-button,
 input[type=search]::-webkit-search-results-button,
 input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+/* 口令 / API Key 这类要遮挡的输入也走 search（躲开自动填充白条），用文字安全符保持圆点显示 */
+input[type=search][data-mask]{-webkit-text-security:disc;text-security:disc}

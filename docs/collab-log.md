@@ -1,5 +1,24 @@
 # yanio 协作日志
 
+- 2026-12-15 修七处：聊天栏迁移一次性标记、昵称输入不污染库、H.contact 补聊天场景、预设主字卡不误关自建卡、设置改动态名同步旧动态、保存失败回滚提示、装修滑杆补标签。改 chat/settings、home 多文件、shared/store；check-site 绿。
+
+- 2026-12-15 拍一拍按序字卡重做：动作句预设、分组+原文/预览两列面板、只是拍一拍、现写存入/拍、发送效果四档，`kind:'poke'` 落库刷新仍在，TA 拍我也走同一套念法；改 `chat/{poke,core}.js`、`css/chat/poke.css`、`shared/{reply,materials}.js`、`home/{control,relay,favorites}.js`；check-site 全绿，无头 Chrome 验证预览/四档/模板/存入/导入序字卡/TA 回拍/刷新持久化。
+
+- 2026-12-15 修存储满误报：旧头像库 / 聊天壁纸启动自动迁 IndexedDB 并只留 mref、身份库读写兼容引用不再重复存头像、媒体库各视图自动启动；改 `shared/store.js`、`home/settings.js`、`chat/settings.js`；check-site 全绿，浏览器验证迁移 / 换头像 / 瘦身保留引用。
+- 2026-12-15 桌面留言卡固定两行高，超出显示省略号并可框内上下滑动看全文（滑到底收起省略号，定时刷新保留阅读位置）；同步屏蔽留言区下拉控制中心/长按装修；改 home/{widgets,control,decor}.js、css/home/{widgets,decor}.css；check-site 全绿。
+- 2026-12-15 桌面装修：长按/右键仅进入装修模式；小组件加真实卡片预览，点桌面小组件直接调透明度，滑杆加大加 −/＋ 步进；改 `home/decor.js`、`css/home/{decor,night}.css`；check-site 全绿，本地实测通过。
+- 2026-12-15 补齐漏改的文本输入（私信输入框 `#x-dm-input`、动态资料编辑、天气城市、手机短信输入、控制中心语音配置/键盘测试）统一 `type=search`，口令/Key/锁屏密码盒改 search + `data-mask`（`-webkit-text-security:disc`）保持遮挡，全站不再出现键盘上方自动填充白条；改 `home/moments.js`、`home/widgets.js`、`home/control.js`、`home/lockscreen.js`、`phone/apps/sms.js`、`index.html`、`css/home/shell.css`；check-site 全绿。
+- 2026-12-15 修聊天/短信/私信切页打断「正在输入」状态与动画：输入状态按会话保存、切回恢复气泡并按已等待时间接续三点动画相位；改 `home/sms.js`、`home/moments.js`、`chat/core.js`；check-site 全绿。
+- 2026-12-15 聊天设置「输入栏不透明度」默认改为 0%（旧默认组合 0/100、100/0 均迁到顶栏 0/输入栏 0）；改 `chat/settings.js`、`views/chat/index.html`、`css/chat/composer.css`；check-site 全绿。
+- 2026-12-15 聊天设置「气泡 CSS」从「字体与高级」移回「气泡」分组（含说明），改 `views/chat/index.html`；check-site 全绿。
+- 2026-12-15 修手机端点顶部「yanio」打不开控制中心：触屏 pointerup 提前 open 后，浏览器补发的 click 落到遮罩/完成键把面板关掉；改为点按走 click，旧 WebView 无 click 时 320ms 延迟兜底。改 `home/control.js`；check-site 全绿，无头 Chrome 触屏点按/鼠标点击/无 click 兜底均打开 12 格面板。
+- 2026-12-15 修字卡库四类缺陷：全屏批量添加加 `committing` 防连点重复写入；批量链接导入攒批一次保存并检查配额；JSON 导入心情卡去重把 emoji 计入键，不再误丢同文案不同表情；跨线修 `chat/core.js`（因主字卡整组关闭后仍走内置池兜底回复，违反开关语义）：关闭的预设池不再兜底、无可用字卡时跳过回复并收掉输入中状态。改 `home/cards.js`、`shared/materials.js`、`chat/core.js`；check-site 全绿，无头 Chrome 实测连点只加 2 张、链接去重提示、心情 2 条保留 1 条去重、关闭全部预设后 0 回复且重开恢复。
+- 2026-12-15 修通讯录头像：通讯录我的名片/联系人详情头像可点击换图，设置头像圆图也可点上传；补 cover 裁切与失败提示。改 home/{calls,settings}.js、css/home/{calls,settings}.css；check-site 全绿，无头 Chrome 实测两端上传生效。
+- 2026-12-15 聊天设置「顶栏 / 输入栏」默认改为顶栏不透明度 0%、顶栏按钮遮罩开、输入栏不透明度 100%（旧档 100/0 一次性迁移）；改 chat/settings.js、views/chat/index.html、css/chat/{topbar,composer}.css；check-site 全绿。
+- 2026-12-15 字卡库系统预设聊天只保留七个标准分类，底层 reply.* 回复预设统一归到「主字卡」展示（重复文案合并、单卡/整组开关仍按原分类路径生效，聊天关键词匹配不变）；改 `home/cards.js`；check-site 全绿，无头 Chrome 实测 7 个分类、137 张主字卡、开关与搜索正常。
+- 2026-12-15 设置形象拆三套身份库（聊天/通讯录短信/动态私信），各自昵称头像与昵称库/头像库，加独立库/共用池切换，通讯录昵称独立入库。改 shared/store、home 设置/联系人/通话/短信/动态/社交/小组件、chat/settings、settings.css、文档；check-site 全绿，无头 Chrome 验证隔离/共用/改名通过。
+- 2026-12-15 字卡库去重与批量添加提示：全屏批量 / JSON 导入 / 链接导入结果统一告诉「已添加 N 张」和「自动去重跳过 M 张重复」；导入预览标出文件内去重数；批量添加后收起键盘、toast 避让软键盘；shared/materials.js 的 parseCardsJson 仅增加 dups 计数供预览使用。改 `home/cards.js`、`shared/materials.js`、`css/home/toast.css`；check-site 全绿，无头 Chrome 实测提示文案/计数/键盘失焦正常。
+
 - 2026-12-15 修通知与屏幕诊断三处：桌面横幅改挂 body + fixed 定位（对齐 .home，z330 压过 view-frame 300；人在查手机视图里也能看到，短信/动态横幅点击先退出视图）；后台系统通知 payload 带 route/dmId，SW 点击按来源进聊天/短信/动态/私信并支持 `#notify=` 深链；屏幕诊断 kbTrack 按视口宽度变化重置，转屏后不再把 844-390 误报成键盘高度；横向溢出汇总与元素列表对齐。改 `home/control.js`、`sw.js`、`index.html`、`css/home/control.css`。check-site 全绿；本地实测手机视图横幅可见可点、`#notify=sms` 深链、转屏键盘读数正常、SW 点击路由 6 项通过。
 
 - 2026-12-15 公告「本次更新」取消只显示前 3 条的限制，全部条目展开显示；公告与日志不含任何报修人姓名。改 `home/notice.js`；check-site 全绿。

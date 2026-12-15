@@ -215,17 +215,20 @@
         { text: '🐟', group: '常用', system: true },
         { text: '🪿', group: '常用', system: true }
       ],
+      /* 卡是一句动作（不带主语），发出去时按谁拍的现拼主语与名字（对齐序字卡） */
       '拍一拍': [
-        { text: '肩膀', group: '常用', system: true },
-        { text: '脑袋', group: '常用', system: true },
-        { text: '脸颊', group: '常用', system: true },
-        { text: '耳朵', group: '常用', system: true },
-        { text: '头顶', group: '常用', system: true },
-        { text: '手背', group: '常用', system: true },
-        { text: '鼻尖', group: '常用', system: true },
-        { text: '下巴', group: '常用', system: true },
-        { text: '后背', group: '常用', system: true },
-        { text: '手心', group: '常用', system: true }
+        { text: '拍了拍你的头', group: '常用', system: true },
+        { text: '拍了拍你的肩膀', group: '常用', system: true },
+        { text: '拍了拍你的背，说慢点', group: '常用', system: true },
+        { text: '碰了碰你的手背', group: '常用', system: true },
+        { text: '按了按你的指尖', group: '常用', system: true },
+        { text: '拽了拽你的衣角', group: '常用', system: true },
+        { text: '戳了戳你的胳膊', group: '常用', system: true },
+        { text: '摸了摸你的头发', group: '常用', system: true },
+        { text: '揉了揉你的耳朵', group: '常用', system: true },
+        { text: '弹了弹你的脑门', group: '常用', system: true },
+        { text: '勾了勾你的手指', group: '常用', system: true },
+        { text: '把落在你肩上的一点灰拂掉了', group: '常用', system: true }
       ],
       '图片': [],
       '语音': []
@@ -1178,12 +1181,15 @@
     }
 
     const seen = new Set();
+    let dups = 0;
     const items = out.filter((x) => {
       if (!x || !x.path || !x.item) return false;
       const t = x.item.text || x.item.title || x.item.name || '';
       if (!t || isLegacyDrop(t) || /^(data:|https?:)/i.test(t) || t.length > LONG_LIMIT) return false;
-      const key = x.path + '::' + t;
-      if (seen.has(key)) return false;
+      /* 心情卡同一文案可配不同 emoji，去重键要把 emoji 算进去 */
+      const ek = x.path === 'status.心情' ? String(x.item.emoji || '') + '|' : '';
+      const key = x.path + '::' + ek + t;
+      if (seen.has(key)) { dups++; return false; }
       seen.add(key);
       return true;
     });
@@ -1192,7 +1198,7 @@
     items.forEach((x) => { counts[x.path] = (counts[x.path] || 0) + 1; });
     const root = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
     const name = String(root.app || root.source || root.appName || root.name || root.format || '').trim();
-    return { items, counts, name: name || '外部字卡' };
+    return { items, counts, name: name || '外部字卡', dups: dups };
   };
 
   M.importCardsJson = function (id, raw, label) {
