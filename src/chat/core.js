@@ -786,7 +786,9 @@
   /* 回执按「读到哪儿」算：TA 读到最新一条，就等于读完了它前面的全部消息。
      以前只翻最后一条，才会出现下面已读、上面还挂着未读的对不上。 */
   function markPending(text){
-    const receipts = chat.querySelectorAll('.msg.right[data-own="true"]:not([data-viaPhone="1"]) .receipt');
+    /* dataset.viaPhone 写出来的是 data-via-phone；写成 [data-viaPhone] 匹配不上，
+       会把「由 TA 发送」的代发消息也一起标成未读 / 已读 */
+    const receipts = chat.querySelectorAll('.msg.right[data-own="true"]:not([data-via-phone="1"]) .receipt');
     for(let i = 0; i < receipts.length; i++){
       const r = receipts[i];
       if(r.textContent === '已送达' || r.textContent === '未读') r.textContent = text;

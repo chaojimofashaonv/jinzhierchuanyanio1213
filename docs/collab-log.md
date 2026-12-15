@@ -1,5 +1,8 @@
 # yanio 协作日志
 
+- 2026-12-15 公告「本次更新」只写当前版真实改动并加「看全部版本记录」；历史面板按天分组报版数/处数，最新一天展开、可展开单天多版与全部；补齐 0.1.0–0.1.9 逐版记录（0.1.9 / build 20261215d）。改 `home/notice.js`、`css/home/notice.css`、`version.json`；check-site 绿，无头 Chrome 390×844 27 项断言全过。
+- 2026-12-15 修「由 TA 发送」的代发消息被标成未读：回执选择器写成 `[data-viaPhone]`，dataset 实际属性是 `data-via-phone`，排除条件失效；改 `chat/core.js` 选择器。check-site 绿，`node --check` 通过。
+- 2026-12-15 修聊天点输入栏后最新消息留在输入栏/键盘后面：安卓 resizes-content 键盘缩布局视口时 --kb 恒 0，贴底逻辑等不到；改 `shared/mobile.js` 在可视高度变矮时把贴底滚动区补回底部（上翻不硬拽），三入口与 version.json 构建同步 20261215d；check-site 绿，无头 Chrome 独立聊天页与 iframe 844→430 实测距底≈0、末条消息在输入栏上方。
 - 2026-12-15 修线上拉取更新停在旧版且无进度框：上一版漏提交 `notice.js`/`notice.css`；版本升 0.1.8、构建 20261215c，SW 缓存升 v2 且导航回源绕过 HTTP 缓存。改 `home/notice.js`、`css/home/notice.css`、`sw.js`、`version.json`、三入口；check-site 绿，Chrome 进度框 7 项过。
 - 2026-12-15 字卡库「自行添加字卡 → 聊天」只保留主字卡/颜文字/emoji/表情包/图片/拍一拍/语音七个分类（系统预设页签不变），分类顺序同步；改 `home/cards.js`、`shared/materials.js`、version.json 与三入口（build 20261215b）；check-site 全绿，无头 Chrome 验证两页签分类与下拉。
 

@@ -7,27 +7,99 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.8', build: '20261215c', date: '2026-12-15', name: '初雪内测' };
+  const APP = { version: '0.1.9', build: '20261215d', date: '2026-12-15', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
 
-  /* 开屏公告第一栏「本次更新」：和 version.json 的 notes 同一份口径，
-     直接写死在本地，离线 / 弱网也能看见这次改了什么（远程版号只用来发现更新）。 */
-  const UPDATE_ITEMS = [
-    '更新进度框随本版真正发布：点「立即更新 / 强制拉取」顶部显示目标版本、已到 N/M 件与百分比，全部拉齐自动重开，失败可点「再试一次」',
-    '我的默认昵称统一为「用户」：旧版写死的「序」不再出现，旧存档读取时自动归位，换设备也不会再出现有的机型显示「用户」、有的显示「序」',
-    '查手机 → 通话不再凭空生出通话记录（旧版首次会造 7 条、每天再随机补一条），旧设备上的假记录会一次性清空',
-    '最近通话可以删了：右上角「编辑」逐条删除，底部「清空全部记录」一次清完',
-    '没接通就挂断的取消通话不再记一条「已拨 0:00」；通话记录详情按 Esc 也能关掉',
-    '设置 → 形象：头像库改存小图，开关点一次就生效；聊天页在后台时不再覆盖桌面刚换的头像，触屏开关命中区加大'
+  /* 更新记录：新的一版写在最前面，每版只写这一版真正改了什么。
+     开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
+     本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
+  const CHANGELOG = [
+    {
+      v: '0.1.9', d: '2026-12-15', name: '更新记录按日期可查',
+      items: [
+        '开屏公告的「本次更新」现在只写这一版真实改了什么，点底部「看全部版本记录」能按日期翻看以前每一版的更新内容',
+        '历史更新按天分组：同一天发了好几版就收在同一天下面，抬头标出当天共几版、共几处改动；最近一天默认展开，想全看可点「展开全部」',
+        '每版更新内容都按当天实际改动写：不再几版共用同一份旧说明，公告里的版号、日期和改动条目一一对应'
+      ]
+    },
+    {
+      v: '0.1.8', d: '2026-12-15', name: '拉取新版看得见进度',
+      items: [
+        '点「立即更新 / 强制拉取」后顶部会弹出更新进度框：显示目标版本、已到 N/M 件与百分比，全部拉齐自动重开；没下完会提示并可点「再试一次」',
+        '下载前先拉新版入口并解析要下载的脚本与样式，再逐件下载；弱网下不会刚提示更新好、进去还是旧版'
+      ]
+    },
+    {
+      v: '0.1.7', d: '2026-12-15', name: '字卡库存储与分类整理',
+      items: [
+        '字卡库超过本地容量时，大素材库改存到更大容量的本地存储，修复导入 JSON 时明明有空间仍提示空间不足',
+        '自行添加字卡的聊天分类只保留七个：主字卡 / 颜文字 / emoji / 表情包 / 图片 / 拍一拍 / 语音，去掉多余的空分类'
+      ]
+    },
+    {
+      v: '0.1.6', d: '2026-12-14', name: '开屏提速 · 字卡库与手机功能',
+      items: [
+        '弱网 / iOS 打开不再一直卡开屏：开屏不再等聊天和手机两个页面所有文件都下完，口令记住后也不再重新挡屏',
+        '我的默认昵称统一为「用户」：旧版写死的「序」不再出现，旧存档读取时自动归位',
+        '查手机 → 通话不再凭空生成通话记录（旧版首次 7 条、每天随机补一条），旧设备上的假记录一次性清空',
+        '最近通话可以删了：右上角「编辑」逐条删，底部「清空全部记录」一次清完；没接通就挂断的取消通话不再记「已拨 0:00」，记录详情按 Esc 可关闭',
+        '设置 → 形象：头像库改存小图，开关点一次就生效，聊天页在后台不再覆盖刚换的头像，触屏开关更好按',
+        '字卡库导入 JSON 不再假成功：小图也强制存进本地大图库，写不进去会如实提示「没有保存」',
+        '触屏取图多了来源选择：可选系统相册或文件管理，字卡库支持从文件管理批量选图',
+        '通知拆成前台横幅和后台系统通知：切到后台或锁屏后走系统通知，点通知直接回聊天；桌面图标新增聊天 / 动态 / 短信未读数角标',
+        '信息诊断新增屏幕诊断（视口 / 安全区 / 横向溢出 / 键盘让位 / 屏幕测试图）；弱网断网时保留上次能用的页面兜底',
+        '相册支持批量勾选、全选、批量移动分类和批量删除；动态时间线一次只显示 30 条，点「显示更多」继续加载',
+        '动态私信从短信里拆成独立会话：私信列表、已读和截图只读私信那条；短信与私信来消息也会正常弹通知'
+      ]
+    },
+    {
+      v: '0.1.4', d: '2026-12-14', name: '公告强制阅读与聊天外观打磨',
+      items: [
+        '公告第一次阅读要滑到底才能关：读完后按钮和 × 才可用；之后刷版号再弹就不再锁',
+        '公告新增「强制拉取」：弱网时忽略缓存重新下载最新版；「检查更新」加了超时和自动重试，拉到新版会提示当前构建',
+        '刷新后不再遇到新旧文件混用：页面会核对线上构建号，发现旧缓存就自动带新版本号重载一次',
+        '桌面核心脚本没加载出来时停在开屏并给「重试」，不再进到半死的桌面',
+        '聊天顶栏联系人改成实心纸胶囊、头像补下方柔影，美化里新增「顶栏按钮遮罩」开关；日期胶囊改白玻璃',
+        '修好顶栏一直卡在「正在输入」：正在输入只留在气泡里，顶栏状态与心情原样不动；去掉消息下方多余的「·」',
+        '表情包按原图比例显示；输入框发出的表情与表情面板同字号'
+      ]
+    },
+    {
+      v: '0.1.3', d: '2026-12-14', name: '使用中自动发现新版',
+      items: [
+        '页面开着不刷新也会每 60 秒检查一次更新，切回标签页时超过 30 秒也会补查；发现新版本胶囊变「新版」并提醒',
+        '底栏外框恢复默认打开，旧存档自动迁移一次'
+      ]
+    },
+    {
+      v: '0.1.2', d: '2026-12-14', name: '聊天首次进入保持空白',
+      items: [
+        '首次打开聊天不再出现示例对话，没聊过就是空白',
+        '老存档里已写入的示例消息会在打开时自动清理一次',
+        '开屏等聊天和手机两个页面就绪再放人，进站后点功能不再卡顿'
+      ]
+    },
+    {
+      v: '0.1.0', d: '2026-12-14', name: '内测开始',
+      items: [
+        '1214 开始内测：动态仿黑 X、短信仿 iMessage',
+        '桌面 / 聊天 / 查手机三套视图已经打通',
+        '新增内测公告、版号与检查更新',
+        '内测口令由作者私发，请勿外传'
+      ]
+    }
   ];
 
-  const DEFAULT_NOTES = [
-    '1214 开始内测：动态仿黑 X、短信仿 iMessage',
-    '桌面 / 聊天 / 查手机三套视图已经打通',
-    '内测口令由作者私发，请勿外传'
-  ];
+  function findEntry(v) {
+    for (let i = 0; i < CHANGELOG.length; i++) {
+      if (CHANGELOG[i].v === v) return CHANGELOG[i];
+    }
+    return null;
+  }
+  const CURRENT_ENTRY = findEntry(APP.version) || CHANGELOG[0];
+  const UPDATE_ITEMS = CURRENT_ENTRY ? CURRENT_ENTRY.items : [];
 
   let beta = readBeta();
   let latest = null;
@@ -134,6 +206,25 @@
     if (tip) tip.hidden = !locked;
   }
 
+  /* 当前版所在那一天的改动总数（一处 = 更新记录里一条 items），与历史面板抬头同一口径 */
+  function daySummaryText(d) {
+    if (!d) return '';
+    let nItem = 0;
+    CHANGELOG.forEach(function (e) {
+      if (e.d !== d) return;
+      nItem += (e.items || []).length;
+    });
+    if (!nItem) return '';
+    const md = String(d).replace(/^\d{4}-/, '').replace('-', '.');
+    return md + ' 当天共 ' + nItem + ' 处改动';
+  }
+
+  function currentBrief() {
+    if (!CURRENT_ENTRY) return '';
+    const n = (CURRENT_ENTRY.items || []).length;
+    return (CURRENT_ENTRY.name ? CURRENT_ENTRY.name + ' · ' : '') + n + ' 处';
+  }
+
   function noticeHtml() {
     return '' +
       '<article class="notice-card" role="dialog" aria-modal="true" aria-labelledby="nt-title">' +
@@ -161,7 +252,13 @@
                 '<b>v' + APP.version + '</b>' +
                 '<span>' + APP.date.replace(/-/g, '.') + ' · ' + APP.name + '</span>' +
               '</div>' +
-              '<ul class="notice-uplist">' + UPDATE_ITEMS.map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
+              (CURRENT_ENTRY && CURRENT_ENTRY.name ? '<p class="notice-upname">' + H.esc(CURRENT_ENTRY.name) + '</p>' : '') +
+              '<ul class="notice-uplist">' + UPDATE_ITEMS.slice(0, 3).map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
+              '<p class="notice-upsum">' + H.esc(daySummaryText(APP.date)) + '</p>' +
+              '<button class="notice-upmore" type="button" data-nt-history>' +
+                '<span>看全部版本记录</span>' +
+                '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5 11 9l-4.5 4.5"/></svg>' +
+              '</button>' +
             '</div>' +
           '</section>' +
           '<section class="notice-sec">' +
@@ -194,8 +291,10 @@
             '<h3><span>07</span>版号与更新</h3>' +
             '<div class="notice-verline"><span>当前版号</span><b>v' + APP.version + ' · ' + APP.name + '</b></div>' +
             '<div class="notice-verline"><span>构建</span><b>' + APP.build + '</b></div>' +
+            '<div class="notice-verline"><span>本版更新</span><b data-nt-brief>' + H.esc(currentBrief()) + '</b></div>' +
             '<div class="notice-verline"><span>更新状态</span><b data-nt-state>尚未检查</b></div>' +
             '<ul class="notice-notes" data-nt-notes hidden></ul>' +
+            '<button class="notice-histlink" type="button" data-nt-history>查看全部版本记录</button>' +
             '<div class="notice-acts">' +
               '<button class="notice-btn ghost" type="button" data-nt-check>检查更新</button>' +
               '<button class="notice-btn ghost" type="button" data-nt-force>强制拉取</button>' +
@@ -236,6 +335,7 @@
     layer.addEventListener('click', function (e) {
       if (e.target === layer) { closeNotice(); return; }
       if (e.target.closest('[data-nt-close]') || e.target.closest('[data-nt-enter]')) { closeNotice(); return; }
+      if (e.target.closest('[data-nt-history]')) { openHistory(); return; }
       if (e.target.closest('[data-nt-check]')) { check(false); return; }
       if (e.target.closest('[data-nt-force]')) { forcePull(); return; }
       if (e.target.closest('[data-nt-apply]')) { applyUpdate(); return; }
@@ -323,8 +423,197 @@
     markSeen();
   }
 
+  /* ---------------- 全部版本记录（按天分组，同天多版收在同一天下面） ---------------- */
+  let histLayer = null;
+
+  function allHistoryEntries() {
+    const out = CHANGELOG.map(function (e) {
+      return { v: e.v, d: e.d || '', name: e.name || '', items: (e.items || []).slice() };
+    });
+    function add(e) {
+      if (!e || !e.v) return;
+      const v = String(e.v);
+      if (out.some(function (x) { return x.v === v; })) return;
+      const items = Array.isArray(e.items) ? e.items : (Array.isArray(e.notes) ? e.notes : []);
+      if (!items.length) return;
+      out.push({ v: v, d: e.d || e.date || '', name: e.name || '', items: items.slice() });
+    }
+    if (latest) {
+      if (Array.isArray(latest.history)) latest.history.forEach(add);
+      if (latest.version && Array.isArray(latest.notes) && latest.notes.length) {
+        add({ v: latest.version, d: latest.date || '', name: latest.release || '', items: latest.notes });
+      }
+    }
+    out.sort(function (a, b) {
+      const da = a.d || '', db = b.d || '';
+      if (da !== db) return da < db ? 1 : -1;
+      const A = verParts(a.v), B = verParts(b.v);
+      for (let i = 0; i < 3; i++) {
+        if ((A[i] || 0) !== (B[i] || 0)) return (B[i] || 0) - (A[i] || 0);
+      }
+      return 0;
+    });
+    return out;
+  }
+
+  function historyDays(list) {
+    const days = [], by = {};
+    list.forEach(function (e) {
+      const d = e.d || '未注日期';
+      if (!by[d]) {
+        by[d] = { d: d, key: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '0000-00-00', list: [] };
+        days.push(by[d]);
+      }
+      by[d].list.push(e);
+    });
+    days.sort(function (a, b) { return a.key < b.key ? 1 : a.key > b.key ? -1 : 0; });
+    return days;
+  }
+
+  function historyHtml(days) {
+    const CV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>';
+    const PREVIEW = 3;
+    const log = days.map(function (day, di) {
+      const open = di === 0;
+      const n = day.list.length;
+      let nItem = 0;
+      day.list.forEach(function (e) { nItem += (e.items || []).length; });
+      const cntParts = [];
+      if (n > 1) cntParts.push(n + ' 版');
+      if (nItem) cntParts.push(nItem + ' 处');
+      const entries = day.list.map(function (e, ei) {
+        return '<div class="nh-entry' + (ei >= PREVIEW ? ' nh-x' : '') + '">' +
+          '<div class="nh-v">v' + H.esc(e.v) +
+            (e.name ? '<b class="nh-name">' + H.esc(e.name) + '</b>' : '') + '</div>' +
+          '<ul class="nh-items">' +
+            (e.items || []).map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') +
+          '</ul></div>';
+      }).join('');
+      return '<section class="nh-day ' + (open ? 'is-open' : 'is-closed') + '" data-nh-day="' + di + '">' +
+        '<button class="nh-day-hd" type="button" data-nh-toggle="' + di + '"' +
+          ' aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="nhDay' + di + '">' +
+          '<time>' + H.esc(day.d) + '</time>' +
+          (cntParts.length ? '<span class="nh-day-n">' + cntParts.join(' · ') + '</span>' : '') +
+          '<span class="nh-day-cv" aria-hidden="true">' + CV + '</span>' +
+        '</button>' +
+        '<div class="nh-day-bd" id="nhDay' + di + '">' + entries +
+          (n > PREVIEW ? '<button class="nh-more" type="button" data-nh-more="' + di + '">展开这天的 ' + n + ' 版</button>' : '') +
+        '</div></section>';
+    }).join('');
+    const cur = CURRENT_ENTRY || { name: '' };
+    return '<article class="nh-card" role="dialog" aria-modal="true" aria-labelledby="nh-title">' +
+      '<button class="notice-x" type="button" data-nh-close aria-label="关闭版本更新">' +
+        '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+      '</button>' +
+      '<header class="nh-head">' +
+        '<span class="nh-kicker">YANIO · 版本更新</span>' +
+        '<h2 class="nh-title" id="nh-title"><b>v' + H.esc(APP.version) + '</b>' +
+          '<span class="nh-tag">' + H.esc(APP.name) + '</span></h2>' +
+        (cur.name ? '<p class="nh-rel">' + H.esc(cur.name) + '</p>' : '') +
+        '<p class="nh-meta">构建日期 ' + H.esc(APP.date) + ' · 构建 ' + H.esc(APP.build) + '</p>' +
+      '</header>' +
+      '<div class="nh-loghd"><h4>更新记录</h4>' +
+        '<button class="nh-all" type="button" data-nh-all="1">展开全部</button></div>' +
+      '<div class="nh-body">' + (log || '<p class="nh-empty">还没有更新记录。</p>') + '</div>' +
+    '</article>';
+  }
+
+  function historyShownAll() {
+    if (!histLayer) return false;
+    const secs = histLayer.querySelectorAll('.nh-day');
+    if (!secs.length) return false;
+    let all = true;
+    for (let i = 0; i < secs.length; i++) {
+      const s = secs[i];
+      const open = !s.classList.contains('is-closed');
+      const full = s.classList.contains('is-full');
+      const tail = !!s.querySelector('.nh-x');
+      if (!(open && (!tail || full))) { all = false; break; }
+    }
+    return all;
+  }
+
+  function syncHistory() {
+    if (!histLayer) return;
+    const secs = histLayer.querySelectorAll('.nh-day');
+    const allBtn = histLayer.querySelector('[data-nh-all]');
+    if (allBtn) allBtn.textContent = historyShownAll() ? '收起全部' : '展开全部';
+    for (let i = 0; i < secs.length; i++) {
+      const s = secs[i];
+      const hd = s.querySelector('[data-nh-toggle]');
+      const more = s.querySelector('[data-nh-more]');
+      const open = !s.classList.contains('is-closed');
+      const full = s.classList.contains('is-full');
+      if (hd) hd.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (more) {
+        const n = s.querySelectorAll('.nh-entry').length;
+        more.textContent = full
+          ? '收起，只看最近 ' + Math.min(n, 3) + ' 版'
+          : '展开这天的 ' + n + ' 版';
+      }
+    }
+  }
+
+  function setHistoryDay(sec, open, full) {
+    sec.classList.toggle('is-closed', !open);
+    sec.classList.toggle('is-open', open);
+    sec.classList.toggle('is-full', full);
+  }
+
+  function ensureHistoryLayer() {
+    if (histLayer) return;
+    histLayer = document.createElement('div');
+    histLayer.className = 'nh-layer';
+    histLayer.id = 'notice-history-layer';
+    histLayer.hidden = true;
+    document.getElementById('home').appendChild(histLayer);
+    histLayer.addEventListener('click', function (e) {
+      if (e.target === histLayer) { closeHistory(); return; }
+      if (e.target.closest('[data-nh-close]')) { closeHistory(); return; }
+      const secs = histLayer.querySelectorAll('.nh-day');
+      if (e.target.closest('[data-nh-all]')) {
+        const collapse = historyShownAll();
+        for (let i = 0; i < secs.length; i++) setHistoryDay(secs[i], !collapse, !collapse);
+        syncHistory();
+        return;
+      }
+      const more = e.target.closest('[data-nh-more]');
+      if (more) {
+        const s = more.closest('.nh-day');
+        if (s) setHistoryDay(s, true, !s.classList.contains('is-full'));
+        syncHistory();
+        return;
+      }
+      const hd = e.target.closest('[data-nh-toggle]');
+      if (hd) {
+        const s = hd.closest('.nh-day');
+        if (s) setHistoryDay(s, s.classList.contains('is-closed'), s.classList.contains('is-full'));
+        syncHistory();
+      }
+    });
+  }
+
+  function renderHistory() {
+    ensureHistoryLayer();
+    histLayer.innerHTML = historyHtml(historyDays(allHistoryEntries()));
+    syncHistory();
+  }
+
+  function openHistory() {
+    renderHistory();
+    histLayer.hidden = false;
+    const body = histLayer.querySelector('.nh-body');
+    if (body) body.scrollTop = 0;
+  }
+
+  function closeHistory() {
+    if (histLayer) histLayer.hidden = true;
+  }
+
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && layer && !layer.hidden) closeNotice();
+    if (e.key !== 'Escape') return;
+    if (histLayer && !histLayer.hidden) { closeHistory(); return; }
+    if (layer && !layer.hidden) closeNotice();
   });
 
   /* ---------------- 检查更新 / 拉取 ---------------- */
@@ -387,6 +676,7 @@
         checking = false;
         checked = true;
         paintUpdateState();
+        if (histLayer && !histLayer.hidden) renderHistory();
         if (hasUpdate) {
           paintNotes(data.notes || [], true);
           if (manual) {

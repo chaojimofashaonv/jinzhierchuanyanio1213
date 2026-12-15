@@ -23,6 +23,7 @@
   var vv = window.visualViewport || null;
   var kb = 0, last = -1, queued = false;
   var layoutCache = 0;
+  var lastViewH = 0;
   /* 聊天 / 查手机是 iframe：键盘高度只有顶层量得到，由顶层广播进来 */
   var parentKb = 0;
   var isFrame = false;
@@ -133,8 +134,8 @@
      底栏让出 --kb 之后列表可视区变矮，浏览器不会自动把 scrollTop 补到新的底部，
      最后几条会缩到输入栏后面。开键盘那一刻扫一遍「贴底的滚动区」，之后每一拍补底。 */
   var pinned = [];
-  function collectPinned() {
-    pinned = [];
+  function nearBottomScrollables(tolerance) {
+    var out = [];
     var all = document.body ? document.body.getElementsByTagName('*') : [];
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
@@ -142,9 +143,13 @@
       var cs = null;
       try { cs = getComputedStyle(el); } catch (e) { continue; }
       if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') continue;
-      if (el.scrollHeight - el.scrollTop - el.clientHeight > 160) continue;
-      pinned.push(el);
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > tolerance) continue;
+      out.push(el);
     }
+    return out;
+  }
+  function collectPinned() {
+    pinned = nearBottomScrollables(160);
   }
   function pinCollected() {
     for (var i = 0; i < pinned.length; i++) {
@@ -157,11 +162,11 @@
     if (!vv) return;
     var focused = focusLike();
     var px = 0;
+    var layoutH = dynamicHeight();
+    var inner = window.innerHeight || layoutH;
+    var vh = Number(vv.height) || layoutH;
+    var off = Number(vv.offsetTop) || 0;
     if (focused) {
-      var layoutH = dynamicHeight();
-      var inner = window.innerHeight || layoutH;
-      var vh = Number(vv.height) || layoutH;
-      var off = Number(vv.offsetTop) || 0;
       /* ① 可视区下缘到布局视口下缘的那一截（键盘盖住的）
          ② iOS 独立窗口：100dvh 不跟键盘缩、innerHeight 缩了，
             这时 ① 恒为 0，用 innerHeight 的差兜底（差得明显才认） */
@@ -175,6 +180,27 @@
     /* iframe 自己的可视区不一定跟着键盘缩：顶层广播下来的值取大，
        谁量到都算，绝不叠两份。 */
     if (parentKb > px) px = parentKb;
+    if (!isFinite(px)) px = 0;
+
+    /* 有的内核（interactive-widget=resizes-content）弹键盘时把布局视口也一起缩，
+       上面算出的 --kb 永远是 0；但 .chat / .panel-body 的可视高度已经变矮，
+       只靠「--kb 从 0 变正」那一条永远等不到，最后几条消息就被输入栏和键盘盖住。
+       这里补一条「可视高度变矮」的触发：变矮后离底从 0 变成约 shrinkBy 的，就是原本贴底的列表，
+       补回底部；如果这之前用户自己上翻过（多出来的距离超过 160），就不硬拽回来。 */
+    var viewH = Math.min(layoutH, vh + off);
+    var shrank = lastViewH > 0 && viewH < lastViewH - 1;
+    if (shrank && focused) {
+      var shrinkBy = lastViewH - viewH;
+      /* 缩掉 shrinkBy 后，原本贴底的列表离底正好约 shrinkBy；多出来的才是用户自己上翻的 */
+      var sticky = nearBottomScrollables(shrinkBy + 160);
+      if (sticky.length) {
+        pinned = sticky;
+        pinCollected();
+        requestAnimationFrame(pinCollected);
+      }
+    }
+    lastViewH = viewH;
+
     if (px === last) return;   /* 读数没变不惊动页面 */
     var was = last;
     last = px;
@@ -353,13 +379,23 @@
       schedule();
       if (kb > 0) { ensureVisible(); setTimeout(ensureVisible, 120); }
     });
-    /* 手指按下就起钟：focusin 排在当前任务之后，键盘可能已经起动画了 */
+    /* 手指按下就起钟：focusin 排在当前任务之后，键盘可能已经起动画了。
+       同时先把此刻贴底的滚动区记下来——resizes-content 的内核会在键盘弹起那一刻
+       就把布局视口缩掉，等 resize 事件进来再量，列表已经离底一截，认不出它原本贴底。 */
     ['pointerdown', 'touchstart', 'mousedown'].forEach(function (name) {
       document.addEventListener(name, function (e) {
-        if (nearEditable(e.target)) startTrack();
+        if (nearEditable(e.target)) {
+          if (!pinned.length) collectPinned();
+          startTrack();
+        }
       }, true);
     });
-    window.addEventListener('focusout', function () { setTimeout(schedule, 0); });
+    window.addEventListener('focusout', function () {
+      setTimeout(function () {
+        if (!focusLike()) pinned = [];
+        schedule();
+      }, 0);
+    });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) stopTrack();
       else if (editable(document.activeElement)) startTrack();
