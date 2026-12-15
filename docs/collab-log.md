@@ -1,5 +1,6 @@
 # yanio 协作日志
 
+- 2026-12-15 后台保活补连接锚点 + 清理死开关（v0.1.15 / build 20261215k）：切后台建立本地回环 WebRTC 连接、回前台关闭并失败退避重建，不连外网，配合 18kHz 音频保活；通知设置移除无触发方的「通话」开关并删掉提示里的来电；改 `home/control.js`、`version.json`、`home/notice.js`、三入口。check-site 全绿；本地实测 0 报错、通知页无通话开关、保活状态正常。
 - 2026-12-15 表情面板三端同步：短信 / 动态私信的表情面板补上标题行分组 chips（全部 + 各分组，超过 8 组走可搜索「选分组」弹层），与聊天表情面板一致；改 `home/{sms,moments}.js`、`css/home/{sms,moments}.css`；check-site 全绿，浏览器实测两端分组筛选通过。
 
 - 2026-12-15 修动态私信联系人表情包过大：TA 回话字卡图（kind:image + src）改按 sticker 样式 110px 渲染，与用户自己发的表情包统一；改 `home/moments.js`；check-site 全绿。

@@ -800,10 +800,91 @@
       if (kaEl && kaEl.paused) kaPlay();
     }, 5000);
   }
+  /* 回环 WebRTC 连接锚点（照言字卡）：只在切到后台时建一对本地 RTCPeerConnection，
+     给系统一条「页面正在通话/活跃」的硬凭据；回前台立刻关掉，不烧前台 CPU。
+     不配 STUN/TURN，不走外网。 */
+  let kaPc1 = null, kaPc2 = null, kaCand1 = [], kaCand2 = [];
+  let kaRtcRebuildTimer = null, kaRtcDiscTimer = null, kaRtcOkAt = 0, kaRtcDelay = 0;
+  function kaRtcStop() {
+    if (kaRtcRebuildTimer) { clearTimeout(kaRtcRebuildTimer); kaRtcRebuildTimer = null; }
+    if (kaRtcDiscTimer) { clearTimeout(kaRtcDiscTimer); kaRtcDiscTimer = null; }
+    try { if (kaPc1) kaPc1.close(); } catch (e) {}
+    try { if (kaPc2) kaPc2.close(); } catch (e) {}
+    kaPc1 = kaPc2 = null;
+    kaCand1 = []; kaCand2 = [];
+  }
+  function kaRtcScheduleRebuild() {
+    if (kaRtcOkAt && Date.now() - kaRtcOkAt > 300000) kaRtcDelay = 0;
+    kaRtcDelay = kaRtcDelay ? Math.min(kaRtcDelay * 2, 900000) : 30000;
+    if (S.keep.on && !kaRtcRebuildTimer) {
+      kaRtcRebuildTimer = setTimeout(function () {
+        kaRtcRebuildTimer = null;
+        if (!S.keep.on || !document.hidden) return;
+        kaRtcStart();
+      }, kaRtcDelay);
+    }
+  }
+  function kaRtcStart() {
+    if (kaPc1 || kaPc2 || !S.keep.on || !document.hidden) return;
+    if (typeof RTCPeerConnection === 'undefined') return;
+    if (kaRtcRebuildTimer) { clearTimeout(kaRtcRebuildTimer); kaRtcRebuildTimer = null; }
+    if (kaRtcDiscTimer) { clearTimeout(kaRtcDiscTimer); kaRtcDiscTimer = null; }
+    try {
+      const p1 = new RTCPeerConnection(), p2 = new RTCPeerConnection();
+      p1.onicecandidate = function (e) { if (e.candidate) kaCand1.push(e.candidate); };
+      p2.onicecandidate = function (e) { if (e.candidate) kaCand2.push(e.candidate); };
+      try { p1.createDataChannel('yanio-ka'); } catch (e) {}
+      const wire = function (a, b) {
+        return a.createOffer()
+          .then(function (o) { return a.setLocalDescription(o); })
+          .then(function () { return b.setRemoteDescription(a.localDescription); })
+          .then(function () { return b.createAnswer(); })
+          .then(function (ans) { return b.setLocalDescription(ans); })
+          .then(function () { return a.setRemoteDescription(b.localDescription); });
+      };
+      const gathered = function (pc) {
+        return new Promise(function (res) {
+          let done = false;
+          const fin = function () { if (!done) { done = true; res(); } };
+          try { if (pc.iceGatheringState === 'complete') { fin(); return; } } catch (e) { fin(); return; }
+          try {
+            pc.addEventListener('icegatheringstatechange', function () {
+              try { if (pc.iceGatheringState === 'complete') fin(); } catch (e) { fin(); }
+            });
+          } catch (e) { fin(); }
+          setTimeout(fin, 3000);
+        });
+      };
+      const flush = function () {
+        try { for (let i = 0; i < kaCand2.length; i++) p1.addIceCandidate(kaCand2[i]); } catch (e) {}
+        try { for (let i = 0; i < kaCand1.length; i++) p2.addIceCandidate(kaCand1[i]); } catch (e) {}
+      };
+      wire(p1, p2).then(function () { return Promise.all([gathered(p1), gathered(p2)]); }).then(flush).catch(function () {
+        kaRtcStop(); kaRtcScheduleRebuild();
+      });
+      p1.onconnectionstatechange = function () {
+        const st = p1.connectionState;
+        if (st === 'connected') { kaRtcOkAt = Date.now(); return; }
+        if (st === 'disconnected') {
+          if (kaRtcDiscTimer) return;
+          kaRtcDiscTimer = setTimeout(function () {
+            kaRtcDiscTimer = null;
+            if (!kaPc1) return;
+            if (kaPc1.connectionState === 'connected') { kaRtcOkAt = Date.now(); return; }
+            kaRtcStop(); kaRtcScheduleRebuild();
+          }, 8000);
+          return;
+        }
+        if (st === 'failed' || st === 'closed') { kaRtcStop(); kaRtcScheduleRebuild(); }
+      };
+      kaPc1 = p1; kaPc2 = p2;
+    } catch (e) { kaRtcStop(); }
+  }
   function kaSync() {
     if (!S.keep.on) {
       kaArmed = false;
       if (kaWatch) { clearInterval(kaWatch); kaWatch = null; }
+      kaRtcStop();
       kaStop();
       return;
     }
@@ -812,6 +893,7 @@
     kaWatchStart();
     kaApplyToneVolume();
     kaPlay();
+    if (document.hidden) kaRtcStart();
   }
   function keepState() {
     const elPlaying = !!(kaEl && !kaEl.paused && !kaEl.ended);
@@ -839,6 +921,7 @@
     kaApplyToneVolume();
     kaPlay();
     if (document.hidden) {
+      kaRtcStart();
       const retry = function () {
         if (!S.keep.on || !document.hidden) return;
         kaApplyToneVolume();
@@ -846,10 +929,15 @@
       };
       setTimeout(retry, 500);
       setTimeout(retry, 1800);
+    } else {
+      kaRtcStop();
     }
   });
   window.addEventListener('pageshow', function () {
-    if (S.keep.on) { kaApplyToneVolume(); kaPlay(); }
+    if (!S.keep.on) return;
+    kaApplyToneVolume();
+    kaPlay();
+    if (document.hidden) kaRtcStart(); else kaRtcStop();
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
@@ -999,7 +1087,7 @@
     if (Notification.permission !== 'granted') return '还没拿到通知权限：点「申请权限」，或在页面任意处点一下并在弹窗里点允许；没允许之前后台不会弹。';
     if (isPhoneUA() && !S.keep.on) return '手机锁屏后系统会冻结页面：请打开「后台保活」，否则消息不会在后台生成、通知也弹不出来。';
     if (swErr) return '后台通知通道没就绪（' + swErr + '）：刷新页面后再试一次。';
-    return '页面切到后台 / 锁屏后，TA 的新消息、短信、私信、动态和来电改用系统通知弹出；点通知直接回到对应页面。纯本地站点被系统彻底回收后弹不出，回来自动补看。';
+    return '页面切到后台 / 锁屏后，TA 的新消息、短信、私信和动态改用系统通知弹出；点通知直接回到对应页面。纯本地站点被系统彻底回收后弹不出，回来自动补看。';
   }
   const NOTIFY_ICON = 'assets/icons/png/yanio-256.png';
   const NOTIFY_BADGE = 'assets/icons/png/yanio-96.png';
@@ -2360,7 +2448,6 @@
       group('g-notify-ev', '03', '哪些事件',
         card('事件', null, null,
           line('聊天消息', 'TA 发来的新消息', sysSw('notify.msg', S.notify.msg)) +
-          line('通话', '来电 / 未接（有通话事件时）', sysSw('notify.call', S.notify.call)) +
           line('动态', 'TA 发圈 / 点赞 / 评论', sysSw('notify.social', S.notify.social)))) +
       group('g-notify-test', '04', '测试',
         card('通知测试', null, null,

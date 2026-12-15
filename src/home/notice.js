@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.14', build: '20261215j', date: '2026-12-15', name: '初雪内测' };
+  const APP = { version: '0.1.15', build: '20261215k', date: '2026-12-15', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -16,6 +16,13 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.1.15', d: '2026-12-15', name: "后台保活连接锚点与通知设置清理",
+      items: [
+        "手机后台保活补上回环 WebRTC 连接锚点：切后台自动建立本地连接、回前台关闭，配合 18kHz 音频与 5 秒补播，进一步降低系统冻结页面导致后台消息不生成、通知不弹的概率（不连外网）",
+        "通知设置移除无效的「通话」开关（yanio 目前没有 TA 主动来电功能，原来勾了不起作用）；聊天消息与动态通知开关保留"
+      ]
+    },
     {
       v: '0.1.14', d: '2026-12-15', name: "手机后台通知修复",
       items: [
