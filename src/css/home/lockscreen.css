@@ -205,8 +205,8 @@
 .my-lock-clock{
   font-family:var(--sans);
   font-size:var(--ml-size,80px);
-  font-weight:600;line-height:.98;
-  letter-spacing:-.045em;
+  font-weight:500;line-height:.98;
+  letter-spacing:-.035em;
   font-variant-numeric:tabular-nums;
   color:inherit;
   margin-top:2px;
@@ -249,10 +249,10 @@
 /* ---------------- 通知卡 ---------------- */
 .my-lock-notifs{
   position:relative;z-index:2;
-  margin-top:auto;
+  margin-top:0;
   width:100%;max-width:420px;align-self:center;
   display:flex;flex-direction:column;gap:8px;
-  padding:18px 16px 12px;
+  padding:16px 16px 6px;
 }
 .my-lock-spacer{flex:1;min-height:8px}
 .my-lock-notif{
@@ -307,6 +307,7 @@
 /* ---------------- 底部：左右圆形快捷键 + 上滑提示 + Home 指示条 ---------------- */
 .my-lock-bottom{
   position:relative;z-index:2;
+  margin-top:auto;
   padding:0 22px calc(8px + var(--safe-b));
 }
 .my-lock-acts{display:flex;align-items:center;gap:8px}

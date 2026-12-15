@@ -168,7 +168,7 @@
     let ok = false;
     try { ok = window.Y.store.saveChat(d); } catch (e) { ok = false; }
     if (!ok) {
-      H.toast('聊天记录存储空间不足，这次没发出去');
+      H.toast('聊天记录这次没发出去，请稍后再试');
       return false;
     }
     H.toast('已发给 ' + contactName() + ' · 在聊天里能看到');

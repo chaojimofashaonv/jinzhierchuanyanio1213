@@ -475,7 +475,7 @@
       const v = String(input.value || '').trim().slice(0, 16) || '用户';
       const ok = !!(H.identity && H.identity.setName && H.identity.setName('sms', 'me', v));
       if (!ok) {
-        H.toast('本地存储满了，昵称这次没保存上');
+        H.toast('昵称这次没保存上，请稍后再试');
         drawContacts();
         return;
       }
@@ -488,7 +488,7 @@
       const v = String(input.value || '').trim().slice(0, 16);
       const ok = !!(H.identity && H.identity.setName && H.identity.setName('sms', 'peer', v));
       if (!ok) {
-        H.toast('本地存储满了，昵称这次没保存上');
+        H.toast('昵称这次没保存上，请稍后再试');
         drawContacts();
         return;
       }

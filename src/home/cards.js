@@ -279,7 +279,7 @@
       catFilter = path;
       draw();
       if(added && !saved){
-        H.toast('本地存储空间不足，这次没有保存。请先清理其他数据后再试', 4200);
+        H.toast('这次没有保存，请稍后再试', 4200);
         return;
       }
       if(added){
@@ -940,7 +940,7 @@
         hidePreview();
         draw();
         if(!wr || !wr.saved){
-          H.toast('本地存储空间不足，这次没有保存。请先清理其他数据或减少字卡后再试', 4200);
+          H.toast('这次没有保存，请稍后再试', 4200);
           return;
         }
         H.toast('已添加 ' + batch.length + ' 张字卡' +
@@ -1388,7 +1388,7 @@
       catFilter = 'all';
       draw();
       if(!saved){
-        H.toast('本地存储空间不足，这次导入没有保存（刷新后会丢）。请先清理其他数据或减少字卡后再试', 4200);
+        H.toast('这次导入没有保存（刷新后会丢），请稍后再试', 4200);
         return;
       }
       const deduped = dupSkipped + intraDups;
@@ -1402,7 +1402,7 @@
       }
       } catch(e) {
         H.toast(e && e.message === 'MEDIA_FAIL'
-          ? '图片没能存进本地（浏览器存储不可用或空间不足），这次导入没有保存'
+          ? '图片没能存进本地，这次导入没有保存'
           : '导入出错了，请重试', 4200);
       } finally {
         prog.done();

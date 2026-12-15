@@ -29,20 +29,20 @@ window.addEventListener('error', function(e){
   if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
 }, true);
 </script>
-<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261215l">
-<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261215l">
+<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261215m">
 <script>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
@@ -205,7 +205,6 @@ window.addEventListener('error', function(e){
       </button>
       <input class="composer-input" id="input" type="search" placeholder="对ta说些什么…" aria-label="输入消息" maxlength="200" enterkeyhint="send">
       <button class="voice-hold" id="voiceHold" type="button" aria-label="按住说话">按住 说话</button>
-      <button class="icon-btn poke-key" id="pokeBtn" type="button" aria-label="拍一拍" title="拍一拍">拍</button>
       <button class="icon-btn" id="emojiBtn" type="button" aria-label="表情">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.6 14.2c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="9.3" cy="10" r=".95" fill="currentColor"/><circle cx="14.7" cy="10" r=".95" fill="currentColor"/></svg>
       </button>
@@ -477,6 +476,29 @@ window.addEventListener('error', function(e){
         </div>
         <div class="cs-note">昵称会同时写入现有聊天记录；桌面与手机读取的是同一份数据。</div>
 
+        <div class="cs-gt">头像</div>
+        <div class="cs-group">
+          <button class="cs-row" type="button" id="csFeatAvaPeerUp">
+            <span class="cs-ava" id="csFeatAvaPeerPrev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
+            <span class="cs-txt">更换联系人头像<em>点这里选图，自动按正方形铺满</em></span>
+            <b class="cs-val" id="csFeatAvaPeerVal">默认</b>
+          </button>
+          <button class="cs-row" type="button" id="csFeatAvaPeerRm" hidden>
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
+            <span class="cs-txt">恢复默认头像<em>移除联系人自定义图片，回到人形占位</em></span>
+          </button>
+          <button class="cs-row" type="button" id="csFeatAvaMeUp">
+            <span class="cs-ava" id="csFeatAvaMePrev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
+            <span class="cs-txt">更换我的头像<em>出现在顶栏和我发出的消息旁</em></span>
+            <b class="cs-val" id="csFeatAvaMeVal">默认</b>
+          </button>
+          <button class="cs-row" type="button" id="csFeatAvaMeRm" hidden>
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
+            <span class="cs-txt">恢复默认头像<em>移除我的自定义图片，回到人形占位</em></span>
+          </button>
+        </div>
+        <div class="cs-note">头像会压成小方图存在本机，并自动收进头像库；与桌面「设置 → 形象」共用同一份。</div>
+
         <div class="cs-gt">消息回执</div>
         <div class="cs-group">
           <button class="cs-row" type="button" id="csReceipts" role="switch" aria-checked="true">
@@ -524,24 +546,24 @@ window.addEventListener('error', function(e){
 
 <div id="toast-root" aria-live="polite"></div>
 
-<script src="../../src/shared/config.js?v=20261215l"></script>
-<script src="../../src/shared/util.js?v=20261215l"></script>
-<script src="../../src/shared/heart.js?v=20261215l"></script>
-<script src="../../src/shared/linkcard.js?v=20261215l"></script>
-<script src="../../src/shared/store.js?v=20261215l"></script>
-<script src="../../src/shared/reply.js?v=20261215l"></script>
-<script src="../../src/shared/status-config.js?v=20261215l"></script>
-<script src="../../src/shared/materials.js?v=20261215l"></script>
-<script src="../../src/chat/core.js?v=20261215l"></script>
-<script src="../../src/chat/status.js?v=20261215l"></script>
-<script src="../../src/chat/poke.js?v=20261215l"></script>
-<script src="../../src/chat/favorites.js?v=20261215l"></script>
-<script src="../../src/chat/actions.js?v=20261215l"></script>
-<script src="../../src/chat/settings.js?v=20261215l"></script>
-<script src="../../src/chat/stickers.js?v=20261215l"></script>
-<script src="../../src/chat/pov.js?v=20261215l"></script>
-<script src="../../src/shared/mobile.js?v=20261215l"></script>
-<script src="../../src/shared/img-source.js?v=20261215l"></script>
+<script src="../../src/shared/config.js?v=20261215m"></script>
+<script src="../../src/shared/util.js?v=20261215m"></script>
+<script src="../../src/shared/heart.js?v=20261215m"></script>
+<script src="../../src/shared/linkcard.js?v=20261215m"></script>
+<script src="../../src/shared/store.js?v=20261215m"></script>
+<script src="../../src/shared/reply.js?v=20261215m"></script>
+<script src="../../src/shared/status-config.js?v=20261215m"></script>
+<script src="../../src/shared/materials.js?v=20261215m"></script>
+<script src="../../src/chat/core.js?v=20261215m"></script>
+<script src="../../src/chat/status.js?v=20261215m"></script>
+<script src="../../src/chat/poke.js?v=20261215m"></script>
+<script src="../../src/chat/favorites.js?v=20261215m"></script>
+<script src="../../src/chat/actions.js?v=20261215m"></script>
+<script src="../../src/chat/settings.js?v=20261215m"></script>
+<script src="../../src/chat/stickers.js?v=20261215m"></script>
+<script src="../../src/chat/pov.js?v=20261215m"></script>
+<script src="../../src/shared/mobile.js?v=20261215m"></script>
+<script src="../../src/shared/img-source.js?v=20261215m"></script>
 <script>
 /* 视图中：返回桌面 */
 (function(){

@@ -356,12 +356,18 @@
   };
 
   let failAt = 0;
-  /* 设置 / 字卡 / 图片写盘失败时的统一提示：节流 2.5 秒，桌面 / 聊天 / 手机三处都能看到 */
+  /* 写盘失败时的统一兜底：存储 / 空间类提示不再弹 toast，只在控制台记一笔。
+     用户是本机存储，配额提示只会反复打扰；真正没保存上的操作各自有结果反馈。 */
   U.saveFail = function (text) {
+    const msg = text || '本地存储写盘失败';
     const now = Date.now();
     if (now - failAt < 2500) return;
     failAt = now;
-    U.toast(text || '本地存储满了，这次没保存上；请先清理相册 / 备份后重试');
+    if (/(存储|空间|配额|容量)/.test(msg)) {
+      try { console.warn('[yanio] ' + msg); } catch (e) {}
+      return;
+    }
+    U.toast(msg);
   };
 
   U.toast = function (text) {

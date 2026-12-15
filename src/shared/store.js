@@ -205,11 +205,16 @@
       window.dispatchEvent(ev);
     } catch (e) {}
   }
+  let chatRawRemove = null;
+  /* 聊天记录已经改存 IndexedDB 后，把 localStorage 里那份旧大 JSON 清掉腾配额，
+     否则整个源一直满着，设置 / 头像 / 外观全都写不进去。 */
+  function chatDropLocalCopy() {
+    if (!chatRawRemove) return;
+    try { chatRawRemove.call(window.localStorage, CHAT_LS_KEY); } catch (e) {}
+  }
   function chatNotifyOverflow() {
-    const now = Date.now();
-    if (now - chatOverflowToastAt < 8000) return;
-    chatOverflowToastAt = now;
-    try { U.toast('本地存储已满，聊天记录已自动改存到浏览器大容量存储'); } catch (e) {}
+    /* 聊天记录已透明改存 IndexedDB，别再弹「本地存储已满」打扰用户 */
+    try { console.warn('[yanio] chat overflow -> IndexedDB'); } catch (e) {}
   }
   function chatBroadcast(raw) {
     if (!chatBC) return;
@@ -238,6 +243,7 @@
       chatOverflowRaw = stored;
       chatOverflow = true;
     }
+    if (chatOverflow) chatDropLocalCopy();
     chatHydrated = true;
     if (!chatReadyResolved) { chatReadyResolved = true; chatReadyResolve(); }
     const wasOverflow = chatOverflow;
@@ -275,6 +281,7 @@
     const rawGet = proto.getItem;
     const rawSet = proto.setItem;
     const rawRemove = proto.removeItem;
+    chatRawRemove = rawRemove;
     function isChatStorage(self) {
       try { return self === window.localStorage; } catch (e) { return false; }
     }
@@ -291,7 +298,7 @@
       if (!chatHydrated) chatPendingRaw = s;
       if (chatOverflow) {
         chatOverflowRaw = s;
-        try { rawSet.call(this, k, s); } catch (e) {}
+        chatDropLocalCopy();
         chatPersist(s, true);
         return;
       }
@@ -309,6 +316,7 @@
         chatOverflow = true;
         chatOverflowRaw = s;
         chatPendingRaw = null;
+        chatDropLocalCopy();
         chatPersist(s, true);
         chatNotifyOverflow();
       }
@@ -343,6 +351,7 @@
         chatOverflow = true;
         chatOverflowRaw = d.raw;
         chatPendingRaw = null;
+        chatDropLocalCopy();
         chatFireStorage(d.raw);
       });
     } catch (e) {}
@@ -626,7 +635,7 @@
     matMem.set(id, data);
     let json;
     try { json = JSON.stringify(data); }
-    catch (e) { U.toast('本地存储空间不足，这次没有保存成功'); return false; }
+    catch (e) { try { console.warn('[yanio] materials stringify failed'); } catch (e2) {} return false; }
     if (json.length <= MAT_LS_MAX) {
       try {
         localStorage.setItem(K.materials(id), json);
@@ -637,7 +646,7 @@
     }
     saveMaterialsToIdb(id, json, prev).then(function (ok) {
       if (ok) matPing(id);
-      else { try { U.toast('本地存储空间不足，这次没有保存成功'); } catch (e) {} }
+      else { try { console.warn('[yanio] materials save failed'); } catch (e) {} }
     });
     return true;
   };
@@ -1223,14 +1232,14 @@
         if (parsed && typeof parsed === 'object' && !isMatMarker(parsed)) {
           const id = k.slice('yanio.materials.v1.'.length) || 'ta';
           const ok = await S.saveMaterialsAsync(id, parsed);
-          if (!ok) throw new Error('本地存储空间不足，导入没有完成');
+          if (!ok) throw new Error('导入没有完成，请稍后再试');
           matIds.add(id);
           delete keep[k];
         }
       }
       Object.keys(keep).forEach((k) => {
         try { localStorage.setItem(k, keep[k]); }
-        catch (e) { throw new Error('本地存储空间不足，导入没有完成'); }
+        catch (e) { throw new Error('导入没有完成，请稍后再试'); }
       });
       const dead = [];
       try {
@@ -1329,7 +1338,7 @@
 
   /* ---------- 身份：聊天 / 通讯录（短信）/ 动态及私信 ----------
      同一个 yanio.chat.style.v1 里存三套身份与池：
-     · idPool = 'split'（默认）| 'shared'：独立库时各场景各用各的；共用池时三处共用 root。
+     · idPool = 'shared'（默认共用池）| 'split'：共用池时三处共用 root；独立库时各场景各用各的。
      · root 字段（me/peer/meAvatar/peerAvatar/nickLib/avaLib）在独立库模式下就是「聊天」这一套，
        所以聊天页、状态、收藏、手机等老代码不用改就能读到聊天身份；
      · idViews.sms / idViews.moments 存另外两套的当前昵称 / 头像与昵称库 / 头像库；
@@ -1624,7 +1633,7 @@
     ID.labels = { chat: '聊天', sms: '通讯录（短信）', moments: '动态及私信' };
     ID.mode = function (st) {
       st = st || styleRaw();
-      return st.idPool === 'shared' ? 'shared' : 'split';
+      return st.idPool === 'split' ? 'split' : 'shared';
     };
     ID.get = function (ctx) {
       ctx = CTXS.indexOf(ctx) >= 0 ? ctx : 'chat';

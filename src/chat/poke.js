@@ -453,7 +453,6 @@
     }
     sheet.hidden = false;
     renderSheet();
-    setPokeBtnState(true);
     var inp = sheet.querySelector('#poke-input');
     if(inp) inp.value = '';
     /* 第一次打开时素材库可能还在从 IndexedDB 读：读完再补一次 */
@@ -472,11 +471,6 @@
       if(tpl && String(tpl.value) !== String(cur.tpl)) saveTpl(tpl.value);
     }
     if(sheet) sheet.hidden = true;
-    setPokeBtnState(false);
-  }
-  function setPokeBtnState(open){
-    var btn = document.getElementById('pokeBtn');
-    if(btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   /* ---------- 点聊天左侧（联系人）消息头像打开 ----------
@@ -495,18 +489,6 @@
       openSheet();
     });
   })();
-  /* 输入栏里的「拍」键：空聊天 / 没有联系人消息头像时也能打开面板（再点收起） */
-  (function bindPokeBtn(){
-    var btn = document.getElementById('pokeBtn');
-    if(!btn) return;
-    btn.setAttribute('aria-haspopup', 'dialog');
-    btn.setAttribute('aria-expanded', 'false');
-    btn.addEventListener('click', function(e){
-      e.preventDefault();
-      if(sheet && !sheet.hidden) closeSheet();
-      else openSheet();
-    });
-  })();
   document.addEventListener('keydown', function(e){
     if(e.key === 'Escape' && sheet && !sheet.hidden){
       e.stopPropagation();
@@ -514,10 +496,10 @@
     }
   }, true);
   /* 点到面板外面（聊天区、输入框、空白）就收起；
-     输入栏「拍」键与联系人头像交给各自的 click 处理（否则按下先收、松手又开，按钮关不掉） */
+     联系人头像交给 click 处理（否则按下先收、松手又开） */
   document.addEventListener('pointerdown', function(e){
     if(!sheet || sheet.hidden) return;
-    if(e.target.closest('.poke-sheet .st-panel, #pokeBtn, .msg.left .avatar')) return;
+    if(e.target.closest('.poke-sheet .st-panel, .msg.left .avatar')) return;
     closeSheet();
   }, true);
 })();

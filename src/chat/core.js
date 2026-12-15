@@ -1066,8 +1066,25 @@
   /* ---------- 撤回的消息：点系统话看原文 ---------- */
   function recallBody(item){
     if(!item) return '<p class="rc-empty">这条内容已经取不回来了。</p>';
-    if(item.kind === 'image'){
-      return '<figure class="rc-pic' + (item.sticker ? ' sticker' : '') + '"><img src="' + escHtml(item.src || item.img || '') + '" alt="撤回的图片"></figure>';
+    /* 图片 / 表情包：字卡库的图存 IndexedDB（mref），这里不能把引用直接塞给 img。
+       能同步取就取；取不到留给 openRecall 异步补，并标出是否表情包（小图样式）。 */
+    if(item.kind === 'pic' || item.kind === 'image'){
+      const raw = String(item.src || item.img || '');
+      let src = raw;
+      let mref = '';
+      if(/^mref:/.test(raw)){
+        src = mediaSrcSync(raw);
+        if(!src) mref = raw;
+      }
+      const sticker = !!(item.sticker || (raw && isStickerImage({ kind: 'image', img: raw })));
+      if(!raw && item.art){
+        return '<figure class="rc-pic' + (sticker ? ' sticker' : '') + '">' + artPhoto(item.art) + '</figure>';
+      }
+      if(!src && !mref) return '<p class="rc-empty">这条图片已经取不回来了。</p>';
+      return '<figure class="rc-pic' + (sticker ? ' sticker' : '') + '"><img' +
+        (src ? ' src="' + escHtml(src) + '"' : '') +
+        (mref ? ' data-mref="' + escHtml(mref) + '"' : '') +
+        ' decoding="async" alt="撤回的图片"></figure>';
     }
     if(item.kind === 'sticker'){
       return '<div class="rc-sticker" role="img" aria-label="撤回的表情">' + escHtml(item.text) + '</div>';
@@ -1107,6 +1124,21 @@
       '</div>';
     document.body.appendChild(host);
     const rcBody = host.querySelector('.rc-body');
+    if(rcBody){
+      rcBody.querySelectorAll('img[data-mref]').forEach(function(img){
+        const ref = img.getAttribute('data-mref');
+        if(!ref) return;
+        img.addEventListener('load', function(){
+          if(host.isConnected) placeRecall(host, anchor || chat);
+        }, { once: true });
+        camSrc({ img: ref }).then(function(src){
+          if(!src || !img.isConnected) return;
+          img.src = src;
+          img.removeAttribute('data-mref');
+          if(host.isConnected) placeRecall(host, anchor || chat);
+        });
+      });
+    }
     if(rcBody && item.hr && item.hr.bpm){
       const hrMeta = document.createElement('div');
       hrMeta.className = 'rc-hr';
@@ -1811,7 +1843,7 @@
   function writeChatDoc(d){
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(d)); return true; }
     catch(e){
-      try { if(window.Y && Y.util && Y.util.saveFail) Y.util.saveFail('聊天记录没能保存：本地存储已满'); } catch(_) {}
+      try { console.warn('[yanio] chat save failed'); } catch(_) {}
       return false;
     }
   }

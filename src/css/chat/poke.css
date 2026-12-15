@@ -138,12 +138,6 @@
 
 .msg.left .avatar{cursor:pointer}
 
-/* 输入栏里的拍一拍入口：空聊天还没有联系人头像时也能打开面板 */
-.icon-btn.poke-key{
-  font-family:var(--serif);font-size:12px;letter-spacing:0;
-  line-height:1;padding-bottom:1px;
-}
-body.pov-ta #pokeBtn{display:none}
 /* 拍一拍系统话：和普通系统话同一套胶囊，字色提一档（动作比旁注更该被看见） */
 .sys-line.poke span{color:rgba(38,36,31,.68)}
 html.night .sys-line.poke span:not(.hr){color:rgba(255,255,255,.74)}

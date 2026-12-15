@@ -1613,7 +1613,7 @@
         paintReview();
         H.toast('已发送给 TA · 在 TA 手机的聊天里能看到');
       } catch(e) {
-        H.toast('聊天记录存储空间不足，这次没发出去');
+        H.toast('聊天记录这次没发出去，请稍后再试');
       }
       btn.disabled = false;
     }

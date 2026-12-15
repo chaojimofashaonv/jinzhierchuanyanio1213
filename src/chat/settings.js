@@ -277,7 +277,7 @@
     if(ID && ID.setName){
       /* 写「聊天」这一套（共用池模式会同步三处）；改名同时收进聊天昵称库 */
       if(!ID.setName('chat', which, v, { remember: true })){
-        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('本地存储满了，昵称这次没保存上');
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('昵称这次没保存上，请稍后再试');
         applyNames();
         return;
       }
@@ -318,13 +318,18 @@
     }
     setVar('--cs-ava-peer', pa ? 'url("' + pa + '")' : 'none');
     setVar('--cs-ava-me', ma ? 'url("' + ma + '")' : 'none');
-    paintThumb('csAvaPeerPrev', pa);
-    paintThumb('csAvaMePrev', ma);
-    setText('csAvaPeerVal', pa ? '已设置' : '默认');
-    setText('csAvaMeVal', ma ? '已设置' : '默认');
-    var pr = $('csAvaPeerRm'), mr = $('csAvaMeRm');
-    if(pr) pr.hidden = !pa;
-    if(mr) mr.hidden = !ma;
+    [['csAvaPeerPrev', 'csAvaPeerVal', 'csAvaPeerRm'], ['csFeatAvaPeerPrev', 'csFeatAvaPeerVal', 'csFeatAvaPeerRm']].forEach(function(t){
+      paintThumb(t[0], pa);
+      setText(t[1], pa ? '已设置' : '默认');
+      var rm = $(t[2]);
+      if(rm) rm.hidden = !pa;
+    });
+    [['csAvaMePrev', 'csAvaMeVal', 'csAvaMeRm'], ['csFeatAvaMePrev', 'csFeatAvaMeVal', 'csFeatAvaMeRm']].forEach(function(t){
+      paintThumb(t[0], ma);
+      setText(t[1], ma ? '已设置' : '默认');
+      var rm = $(t[2]);
+      if(rm) rm.hidden = !ma;
+    });
     var shape = st.avatarShape === 'circle' || st.avatarShape === 'square' ? st.avatarShape : 'rounded';
     document.body.classList.toggle('ava-round', shape === 'circle');
     document.body.classList.toggle('ava-square', shape === 'square');
@@ -1354,18 +1359,28 @@
     if($('csPeer')) $('csPeer').addEventListener('change', function(){ setNames('peer', this.value); });
     if($('csMe')) $('csMe').addEventListener('change', function(){ setNames('me', this.value); });
 
-    /* 头像 */
-    [['csAvaPeerUp', 'csAvaPeerFile', 'peer'], ['csAvaMeUp', 'csAvaMeFile', 'me']].forEach(function(t){
-      var up = $(t[0]), file = $(t[1]);
-      if(up && file) up.addEventListener('click', function(){ file.click(); });
+    /* 头像：美化「头像」页和功能「头像」区共用同一份文件输入与保存逻辑 */
+    [['csAvaPeerUp', 'csAvaPeerFile', 'peer'], ['csFeatAvaPeerUp', 'csAvaPeerFile', 'peer'],
+     ['csAvaMeUp', 'csAvaMeFile', 'me'], ['csFeatAvaMeUp', 'csAvaMeFile', 'me']].forEach(function(t){
+      var up = $(t[0]);
+      if(up) up.addEventListener('click', function(){
+        var file = $(t[1]);
+        if(file) file.click();
+      });
+    });
+    [['csAvaPeerFile', 'peer'], ['csAvaMeFile', 'me']].forEach(function(t){
+      var file = $(t[0]);
       if(file) file.addEventListener('change', function(){
         var f = this.files && this.files[0];
         this.value = '';
-        readAvatar(f, t[2]);
+        readAvatar(f, t[1]);
       });
     });
-    if($('csAvaPeerRm')) $('csAvaPeerRm').addEventListener('click', function(){ resetAvatar('peer'); });
-    if($('csAvaMeRm')) $('csAvaMeRm').addEventListener('click', function(){ resetAvatar('me'); });
+    [['csAvaPeerRm', 'peer'], ['csFeatAvaPeerRm', 'peer'],
+     ['csAvaMeRm', 'me'], ['csFeatAvaMeRm', 'me']].forEach(function(t){
+      var b = $(t[0]);
+      if(b) b.addEventListener('click', function(){ resetAvatar(t[1]); });
+    });
     if($('csAvaShape')) $('csAvaShape').addEventListener('click', function(e){
       var b = e.target.closest('[data-shape]');
       if(!b) return;

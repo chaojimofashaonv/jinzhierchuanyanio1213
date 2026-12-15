@@ -370,7 +370,7 @@
   }
   function commitStyle(st, failMsg) {
     if (writeJSON(STYLE_KEY, st)) return true;
-    H.toast(failMsg || '本地存储空间不足，这次没保存上；正在压缩头像库，稍等再点一次');
+    H.toast(failMsg || '这次没保存上，请稍后再试');
     slimAvatars(true);
     return false;
   }
@@ -448,8 +448,8 @@
     c.next = c.on ? Date.now() + rndInt(c.min, c.max) * 60000 : 0;
     putSwap(st, owner, c);
     return commitStyle(st, c.on
-      ? '本地存储满了，这个开关没打开；已在压缩头像库，稍等再点一次'
-      : '本地存储满了，这个开关没关掉；已在压缩头像库，稍等再点一次');
+      ? '这个开关没打开，请稍后再试'
+      : '这个开关没关掉，请稍后再试');
   }
   function setSwapFlag(path) {
     const parts = path.split('.');
@@ -460,7 +460,7 @@
     const c = sw[owner];
     c[flag] = !c[flag];
     putSwap(st, owner, c);
-    commitStyle(st, '本地存储满了，这项没保存上；已在压缩头像库，稍等再点一次');
+    commitStyle(st, '这项没保存上，请稍后再试');
     return c;
   }
   function setSwapNum(path, raw) {
@@ -473,7 +473,7 @@
     c[key] = intVal(raw, c[key], key === 'pct' ? 0 : 1, key === 'pct' ? 100 : 10080);
     if (c.max < c.min) { if (key === 'min') c.max = c.min; else c.min = c.max; }
     putSwap(st, owner, c);
-    commitStyle(st, '本地存储满了，这个数值没保存上');
+    commitStyle(st, '这个数值没保存上，请稍后再试');
     return c;
   }
   function swapContexts() {
@@ -600,7 +600,7 @@
     const ID = identApi();
     if (!ID) return false;
     if (!ID.setNickLib(ctx, who, list)) {
-      H.toast('本地存储满了，这个昵称没删掉');
+      H.toast('这个昵称没删掉，请稍后再试');
       return false;
     }
     afterIdentity(true);
@@ -610,7 +610,7 @@
     const ID = identApi();
     if (!ID) return false;
     if (!ID.setAvaLib(ctx, list)) {
-      H.toast('本地存储满了，这张还没从库里删掉');
+      H.toast('这张还没从库里删掉，请稍后再试');
       return false;
     }
     afterIdentity(true);
@@ -700,7 +700,7 @@
             return;
           }
         }
-        H.toast('这张图处理后还是太大，或本地空间不够，换一张小一点的吧');
+        H.toast('这张图处理后还是太大，换一张小一点的吧');
         finish(false);
       };
       img.onerror = function () { H.toast('这张图片读不出来，换一张试试'); finish(false); };
@@ -956,7 +956,7 @@
   function identityHtml() {
     const ID = identApi();
     const st = styleDoc();
-    const mode = ID ? ID.mode(st) : 'split';
+    const mode = ID ? ID.mode(st) : 'shared';
     const sw = swapState(st);
     const shared = mode === 'shared';
     const jump = shared
@@ -999,7 +999,7 @@
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">IDENTITY</span>' +
         '<h3 class="rp-hero-t">头像和昵称库</h3>' +
-        '<p class="rp-hero-p">聊天、通讯录（短信）、动态及私信各有自己的头像、昵称和库；也可以切到共用池让三处共用一份。昵称改完立即同步，头像会压成小图存在本机，并自动收进对应场景的头像库。</p>' +
+        '<p class="rp-hero-p">默认使用共用池：聊天、通讯录（短信）、动态及私信共用同一份头像、昵称和库；也可以切到独立库让三处各自一套。昵称改完立即同步，头像会压成小图存在本机，并自动收进头像库。</p>' +
       '</div>' +
       '<div class="id-mode-wrap">' + modeCard(mode) + '</div>' +
       '<div class="rp-jump">' + jump + '</div>' +
@@ -1157,7 +1157,7 @@
         try { oldMomentsPeer = ID.get('moments').peer; } catch (e) {}
         const mode = modeBtn.dataset.idMode === 'shared' ? 'shared' : 'split';
         if (!ID.setMode(mode)) {
-          H.toast('本地存储满了，模式没切换；已在压缩头像库，稍等再点一次');
+          H.toast('模式没切换，请稍后再试');
           return;
         }
         try {
@@ -1186,7 +1186,7 @@
         if (applyIdentAvatar(t.ctx, t.who, '')) {
           H.toast('已恢复默认头像');
         } else {
-          H.toast('本地空间不够，暂时改不了头像');
+          H.toast('头像这次没改上，请稍后再试');
         }
         return;
       }
@@ -1251,7 +1251,7 @@
           if (!ok) return;
           const ID = identApi();
           if (!ID || !ID.resetAll()) {
-            H.toast('本地存储满了，头像没恢复成默认值');
+            H.toast('头像没恢复成默认值，请稍后再试');
             return;
           }
           afterIdentity(true);
@@ -1749,7 +1749,7 @@
         d.messages.push(m);
         if(!d.meta) d.meta = {};
         d.meta.lastStealAt = m.at;
-        if(!writeJSON(CHAT_KEY, d)){ H.toast('存储空间不足，没发出去'); return; }
+        if(!writeJSON(CHAT_KEY, d)){ H.toast('这次没发出去，请稍后再试'); return; }
         H.toast('TA 偷偷用你的手机发了一条');
         return;
       }

@@ -1457,7 +1457,7 @@
     const ID = identApi();
     if (ID) {
       if (!ID.setAvatar('moments', 'me', src || '', { silent: true })) {
-        H.toast('本地空间不够，换一张小一点的吧');
+        H.toast('图片没保存上，换一张小一点的试试');
         return false;
       }
       return true;
@@ -1465,7 +1465,7 @@
     const st = readStore('yanio.chat.style.v1') || {};
     st.meAvatar = src || '';
     try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {
-      H.toast('本地空间不够，换一张小一点的吧');
+      H.toast('图片没保存上，换一张小一点的试试');
       return false;
     }
     return true;
@@ -1518,7 +1518,7 @@
     const ID = identApi();
     if (ID) {
       if (!ID.setAvatar('moments', 'peer', src || '', { silent: true })) {
-        H.toast('本地空间不够，换一张小一点的吧');
+        H.toast('图片没保存上，换一张小一点的试试');
         return false;
       }
       return true;
@@ -1526,7 +1526,7 @@
     const st = readStore('yanio.chat.style.v1') || {};
     st.peerAvatar = src || '';
     try { localStorage.setItem('yanio.chat.style.v1', JSON.stringify(st)); } catch (e) {
-      H.toast('本地空间不够，换一张小一点的吧');
+      H.toast('图片没保存上，换一张小一点的试试');
       return false;
     }
     return true;
@@ -1541,11 +1541,11 @@
     if (h) ui.peerHandle = h; else delete ui.peerHandle;
     const bio = (bioEl ? bioEl.value : '').trim().slice(0, 120);
     if (bio) ui.peerBio = bio; else delete ui.peerBio;
-    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { H.toast('本地空间不够'); return; }
+    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { H.toast('这次没保存上，请稍后再试'); return; }
     if (!applyPeerName(nameEl ? nameEl.value : '')) {
       try { if (prevUiRaw == null) localStorage.removeItem(UI_KEY); else localStorage.setItem(UI_KEY, prevUiRaw); } catch (e) {}
       IDENT = loadIdentity();
-      H.toast('本地存储满了，昵称这次没保存上');
+      H.toast('昵称这次没保存上，请稍后再试');
       return;
     }
     IDENT = loadIdentity();
@@ -1568,11 +1568,11 @@
     if (h) ui.handle = h; else delete ui.handle;
     const bio = (bioEl ? bioEl.value : '').trim().slice(0, 120);
     if (bio) ui.bio = bio; else delete ui.bio;
-    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { H.toast('本地空间不够'); return; }
+    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { H.toast('这次没保存上，请稍后再试'); return; }
     if (!applyMyName(ui.name)) {
       try { if (prevUiRaw == null) localStorage.removeItem(UI_KEY); else localStorage.setItem(UI_KEY, prevUiRaw); } catch (e) {}
       IDENT = loadIdentity();
-      H.toast('本地存储满了，昵称这次没保存上');
+      H.toast('昵称这次没保存上，请稍后再试');
       return;
     }
     IDENT = loadIdentity();
@@ -2825,7 +2825,7 @@
           const ui = uiDoc();
           ui.banner = dataUrl;
           try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (err) {
-            H.toast('本地空间不够，换一张小一点的吧');
+            H.toast('图片没保存上，换一张小一点的试试');
             return;
           }
           render();
@@ -2863,7 +2863,7 @@
           const ui = uiDoc();
           ui.peerBanner = dataUrl;
           try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (err) {
-            H.toast('本地空间不够，换一张小一点的吧');
+            H.toast('图片没保存上，换一张小一点的试试');
             return;
           }
           render();

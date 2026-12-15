@@ -97,7 +97,7 @@
       localStorage.setItem(HOME, JSON.stringify(d));
       fwdToast('已存入相册');
     } catch(e) {
-      fwdToast('存储空间不足，没存进去');
+      fwdToast('这次没存进去，请稍后再试');
     }
   }
 

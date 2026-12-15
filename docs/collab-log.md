@@ -1,5 +1,10 @@
 # yanio 协作日志
 
+- 2026-12-15 取消「本地存储满了」提示：写盘失败统一只记控制台、聊天溢出改存不再弹 toast、各操作失败提示去掉存储配额说法；改 `shared/{util,store}.js`、`chat/{core,settings,actions}.js`、`home/{browser,calls,camera,cards,moments,settings}.js`；check-site 全绿。
+- 2026-12-15 修联系人撤回的图片/表情包点开不显示：撤回原文解析 mref（IndexedDB 图）并兼容 kind:pic、表情包小图样式；改 `chat/core.js`；check-site 全绿。
+- 2026-12-15 去掉聊天输入栏「拍」字按钮，保留点联系人消息头像打开拍一拍面板；改 `views/chat/index.html`、`src/chat/poke.js`、`src/css/chat/poke.css`；check-site 全绿。
+- 2026-12-15 重做我的锁屏 UI 对齐真实手机：状态栏（信号/Wi‑Fi/电量）、居中锁标+日期+系统字大时钟、玻璃名/一句话小组件、通知卡紧跟时钟、左右圆形快捷键+上滑提示+Home 条；桌面宽屏收成 390×844 圆角手机框，设计页实时预览同步；旧默认衬线 76px 一次性迁到系统字 80px（`uiV2`），壁纸改为 8 套渐变雾面。改 `home/{lockscreen,control}.js`、`css/home/lockscreen.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，浏览器实测 390×844 / 1280×720、通知/一句话/密码门/快捷方式与回桌面。
+
 - 2026-12-15 发版 v0.1.16 / build 20261215l：汇总本批聊天存储兜底、锁屏完善、备份提醒、留言展开、表情面板发送后关闭与分组筛选等；改 `version.json`、`home/notice.js`、三入口；check-site 全绿。
 - 2026-12-15 修本地存储写满时聊天记录刷新丢失：`yanio.chat.v1` 加 IndexedDB `yanio-chat` 透明兜底 + BroadcastChannel 跨 iframe 同步，聊天 / 手机等全部读写无需改 API；聊天页与桌面启动等兜底读回再铺；storage 同步不再把未加载分页的旧消息插回时间轴；同步修 `exportAll/importAll/wipeAll`；改 `shared/store.js`、`chat/{core,favorites,status,settings,pov}.js`、`phone/boot.js`、`home/{control,relay,social}.js`、`index.html`、`AGENTS.md`；check-site 全绿，无头 Chrome 模拟 QuotaExceeded 验证发送→IDB→刷新仍在、跨 iframe 同步正常，正常存储路径回归通过。
 - 2026-12-15 补齐我的锁屏：修 `system.v1.lock.pass` 刷新即丢（持久化归一化漏字段）与锁定后点快捷键绕过密码；设计页加手机比例实时预览、壁纸压暗/模糊、等宽时钟与连续字号、左右快捷键可选（相机/相册/聊天/短信/无）、恢复默认；密码盘可返回，锁屏盖层捕获键盘不再穿透到底层；「立刻锁屏」解锁后真回桌面。改 `home/control.js`、`home/lockscreen.js`、`css/home/{lockscreen,night}.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，无头 Chrome 实测设置持久化/密码门/快捷键解锁/回桌面/390×844 无溢出。
