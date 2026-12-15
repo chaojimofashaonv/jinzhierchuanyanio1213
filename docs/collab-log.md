@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-15 修通知与屏幕诊断三处：桌面横幅改挂 body + fixed 定位（对齐 .home，z330 压过 view-frame 300；人在查手机视图里也能看到，短信/动态横幅点击先退出视图）；后台系统通知 payload 带 route/dmId，SW 点击按来源进聊天/短信/动态/私信并支持 `#notify=` 深链；屏幕诊断 kbTrack 按视口宽度变化重置，转屏后不再把 844-390 误报成键盘高度；横向溢出汇总与元素列表对齐。改 `home/control.js`、`sw.js`、`index.html`、`css/home/control.css`。check-site 全绿；本地实测手机视图横幅可见可点、`#notify=sms` 深链、转屏键盘读数正常、SW 点击路由 6 项通过。
+
 - 2026-12-15 公告「本次更新」取消只显示前 3 条的限制，全部条目展开显示；公告与日志不含任何报修人姓名。改 `home/notice.js`；check-site 全绿。
 
 - 2026-12-15 修弱网打开与通话录音（0.1.12 / build 20261215g）：SW 有缓存先秒开并后台更新、超时放宽 15/25s、升级清旧版缓存；弱网不预热 iframe / 不回填、非关键资源失败不挡开屏；通话录音及时释放麦克风、短录音强制进 IDB、新通话重置权限。改 `sw.js`、`index.html`、`home/calls.js`、`home/notice.js`、`version.json`、三入口；check-site 全绿，SW 行为 12 项断言通过。
