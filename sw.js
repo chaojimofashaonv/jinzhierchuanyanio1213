@@ -2,20 +2,24 @@
    1. 后台通知：接住系统通知的点击，把用户送回站内（优先复用已开的窗口，没有就开 index.html#chat）；
       页面切到后台 / 锁屏后也靠它把 TA 的消息交给系统通知。
    2. 弱网兜底：手机上走流量时 GitHub Pages 经常直接「响应时间过长」，连 HTML 都回不来。
-      这里把首页和同源静态资源存一份：导航先走网络，4 秒没回音就用上一次能用的那份，
-      已经进过一次站的人，之后信号再差也能秒开，不再白屏等超时。
+      这里把首页和同源静态资源存一份：正常打开有缓存时立刻给上次能用的那份，
+      同时在后台悄悄拉新版更新缓存（stale-while-revalidate），不再每次先等网络超时；
+      首次进站或带 fresh=（自动拉新版 / 强制拉取 / 重试）时走网络，15 秒 / 25 秒没回音才回落缓存。
+      每次 SW 升级按注册 URL 的 ?v= 构建号清掉旧版本的静态资源，避免缓存无限膨胀。
    —— 发版约定不变：资源 URL 自带 ?v=构建号，新构建是全新 URL，缓存不会把新旧文件混着用。
-      导航文档「先网络后缓存」，静态资源「先缓存」；天气 / MiniMax 等第三方一律不接管。
+      天气 / MiniMax 等第三方一律不接管。
    本机调试（localhost / 127.0.0.1）默认不接管，地址带 ?sw=1 才开启离线缓存（注册时带 local=1），
    免得本地改完文件刷新还是旧的一份。 */
 var CACHE = 'yanio-offline-v2';
-var NAV_TIMEOUT = 4000;          // 首页最多等网络 4 秒，超时就用缓存（断网时 fetch 自己会立刻失败）
+var NAV_TIMEOUT = 15000;         // 首次进站等待网络的时限（弱网也能等到响应，而不是立刻判死）
+var FRESH_TIMEOUT = 25000;       // 带 fresh= 的拉新请求（自动更新 / 强制拉取 / 重试）给足时间
 var PRECACHE = ['./', 'manifest.webmanifest'];
 
 var SELF_URL = new URL(self.location.href);
 var SCOPE = self.registration.scope;
 var ROOT_PATH = new URL('./', SCOPE).pathname;
 var SHELL = new URL('./', SCOPE).href;
+var BUILD = SELF_URL.searchParams.get('v') || '';
 var LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/.test(SELF_URL.hostname) || /\.local$/.test(SELF_URL.hostname);
 var FORCE_LOCAL = SELF_URL.searchParams.get('local') === '1';
 var OFFLINE_OK = !LOCAL || FORCE_LOCAL;
@@ -30,13 +34,30 @@ self.addEventListener('install', function (event) {
   event.waitUntil(job.then(function () { return self.skipWaiting(); }));
 });
 
+/* 按当前构建号清掉旧版本的 ?v= 静态资源 / 内部视图文档，避免每个版本都永久占一份缓存 */
+function pruneOldEntries() {
+  if (!BUILD) return Promise.resolve();
+  return caches.open(CACHE).then(function (cache) {
+    return cache.keys().then(function (keys) {
+      return Promise.all(keys.map(function (req) {
+        var u;
+        try { u = new URL(req.url); } catch (e) { return null; }
+        if (u.origin !== SELF_URL.origin) return null;
+        var v = u.searchParams.get('v');
+        if (v && v !== BUILD) return cache.delete(req).catch(function () {});
+        return null;
+      }));
+    });
+  }).catch(function () {});
+}
+
 self.addEventListener('activate', function (event) {
   event.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.map(function (key) {
       /* 只清自己以前版本留下的缓存，不碰同域其它应用的 */
       if (key !== CACHE && /^yanio-offline-/.test(key)) return caches.delete(key);
     }));
-  }).then(function () {
+  }).then(pruneOldEntries).then(function () {
     return self.clients.claim();
   }));
 });
@@ -49,13 +70,17 @@ function put(key, res) {
   }).catch(function () {});
 }
 
-function networkFirst(req) {
+function isRootPath(pathname) {
+  return pathname === ROOT_PATH || pathname === ROOT_PATH + 'index.html' || pathname + '/' === ROOT_PATH;
+}
+
+function networkFirst(req, timeout) {
   return new Promise(function (resolve, reject) {
     var settled = false;
     var timer = setTimeout(function () {
       settled = true;
       reject(new Error('nav-timeout'));
-    }, NAV_TIMEOUT);
+    }, timeout || NAV_TIMEOUT);
     fetch(req, { cache: 'reload' }).then(function (res) {
       if (settled) return;
       settled = true;
@@ -70,16 +95,24 @@ function networkFirst(req) {
   });
 }
 
-/* 存导航文档：首页只存一份稳定键（?v= / ?fresh= 每次都不一样，存了也命中不了），
-   内部视图按原 URL 存（聊天 / 手机各自一份）。 */
+/* 导航文档的稳定缓存键：
+   首页只存一份 SHELL（?v= / ?fresh= 每次都不一样，存了也命中不了）；
+   内部视图按「路径 + ?v=构建号」存（去掉 fresh= 时间戳），
+   既让重试后的同一版命中，又不会把旧版聊天页当成新版用。 */
+function docKey(req) {
+  var url;
+  try { url = new URL(req.url); } catch (e) { return ''; }
+  if (isRootPath(url.pathname)) return SHELL;
+  var v = url.searchParams.get('v');
+  return url.origin + url.pathname + (v ? '?v=' + v : '');
+}
+
 function rememberDoc(req, res) {
   if (!res || !res.ok || res.type !== 'basic') return Promise.resolve();
-  var url;
-  try { url = new URL(req.url); } catch (e) { return Promise.resolve(); }
-  var isRoot = url.pathname === ROOT_PATH || url.pathname === ROOT_PATH + 'index.html' || url.pathname + '/' === ROOT_PATH;
+  var key = docKey(req);
+  if (!key) return Promise.resolve();
   return caches.open(CACHE).then(function (cache) {
-    if (isRoot) return cache.put(SHELL, res).catch(function () {});
-    return cache.put(req, res).catch(function () {});
+    return cache.put(key, res).catch(function () {});
   }).catch(function () {});
 }
 
@@ -119,25 +152,39 @@ self.addEventListener('fetch', function (event) {
 
   var isDoc = req.mode === 'navigate' || req.destination === 'document';
   if (isDoc) {
-    var isRoot = url.pathname === ROOT_PATH || url.pathname === ROOT_PATH + 'index.html' || url.pathname + '/' === ROOT_PATH;
-    event.respondWith(networkFirst(req).then(function (res) {
-      if (res && res.ok && res.type === 'basic') {
-        try { event.waitUntil(rememberDoc(req, res.clone())); } catch (e) {}
-        return res;
-      }
-      /* 5xx / 404（GitHub Pages 发版空窗）也别把人挡在错误页，先给上次能用的 */
-      return caches.open(CACHE).then(function (cache) {
-        return (isRoot ? cache.match(SHELL) : cache.match(req)).then(function (hit) {
-          return hit || res;
+    var isRoot = isRootPath(url.pathname);
+    var fresh = /[?&]fresh=/.test(url.search);
+    var timeout = fresh ? FRESH_TIMEOUT : NAV_TIMEOUT;
+    var key = docKey(req);
+    var missPage = function () { return isRoot ? offlinePage() : blankFrame(); };
+    event.respondWith(caches.open(CACHE).then(function (cache) {
+      return cache.match(key).then(function (hit) {
+        /* 正常打开：有上次能用的文档就立刻给，后台再悄悄拉最新的一份更新缓存。
+           弱网下用户不用每次都先等网络超时，也不会看到「网络还没回来」的假离线页。 */
+        if (hit && !fresh) {
+          var bg = networkFirst(req, timeout).then(function (res) {
+            if (res && res.ok && res.type === 'basic') return cache.put(key, res.clone()).catch(function () {});
+          }).catch(function () {});
+          try { event.waitUntil(bg); } catch (e) {}
+          return hit;
+        }
+        /* 首次打开 / fresh= 拉新：走网络，给足 15s / 25s 时间 */
+        return networkFirst(req, timeout).then(function (res) {
+          if (res && res.ok && res.type === 'basic') {
+            var saving = cache.put(key, res.clone()).catch(function () {});
+            try { event.waitUntil(saving); } catch (e) {}
+            return res;
+          }
+          /* 5xx / 404（GitHub Pages 发版空窗）也别把人挡在错误页，先给上次能用的 */
+          return hit || res || missPage();
+        }).catch(function () {
+          return hit || missPage();
         });
       });
     }).catch(function () {
-      return caches.open(CACHE).then(function (cache) {
-        return isRoot ? cache.match(SHELL) : cache.match(req);
-      }).then(function (hit) {
-        if (hit) return hit;
-        return isRoot ? offlinePage() : blankFrame();
-      });
+      return networkFirst(req, timeout).then(function (res) {
+        return (res && res.ok) ? res : missPage();
+      }).catch(missPage);
     }));
     return;
   }
@@ -198,6 +245,9 @@ self.addEventListener('message', function (event) {
 self.addEventListener('notificationclick', function (event) {
   var note = event.notification;
   var tag = (note && note.tag) || '';
+  var data = (note && note.data) || {};
+  var route = String(data.route || '');
+  var dmId = String(data.dmId || '');
   try { note.close(); } catch (e) {}
 
   event.waitUntil((function () {
@@ -205,11 +255,13 @@ self.addEventListener('notificationclick', function (event) {
       if (list && list.length) {
         var client = list[0];
         return Promise.resolve(client.focus()).catch(function () {}).then(function () {
-          try { client.postMessage({ type: 'yanio:notify-click', tag: tag }); } catch (e) {}
+          try { client.postMessage({ type: 'yanio:notify-click', tag: tag, route: route, dmId: dmId }); } catch (e) {}
         });
       }
-      /* 站内没有窗口：新开一页，带上 #chat 让路由直接进聊天 */
-      return self.clients.openWindow('./#chat');
+      /* 站内没有窗口：新开一页，把来源路由带在 hash 里交给 index.html 认 */
+      if (!route || route === 'chat') return self.clients.openWindow('./#chat');
+      var hash = '#notify=' + encodeURIComponent(route) + (dmId ? '&dm=' + encodeURIComponent(dmId) : '');
+      return self.clients.openWindow('./' + hash);
     });
   })());
 });

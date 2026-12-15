@@ -869,7 +869,37 @@
     if (Notification.permission !== 'granted') return '待授权';
     return swReg && swReg.active ? '已就绪' : '准备中';
   }
-  function pageNotify(title, body, tag) {
+  /* 系统通知点进来：按来源落到对应页面（聊天通知进聊天、短信进短信、
+     动态进动态、动态私信进那一条私信）。route 未知时一律兜底回聊天。 */
+  function routeNotify(route, dmId) {
+    route = String(route || 'chat');
+    dmId = String(dmId || '');
+    hideBanner();
+    if (route === 'chat') {
+      if (window.YanioShell) window.YanioShell.open('chat');
+      return;
+    }
+    if (route === 'phone') {
+      if (window.YanioShell) window.YanioShell.open('phone');
+      return;
+    }
+    try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
+    if (route === 'sms') {
+      if (H.current !== 'sms' && typeof H.openApp === 'function') H.openApp('sms');
+      return;
+    }
+    if (route === 'moments') {
+      if (H.current !== 'moments' && typeof H.openApp === 'function') H.openApp('moments');
+      return;
+    }
+    if (route === 'dm') {
+      if (dmId && typeof H.openMomentsDm === 'function') H.openMomentsDm(dmId);
+      else if (H.current !== 'moments' && typeof H.openApp === 'function') H.openApp('moments');
+      return;
+    }
+    if (window.YanioShell) window.YanioShell.open('chat');
+  }
+  function pageNotify(title, body, tag, route, dmId) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
       const n = new Notification(title, {
@@ -879,18 +909,20 @@
       n.onclick = function () {
         try { window.focus(); } catch (e) {}
         try { n.close(); } catch (e) {}
-        if (window.YanioShell) window.YanioShell.open('chat');
+        routeNotify(route, dmId);
       };
       return true;
     } catch (e) { return false; }
   }
   /* 只在页面真在后台时发系统通知；前台交给横幅，避免同一条消息弹两次。
-     opts.force 给设置里的「后台通知测试」用。 */
+     opts.force 给设置里的「后台通知测试」用；opts.route / opts.dmId 交给 SW 点击路由。 */
   function systemNotify(title, body, tag, opts) {
     opts = opts || {};
     if (!S.notify.on) return Promise.resolve(false);
     if (!('Notification' in window) || Notification.permission !== 'granted') return Promise.resolve(false);
     if (!document.hidden && !opts.force) return Promise.resolve(false);
+    const route = String(opts.route || 'chat');
+    const dmId = String(opts.dmId || '');
     const payload = {
       body: String(body || '收到一条新消息').slice(0, 160),
       tag: tag || 'yanio-msg',
@@ -899,7 +931,7 @@
       renotify: true,
       silent: false,
       timestamp: Date.now(),
-      data: { url: './#chat' }
+      data: { url: route === 'chat' ? './#chat' : ('./#notify=' + encodeURIComponent(route)), route: route, dmId: dmId }
     };
     if (opts.call) {
       payload.requireInteraction = true;
@@ -907,7 +939,7 @@
     }
     return ensureSW().then(function (reg) {
       if (!reg || typeof reg.showNotification !== 'function') {
-        return pageNotify(title, payload.body, payload.tag);
+        return pageNotify(title, payload.body, payload.tag, route, dmId);
       }
       const show = function (p) {
         try { return Promise.resolve(reg.showNotification(title, p)).then(function () { return true; }, function () { return false; }); }
@@ -922,20 +954,19 @@
           data: payload.data, silent: payload.silent
         };
         return show(minimal).then(function (ok2) {
-          return ok2 ? true : pageNotify(title, payload.body, payload.tag);
+          return ok2 ? true : pageNotify(title, payload.body, payload.tag, route, dmId);
         });
       });
     });
   }
 
-  /* 系统通知点进来：SW 把 tag 发回根页面，直接进聊天 */
+  /* 系统通知点进来：SW 把 tag / route / dmId 发回根页面 */
   if ('serviceWorker' in navigator) {
     try {
       navigator.serviceWorker.addEventListener('message', function (e) {
         const d = e.data;
         if (!d || d.type !== 'yanio:notify-click') return;
-        hideBanner();
-        if (window.YanioShell) window.YanioShell.open('chat');
+        routeNotify(d.route, d.dmId);
       });
     } catch (e) {}
   }
@@ -956,6 +987,15 @@
     const el = bannerEl;
     setTimeout(function () { if (!el.classList.contains('on')) el.hidden = true; }, 360);
   }
+  function placeBanner() {
+    if (!bannerEl) return;
+    const r = HOME.getBoundingClientRect();
+    const pad = 12;
+    bannerEl.style.left = Math.round(r.left + pad) + 'px';
+    bannerEl.style.width = Math.max(0, Math.round(r.width - pad * 2)) + 'px';
+    bannerEl.style.right = 'auto';
+    bannerEl.style.top = 'calc(' + Math.round(r.top) + 'px + 9px + var(--safe-t))';
+  }
   function showBanner(name, text, action, kind) {
     /* 页面在后台时不画横幅：那一刻交给系统通知，回来也不会补一条旧横幅 */
     if (document.hidden) return;
@@ -972,7 +1012,9 @@
         if (typeof act === 'function') { try { act(); } catch (e) {} return; }
         if (window.YanioShell) window.YanioShell.open('chat');
       });
-      HOME.appendChild(bannerEl);
+      /* 挂到 body 而不是 #home：.home 自带 isolation:isolate 会把它关在
+         z-index:0 的层叠上下文里，压不过 z-index:300 的聊天/手机 iframe 视图 */
+      document.body.appendChild(bannerEl);
     }
     const ic = bannerEl.querySelector('.cb-ic svg');
     if (ic) ic.innerHTML = BANNER_IC[kind] || BANNER_IC.msg;
@@ -983,11 +1025,13 @@
     const t = bannerEl.querySelector('.cb-time');
     const d = new Date();
     t.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    placeBanner();
     void bannerEl.offsetWidth;
     bannerEl.classList.add('on');
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(hideBanner, Math.max(2, Number(S.notify.dur) || 6) * 1000);
   }
+  window.addEventListener('resize', function () { if (bannerEl && !bannerEl.hidden) placeBanner(); });
 
   /* 进聊天 / 手机视图时收起横幅：横幅挂着会盖住聊天顶栏右上角的「···」，
      点设置像失灵（点一下实际落在横幅上，横幅自己收了，面板没开）。
@@ -1059,7 +1103,7 @@
     const last = freshTa[freshTa.length - 1];
     const name = peerName();
     if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last), null, 'msg');
-    if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg');
+    if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', { route: 'chat' });
   });
 
   /* 聊天 / 查手机的 iframe 盖在桌面上时，里面的面板虽还开着也不算「正在看」 */
@@ -1089,13 +1133,17 @@
     const name = String(d.name || '').trim() || peerName();
     const text = String(d.text || '').slice(0, 90) || '发来一条消息';
     const action = isSms
-      ? function () { if (H.current !== 'sms') H.openApp('sms'); }
+      ? function () {
+          try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
+          if (H.current !== 'sms') H.openApp('sms');
+        }
       : function () {
+          try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
           if (typeof H.openMomentsDm === 'function') H.openMomentsDm(id);
           else if (H.current !== 'moments') H.openApp('moments');
         };
     if (S.notify.banner) showBanner(name, text, action, isSms ? 'sms' : 'social');
-    systemNotify(name, text, 'yanio-msg');
+    systemNotify(name, text, 'yanio-msg', { route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id });
   });
 
   /* ================= 信息诊断 ================= */
@@ -1579,8 +1627,16 @@
     if (kind === 'call' && S.notify.call === false) return false;
     const action = opts && typeof opts.action === 'function' ? opts.action : null;
     const icon = opts && opts.icon ? opts.icon : (kind === 'social' ? 'social' : kind === 'sms' ? 'sms' : 'msg');
-    if (S.notify.banner) showBanner(title, body, action, icon);
-    systemNotify(title, body, 'yanio-' + (kind || 'event'), { call: kind === 'call' });
+    /* 手机 / 聊天两个全屏 iframe 在位时，点横幅先回到桌面，免得面板开在 iframe 后面 */
+    const bannerAct = action ? function () {
+      try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
+      try { action(); } catch (e) {}
+    } : null;
+    if (S.notify.banner) showBanner(title, body, bannerAct, icon);
+    const route = (opts && opts.route) || (kind === 'social' ? 'moments' : kind === 'sms' ? 'sms' : kind === 'dm' ? 'dm' : 'chat');
+    systemNotify(title, body, 'yanio-' + (kind || 'event'), {
+      call: kind === 'call', route: route, dmId: opts && opts.dmId
+    });
     return true;
   };
   Y.system.speak = mmSpeak;
@@ -1761,7 +1817,7 @@
         (c.custom ? '<button class="id-btn ghost" type="button" data-sys-act="clear:' + key + '">用回内置</button>' : '') +
       '</div>' +
       '<p class="rp-hint">' + (c.custom ? '当前：自定义音频（按原音量循环 / 播放）' : '当前：' + esc(presetName(c.preset))) + '</p>' +
-      '<input type="file" accept="audio/*" data-ev-file="' + key + '" hidden>');
+      '<input type="file" accept="audio/*" data-ev-file="' + key + '" class="x-file-off" tabindex="-1" aria-hidden="true">');
   }
   function bindEvFiles(root) {
     root.querySelectorAll('[data-ev-file]').forEach(function (inp) {
@@ -1925,7 +1981,7 @@
           (S.keep.custom ? '<button class="id-btn ghost" type="button" data-sys-act="keep-clear">用回静音</button>' : '') +
           '</div>' +
           '<p class="rp-hint">它不保证进程一定活着：系统省电、内存回收仍可能暂停页面。默认 buffer 开销很小、不上传、不联网；自定义音频按原音量循环，会占手机的音频通道。</p>' +
-          '<input type="file" accept="audio/*" data-keep-file hidden>')) +
+          '<input type="file" accept="audio/*" data-keep-file class="x-file-off" tabindex="-1" aria-hidden="true">')) +
     '</div>';
     const file = root.querySelector('[data-keep-file]');
     if (file) file.addEventListener('change', function () {
@@ -2190,7 +2246,7 @@
   let screenBadge = '读取中';
   let diagBadge = '读取中';
   let screenRefresh = null;
-  let kbTrack = { max: 0, at: 0, typing: false, open: false, height: 0, gap: 0 };
+  let kbTrack = { max: 0, w: 0, at: 0, typing: false, open: false, height: 0, gap: 0 };
 
   function screenSafeArea() {
     const out = { top: '0px', right: '0px', bottom: '0px', left: '0px' };
@@ -2257,9 +2313,14 @@
     if (!vv) return;
     const h = Math.round(vv.height || 0);
     const full = Math.round(window.innerHeight || 0);
+    const w = Math.round(window.innerWidth || 0);
     const ae = document.activeElement;
     const typing = !!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable));
-    if (!typing && !kbTrack.typing) kbTrack.max = Math.max(kbTrack.max || 0, h, full);
+    const rotated = !!(kbTrack.w && Math.abs(w - kbTrack.w) > 4);
+    /* 没在输入，或转了屏 / 窗口宽度变了：基准重取当前高度。
+       旧写法只增不减，竖屏转过横屏后会把 844-390 误当成键盘高度。 */
+    if (!typing || rotated) kbTrack.max = Math.max(h, full);
+    else if (h > (kbTrack.max || 0)) kbTrack.max = h;   /* 键盘收起 / 地址栏让出高度 */
     const max = Math.max(kbTrack.max || 0, full, h);
     const height = Math.max(0, max - h);
     const open = typing && height > 60;
@@ -2268,7 +2329,7 @@
       const r = ae.getBoundingClientRect();
       gap = Math.round(r.bottom - (Math.round(vv.offsetTop || 0) + h));
     }
-    kbTrack = { max: max, at: Date.now(), typing: typing, open: open, height: height, gap: gap };
+    kbTrack = { max: max, w: w, at: Date.now(), typing: typing, open: open, height: height, gap: gap };
   }
   function kbSnap() {
     return { typing: kbTrack.typing, open: kbTrack.open, height: kbTrack.height, gap: kbTrack.gap, at: kbTrack.at };
@@ -2335,9 +2396,10 @@
     add('视觉视口', r.vvok ? 'ok' : 'bad', r.vvok
       ? (r.vw + ' × ' + r.vh + ' · 偏移 ' + r.vleft + ',' + r.vtop)
       : '浏览器不支持 visualViewport');
-    add('横向溢出', r.overflow.over <= 1 ? 'ok' : 'bad', r.overflow.over <= 1
-      ? ('没有横向溢出（文档 ' + r.overflow.docW + 'px）')
-      : ('文档比屏幕宽 ' + r.overflow.over + 'px'));
+    const ov = r.overflow;
+    if (ov.over <= 1 && !ov.list.length) add('横向溢出', 'ok', '没有横向溢出（文档 ' + ov.docW + 'px）');
+    else if (ov.over > 1) add('横向溢出', 'bad', '文档比屏幕宽 ' + ov.over + 'px' + (ov.list.length ? ' · ' + ov.list.length + ' 个元素超出' : ''));
+    else add('横向溢出', 'warn', '有 ' + ov.list.length + ' 个元素超出屏幕（被父级裁切）');
     add('安全区', 'ok', '上 ' + r.safe.top + ' · 右 ' + r.safe.right + ' · 下 ' + r.safe.bottom + ' · 左 ' + r.safe.left);
     add('视口单位', r.units.dvh > 0 && r.units.svh > 0 ? 'ok' : 'bad',
       '100vh ' + r.units.vh + ' · dvh ' + r.units.dvh + ' · svh ' + r.units.svh + ' · lvh ' + r.units.lvh);
@@ -2380,7 +2442,9 @@
     L.push('');
     L.push('--- 布局体检 ---');
     add('文档宽 / 高', r.docW + 'px / ' + r.docH + 'px');
-    add('横向溢出', r.overflow.over <= 1 ? '无' : ('+' + r.overflow.over + 'px'));
+    add('横向溢出', r.overflow.over <= 1 && !r.overflow.list.length ? '无'
+      : (r.overflow.over > 1 ? ('+' + r.overflow.over + 'px')
+        : ('有 ' + r.overflow.list.length + ' 个元素超出屏幕（被父级裁切）')));
     if (r.overflow.list.length) {
       L.push('· 超出屏幕的元素：');
       r.overflow.list.forEach(function (x) {
@@ -2780,6 +2844,7 @@
     close: close,
     isOpen: function () { return openOn; },
     settings: function () { return S; },
-    banner: showBanner
+    banner: showBanner,
+    routeNotify: routeNotify
   };
 })();

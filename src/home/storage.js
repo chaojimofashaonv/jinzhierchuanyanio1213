@@ -111,7 +111,7 @@
           '<p class="rp-hint">备份包含桌面、聊天、外观、控制中心设置、TA 的手机、素材与导入的图片；导入会覆盖本机现有数据。</p></div>' +
         '</div>' +
 
-        '<input type="file" id="d-file" accept="application/json,.json" hidden>' +
+        '<input type="file" id="d-file" accept="application/json,.json" class="x-file-off" tabindex="-1" aria-hidden="true">' +
 
         '<div class="rp-group">' +
           '<h4 class="rp-gt"><span>04</span>清空</h4>' +

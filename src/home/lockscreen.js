@@ -318,7 +318,7 @@
             '<button class="id-btn ghost" type="button" data-lk-act="reset-wall">恢复默认</button>' +
           '</div>' +
           '<p class="rp-hint">当前：' + esc(wall.name) + '。上传的图会压到 1400px、存在本机。</p>' +
-          '<input type="file" accept="image/*" data-lk-file hidden>' +
+          '<input type="file" accept="image/*" data-lk-file class="x-file-off" tabindex="-1" aria-hidden="true">' +
         '</div>' +
       '</div>' +
 
@@ -491,7 +491,9 @@
   }
 
   function readWall(file, el) {
-    if (!file.type || file.type.indexOf('image/') !== 0) { toast('选一张图片'); return; }
+    if (!file) return;
+    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || '')) { toast('选一张图片'); return; }
+    if (file.size > 25e6) { toast('图片太大了，请选 25MB 以内的'); return; }
     const reader = new FileReader();
     reader.onload = function () {
       const img = new Image();

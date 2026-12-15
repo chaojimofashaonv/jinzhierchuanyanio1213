@@ -326,7 +326,7 @@
     applyAvatars();
   }
   function readAvatar(file, which){
-    if(!file || !/^image\//.test(file.type)) return;
+    if(!file || (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || ''))) return;
     if(file.size > 12 * 1024 * 1024){ window.Y.util.toast('图片太大，换一张 12MB 以内的吧'); return; }
     var reader = new FileReader();
     reader.onload = function(){
@@ -1113,7 +1113,7 @@
   }
 
   function readBg(file){
-    if(!file || !/^image\//.test(file.type)) return;
+    if(!file || (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || ''))) return;
     var reader = new FileReader();
     reader.onload = function(){
       var src = String(reader.result || '');

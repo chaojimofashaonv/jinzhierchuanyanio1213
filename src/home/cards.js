@@ -575,7 +575,7 @@
           '<button class="id-btn" type="button" data-add="cards">添加</button></div>' +
         '</div>' +
         '<div class="add-row img-tools" data-img-tools hidden>' +
-          '<label class="id-btn">上传图片<input type="file" id="add-card-file" accept="image/*" multiple hidden></label>' +
+          '<label class="id-btn">上传图片<input type="file" id="add-card-file" accept="image/*" multiple class="x-file-off" tabindex="-1" aria-hidden="true"></label>' +
           '<span class="rp-hint add-note">可多选，图片会压缩后存在本机；手机上可点「文件管理」按文件夹批量选。</span>' +
         '</div>' +
         linkBoxHtml('cards') + '</div>';

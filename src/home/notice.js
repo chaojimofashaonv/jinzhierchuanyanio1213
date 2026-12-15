@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.10', build: '20261215e', date: '2026-12-15', name: '初雪内测' };
+  const APP = { version: '0.1.12', build: '20261215g', date: '2026-12-15', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -16,6 +16,21 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.1.12', d: '2026-12-15', name: '弱网打开与通话录音修复',
+      items: [
+        '弱网打开更快：有缓存时先秒开上次页面并在后台更新；首次打开或拉新版等待网络的时限从 4 秒放宽到 15 / 25 秒，不再把慢网误判成断网；每次升级自动清掉旧版本缓存',
+        '弱网不再后台预热聊天和手机两个页面、也不急着回填缓存；个别可选文件没下完不再整站挡住，只提示个别功能可能打不开',
+        '通话录音修复：松开、权限弹窗期间松手、挂断都会及时关掉麦克风；短录音也强制存进本地大容量存储，不会再塞爆本机保存空间；新通话会重新尝试申请麦克风权限',
+        '图片选择 / 上传兼容手机浏览器与 WebView：相册、动态、头像背景、相机贴纸等取图与上传统一放宽体积上限，空 MIME 图片也能识别'
+      ]
+    },
+    {
+      v: '0.1.11', d: '2026-12-15', name: '通话按住说话真实录音',
+      items: [
+        '通话里的「按住说话」改用真实麦克风录音，松开后发出去、点气泡播放原声；点按发送仍保留原来的模拟声音，没有麦克风或权限被拒绝时按住也会自动退回模拟声'
+      ]
+    },
     {
       v: '0.1.10', d: '2026-12-15', name: '多机型适配与稳定性修复',
       items: [
@@ -266,7 +281,7 @@
                 '<span>' + APP.date.replace(/-/g, '.') + ' · ' + APP.name + '</span>' +
               '</div>' +
               (CURRENT_ENTRY && CURRENT_ENTRY.name ? '<p class="notice-upname">' + H.esc(CURRENT_ENTRY.name) + '</p>' : '') +
-              '<ul class="notice-uplist">' + UPDATE_ITEMS.slice(0, 3).map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
+              '<ul class="notice-uplist">' + UPDATE_ITEMS.map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
               '<p class="notice-upsum">' + H.esc(daySummaryText(APP.date)) + '</p>' +
               '<button class="notice-upmore" type="button" data-nt-history>' +
                 '<span>看全部版本记录</span>' +

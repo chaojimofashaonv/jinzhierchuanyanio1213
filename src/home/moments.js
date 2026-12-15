@@ -1345,8 +1345,8 @@
         '<textarea id="x-edit-bio" maxlength="120" rows="3" placeholder="介绍一下自己…">' + esc(meBio() || (H.S.profile && H.S.profile.status) || '') + '</textarea></label>' +
       '<p class="x-edit-hint">头像和昵称与聊天共用；@用户名和背景图只在动态里显示。</p>' +
       '<button class="x-edit-save" type="button" data-xeditsave>保存</button>' +
-      '<input type="file" id="x-edit-ava-file" accept="image/*" hidden>' +
-      '<input type="file" id="x-edit-banner-file" accept="image/*" hidden>' +
+      '<input type="file" id="x-edit-ava-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
+      '<input type="file" id="x-edit-banner-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
     '</div>';
   }
 
@@ -1374,8 +1374,8 @@
         '<textarea id="x-edit-peer-bio" maxlength="120" rows="3" placeholder="' + esc(fallbackBio) + '">' + esc(peerBio()) + '</textarea></label>' +
       '<p class="x-edit-hint">头像和昵称与聊天共用；@用户名、背景图和简介只在动态里显示。</p>' +
       '<button class="x-edit-save" type="button" data-xeditusersave>保存</button>' +
-      '<input type="file" id="x-edit-peer-ava-file" accept="image/*" hidden>' +
-      '<input type="file" id="x-edit-peer-banner-file" accept="image/*" hidden>' +
+      '<input type="file" id="x-edit-peer-ava-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
+      '<input type="file" id="x-edit-peer-banner-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
     '</div>';
   }
 
@@ -1397,10 +1397,10 @@
         try { out = cv.toDataURL('image/jpeg', 0.82); } catch (e) { out = reader.result; }
         cb(out);
       };
-      img.onerror = function () { cb(reader.result); };
+      img.onerror = function () { H.toast('这张图片打不开，换一张 JPG / PNG 试试'); cb(''); };
       img.src = reader.result;
     };
-    reader.onerror = function () { H.toast('读取图片失败'); };
+    reader.onerror = function () { H.toast('读取图片失败'); cb(''); };
     reader.readAsDataURL(file);
   }
 
@@ -1880,10 +1880,10 @@
         try { out = cv.toDataURL('image/jpeg', 0.82); } catch (e) { out = reader.result; }
         cb(out);
       };
-      img.onerror = function () { cb(reader.result); };
+      img.onerror = function () { H.toast('这张图片打不开，换一张 JPG / PNG 试试'); cb(''); };
       img.src = reader.result;
     };
-    reader.onerror = function () { H.toast('读取图片失败'); };
+    reader.onerror = function () { H.toast('读取图片失败'); cb(''); };
     reader.readAsDataURL(file);
   }
 
@@ -1926,7 +1926,7 @@
         '<button class="x-dm-tool" type="button" data-xdm-emoji aria-label="表情" aria-haspopup="dialog" aria-expanded="' + (stkOpen ? 'true' : 'false') + '">' + IC.emoji + '</button>' +
       '</span>' +
       '<input id="x-dm-input" maxlength="300" placeholder="' + esc(ph) + '">' +
-      '<input type="file" id="x-dm-file" accept="image/*" hidden>' +
+      '<input type="file" id="x-dm-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
       '<button class="x-dm-send" type="submit" aria-label="发送">' + IC.send + '</button></form>';
   }
 
@@ -1967,14 +1967,14 @@
             (replyCtx ? '' : visBarHtml()) +
             '<div class="x-tools">' +
               (replyCtx ? '<span class="x-tool x-tool-img" aria-hidden="true">' + IC.image + '</span>'
-                : '<button class="x-tool x-tool-img" type="button" data-xsheet-img aria-label="添加图片">' + IC.image + '</button>') +
+                : '<label class="x-tool x-tool-img" for="x-sheet-file" aria-label="添加图片">' + IC.image + '</label>') +
               '<span class="x-tool x-tool-gif" aria-hidden="true">' + IC.gif + '</span>' +
               '<span class="x-tool x-tool-poll" aria-hidden="true">' + IC.poll + '</span>' +
               '<button class="x-tool x-tool-emoji" type="button" data-xemoji aria-label="插入表情">' + IC.emoji + '</button>' +
               '<span class="x-tool x-tool-sched" aria-hidden="true">' + IC.schedule + '</span>' +
               '<span class="x-count" id="x-sheet-count"></span>' +
             '</div>' +
-            (replyCtx ? '' : '<input type="file" id="x-sheet-file" accept="image/*" hidden>') +
+            (replyCtx ? '' : '<input type="file" id="x-sheet-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">') +
           '</div>' +
         '</div>' +
       '</div></div>';
@@ -2424,11 +2424,6 @@
       setTimeout(function () { const ta = $('#x-sheet-ta', bodyEl); if (ta) ta.focus(); }, 0);
       return;
     }
-    if (e.target.closest('[data-xsheet-img]')) {
-      const f = $('#x-sheet-file', bodyEl);
-      if (f) f.click();
-      return;
-    }
     if (e.target.closest('[data-xsheet-imgdel]')) {
       composePhoto = '';
       render();
@@ -2549,9 +2544,10 @@
         const f = dfile.files && dfile.files[0];
         dfile.value = '';
         if (!f) return;
-        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        if (f.size > 25e6) { H.toast('图片太大了，请选 25MB 以内的'); return; }
         const tid = dmId;
         shrinkImage(f, function (dataUrl) {
+          if (!dataUrl) return;
           const t = threadOf(tid);
           if (!t) return;
           const M = window.Y && window.Y.store && window.Y.store.media;
@@ -2570,10 +2566,11 @@
         const f = sfile.files && sfile.files[0];
         sfile.value = '';
         if (!f) return;
-        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        if (f.size > 25e6) { H.toast('图片太大了，请选 25MB 以内的'); return; }
         const draftNow = $('#x-sheet-ta', bodyEl);
         if (draftNow) draft = draftNow.value;
         shrinkImage(f, function (dataUrl) {
+          if (!dataUrl) return;
           const M = window.Y && window.Y.store && window.Y.store.media;
           const apply = function (ref) {
             composePhoto = ref || dataUrl;
@@ -2612,9 +2609,9 @@
         const f = af.files && af.files[0];
         af.value = '';
         if (!f) return;
-        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        if (f.size > 25e6) { H.toast('图片太大了，请选 25MB 以内的'); return; }
         shrinkAvatar(f, function (dataUrl) {
-          if (!applyMyAvatar(dataUrl)) return;
+          if (!dataUrl || !applyMyAvatar(dataUrl)) return;
           IDENT = loadIdentity();
           try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (err) {}
           try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (err) {}
@@ -2629,8 +2626,9 @@
         const f = bf.files && bf.files[0];
         bf.value = '';
         if (!f) return;
-        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        if (f.size > 25e6) { H.toast('图片太大了，请选 25MB 以内的'); return; }
         shrinkImage(f, function (dataUrl) {
+          if (!dataUrl) return;
           const ui = uiDoc();
           ui.banner = dataUrl;
           try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (err) {
@@ -2649,9 +2647,9 @@
         const f = paf.files && paf.files[0];
         paf.value = '';
         if (!f) return;
-        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        if (f.size > 25e6) { H.toast('图片太大了，请选 25MB 以内的'); return; }
         shrinkAvatar(f, function (dataUrl) {
-          if (!applyPeerAvatar(dataUrl)) return;
+          if (!dataUrl || !applyPeerAvatar(dataUrl)) return;
           IDENT = loadIdentity();
           try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (err) {}
           try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (err) {}
@@ -2666,8 +2664,9 @@
         const f = pbf.files && pbf.files[0];
         pbf.value = '';
         if (!f) return;
-        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        if (f.size > 25e6) { H.toast('图片太大了，请选 25MB 以内的'); return; }
         shrinkImage(f, function (dataUrl) {
+          if (!dataUrl) return;
           const ui = uiDoc();
           ui.peerBanner = dataUrl;
           try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (err) {

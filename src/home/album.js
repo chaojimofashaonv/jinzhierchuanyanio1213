@@ -86,7 +86,7 @@
           '<div class="rp-fields"><div class="album-acts">' +
             '<button class="id-btn" type="button" id="a-cats">分类</button>' +
             '<button class="id-btn" type="button" id="a-links">链接导入</button>' +
-            '<label class="id-btn">添加照片<input type="file" accept="image/*" id="a-file" hidden></label>' +
+            '<label class="id-btn">添加照片<input type="file" accept="image/*" id="a-file" class="x-file-off" tabindex="-1" aria-hidden="true"></label>' +
             (batch || H.S.photos.length
               ? '<button class="id-btn' + (batch ? ' dark' : '') + '" type="button" id="a-batch">' + (batch ? '退出批量' : '批量管理') + '</button>'
               : '') +
@@ -191,8 +191,9 @@
         const file = e.target.files && e.target.files[0];
         e.target.value = '';
         if(!file) return;
-        if(file.size > 3.5e6){ H.toast('照片太大了'); return; }
+        if(file.size > 25e6){ H.toast('照片太大了，请选 25MB 以内的'); return; }
         const r = new FileReader();
+        r.onerror = function(){ H.toast('读取图片失败'); };
         r.onload = async function(){
           const cat = filter === ALL || filter === NONE ? '' : filter;
           const id = uid('p');

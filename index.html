@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <!-- 这份文档自称的构建号：与 version.json 的 build、三份入口的 ?v= 同源，由 check-site 强制一致。
      发版只改这三处；页面据此自证「我是不是一份旧缓存」，见下面的自检脚本。 -->
-<meta name="yanio-build" content="20261215e">
+<meta name="yanio-build" content="20261215g">
 <!-- 真机：加到主屏幕后全屏运行；号码不做自动识别（消息里的数字别变蓝链） -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,31 +21,31 @@
 <link rel="apple-touch-icon" href="assets/icons/png/yanio-square-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 
-<link rel="stylesheet" href="src/css/home/tokens.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/shell.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/dock.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/panel.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/moments.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/cards.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/album.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/favorites.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/data.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/settings.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/calls.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/sms.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/browser.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/camera.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/toast.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/widgets.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/decor.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/control.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/notice.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/views.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/mobile.css?v=20261215e">
-<link rel="stylesheet" href="src/css/home/night.css?v=20261215e">
+<link rel="stylesheet" href="src/css/home/tokens.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/dock.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/panel.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/moments.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/cards.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/album.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/favorites.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/data.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/settings.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/calls.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/sms.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/browser.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/camera.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/toast.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/widgets.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/decor.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/control.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/views.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/mobile.css?v=20261215g">
+<link rel="stylesheet" href="src/css/home/night.css?v=20261215g">
 <style>
 /* 开屏加载层：内联样式不依赖任何外部资源，HTML 一到就先画；
    收起逻辑在 body 开头的内联脚本里，资源就绪 + 最短停留后淡出 */
@@ -126,25 +126,38 @@
   function armCeil(){ if (ceilTimer) clearTimeout(ceilTimer); ceilTimer = setTimeout(hide, CEIL_MS); }
   /* 桌面层是否真的可用：Home 是 core.js 最后一行挂上去的，它不在＝核心脚本没到或中途抛错 */
   function appOK(){ return !!(window.Home && typeof window.Home.$ === 'function'); }
-  /* 弱网下可能只断一两个脚本 / 样式：Home 虽然起来了，但某个功能会点不动。
-     以前只看 Home，于是「桌面能用一半、点功能没反应」被当成成功放人。
-     现在只要有资源失败就挡回开屏层，给一条带 fresh= 的重试。 */
+  /* 弱网下可能只断一两个脚本 / 样式。GitHub Pages 线路很差时 137 个资源偶尔挂一个很常见，
+     以前只要有资源失败就整站挡回开屏层，用户只会觉得「这网站经常打不开」。
+     现在只有关键脚本（配置 / 工具 / 存储 / 素材 / 桌面核心）失败才挡住重试；
+     其它可选功能 / 样式失败就先进站，再用轻提示告诉用户个别功能可能打不开。 */
   function assetFails(){
     var list = window.__yanioAssetFails || [];
     var uniq = {};
     for (var i = 0; i < list.length; i++){ if (list[i]) uniq[list[i]] = 1; }
     return Object.keys(uniq);
   }
+  function criticalFails(){
+    var list = assetFails();
+    var out = [];
+    for (var i = 0; i < list.length; i++){
+      var u = list[i];
+      if (/\/src\/shared\/(config|util|store|materials)\.js(\?|$)/.test(u) ||
+          /\/src\/home\/core\.js(\?|$)/.test(u)) out.push(u);
+    }
+    return out;
+  }
   function freshUrl(){ return location.pathname + '?fresh=' + Date.now() + (location.hash || ''); }
   function hide(){
     if (gone || blocked) return;
     var fails = assetFails();
-    if (!appOK() || fails.length){
+    var critical = criticalFails();
+    if (!appOK() || critical.length){
       fail(!appOK()
         ? '关键脚本没加载完，桌面没能初始化 · 点这里重新加载'
-        : '有 ' + fails.length + ' 个文件没下载成功，功能可能点不开 · 点这里重新加载');
+        : '关键脚本有 ' + critical.length + ' 个文件没下载成功 · 点这里重新加载');
       return;
     }
+    if (fails.length) console.warn('[yanio] 部分资源没下载成功：', fails);
     gone = true; released = true;
     if (ceilTimer){ clearTimeout(ceilTimer); ceilTimer = null; }
     setTimeout(function(){
@@ -154,6 +167,13 @@
         if (gone && el.parentNode) el.parentNode.removeChild(el);
       }, 560);
     }, Math.max(0, 700 - (Date.now() - t0)));
+    if (fails.length){
+      setTimeout(function(){
+        if (window.Home && typeof window.Home.toast === 'function'){
+          try { window.Home.toast('有 ' + fails.length + ' 个文件没下载成功，个别功能可能打不开', 3200); } catch (e) {}
+        }
+      }, 900);
+    }
   }
   /* 不放人：把开屏层挡回来，给一条能点的重试（点了强刷，绕开可能已坏的缓存副本） */
   function fail(text){
@@ -252,9 +272,7 @@
      window.Home 在就先放人；样式表在 head 阻塞解析，所以这一刻不会闪出没穿衣服的桌面。 */
   function releaseTop(){
     if (gone || blocked) return;
-    if (!appOK()){ hide(); return; }   // 核心没起来：hide() 会转成带重试的失败提示
-    if (assetFails().length){ hide(); return; }
-    hide();
+    hide();   // 关键脚本没起来 / 失败会在 hide() 里转成带重试的失败提示
   }
   var earlyPoll = setInterval(function(){
     if (gone || blocked){ clearInterval(earlyPoll); return; }
@@ -291,6 +309,12 @@
      报给 SW 补存一份（这些文件都还在浏览器 HTTP 缓存里，不额外吃多少流量）。 */
   function feed(){
     if (!navigator.serviceWorker) return;
+    /* 弱网 / 省流量 / 断网时不回填：一次会再发几十上百个请求，先把当前要用的下完 */
+    try {
+      if (navigator.onLine === false) return;
+      var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (c && (c.saveData || /^(slow-2g|2g|3g)$/.test(String(c.effectiveType || '')))) return;
+    } catch (e) {}
     navigator.serviceWorker.getRegistration().then(function(reg){
       var w = reg && (reg.active || reg.waiting || reg.installing);
       if (!w) return;
@@ -534,40 +558,40 @@
 
 <!-- 字卡数据层：与聊天 / 查手机共用同一份素材与关闭状态 -->
 
-<script src="src/shared/config.js?v=20261215e"></script>
-<script src="src/shared/util.js?v=20261215e"></script>
-<script src="src/shared/linkcard.js?v=20261215e"></script>
-<script src="src/shared/store.js?v=20261215e"></script>
-<script src="src/shared/materials.js?v=20261215e"></script>
-<script src="src/shared/reply.js?v=20261215e"></script>
-<script src="src/shared/moments-config.js?v=20261215e"></script>
-<script src="src/shared/status-config.js?v=20261215e"></script>
-<script src="src/home/core.js?v=20261215e"></script>
-<script src="src/home/contacts.js?v=20261215e"></script>
-<script src="src/home/social.js?v=20261215e"></script>
-<script src="src/home/relay.js?v=20261215e"></script>
-<script src="src/home/clock.js?v=20261215e"></script>
-<script src="src/home/widgets.js?v=20261215e"></script>
-<script src="src/home/decor.js?v=20261215e"></script>
-<script src="src/home/control.js?v=20261215e"></script>
-<script src="src/home/lockscreen.js?v=20261215e"></script>
-<script src="src/home/moments.js?v=20261215e"></script>
-<script src="src/home/cards.js?v=20261215e"></script>
-<script src="src/home/favorites.js?v=20261215e"></script>
-<script src="src/home/album.js?v=20261215e"></script>
-<script src="src/home/data.js?v=20261215e"></script>
-<script src="src/home/storage.js?v=20261215e"></script>
-<script src="src/home/settings.js?v=20261215e"></script>
-<script src="src/home/calls.js?v=20261215e"></script>
-<script src="src/home/sms.js?v=20261215e"></script>
-<script src="src/home/browser.js?v=20261215e"></script>
-<script src="src/home/camera.js?v=20261215e"></script>
-<script src="src/home/badges.js?v=20261215e"></script>
-<script src="src/home/toast.js?v=20261215e"></script>
-<script src="src/home/notice.js?v=20261215e"></script>
-<script src="src/home/back.js?v=20261215e"></script>
-<script src="src/shared/mobile.js?v=20261215e"></script>
-<script src="src/shared/img-source.js?v=20261215e"></script>
+<script src="src/shared/config.js?v=20261215g"></script>
+<script src="src/shared/util.js?v=20261215g"></script>
+<script src="src/shared/linkcard.js?v=20261215g"></script>
+<script src="src/shared/store.js?v=20261215g"></script>
+<script src="src/shared/materials.js?v=20261215g"></script>
+<script src="src/shared/reply.js?v=20261215g"></script>
+<script src="src/shared/moments-config.js?v=20261215g"></script>
+<script src="src/shared/status-config.js?v=20261215g"></script>
+<script src="src/home/core.js?v=20261215g"></script>
+<script src="src/home/contacts.js?v=20261215g"></script>
+<script src="src/home/social.js?v=20261215g"></script>
+<script src="src/home/relay.js?v=20261215g"></script>
+<script src="src/home/clock.js?v=20261215g"></script>
+<script src="src/home/widgets.js?v=20261215g"></script>
+<script src="src/home/decor.js?v=20261215g"></script>
+<script src="src/home/control.js?v=20261215g"></script>
+<script src="src/home/lockscreen.js?v=20261215g"></script>
+<script src="src/home/moments.js?v=20261215g"></script>
+<script src="src/home/cards.js?v=20261215g"></script>
+<script src="src/home/favorites.js?v=20261215g"></script>
+<script src="src/home/album.js?v=20261215g"></script>
+<script src="src/home/data.js?v=20261215g"></script>
+<script src="src/home/storage.js?v=20261215g"></script>
+<script src="src/home/settings.js?v=20261215g"></script>
+<script src="src/home/calls.js?v=20261215g"></script>
+<script src="src/home/sms.js?v=20261215g"></script>
+<script src="src/home/browser.js?v=20261215g"></script>
+<script src="src/home/camera.js?v=20261215g"></script>
+<script src="src/home/badges.js?v=20261215g"></script>
+<script src="src/home/toast.js?v=20261215g"></script>
+<script src="src/home/notice.js?v=20261215g"></script>
+<script src="src/home/back.js?v=20261215g"></script>
+<script src="src/shared/mobile.js?v=20261215g"></script>
+<script src="src/shared/img-source.js?v=20261215g"></script>
 
 <script>
 /* 桌面核心层看门狗（2026-12-14 刷新全黑/数据全空的根因兜底）：
@@ -616,8 +640,8 @@
   var vp = document.getElementById('view-phone');
   var cf = document.getElementById('chat-frame');
   var pf = document.getElementById('phone-frame');
-  var CHAT_SRC = 'views/chat/index.html?v=20261215e';
-  var PHONE_SRC = 'views/phone/index.html?v=20261215e';
+  var CHAT_SRC = 'views/chat/index.html?v=20261215g';
+  var PHONE_SRC = 'views/phone/index.html?v=20261215g';
   var loaded = {};   // src 是否已经设置过
   var ready = {};    // iframe 是否已经真正初始化完成（不能只看 load：脚本没下完也会 load）
   var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开
@@ -751,6 +775,15 @@
      只在已过口令门时预热，避免给没解锁的人白送站内内容。
      **预热不再参与放人**（放人只看顶层 load + 桌面核心），所以推迟到进站之后再开始：
      慢网下先让首屏那 57 个文件把带宽吃完、把桌面画出来，别和 iframe 抢。 */
+  function weakNet(){
+    try {
+      if (navigator.onLine === false) return true;
+      var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c) return false;
+      if (c.saveData) return true;
+      return /^(slow-2g|2g|3g)$/.test(String(c.effectiveType || ''));
+    } catch (e) { return false; }
+  }
   function warm(){
     var ok = false;
     try {
@@ -762,6 +795,9 @@
       try { if (window.YanioBoot && typeof window.YanioBoot.ready === 'function') window.YanioBoot.ready(); } catch(e) {}
       return;
     }
+    /* 弱网下不提前预热两个 iframe：聊天 + 手机一共 90 多个资源，会在后台把带宽抢光，
+       桌面里的图片 / 功能请求更容易超时。用户真点进去时 open() 再按需加载即可。 */
+    if (weakNet()) return;
     openFrame('chat', vc, cf, CHAT_SRC);
     openFrame('phone', vp, pf, PHONE_SRC);
     reportBoot();   // 进度回报（只影响开屏层提示，不再决定放人）
@@ -795,13 +831,34 @@
     }
   };
 
-  /* 后台通知点进来：sw.js 打不开站内窗口时会新开 ./#chat。
-     这里认一次 hash，进站直接落到聊天，并把 hash 清掉，刷新不会再强制进聊天。 */
+  /* 后台通知点进来：sw.js 打不开站内窗口时会新开 ./#chat 或 ./#notify=<来源>&dm=<id>。
+     这里认一次 hash，进站直接落到对应页面，并把 hash 清掉，刷新不会再强制进页。 */
   try {
-    var deep = location.hash === '#chat' || location.hash === '#phone' ? location.hash.slice(1) : '';
-    if (deep) {
+    var hash0 = location.hash || '';
+    var deep = hash0 === '#chat' || hash0 === '#phone' ? hash0.slice(1) : '';
+    var notifyRoute = '', notifyDm = '';
+    if (hash0.indexOf('#notify=') === 0) {
+      var parts0 = hash0.slice(1).split('&');
+      for (var pi = 0; pi < parts0.length; pi++) {
+        var kv0 = parts0[pi].split('=');
+        if (kv0[0] === 'notify') {
+          try { notifyRoute = decodeURIComponent(kv0[1] || ''); } catch(e) { notifyRoute = kv0[1] || ''; }
+        } else if (kv0[0] === 'dm') {
+          try { notifyDm = decodeURIComponent(kv0[1] || ''); } catch(e) { notifyDm = kv0[1] || ''; }
+        }
+      }
+    }
+    if (deep || notifyRoute) {
       setTimeout(function(){
-        window.YanioShell.open(deep);
+        try {
+          if (notifyRoute && window.YanioControl && typeof window.YanioControl.routeNotify === 'function') {
+            window.YanioControl.routeNotify(notifyRoute, notifyDm);
+          } else if (notifyRoute) {
+            window.YanioShell.open('chat');
+          } else {
+            window.YanioShell.open(deep);
+          }
+        } catch(e) {}
         try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
       }, 0);
     }

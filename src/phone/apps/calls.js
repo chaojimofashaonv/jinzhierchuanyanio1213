@@ -82,11 +82,15 @@
     return out;
   }
 
-  /* 通话记录里的语音回放：和桌面共用 U.voiceNote 的合成声与进度 */
+  /* 通话记录里的语音回放：按住说话存了真实录音就放原声，
+     点按发送与旧记录没有音频，继续用 U.voiceNote 的模拟声与进度 */
   let phoneVoice = null;
   function stopPhoneVoice() {
     if (!phoneVoice) return;
     clearInterval(phoneVoice.timer);
+    if (phoneVoice.real) {
+      try { phoneVoice.real.onended = null; phoneVoice.real.onerror = null; phoneVoice.real.pause(); } catch (e) {}
+    }
     try { if (phoneVoice.audio && phoneVoice.audio.stop) phoneVoice.audio.stop(); } catch (e) {}
     const el = phoneVoice.el;
     if (el) {
@@ -97,6 +101,20 @@
     }
     phoneVoice = null;
   }
+  function phoneAudioSrc(ref) {
+    if (!ref) return Promise.resolve('');
+    if (!/^mref:/.test(ref)) return Promise.resolve(ref);
+    const st = Y.store;
+    if (!st || !st.media) return Promise.resolve('');
+    try {
+      const direct = st.media.src(ref);
+      if (direct) return Promise.resolve(direct);
+      if (st.media.getRaw && st.media.nameFrom) {
+        return st.media.getRaw(st.media.nameFrom(ref)).then((v) => v || '', () => '');
+      }
+    } catch (e) {}
+    return Promise.resolve('');
+  }
   function playPhoneVoice(el) {
     if (!el) return;
     const secs = Math.max(0.6, Number(el.dataset.pvoice) || 1);
@@ -106,14 +124,51 @@
     if (ic) ic.textContent = '❚❚';
     el.classList.add('is-playing');
     el.style.setProperty('--p', '0');
-    const audio = U.voiceNote ? U.voiceNote(secs) : null;
     const started = Date.now();
-    const timer = setInterval(() => {
-      const p = Math.min(1, (Date.now() - started) / (secs * 1000));
+    const play = { el: el, timer: null, audio: null, real: null };
+    phoneVoice = play;
+    play.timer = setInterval(() => {
+      if (phoneVoice !== play) return;
+      let p;
+      if (play.real && isFinite(play.real.duration) && play.real.duration > 0) {
+        p = Math.min(1, (play.real.currentTime || 0) / play.real.duration);
+      } else {
+        p = Math.min(1, (Date.now() - started) / (secs * 1000));
+      }
       el.style.setProperty('--p', String(p));
-      if (p >= 1) stopPhoneVoice();
+      if (p >= 1 && (!play.real || play.real.ended || play.real.paused)) stopPhoneVoice();
     }, 80);
-    phoneVoice = { el: el, timer: timer, audio: audio };
+    function useSynth() {
+      if (phoneVoice !== play || play.audio) return;
+      play.audio = U.voiceNote ? U.voiceNote(secs) : null;
+    }
+    const ref = el.dataset.paudio || '';
+    if (!ref) { useSynth(); return; }
+    phoneAudioSrc(ref).then((src) => {
+      if (phoneVoice !== play) return;
+      if (!src) { useSynth(); return; }
+      try {
+        const audio = new Audio(src);
+        play.real = audio;
+        audio.onended = () => { if (phoneVoice === play) stopPhoneVoice(); };
+        audio.onerror = () => {
+          if (phoneVoice !== play) return;
+          try { audio.onended = null; audio.onerror = null; audio.pause(); } catch (e) {}
+          play.real = null;
+          useSynth();
+        };
+        const pr = audio.play();
+        if (pr && pr.catch) pr.catch(() => {
+          if (phoneVoice !== play) return;
+          try { audio.onended = null; audio.onerror = null; audio.pause(); } catch (e) {}
+          play.real = null;
+          useSynth();
+        });
+      } catch (e) {
+        play.real = null;
+        useSynth();
+      }
+    });
   }
 
   function draftCard(drafts) {
@@ -175,7 +230,9 @@
           const secs = Math.max(1, Math.round(Number(m.dur) || 1));
           const dur = '0:' + String(secs).padStart(2, '0');
           return '<div class="pcalls-log-row me">' +
-            '<button type="button" class="pcalls-log-bub voice" data-pvoice="' + secs + '" aria-label="播放语音 ' + dur + '">' +
+            '<button type="button" class="pcalls-log-bub voice" data-pvoice="' + secs + '"' +
+              (m.audio ? ' data-paudio="' + esc(m.audio) + '"' : '') +
+              ' aria-label="播放语音 ' + dur + '">' +
               '<i>▶</i><b>语音</b><em>' + dur + '</em></button>' +
             (m.at ? '<time>' + esc(U.hms(m.at)) + '</time>' : '') +
             '</div>';

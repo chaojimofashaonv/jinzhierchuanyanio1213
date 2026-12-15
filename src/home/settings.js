@@ -703,7 +703,7 @@
   }
   function readAvatarFile(file, which) {
     if (!file) return;
-    if (!/^image\//.test(file.type)) { H.toast('请选择一张图片'); return; }
+    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || '')) { H.toast('请选择一张图片'); return; }
     if (file.size > 12 * 1024 * 1024) { H.toast('图片太大，换一张 12MB 以内的'); return; }
     const reader = new FileReader();
     reader.onload = function () {
@@ -917,7 +917,7 @@
         '</div>') +
 
       '<button class="rp-reset" type="button" id="id-reset">恢复头像和昵称默认值</button>' +
-      '<input type="file" accept="image/*" data-id-file hidden>' +
+      '<input type="file" accept="image/*" data-id-file class="x-file-off" tabindex="-1" aria-hidden="true">' +
     '</div>';
   }
 

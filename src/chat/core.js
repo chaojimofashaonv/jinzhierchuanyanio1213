@@ -1548,7 +1548,7 @@
 
   function compressImage(file){
     return new Promise(function(resolve, reject){
-      if(!file || !/^image\//.test(file.type)){ reject(new Error('not image')); return; }
+      if(!file || (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || ''))){ reject(new Error('not image')); return; }
       const reader = new FileReader();
       reader.onerror = function(){ reject(reader.error); };
       reader.onload = function(){
@@ -1588,6 +1588,7 @@
       enqueue({ type: 'image', text: '图片', seq: turnSeq });
     } catch(e) {
       console.warn('[yanio] image error', e);
+      try { if(window.Y && window.Y.util) window.Y.util.toast('这张图片打不开，换一张试试'); } catch(err) {}
     }
   }
 

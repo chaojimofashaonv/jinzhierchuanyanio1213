@@ -1,5 +1,12 @@
 # yanio 协作日志
 
+- 2026-12-15 公告「本次更新」取消只显示前 3 条的限制，全部条目展开显示；公告与日志不含任何报修人姓名。改 `home/notice.js`；check-site 全绿。
+
+- 2026-12-15 修弱网打开与通话录音（0.1.12 / build 20261215g）：SW 有缓存先秒开并后台更新、超时放宽 15/25s、升级清旧版缓存；弱网不预热 iframe / 不回填、非关键资源失败不挡开屏；通话录音及时释放麦克风、短录音强制进 IDB、新通话重置权限。改 `sw.js`、`index.html`、`home/calls.js`、`home/notice.js`、`version.json`、三入口；check-site 全绿，SW 行为 12 项断言通过。
+- 2026-12-15 排查并修同类图片上传问题（build 20261215g 刷缓存）：img-source 文件管理选图补 MIME、放行前临时解除隐藏；动态资料头像/背景、相册、相机贴纸、短信等低体积上限放宽到 25MB；全部取图/音频/备份 input 改离屏隐藏；聊天/动态等空 MIME 图片可识别。改 shared/img-source.js、home/{moments,album,camera,lockscreen,decor,settings,widgets,control,storage,cards}.js、chat/{core,settings}.js、phone/apps/sms.js、chat 入口 HTML、三入口/version/notice 构建号；check-site 全绿，实测 5.5MB 相册/动态背景可上传、空 MIME 图片补成 image/png。
+- 2026-12-15 修动态发帖无法加图/发帖：选图前大小从 4.5MB 放宽到 25MB（会自动压到 900px）；取图 input 由 `hidden` 改离屏定位并改用 `<label for>` 触发，兼容手机浏览器/WebView；图片解码失败给提示并中止。改 `home/moments.js`、`css/home/moments.css`；check-site 全绿，Chrome 实测 5.2MB 图可选、预览、发帖成功，触屏来源菜单仍正常。
+- 2026-12-15 通话按住说话改真实麦克风录音并播放原声，点按发送保留模拟声（升 0.1.11 / build 20261215f）：改 `home/calls.js`、`phone/apps/calls.js`、`shared/util.js`、`home/notice.js`、`version.json`、三入口；check-site 全绿，无头 Chrome 假麦克风验证按住出 audio、播放走原声、点按仍模拟、挂断记录可回放。
+
 - 2026-12-15 多机型修复并升 0.1.10（build 20261215e）：弱网缺失文件给重试、iframe 就绪校验；聊天气泡预览紧凑布局、emoji 字号、关闭颜文字兜底；大素材/手机截图迁 IDB 与保存失败提示；字卡 JSON 分类归位与 toast 换行；动态发帖加图；锁屏自定义壁纸；相机滤镜即时预览；通话收起小条；浏览器常驻关闭；PWA/键盘可视区与保活通知增强。改 shared/{store,materials,mobile,util,reply,moments-config,status-config}、home/{core,settings,control,cards,lockscreen,moments,browser,calls,camera,social,relay,notice}、chat/{core,settings}、css 多份、三入口。check-site 全绿，无头 Chrome 39 项断言通过。
 
 - 2026-12-15 公告「本次更新」只写当前版真实改动并加「看全部版本记录」；历史面板按天分组报版数/处数，最新一天展开、可展开单天多版与全部；补齐 0.1.0–0.1.9 逐版记录（0.1.9 / build 20261215d）。改 `home/notice.js`、`css/home/notice.css`、`version.json`；check-site 绿，无头 Chrome 390×844 27 项断言全过。

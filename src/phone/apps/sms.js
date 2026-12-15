@@ -182,7 +182,7 @@
           '<button class="psms-sticker" type="button" data-sticker="' + i + '" aria-label="' + esc(st.alt) + '">' +
           '<img src="' + esc(H.mediaSrc(st.src)) + '" alt=""></button>').join('') + '</div>' +
         '</div>' +
-        '<input type="file" id="psms-file" accept="image/*" hidden>';
+        '<input type="file" id="psms-file" accept="image/*" tabindex="-1" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0">';
       return { bare: true, title: '短信', body: top + '<div class="psms-log" id="psms-log">' + log + '</div>' + sheet + compose };
     },
 
@@ -278,6 +278,8 @@
           const f = e.target.files && e.target.files[0];
           e.target.value = '';
           if (!f) return;
+          if (!/^image\//.test(f.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(f.name || '')) { U.toast('选图片才能发送'); return; }
+          if (f.size > 25e6) { U.toast('图片太大了，请选 25MB 以内的'); return; }
           const reader = new FileReader();
           reader.onload = async function () {
             let ref = String(reader.result || '');

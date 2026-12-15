@@ -136,10 +136,13 @@
 }
 @keyframes ctrlBlink{0%,100%{opacity:.28}50%{opacity:.9}}
 
-/* ---------------- 桌面横幅（通知弹窗） ---------------- */
+/* ---------------- 桌面横幅（通知弹窗） ----------------
+   横幅挂在 body 上并用 fixed 定位（left / width / top 由 placeBanner 对齐 .home）；
+   z-index 要高于聊天 / 查手机的 .view-frame（300），否则人在手机视图里收消息时
+   横幅画在 iframe 后面看不见；仍低于公告（350）与我的锁屏（400）。 */
 .ctrl-banner{
-  position:absolute;left:12px;right:12px;
-  top:calc(9px + var(--safe-t));z-index:70;
+  position:fixed;left:12px;right:12px;
+  top:calc(9px + var(--safe-t));z-index:330;
   display:flex;align-items:center;gap:10px;
   padding:10px 12px;border-radius:17px;
   text-align:left;

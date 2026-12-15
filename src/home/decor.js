@@ -887,7 +887,9 @@
     fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/*';
-    fileInput.hidden = true;
+    fileInput.className = 'x-file-off';
+    fileInput.setAttribute('tabindex', '-1');
+    fileInput.setAttribute('aria-hidden', 'true');
     fileInput.addEventListener('change', function () {
       const f = (fileInput.files || [])[0];
       fileInput.value = '';
@@ -907,7 +909,7 @@
     const job = pending;
     pending = null;
     if (!job || !file) return;
-    if (!/^image\//.test(file.type)) { H.toast('请选择一张图片'); return; }
+    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || '')) { H.toast('请选择一张图片'); return; }
     if (file.size > 14 * 1024 * 1024) { H.toast('图片太大，换一张 14MB 以内的'); return; }
     try {
       if (job.kind === 'wall') {

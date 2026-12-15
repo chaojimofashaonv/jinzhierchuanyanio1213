@@ -573,7 +573,7 @@
         '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
       '<div class="w-sheet-acts">' +
         '<button class="w-choice" type="button" data-wclear>清除头像</button>' +
-        '<label class="w-choice">上传照片<input type="file" accept="image/*" id="w-file" hidden></label>' +
+        '<label class="w-choice">上传照片<input type="file" accept="image/*" id="w-file" class="x-file-off" tabindex="-1" aria-hidden="true"></label>' +
         '<button class="w-choice" type="button" data-wbg>卡片背景</button>' +
       '</div>' +
       '<div class="w-sheet-note">桌面头像与聊天独立；清除后只显示默认人像。想给这张卡加背景图、调图片浓度，点「卡片背景」。</div>' +

@@ -510,6 +510,97 @@
   let callTimer = null, speechTimer = null, speakOff = null;
   let recordTimer = null, recordTick = null, startTimer = null;
 
+  /* ---------------- 按住说话：真实录音 ----------------
+     和聊天里的语音输入同一套思路：按住时用 MediaRecorder 录麦克风，
+     松开存进 IndexedDB（mref），点气泡回放原声；点按发送仍走模拟声，
+     没有麦克风 / 权限被拒绝时按住也自动退回模拟声。 */
+  const MAX_TALK_MS = 8000;
+  const callMic = { stream: null, denied: false, pending: null };
+
+  function blobToDataURL(blob) {
+    return new Promise(function (resolve) {
+      if (!blob) return resolve('');
+      const r = new FileReader();
+      r.onload = function () { resolve(String(r.result || '')); };
+      r.onerror = function () { resolve(''); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function pickCallAudioMime() {
+    if (typeof window.MediaRecorder === 'undefined' || !window.MediaRecorder.isTypeSupported) return '';
+    const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    for (let i = 0; i < list.length; i++) {
+      try { if (window.MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+    }
+    return '';
+  }
+  function ensureCallMic() {
+    if (callMic.stream) return Promise.resolve(true);
+    if (callMic.pending) return callMic.pending;
+    if (callMic.denied) return Promise.resolve(false);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder === 'undefined') {
+      callMic.denied = true;
+      return Promise.resolve(false);
+    }
+    const pending = navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (callMic.pending !== pending) {
+        try { stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+        return false;
+      }
+      callMic.pending = null;
+      if (!call || !call.recording) {
+        try { stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+        return false;
+      }
+      callMic.stream = stream;
+      return true;
+    }).catch(function () {
+      if (callMic.pending === pending) {
+        callMic.denied = true;
+        callMic.pending = null;
+      }
+      return false;
+    });
+    callMic.pending = pending;
+    return pending;
+  }
+  function releaseCallMic() {
+    if (callMic.stream) {
+      try { callMic.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+    }
+    callMic.stream = null;
+    callMic.pending = null;
+  }
+  function storeCallAudio(dataUrl) {
+    const st = window.Y && window.Y.store;
+    if (!st || !st.media || !st.media.put) return Promise.resolve('');
+    try {
+      if (st.media.ready) return st.media.ready.then(function () {
+        const name = 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+        /* 强制进 IndexedDB：短录音也绝不能把 base64 写进 localStorage 的通话记录里；
+           写不进去就放弃原声，退回模拟声，保证存档不爆配额。 */
+        return st.media.put(name, dataUrl, true).then(function (ref) {
+          return /^mref:/.test(ref || '') ? ref : '';
+        });
+      }).catch(function () { return ''; });
+    } catch (e) {}
+    return Promise.resolve('');
+  }
+  function callAudioSrc(ref) {
+    if (!ref) return Promise.resolve('');
+    if (!/^mref:/.test(ref)) return Promise.resolve(ref);
+    const st = window.Y && window.Y.store;
+    if (!st || !st.media) return Promise.resolve('');
+    try {
+      const direct = st.media.src(ref);
+      if (direct) return Promise.resolve(direct);
+      if (st.media.getRaw && st.media.nameFrom) {
+        return st.media.getRaw(st.media.nameFrom(ref)).then(function (v) { return v || ''; }, function () { return ''; });
+      }
+    } catch (e) {}
+    return Promise.resolve('');
+  }
+
   function clockText(start) {
     const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
     return pad(Math.floor(s / 60)) + ':' + pad(s % 60);
@@ -638,6 +729,8 @@
   function startCall(mode) {
     if (call) return;
     stopVoice();
+    releaseCallMic();
+    callMic.denied = false;   // 新一通电话重新给麦克风一次机会（用户可能刚在系统里放行）
     callMin = false;
     removeCallPill();
     const c = contact();
@@ -653,6 +746,7 @@
       taExpr: randomExpr().id,
       recording: false,
       recAt: 0,
+      rec: null,
       talkMode: 'hold',
       transcript: [],
       pool: callPool(),
@@ -717,6 +811,7 @@
   function minimizeCall() {
     if (!call) return;
     if (call.recording) stopTalk();
+    else releaseCallMic();
     const sheet = layer.querySelector('#call-expr');
     if (sheet) sheet.hidden = true;
     callMin = true;
@@ -793,6 +888,7 @@
       b.type = 'button';
       b.className = 'cl-bubble voice';
       b.dataset.voice = String(secs);
+      if (data && data.audio) b.dataset.audio = data.audio;
       b.setAttribute('aria-label', '播放语音 0:' + pad(secs));
       b.innerHTML = '<span class="cl-vico">▶</span><b>语音</b><em>0:' + pad(secs) + '</em>';
     } else {
@@ -836,45 +932,117 @@
     if (e && e.cancelable) e.preventDefault();
     call.recording = true;
     call.recAt = Date.now();
+    const recState = { at: call.recAt, chunks: [], recorder: null, real: false };
+    call.rec = recState;
     const talk = $('#call-talk');
     if (talk) talk.classList.add('rec');
     sync();
     clearTimeout(recordTimer);
-    recordTimer = setTimeout(stopTalk, 8000);
+    recordTimer = setTimeout(stopTalk, MAX_TALK_MS);
     clearInterval(recordTick);
     recordTick = setInterval(function () {
       if (!call || !call.recording) return;
       const sec = Math.floor((Date.now() - call.recAt) / 1000);
       const st = $('#call-status');
-      if (st) st.textContent = '正在说话… 0:' + pad(Math.min(59, sec));
+      if (st) st.textContent = (recState.real ? '正在录音… 0:' : '正在说话… 0:') + pad(Math.min(59, sec));
       const t = $('#call-talk');
       if (t) t.textContent = (call.talkMode === 'tap' ? '点击 发送 ' : '松开 发送 ') + '0:' + pad(Math.min(59, sec));
     }, 250);
+
+    /* 点按发送保持模拟声；只有按住说话去开真实录音 */
+    if (call.talkMode === 'tap') return;
+    ensureCallMic().then(function (ok) {
+      if (!call || call.rec !== recState || !call.recording) return;
+      if (!ok || !callMic.stream || typeof window.MediaRecorder === 'undefined') return;
+      try {
+        const mime = pickCallAudioMime();
+        const rec = mime
+          ? new window.MediaRecorder(callMic.stream, { mimeType: mime })
+          : new window.MediaRecorder(callMic.stream);
+        rec.ondataavailable = function (ev) {
+          if (ev.data && ev.data.size) recState.chunks.push(ev.data);
+        };
+        rec.start();
+        recState.recorder = rec;
+        recState.real = true;
+      } catch (err) {
+        recState.recorder = null;
+        recState.real = false;
+      }
+    });
   }
 
   function stopTalk() {
     if (!call || !call.recording) return;
-    const dur = (Date.now() - call.recAt) / 1000;
-    call.recording = false;
+    const curCall = call;
+    const recState = curCall.rec;
+    const dur = (Date.now() - curCall.recAt) / 1000;
+    curCall.recording = false;
+    curCall.rec = null;
     clearTimeout(recordTimer);
     clearInterval(recordTick);
     recordTick = null;
     const talk = $('#call-talk');
     if (talk) talk.classList.remove('rec');
     sync();
+    const rec = recState && recState.recorder && recState.recorder.state !== 'inactive'
+      ? recState.recorder : null;
     if (dur < 0.3) {
-      H.toast(call.talkMode === 'tap' ? '点一下开始说话，再点发送' : '按住说话');
+      if (rec) { try { rec.onstop = null; rec.stop(); } catch (e) {} }
+      releaseCallMic();
+      H.toast(curCall.talkMode === 'tap' ? '点一下开始说话，再点发送' : '按住说话');
       return;
     }
     const sec = Math.max(1, Math.round(dur));
-    call.transcript.push({ from: 'me', dur: sec, at: Date.now() });
-    if (call.transcript.length > 80) call.transcript.shift();
-    pushLive('me', { dur: sec });
-    setTimeout(function () {
-      if (!call || !call.connected) return;
-      say();
-      scheduleAuto(7000 + Math.random() * 5000);
-    }, 600 + Math.random() * 900);
+    function deliver(audioRef) {
+      if (call !== curCall || !curCall.connected) return;
+      /* 只把 mref 写进通话记录；旧记录 / 兜底 dataURL 不进 localStorage 状态 */
+      if (audioRef && !/^mref:/.test(audioRef)) audioRef = '';
+      const item = { from: 'me', dur: sec, at: Date.now() };
+      if (audioRef) item.audio = audioRef;
+      curCall.transcript.push(item);
+      if (curCall.transcript.length > 80) curCall.transcript.shift();
+      pushLive('me', { dur: sec, audio: audioRef });
+      setTimeout(function () {
+        if (call !== curCall || !curCall.connected) return;
+        say();
+        scheduleAuto(7000 + Math.random() * 5000);
+      }, 600 + Math.random() * 900);
+    }
+    if (!rec) { releaseCallMic(); deliver(''); return; }
+    const stopped = new Promise(function (resolve) {
+      rec.onstop = function () {
+        const blob = recState.chunks.length
+          ? new Blob(recState.chunks, { type: rec.mimeType || recState.chunks[0].type || 'audio/webm' })
+          : null;
+        resolve(blob);
+      };
+      try { rec.stop(); } catch (e) { resolve(null); }
+    });
+    stopped.then(function (blob) {
+      releaseCallMic();
+      if (!blob) { deliver(''); return; }
+      blobToDataURL(blob).then(function (dataUrl) {
+        if (!dataUrl) { deliver(''); return; }
+        storeCallAudio(dataUrl).then(deliver, function () { deliver(''); });
+      });
+    });
+  }
+
+  function abortTalk() {
+    if (!call || !call.recording) return;
+    const recState = call.rec;
+    call.recording = false;
+    call.rec = null;
+    clearTimeout(recordTimer);
+    clearInterval(recordTick);
+    recordTick = null;
+    if (recState && recState.recorder && recState.recorder.state !== 'inactive') {
+      try { recState.recorder.onstop = null; recState.recorder.stop(); } catch (e) {}
+    }
+    releaseCallMic();
+    const talk = $('#call-talk');
+    if (talk) talk.classList.remove('rec');
   }
 
   function updateExprPick() {
@@ -885,12 +1053,15 @@
   }
 
   /* ---------------- 语音气泡回放 ----------------
-     通话没有存真实录音，点一下用一段同样长度的合成声回放，
-     气泡上给出进度；再点一下停止。 */
+     真实录下来的按住说话带 audio（mref / dataURL），点一下播放原声；
+     点按发送和旧记录没有音频，继续用同样长度的合成声回放。 */
   let voicePlay = null;
   function stopVoice() {
     if (!voicePlay) return;
     clearInterval(voicePlay.timer);
+    if (voicePlay.real) {
+      try { voicePlay.real.onended = null; voicePlay.real.onerror = null; voicePlay.real.pause(); } catch (e) {}
+    }
     try { if (voicePlay.audio && voicePlay.audio.stop) voicePlay.audio.stop(); } catch (e) {}
     const el = voicePlay.el;
     if (el) {
@@ -910,15 +1081,52 @@
     if (ic) ic.textContent = '❚❚';
     el.classList.add('is-playing');
     el.style.setProperty('--p', '0');
-    const audio = (window.Y && window.Y.util && window.Y.util.voiceNote)
-      ? window.Y.util.voiceNote(secs) : null;
     const started = Date.now();
-    const timer = setInterval(function () {
-      const p = Math.min(1, (Date.now() - started) / (secs * 1000));
+    const play = { el: el, timer: null, audio: null, real: null };
+    voicePlay = play;
+    play.timer = setInterval(function () {
+      if (voicePlay !== play) return;
+      let p;
+      if (play.real && isFinite(play.real.duration) && play.real.duration > 0) {
+        p = Math.min(1, (play.real.currentTime || 0) / play.real.duration);
+      } else {
+        p = Math.min(1, (Date.now() - started) / (secs * 1000));
+      }
       el.style.setProperty('--p', String(p));
-      if (p >= 1) stopVoice();
+      if (p >= 1 && (!play.real || play.real.ended || play.real.paused)) stopVoice();
     }, 80);
-    voicePlay = { el: el, timer: timer, audio: audio };
+    function useSynth() {
+      if (voicePlay !== play || play.audio) return;
+      play.audio = (window.Y && window.Y.util && window.Y.util.voiceNote)
+        ? window.Y.util.voiceNote(secs) : null;
+    }
+    const ref = el.dataset.audio || '';
+    if (!ref) { useSynth(); return; }
+    callAudioSrc(ref).then(function (src) {
+      if (voicePlay !== play) return;
+      if (!src) { useSynth(); return; }
+      try {
+        const audio = new Audio(src);
+        play.real = audio;
+        audio.onended = function () { if (voicePlay === play) stopVoice(); };
+        audio.onerror = function () {
+          if (voicePlay !== play) return;
+          try { audio.onended = null; audio.onerror = null; audio.pause(); } catch (e) {}
+          play.real = null;
+          useSynth();
+        };
+        const pr = audio.play();
+        if (pr && pr.catch) pr.catch(function () {
+          if (voicePlay !== play) return;
+          try { audio.onended = null; audio.onerror = null; audio.pause(); } catch (e) {}
+          play.real = null;
+          useSynth();
+        });
+      } catch (e) {
+        play.real = null;
+        useSynth();
+      }
+    });
   }
 
   /* ---------------- 通话记录详情：打完电话能回看刚刚说了什么 ---------------- */
@@ -938,7 +1146,9 @@
         if (x.from === 'me') {
           const secs = Math.max(1, Math.round(Number(x.dur) || 1));
           rows += '<div class="cl-row me">' +
-              '<button type="button" class="cl-bubble voice" data-voice="' + secs + '" aria-label="播放语音 0:' + pad(secs) + '">' +
+              '<button type="button" class="cl-bubble voice" data-voice="' + secs + '"' +
+                (x.audio ? ' data-audio="' + esc(x.audio) + '"' : '') +
+                ' aria-label="播放语音 0:' + pad(secs) + '">' +
                 '<span class="cl-vico">▶</span><b>语音</b><em>0:' + pad(secs) + '</em></button>' +
               '<time>' + esc(time) + '</time>' +
             '</div>';
@@ -995,6 +1205,8 @@
     clearTimeout(recordTimer); recordTimer = null;
     clearInterval(recordTick); recordTick = null;
     clearTimeout(startTimer); startTimer = null;
+    abortTalk();
+    releaseCallMic();
     stopVoice();
     if (window.YanioSystem && window.YanioSystem.ringStop) {
       try { window.YanioSystem.ringStop(); } catch (e) {}
@@ -1052,6 +1264,7 @@
     if (tm && call) {
       if (call.recording) stopTalk();
       call.talkMode = tm.dataset.talkmode === 'tap' ? 'tap' : 'hold';
+      if (call.talkMode === 'tap') releaseCallMic();
       sync();
       return;
     }

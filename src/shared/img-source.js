@@ -21,6 +21,7 @@
   'use strict';
 
   var IMG_EXT = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|apng|svg|tiff?)$/i;
+  var IMG_MIME = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', gif:'image/gif', webp:'image/webp', bmp:'image/bmp', heic:'image/heic', heif:'image/heif', avif:'image/avif', apng:'image/apng', svg:'image/svg+xml', tif:'image/tiff', tiff:'image/tiff' };
   var STYLE_ID = 'yis-style';
   var mask = null;
   var sheet = null;
@@ -46,6 +47,23 @@
     return IMG_EXT.test(String(f.name || '')); // 文件管理给出来的文件 type 常为空：按扩展名认
   }
 
+  /* 文件管理给出来的文件 type 常为空，各入口后面还爱校验 /^image\//；
+     交回前按扩展名补出 MIME，避免「选到了图却提示不是图片 / 被静默忽略」。 */
+  function fixMime(f) {
+    if (!f) return f;
+    var t = String(f.type || '').toLowerCase();
+    if (t.indexOf('image/') === 0) return f;
+    var m = /\.([a-z0-9]+)$/i.exec(String(f.name || ''));
+    var mime = m && IMG_MIME[m[1].toLowerCase()];
+    if (!mime) return f;
+    try {
+      return new File([f], f.name || ('image.' + m[1].toLowerCase()), {
+        type: mime,
+        lastModified: f.lastModified || Date.now()
+      });
+    } catch (e) { return f; }
+  }
+
   function toast(msg) {
     try {
       if (window.Home && typeof window.Home.toast === 'function') { window.Home.toast(msg); return; }
@@ -68,7 +86,7 @@
   function deliver(target, files) {
     if (!target) return false;
     var list = [], i;
-    for (i = 0; i < files.length; i++) if (isImage(files[i])) list.push(files[i]);
+    for (i = 0; i < files.length; i++) if (isImage(files[i])) list.push(fixMime(files[i]));
     if (!target.multiple && list.length > 1) list = list.slice(0, 1);
     if (!list.length) { toast('这个文件不是图片，请挑 jpg / png / webp 等图片'); return false; }
     var ok = false;
@@ -109,14 +127,38 @@
     }
   }
 
+  /* 个别手机浏览器 / WebView 不会为 display:none 的文件框打开选择器：
+     放行前临时把它挪成离屏可见（hidden 属性也一并被内联样式盖住），点完还原。 */
+  function unhideForClick(inp) {
+    try {
+      var cs = window.getComputedStyle ? getComputedStyle(inp) : null;
+      if (cs && cs.display !== 'none') return { changed: false };
+      var prev = inp.getAttribute('style');
+      inp.style.cssText = (prev ? prev + ';' : '') +
+        'display:block!important;position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+      return { changed: true, prev: prev };
+    } catch (e) { return { changed: false }; }
+  }
+  function restoreAfterClick(inp, info) {
+    if (!info || !info.changed) return;
+    try {
+      if (info.prev == null) inp.removeAttribute('style');
+      else inp.setAttribute('style', info.prev);
+    } catch (e) {}
+  }
+
   function fromAlbum(target) {
     close();
     passOnce = target;                 // 这一发要放行，别被自己那层捕获再拦一次
+    var prev = unhideForClick(target);
     try { target.click(); } catch (e) {
       passOnce = null;
       toast('系统相册没能打开，换一个浏览器再试');
     }
-    setTimeout(function () { if (passOnce === target) passOnce = null; }, 0);
+    setTimeout(function () {
+      restoreAfterClick(target, prev);
+      if (passOnce === target) passOnce = null;
+    }, 0);
   }
 
   function ensureStyle() {

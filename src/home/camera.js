@@ -153,8 +153,8 @@
           '<span class="cam-status" id="cam-status">正在打开摄像头…</span>' +
           '<button class="cam-live" id="cam-live" type="button" hidden>启用摄像头</button>' +
         '</div>' +
-        '<input type="file" id="cam-file" accept="image/*" hidden>' +
-        '<input type="file" id="cam-sticker-file" accept="image/*" multiple hidden>' +
+        '<input type="file" id="cam-file" accept="image/*" class="x-file-off" tabindex="-1" aria-hidden="true">' +
+        '<input type="file" id="cam-sticker-file" accept="image/*" multiple class="x-file-off" tabindex="-1" aria-hidden="true">' +
         /* 合照贴纸面板 */
         '<div class="cam-sheet" id="cam-sheet" hidden>' +
           '<div class="cam-sheet-card" role="dialog" aria-modal="true" aria-label="和 TA 合照">' +
@@ -614,7 +614,7 @@
     }
     function importScene(file){
       if(!file) return;
-      if(!/^image\//.test(file.type)){ H.toast('这不是图片'); return; }
+      if(!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || '')){ H.toast('这不是图片'); return; }
       const r = new FileReader();
       r.onerror = () => H.toast('图片读取失败');
       r.onload = () => {
@@ -1052,7 +1052,7 @@
       H.toast('贴纸已删除');
     }
     async function addStickers(files){
-      const list = Array.from(files || []).filter(f => f && /^image\//.test(f.type));
+      const list = Array.from(files || []).filter(f => f && (/^image\//.test(f.type || '') || (!f.type && /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(f.name || ''))));
       if(!list.length){ H.toast('选图片才能当贴纸'); return; }
       const room = 60 - state.stickers.length;
       if(room <= 0){ H.toast('贴纸库满了，先删几张'); return; }
@@ -1061,7 +1061,7 @@
       let firstId = '', added = 0;
       for(let i = 0; i < take.length; i++){
         const f = take[i];
-        if(f.size > 4e6){ H.toast('「' + f.name.slice(0, 10) + '」太大了，跳过'); continue; }
+        if(f.size > 25e6){ H.toast('「' + String(f.name || '图片').slice(0, 10) + '」太大了，跳过'); continue; }
         let dataUrl = '';
         try { dataUrl = await readImage(f); } catch(e){ continue; }
         if(!dataUrl) continue;
