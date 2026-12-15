@@ -1,5 +1,6 @@
 # yanio 协作日志
 
+- 2026-12-15 手机后台通知再修（v0.1.14 / build 20261215j）：保活音频照言字卡改 18kHz 低幅正弦（安卓 0.02 / iOS 0.002）、后台音量 0.2 并每 5 秒补播、切后台 0.5s/1.8s 重试；权限授予后手机自动开保活（手动关过不改回）；首次点页面自动请求权限并兼容旧 Safari 回调；旧档 `notify.on` 迁默认开；系统通知唯一 tag + urgency；后台测试先立即发再切后台弹；通知缓存键按构建号清旧壳并升 0.1.14 让旧页面提示更新。改 `home/control.js`、`sw.js`、`home/notice.js`、`version.json`、三入口、`AGENTS.md`。check-site 全绿；本地实测手机 UA 权限回调 + 自动保活（keepState.audio=true）、payload/唯一 tag、迁移、SW 点击路由。
 - 2026-12-15 修手机端后台通知不弹：`requestNotify` 兼容旧 Safari 回调式权限；旧档 `notify.on:false` 一次性迁成默认开（`migrated` 记忆手动关闭）；首次点页面自动请求权限（`asked`）；手机通知权限到位时自动开一次后台保活（`keepAuto`，用户手关后不再改）；每条系统通知用唯一 tag 不再被同 tag 顶掉；后台保活/权限/iPhone 标签页提示进设置页与通知弹窗状态；后台测试改为立即发一条 + 切后台再弹一条。改 `home/control.js`、`AGENTS.md`；check-site 全绿；实测回调式权限、自动保活、推送 payload/唯一 tag、老档迁移与手动关闭记忆。
 - 2026-12-15 修七处：聊天栏迁移一次性标记、昵称输入不污染库、H.contact 补聊天场景、预设主字卡不误关自建卡、设置改动态名同步旧动态、保存失败回滚提示、装修滑杆补标签。改 chat/settings、home 多文件、shared/store；check-site 绿。
 

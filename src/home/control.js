@@ -641,13 +641,17 @@
      里隐藏后再 resume 往往被挂起，切后台的消息只能等回前台才一股脑补出来。
      现在保持音频通道一直开着（近无声 buffer 几乎不耗电），切后台时再补 MediaSession 卡片，
      并保留 WebAudio 兜底。 */
-  const KA_RATE = 8000, KA_SECS = 2, KA_GAIN = 0.001;
-  let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false;
+  /* 参考言字卡：18kHz 正弦（44100Hz / 1 秒循环），振幅安卓 0.02 / iOS 0.002；
+     太小会被系统当成静音通道挂起，太大又怕有人听得到。 */
+  const KA_RATE = 44100, KA_SECS = 1, KA_GAIN = 0.2;
+  let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false, kaWatch = null;
   let kaSilentSrc = '';
   function kaSilentUrl() {
     if (kaSilentSrc) return kaSilentSrc;
     try {
       const n = KA_RATE * KA_SECS;
+      const amp = isIOSUA() ? 0.002 : 0.02;
+      const k = 2 * Math.PI * 18000 / KA_RATE;
       const buf = new ArrayBuffer(44 + n * 2);
       const v = new DataView(buf);
       const w = function (o, s) { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -656,8 +660,7 @@
       v.setUint32(24, KA_RATE, true); v.setUint32(28, KA_RATE * 2, true);
       v.setUint16(32, 2, true); v.setUint16(34, 16, true);
       w(36, 'data'); v.setUint32(40, n * 2, true);
-      /* 交替 ±120 ≈ 0.37% 振幅：听不见，但又不是全零（全零会被浏览器当成没声） */
-      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, (i % 2) ? 120 : -120, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(k * i) * amp * 32767), true);
       kaSilentSrc = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
     } catch (e) { kaSilentSrc = ''; }
     return kaSilentSrc;
@@ -666,7 +669,9 @@
     const n = KA_RATE * KA_SECS;
     const b = ctx.createBuffer(1, n, KA_RATE);
     const d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (i % 2) ? 0.0005 : -0.0005;
+    const amp = isIOSUA() ? 0.002 : 0.02;
+    const k = 2 * Math.PI * 18000 / KA_RATE;
+    for (let i = 0; i < n; i++) d[i] = Math.sin(k * i) * amp;
     return b;
   }
   function kaEnsure() {
@@ -723,10 +728,14 @@
       kaEl.preload = 'auto';
       kaEl.setAttribute('playsinline', '');
       kaEl.dataset.src = want;
-      kaEl.volume = customSrc ? 0.55 : 0.08;
+      kaApplyToneVolume();
       kaEl.src = want;
       return kaEl;
     } catch (e) { kaEl = null; return null; }
+  }
+  function kaApplyToneVolume() {
+    if (!kaEl) return;
+    try { kaEl.volume = S.keep.custom ? 0.55 : (document.hidden ? 0.2 : 0); } catch (e) {}
   }
   function kaFallbackPlay() {
     const ctx = kaEnsure();
@@ -753,6 +762,7 @@
     const el = kaEnsureEl();
     if (el) {
       try {
+        kaApplyToneVolume();
         const p = el.play();
         kaMeta(true);
         if (p && p.catch) p.catch(function () { kaFallbackPlay(); });
@@ -777,14 +787,30 @@
     ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
       document.addEventListener(ev, function () {
         if (!kaArmed) return;
-        kaPlay();
+        kaApplyToneVolume();
+        if (!kaEl || kaEl.paused) kaPlay();
       }, { passive: true });
     });
   }
+  function kaWatchStart() {
+    if (kaWatch) return;
+    kaWatch = setInterval(function () {
+      if (!S.keep.on) return;
+      kaApplyToneVolume();
+      if (kaEl && kaEl.paused) kaPlay();
+    }, 5000);
+  }
   function kaSync() {
-    if (!S.keep.on) { kaArmed = false; kaStop(); return; }
+    if (!S.keep.on) {
+      kaArmed = false;
+      if (kaWatch) { clearInterval(kaWatch); kaWatch = null; }
+      kaStop();
+      return;
+    }
     kaArmed = true;
     kaBindUnlock();
+    kaWatchStart();
+    kaApplyToneVolume();
     kaPlay();
   }
   function keepState() {
@@ -808,10 +834,29 @@
   }
   document.addEventListener('visibilitychange', function () {
     if (!S.keep.on) return;
-    /* 后台时确保音频通道还在；回前台也不停，免得 iOS 后台无法重新起播 */
+    /* 后台时把音量提到 0.2、确保音频通道还在；回前台降到 0 但仍保持播放，
+       免得 iOS / 安卓把音频元素挂起后再也起不来。 */
+    kaApplyToneVolume();
     kaPlay();
+    if (document.hidden) {
+      const retry = function () {
+        if (!S.keep.on || !document.hidden) return;
+        kaApplyToneVolume();
+        if (kaEl && kaEl.paused) kaPlay();
+      };
+      setTimeout(retry, 500);
+      setTimeout(retry, 1800);
+    }
   });
-  window.addEventListener('pageshow', function () { if (S.keep.on) kaPlay(); });
+  window.addEventListener('pageshow', function () {
+    if (S.keep.on) { kaApplyToneVolume(); kaPlay(); }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    if (!S.notify.on || !('Notification' in window) || Notification.permission !== 'granted') return;
+    ensureSW();
+    autoKeepForNotify(false);
+  });
 
   /* ================= 通知 =================
      前台：桌面顶部横幅（showBanner，默认开）。
@@ -855,7 +900,11 @@
     return notifyPermPromise;
   }
   function isPhoneUA() {
-    try { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''); } catch (e) { return false; }
+    try {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        /iPad|iPhone|iPod/.test(navigator.platform || '') ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    } catch (e) { return false; }
   }
   function isIOSUA() {
     try {
@@ -905,7 +954,7 @@
       if (done) return;
       try {
         const t = e && e.target;
-        if (t && t.closest && t.closest('.notice-layer,.notice-card,.ctrl-layer,#panel,[data-sys-switch],[data-sys-act]')) return;
+        if (t && t.closest && t.closest('.ctrl-layer,#panel,[data-sys-switch],[data-sys-act]')) return;
       } catch (err) {}
       done = true;
       try { document.removeEventListener('click', onTap, true); } catch (err) {}
@@ -1074,6 +1123,7 @@
       badge: absAsset(NOTIFY_BADGE),
       renotify: true,
       silent: false,
+      urgency: 'high',
       timestamp: Date.now(),
       data: { url: route === 'chat' ? './#chat' : ('./#notify=' + encodeURIComponent(route)), route: route, dmId: dmId }
     };

@@ -23,18 +23,24 @@ var BUILD = SELF_URL.searchParams.get('v') || '';
 var LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/.test(SELF_URL.hostname) || /\.local$/.test(SELF_URL.hostname);
 var FORCE_LOCAL = SELF_URL.searchParams.get('local') === '1';
 var OFFLINE_OK = !LOCAL || FORCE_LOCAL;
+/* 根文档的缓存键带构建号：升级后旧壳（无 v 或旧 v）自然命中不到，
+   activate 时也会被清掉，避免手机上一直拿到上一版的 index.html */
+function rootKey() {
+  return SHELL + (BUILD ? '?v=' + encodeURIComponent(BUILD) : '');
+}
 
 self.addEventListener('install', function (event) {
   var job = OFFLINE_OK ? caches.open(CACHE).then(function (cache) {
     /* 预缓存失败不算安装失败：GitHub 抽风时也要能装上，之后访问时再自动补 */
     return Promise.all(PRECACHE.map(function (url) {
-      return cache.add(new Request(url, { cache: 'no-cache' })).catch(function () {});
+      var key = url === './' ? rootKey() : url;
+      return cache.add(new Request(key, { cache: 'no-cache' })).catch(function () {});
     }));
   }) : Promise.resolve();
   event.waitUntil(job.then(function () { return self.skipWaiting(); }));
 });
 
-/* 按当前构建号清掉旧版本的 ?v= 静态资源 / 内部视图文档，避免每个版本都永久占一份缓存 */
+/* 按当前构建号清掉旧版本的 ?v= 静态资源 / 内部视图文档 / 旧根壳，避免每个版本都永久占一份缓存 */
 function pruneOldEntries() {
   if (!BUILD) return Promise.resolve();
   return caches.open(CACHE).then(function (cache) {
@@ -43,8 +49,9 @@ function pruneOldEntries() {
         var u;
         try { u = new URL(req.url); } catch (e) { return null; }
         if (u.origin !== SELF_URL.origin) return null;
+        if (u.pathname === SELF_URL.pathname) return null;
         var v = u.searchParams.get('v');
-        if (v && v !== BUILD) return cache.delete(req).catch(function () {});
+        if (v !== BUILD && (v || isRootPath(u.pathname))) return cache.delete(req).catch(function () {});
         return null;
       }));
     });
@@ -102,7 +109,7 @@ function networkFirst(req, timeout) {
 function docKey(req) {
   var url;
   try { url = new URL(req.url); } catch (e) { return ''; }
-  if (isRootPath(url.pathname)) return SHELL;
+  if (isRootPath(url.pathname)) return rootKey();
   var v = url.searchParams.get('v');
   return url.origin + url.pathname + (v ? '?v=' + v : '');
 }
