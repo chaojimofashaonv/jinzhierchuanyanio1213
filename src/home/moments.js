@@ -248,7 +248,7 @@
   let meBack = '';
   /* replyCtx：正在回复谁。{postId, toName?, quote?}，null＝普通发帖 */
   let draft = '', replyCtx = null, dmTypingId = null;
-  let composeVis = null;
+  let composeVis = null, composePhoto = '';
   let dmFwdMenu = null, dmFwdPress = null, dmBubbleBound = false;
   let dmQuery = '', gifOpen = false;
   let stkOpen = false, stkCats = [], stkFlat = [], stkActive = 0, stkOutsideBound = false;
@@ -1960,15 +1960,21 @@
           '<div class="x-sheet-main">' +
             replyHintHtml() +
             '<textarea id="x-sheet-ta" maxlength="220" rows="1" placeholder="' + (replyCtx ? '写下你的回复…' : '有什么新鲜事？') + '">' + esc(draft) + '</textarea>' +
+            (replyCtx ? '' : (composePhoto
+              ? '<div class="x-sheet-photo"><img src="' + esc(H.photoSrc({ src: composePhoto })) + '" alt="待发布的图片">' +
+                '<button type="button" data-xsheet-imgdel aria-label="移除图片">' + IC.close + '</button></div>'
+              : '')) +
             (replyCtx ? '' : visBarHtml()) +
             '<div class="x-tools">' +
-              '<span class="x-tool x-tool-img" aria-hidden="true">' + IC.image + '</span>' +
+              (replyCtx ? '<span class="x-tool x-tool-img" aria-hidden="true">' + IC.image + '</span>'
+                : '<button class="x-tool x-tool-img" type="button" data-xsheet-img aria-label="添加图片">' + IC.image + '</button>') +
               '<span class="x-tool x-tool-gif" aria-hidden="true">' + IC.gif + '</span>' +
               '<span class="x-tool x-tool-poll" aria-hidden="true">' + IC.poll + '</span>' +
               '<button class="x-tool x-tool-emoji" type="button" data-xemoji aria-label="插入表情">' + IC.emoji + '</button>' +
               '<span class="x-tool x-tool-sched" aria-hidden="true">' + IC.schedule + '</span>' +
               '<span class="x-count" id="x-sheet-count"></span>' +
             '</div>' +
+            (replyCtx ? '' : '<input type="file" id="x-sheet-file" accept="image/*" hidden>') +
           '</div>' +
         '</div>' +
       '</div></div>';
@@ -1987,11 +1993,11 @@
   /* ---------------- 发布 ---------------- */
   function publish(text) {
     const v = String(text || '').trim();
-    if (!v) return;
     const ctx = replyCtx;
 
     /* 回复：写进那条动态的评论里，不再另起一条新帖 */
     if (ctx && ctx.postId) {
+      if (!v) return;
       const post = H.S.moments.filter(x => x.id === ctx.postId)[0];
       if (!post) {
         draft = v;
@@ -2022,11 +2028,14 @@
       return;
     }
 
+    if (!v && !composePhoto) return;
     const post = { id: uid('m'), text: v, at: Date.now() };
+    if (composePhoto) post.photo = composePhoto;
     if (isPrivate() || composeVis === 'contacts' || (!composeVis && defaultVis() === 'contacts')) post.vis = 'contacts';
     H.S.moments.unshift(post);
     H.save();
     draft = '';
+    composePhoto = '';
     replyCtx = null;
     composeVis = null;
     sheetOpen = false;
@@ -2408,15 +2417,25 @@
       if (ta) { ta.focus(); try { const n = ta.value.length; ta.setSelectionRange(n, n); } catch (err) {} }
       return;
     }
-    if (e.target.closest('[data-xfab]')) { sheetOpen = true; replyCtx = null; composeVis = null; render(); return; }
+    if (e.target.closest('[data-xfab]')) { sheetOpen = true; replyCtx = null; composeVis = null; composePhoto = ''; render(); return; }
     if (e.target.closest('[data-xreply-cancel]')) {
       replyCtx = null;
       render();
       setTimeout(function () { const ta = $('#x-sheet-ta', bodyEl); if (ta) ta.focus(); }, 0);
       return;
     }
-    if (e.target.closest('[data-xsheet-close]')) { sheetOpen = false; replyCtx = null; render(); return; }
-    if (e.target.classList && e.target.classList.contains('x-sheet')) { sheetOpen = false; replyCtx = null; render(); return; }
+    if (e.target.closest('[data-xsheet-img]')) {
+      const f = $('#x-sheet-file', bodyEl);
+      if (f) f.click();
+      return;
+    }
+    if (e.target.closest('[data-xsheet-imgdel]')) {
+      composePhoto = '';
+      render();
+      return;
+    }
+    if (e.target.closest('[data-xsheet-close]')) { sheetOpen = false; replyCtx = null; composePhoto = ''; render(); return; }
+    if (e.target.classList && e.target.classList.contains('x-sheet')) { sheetOpen = false; replyCtx = null; composePhoto = ''; render(); return; }
     if (e.target.closest('[data-xsheet-post]')) {
       const ta = $('#x-sheet-ta', bodyEl);
       publish(ta ? ta.value : '');
@@ -2545,6 +2564,28 @@
         });
       });
     }
+    const sfile = $('#x-sheet-file', bodyEl);
+    if (sfile) {
+      sfile.addEventListener('change', function () {
+        const f = sfile.files && sfile.files[0];
+        sfile.value = '';
+        if (!f) return;
+        if (f.size > 4.5e6) { H.toast('图片太大了'); return; }
+        const draftNow = $('#x-sheet-ta', bodyEl);
+        if (draftNow) draft = draftNow.value;
+        shrinkImage(f, function (dataUrl) {
+          const M = window.Y && window.Y.store && window.Y.store.media;
+          const apply = function (ref) {
+            composePhoto = ref || dataUrl;
+            render();
+          };
+          if (M && M.put && M.isRef) {
+            const name = 'moment-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+            M.put(name, dataUrl, true).then(function (ref) { apply(M.isRef(ref) ? ref : dataUrl); }, function () { apply(dataUrl); });
+          } else apply(dataUrl);
+        });
+      });
+    }
     const ta = $('#x-sheet-ta', bodyEl);
     if (ta) {
       const btn = $('#x-sheet-post', bodyEl);
@@ -2552,7 +2593,7 @@
       function sync() {
         const n = ta.value.length;
         draft = ta.value;
-        if (btn) btn.disabled = !ta.value.trim();
+        if (btn) btn.disabled = !(ta.value.trim() || composePhoto);
         if (cnt) {
           cnt.textContent = n > 180 ? n + '/220' : '';
           cnt.classList.toggle('near', n > 180);
@@ -2658,6 +2699,7 @@
     lightbox = null;
     replyCtx = null;
     composeVis = null;
+    composePhoto = '';
     dmTypingId = null;
     settingsFrom = 'home';
     confirmClear = false;
@@ -2682,6 +2724,7 @@
       e.stopImmediatePropagation();
       sheetOpen = false;
       replyCtx = null;
+      composePhoto = '';
       renderKeepScroll();
     } else if (lightbox) {
       e.preventDefault();

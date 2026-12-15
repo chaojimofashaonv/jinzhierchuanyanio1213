@@ -10,21 +10,29 @@
 <title>梦角的手机 · yanio</title>
 <link rel="icon" type="image/svg+xml" href="../../assets/icons/yanio-favicon.svg">
 <link rel="apple-touch-icon" href="../../assets/icons/png/yanio-square-180.png">
-<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-chat.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-moments.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-calls.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-album.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/home/camera.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-browser.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/app-favs.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261215d">
+<script>
+/* 资源失败登记：弱网 / GitHub 抽风时脚本 404 或超时不能静默变成空白手机 */
+window.__yanioAssetFails = window.__yanioAssetFails || [];
+window.addEventListener('error', function(e){
+  var t = e && e.target;
+  if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
+}, true);
+</script>
+<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-chat.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-moments.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-calls.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-album.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/home/camera.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-browser.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/app-favs.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261215e">
 <script>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
@@ -78,31 +86,77 @@
 <div class="toast-root" id="toast-root" aria-live="polite"></div>
 <div class="sheet-root" id="sheet-root" hidden></div>
 
-<script src="../../src/shared/config.js?v=20261215d"></script>
-<script src="../../src/shared/util.js?v=20261215d"></script>
-<script src="../../src/shared/linkcard.js?v=20261215d"></script>
-<script src="../../src/shared/store.js?v=20261215d"></script>
-<script src="../../src/shared/art.js?v=20261215d"></script>
-<script src="../../src/shared/materials.js?v=20261215d"></script>
-<script src="../../src/phone/chat-data.js?v=20261215d"></script>
-<script src="../../src/phone/data.js?v=20261215d"></script>
-<script src="../../src/phone/apps/registry.js?v=20261215d"></script>
-<script src="../../src/phone/apps/shared.js?v=20261215d"></script>
-<script src="../../src/phone/apps/chat.js?v=20261215d"></script>
-<script src="../../src/phone/apps/sms.js?v=20261215d"></script>
-<script src="../../src/phone/apps/moments.js?v=20261215d"></script>
-<script src="../../src/phone/apps/calls.js?v=20261215d"></script>
-<script src="../../src/phone/apps/album.js?v=20261215d"></script>
+<script src="../../src/shared/config.js?v=20261215e"></script>
+<script src="../../src/shared/util.js?v=20261215e"></script>
+<script src="../../src/shared/linkcard.js?v=20261215e"></script>
+<script src="../../src/shared/store.js?v=20261215e"></script>
+<script src="../../src/shared/art.js?v=20261215e"></script>
+<script src="../../src/shared/materials.js?v=20261215e"></script>
+<script src="../../src/phone/chat-data.js?v=20261215e"></script>
+<script src="../../src/phone/data.js?v=20261215e"></script>
+<script src="../../src/phone/apps/registry.js?v=20261215e"></script>
+<script src="../../src/phone/apps/shared.js?v=20261215e"></script>
+<script src="../../src/phone/apps/chat.js?v=20261215e"></script>
+<script src="../../src/phone/apps/sms.js?v=20261215e"></script>
+<script src="../../src/phone/apps/moments.js?v=20261215e"></script>
+<script src="../../src/phone/apps/calls.js?v=20261215e"></script>
+<script src="../../src/phone/apps/album.js?v=20261215e"></script>
 <!-- 桌面相机共用同一份实现：先装宿主适配层，再载入相机本体，最后才是手机里的薄壳应用 -->
-<script src="../../src/phone/cam-host.js?v=20261215d"></script>
-<script src="../../src/home/camera.js?v=20261215d"></script>
-<script src="../../src/phone/apps/camera.js?v=20261215d"></script>
-<script src="../../src/phone/apps/browser.js?v=20261215d"></script>
-<script src="../../src/phone/apps/weather.js?v=20261215d"></script>
-<script src="../../src/phone/apps/favs.js?v=20261215d"></script>
-<script src="../../src/phone/ui.js?v=20261215d"></script>
-<script src="../../src/phone/boot.js?v=20261215d"></script>
-<script src="../../src/shared/mobile.js?v=20261215d"></script>
-<script src="../../src/shared/img-source.js?v=20261215d"></script>
+<script src="../../src/phone/cam-host.js?v=20261215e"></script>
+<script src="../../src/home/camera.js?v=20261215e"></script>
+<script src="../../src/phone/apps/camera.js?v=20261215e"></script>
+<script src="../../src/phone/apps/browser.js?v=20261215e"></script>
+<script src="../../src/phone/apps/weather.js?v=20261215e"></script>
+<script src="../../src/phone/apps/favs.js?v=20261215e"></script>
+<script src="../../src/phone/ui.js?v=20261215e"></script>
+<script src="../../src/phone/boot.js?v=20261215e"></script>
+<script src="../../src/shared/mobile.js?v=20261215e"></script>
+<script src="../../src/shared/img-source.js?v=20261215e"></script>
+<script>
+/* 关键脚本没加载完 / 手机层没打开：给一张能重试的提示，不放一块空白 */
+(function(){
+  function fails(){
+    return (window.__yanioAssetFails || []).filter(function(x, i, a){ return x && a.indexOf(x) === i; });
+  }
+  function opened(){
+    try {
+      var l = document.getElementById('phone-layer');
+      return !!(window.Y && window.Y.phoneUI && l && !l.hidden);
+    } catch(e){ return false; }
+  }
+  function show(){
+    if(opened() && !fails().length) return;
+    if(document.getElementById('yanio-view-fail')) return;
+    var night = document.documentElement.classList.contains('night');
+    var d = document.createElement('div');
+    d.id = 'yanio-view-fail';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;' +
+      'background:' + (night ? '#0b0c0e' : '#f2f2f2') + ';color:' + (night ? '#ece9e1' : '#2b2925') + ';' +
+      'font:400 12px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center';
+    var n = fails().length;
+    d.innerHTML = '<div style="width:min(300px,100%);padding:20px;border-radius:18px;background:' +
+      (night ? '#1b1d23' : '#fbfaf6') + ';border:1px solid ' + (night ? 'rgba(255,255,255,.1)' : 'rgba(38,36,31,.08)') + '">' +
+      '<b style="display:block;font-size:15px;letter-spacing:.08em">手机没能打开</b>' +
+      '<span style="display:block;margin-top:8px;opacity:.66">' + (n ? '有 ' + n + ' 个文件没下载成功' : '网络不稳或关键文件没加载完') + '</span>' +
+      '<button type="button" style="margin-top:14px;height:36px;padding:0 22px;border:0;border-radius:999px;background:' +
+      (night ? '#ece9e1' : '#2b2a25') + ';color:' + (night ? '#17181d' : '#fbfaf6') + ';font:inherit;font-weight:600;cursor:pointer">重新加载</button></div>';
+    d.querySelector('button').onclick = function(){
+      location.replace(location.pathname + '?fresh=' + Date.now() + (location.hash || ''));
+    };
+    document.body.appendChild(d);
+    try { if(window.parent && window.parent !== window) window.parent.postMessage({ type: 'yanio:view-fail', kind: 'phone' }, '*'); } catch(e) {}
+  }
+  function watch(){
+    if(fails().length){ show(); return; }
+    var tries = 0;
+    var t = setInterval(function(){
+      if(opened()){ clearInterval(t); return; }
+      if(fails().length || ++tries >= 40){ clearInterval(t); show(); }
+    }, 250);
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(watch, 300); });
+  else setTimeout(watch, 300);
+})();
+</script>
 </body>
 </html>

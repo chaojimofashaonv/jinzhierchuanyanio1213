@@ -32,6 +32,50 @@
   background:linear-gradient(180deg,rgba(8,9,12,.4),transparent 24%,transparent 54%,rgba(8,9,12,.9));
 }
 
+/* 收起键：回到桌面（通话继续，顶部留小条） */
+.call-min{
+  position:absolute;left:14px;top:calc(14px + var(--safe-t));z-index:8;
+  width:40px;height:40px;border-radius:50%;
+  display:grid;place-items:center;
+  color:rgba(255,255,255,.86);
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  transition:background .16s ease,transform .12s ease;
+}
+.call-min:active{transform:scale(.92)}
+.call-min svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* 收起后的通话小条：挂在桌面顶部，继续显示计时，可回到通话或直接挂断 */
+.call-pill{
+  position:absolute;left:50%;top:calc(10px + var(--safe-t));z-index:65;
+  transform:translateX(-50%);
+  display:flex;align-items:center;gap:4px;
+  padding:4px 5px 4px 8px;border-radius:999px;
+  background:rgba(30,31,34,.9);color:#fff;
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 12px 30px -14px rgba(0,0,0,.65);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  animation:callPillIn .2s ease both;
+  max-width:calc(100% - 24px);
+}
+@keyframes callPillIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+.cp-main{
+  display:flex;align-items:center;gap:7px;min-width:0;
+  padding:4px 4px 4px 2px;border-radius:999px;color:inherit;
+}
+.cp-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#63d78a;box-shadow:0 0 0 3px rgba(99,215,138,.18)}
+.cp-tx{display:flex;align-items:baseline;gap:5px;min-width:0}
+.cp-tx b{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:92px}
+.cp-tx em{font-style:normal;font-size:9px;color:rgba(255,255,255,.56);white-space:nowrap}
+.call-pill time{font-size:11px;color:rgba(255,255,255,.82);font-variant-numeric:tabular-nums;padding:0 2px}
+.cp-hang{
+  width:30px;height:30px;flex:none;border-radius:50%;
+  display:grid;place-items:center;background:#ff3b30;color:#fff;
+}
+.cp-hang svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cp-hang:active{transform:scale(.92)}
+
 /* ---------------- 画面 ---------------- */
 .call-stage{
   position:absolute;left:0;right:0;top:0;bottom:264px;z-index:1;
@@ -437,6 +481,7 @@ body:not(.night) .call-screen[data-mode="video"]::before{
     radial-gradient(58% 46% at 8% 96%,rgba(206,198,184,.34),transparent 70%),
     radial-gradient(46% 40% at 94% 82%,rgba(188,174,202,.18),transparent 70%);
 }
+body:not(.night) .call-min{color:var(--ink);background:rgba(255,255,255,.62);border-color:rgba(0,0,0,.1);box-shadow:0 10px 24px -18px rgba(0,0,0,.5)}
 body:not(.night) .call-screen::after{
   background:linear-gradient(180deg,rgba(251,251,251,.5),transparent 24%,transparent 54%,rgba(250,250,250,.94));
 }

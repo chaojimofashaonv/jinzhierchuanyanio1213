@@ -3,7 +3,7 @@
    手机本身有 data-theme=dark 的一档，这里把同一套令牌抬到 html.night 下，
    夜间接管时不用再改手机自己的主题设置。 */
 
-html.night{color-scheme:dark}
+html.night{color-scheme:dark;background:#07080a}
 html.night body{background:#07080a}
 html.night .phone-backdrop{background:rgba(0,0,0,.62)}
 html.night .phone-screen{

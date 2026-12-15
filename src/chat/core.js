@@ -362,9 +362,28 @@
     } catch(e) { out = []; }
     return dedupe(out);
   }
+  /* 字卡库里的整组 / 全卡被用户关掉时：别再拿内置池兜底，否则「关掉颜文字」
+     之后内置随机颜文字还会继续冒出来。 */
+  function matMuted(path){
+    const M = window.Y && window.Y.materials;
+    if(!M || !M.pool || !path) return false;
+    try {
+      if(M.invalidate) M.invalidate();
+      const id = matId();
+      if(M.isGroupDisabled && M.isGroupDisabled(id, path)) return true;
+      const built = M.builtin ? (M.builtin(path) || []) : [];
+      const imp = M.imported ? (M.imported(id, path) || []) : [];
+      const all = built.concat(imp);
+      if(!all.length) return false;
+      if(M.isCardDisabled) return all.every(function(x){ return M.isCardDisabled(id, path, x); });
+    } catch(e) {}
+    return false;
+  }
   function cardOr(paths, fallback){
     const pool = matPool(paths);
-    return pool.length ? pickOne(pool) : fallback;
+    if(pool.length) return pickOne(pool);
+    if(paths && matMuted(Array.isArray(paths) ? paths[0] : paths)) return '';
+    return fallback;
   }
   /* 取字卡对象：导入的图片字卡带 src 时，聊天里直接发真实图片 */
   function pickMatItem(paths){
@@ -487,6 +506,7 @@
     if(roll(m.sticker)){
       const card = pickMatItem('import.表情包');
       if(card && card.src) return { kind: 'image', src: String(card.src), text: card.text || '表情', sticker: 1 };
+      if(!card && matMuted('import.表情包')) return null;
       return { kind: 'sticker', text: card ? card.text : pickOne(STICKERS) };
     }
     if(roll(m.image)){
@@ -495,7 +515,11 @@
       return null;
     }
     if(roll(m.voice)) return { kind: 'voice', dur: 2 + Math.floor(Math.random() * 8) };
-    if(roll(m.emoji)) return { kind: 'emoji', text: cardOr('import.emoji', pickOne(EMOJIS)) };
+    if(roll(m.emoji)){
+      const emo = cardOr('import.emoji', pickOne(EMOJIS));
+      if(!emo) return null;
+      return { kind: 'emoji', text: emo };
+    }
     return null;
   }
   function composeOne(cfg, bank, quote){
@@ -506,7 +530,10 @@
       : 1;
     const item = { kind: 'text', text: joinCards(pickCards(bank, n), cfg) };
     if(quote) item.quote = quote;
-    if(cfg.kao.on && roll(cfg.kao.pct)) item.kao = cardOr('import.颜文字', pickOne(KAOMOJI));
+    if(cfg.kao.on && roll(cfg.kao.pct)){
+      const kao = cardOr('import.颜文字', pickOne(KAOMOJI));
+      if(kao) item.kao = kao;
+    }
     return item;
   }
   function composeBatch(cfg, job){

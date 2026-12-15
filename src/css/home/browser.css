@@ -35,7 +35,13 @@
 .hist-share:active{transform:scale(.94)}
 
 /* 站内搜索：手机宽度 */
-.web-top{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.web-top{
+  display:flex;align-items:center;gap:8px;margin:0 0 12px;
+  position:sticky;top:-1px;z-index:6;
+  padding:8px 0 9px;
+  background:linear-gradient(180deg,rgba(247,247,247,.98) 72%,rgba(247,247,247,0));
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+}
 .web-back{
   display:inline-flex;align-items:center;gap:1px;flex:none;
   padding:0;border:0;background:none;cursor:pointer;
@@ -84,6 +90,20 @@
   display:block;width:100%;height:100%;
   border:0;border-radius:22px;background:#fff;
 }
+/* 网页里打开图片查看器后，如果站点自己的关闭键被挡在外层 / 不方便找，
+   这里始终留一枚浮在 iframe 上的关闭键，点一下回搜索记录 */
+.web-float-close{
+  position:absolute;right:12px;bottom:12px;z-index:4;
+  width:34px;height:34px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:20px;line-height:1;color:#fff;
+  background:rgba(28,28,30,.62);
+  border:1px solid rgba(255,255,255,.22);
+  box-shadow:0 6px 16px -8px rgba(0,0,0,.55);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  cursor:pointer;
+}
+.web-float-close:active{transform:scale(.94);background:rgba(28,28,30,.8)}
 .web-load{
   position:absolute;inset:7px;z-index:2;border-radius:22px;background:#fff;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;

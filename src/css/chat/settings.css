@@ -591,6 +591,16 @@ html.chat-preview #toast-root{pointer-events:none!important}
 html.chat-preview .cs-sheet{display:none!important}
 html.chat-preview #jump{display:none!important}
 
+/* 内嵌实时预览的画幅只有 190~212px 高：把 844px 的全页排版原样塞进来会让
+   顶栏 / 输入栏 / 消息互相叠在一起（部分浏览器内核还会算错滚动高度）。
+   顶部预览藏掉输入栏、收紧上下留白；气泡预览只留消息区，让真实气泡自己占满画幅。 */
+html.chat-preview.mini-top .composer-wrap{display:none!important}
+html.chat-preview.mini-top .chat{padding:66px 12px 12px!important}
+html.chat-preview.mini-bubble .topbar,
+html.chat-preview.mini-bubble .composer-wrap{display:none!important}
+html.chat-preview.mini-bubble .chat{padding:14px 12px 16px!important}
+html.chat-preview.mini-bubble .chat-empty{padding:24px 10px!important}
+
 /* 气泡区里的内嵌预览：滚到气泡设置时也能直接看到效果 */
 .cs-bubble-pv{
   position:relative;

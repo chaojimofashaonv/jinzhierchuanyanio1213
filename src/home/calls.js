@@ -152,7 +152,8 @@
     keypad: '<svg class="ic-fill" viewBox="0 0 24 24" aria-hidden="true"><g><circle cx="8" cy="5.6" r="1.5"/><circle cx="12" cy="5.6" r="1.5"/><circle cx="16" cy="5.6" r="1.5"/><circle cx="8" cy="10.4" r="1.5"/><circle cx="12" cy="10.4" r="1.5"/><circle cx="16" cy="10.4" r="1.5"/><circle cx="8" cy="15.2" r="1.5"/><circle cx="12" cy="15.2" r="1.5"/><circle cx="16" cy="15.2" r="1.5"/><circle cx="12" cy="20" r="1.5"/></g></svg>',
     in: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 7.5l-9 9"/><path d="M7.5 9.6v6.9h6.9"/></svg>',
     out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 16.5l9-9"/><path d="M9.6 7.5h6.9v6.9"/></svg>',
-    sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></svg>'
+    sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></svg>',
+    cdown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15l6-5.5"/></svg>'
   };
 
   /* ---------------- 通话面板 ---------------- */
@@ -505,6 +506,7 @@
   /* ---------------- 通话浮层 ---------------- */
   const layer = $('#call');
   let call = null;
+  let callMin = false, callPill = null;
   let callTimer = null, speechTimer = null, speakOff = null;
   let recordTimer = null, recordTick = null, startTimer = null;
 
@@ -526,6 +528,7 @@
         '<b>' + x.emoji + '</b><span>' + x.label + '</span></button>';
     }).join('');
     return '<div class="call-screen" id="call-screen" data-mode="' + call.mode + '" data-speaking="false" data-msgs="false">' +
+      '<button class="call-min" type="button" data-cact="min" aria-label="收起通话" title="收起通话">' + IC.cdown + '</button>' +
       '<div class="call-stage">' +
         '<div class="remote-wrap">' +
           '<div class="remote-ava">' +
@@ -611,6 +614,13 @@
     const sw = layer.querySelector('#call-screen [data-cact="switch"] .cbtn-lb');
     if (sw) sw.textContent = call.mode === 'video' ? '语音' : '视频';
 
+    if (callPill) {
+      const pt = callPill.querySelector('[data-cpill-time]');
+      if (pt) pt.textContent = call.connected ? clockText(call.start) : '00:00';
+      const pe = callPill.querySelector('.cp-tx em');
+      if (pe) pe.textContent = call.connected ? '通话中' : '正在呼叫…';
+    }
+
     layer.querySelectorAll('#call-screen [data-talkmode]').forEach(function (b) {
       b.classList.toggle('on', b.dataset.talkmode === (call.talkMode || 'hold'));
     });
@@ -628,6 +638,8 @@
   function startCall(mode) {
     if (call) return;
     stopVoice();
+    callMin = false;
+    removeCallPill();
     const c = contact();
     call = {
       mode: mode === 'video' ? 'video' : 'voice',
@@ -670,8 +682,55 @@
       if (!call || !call.connected) return;
       const tm = $('#call-time');
       if (tm) tm.textContent = clockText(call.start);
+      if (callPill) sync();
     }, 500);
     scheduleAuto(1200);
+  }
+
+  /* ---------------- 收起成小条 / 展开回来 ----------------
+     通话浮层盖住整个桌面时以前只能挂断才能回去；顶部补一个收起键，
+     收起后桌面顶部留一枚通话小条：可以继续通话、回到通话或直接挂断。 */
+  function removeCallPill() {
+    if (callPill && callPill.parentNode) callPill.parentNode.removeChild(callPill);
+    callPill = null;
+  }
+  function showCallPill() {
+    if (!call || callPill) return;
+    const home = document.getElementById('home') || document.body;
+    const el = document.createElement('div');
+    el.className = 'call-pill';
+    el.innerHTML =
+      '<button class="cp-main" type="button" data-cpill-open aria-label="回到通话">' +
+        '<span class="cp-dot" aria-hidden="true"></span>' +
+        '<span class="cp-tx"><b>' + esc(call.c.name) + '</b>' +
+          '<em>' + (call.connected ? '通话中' : '正在呼叫…') + '</em></span>' +
+        '<time data-cpill-time>' + (call.connected ? clockText(call.start) : '00:00') + '</time>' +
+      '</button>' +
+      '<button class="cp-hang" type="button" data-cpill-hang aria-label="挂断">' + IC.hang + '</button>';
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-cpill-hang]')) { endCall(); return; }
+      if (e.target.closest('[data-cpill-open]')) restoreCall();
+    });
+    home.appendChild(el);
+    callPill = el;
+  }
+  function minimizeCall() {
+    if (!call) return;
+    if (call.recording) stopTalk();
+    const sheet = layer.querySelector('#call-expr');
+    if (sheet) sheet.hidden = true;
+    callMin = true;
+    layer.hidden = true;
+    document.body.classList.remove('in-call');
+    showCallPill();
+  }
+  function restoreCall() {
+    if (!call) return;
+    callMin = false;
+    removeCallPill();
+    layer.hidden = false;
+    document.body.classList.add('in-call');
+    sync();
   }
 
   function scheduleAuto(delay) {
@@ -941,6 +1000,8 @@
       try { window.YanioSystem.ringStop(); } catch (e) {}
     }
     call = null;
+    callMin = false;
+    removeCallPill();
     layer.innerHTML = '';
     layer.hidden = true;
     document.body.classList.remove('in-call');
@@ -1007,6 +1068,7 @@
     const b = e.target.closest('[data-cact]');
     if (b) {
       const act = b.dataset.cact;
+      if (act === 'min') { minimizeCall(); return; }
       if (act === 'hang') { endCall(); return; }
       if (!call) return;
       if (act === 'mute') { call.muted = !call.muted; sync(); return; }

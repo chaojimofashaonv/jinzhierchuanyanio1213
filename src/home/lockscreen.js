@@ -38,10 +38,29 @@
     if (l.wall === 'custom' && l.custom) {
       const M = Y.store && Y.store.media;
       const src = M ? M.src(l.custom) : '';
-      if (src) return { css: 'url("' + src + '")', dark: !!l.lightText, name: '我的图' };
+      if (src) return { css: 'url("' + String(src).replace(/"/g, '%22') + '")', dark: !!l.lightText, name: '我的图', ref: l.custom };
+      /* 大图在 IndexedDB 里、内存还没读进来时先给占位，随后异步补上 */
+      return { css: 'linear-gradient(160deg,#f4f3ef,#e6e2da)', dark: !!l.lightText, name: '我的图', ref: l.custom };
     }
     const w = WALLS.filter(function (x) { return x.id === l.wall; })[0] || WALLS[0];
-    return { css: w.css, dark: w.dark, name: w.name };
+    return { css: w.css, dark: w.dark, name: w.name, ref: '' };
+  }
+  /* 自定义壁纸可能只在 IndexedDB：同步拿不到时用 getRaw 异步补，别一直停在一张假壁纸 */
+  function applyWallBg(node, wall) {
+    if (!node || !wall) return;
+    if (!wall.ref) { node.style.backgroundImage = wall.css; return; }
+    const M = Y.store && Y.store.media;
+    if (M && M.isRef && M.isRef(wall.ref)) {
+      const direct = M.src(wall.ref);
+      if (direct) { node.style.backgroundImage = 'url("' + String(direct).replace(/"/g, '%22') + '")'; return; }
+      if (M.getRaw) {
+        const name = M.nameFrom ? M.nameFrom(wall.ref) : String(wall.ref).replace(/^mref:/, '');
+        M.getRaw(name).then(function (raw) {
+          if (raw && node.isConnected) node.style.backgroundImage = 'url("' + String(raw).replace(/"/g, '%22') + '")';
+        }, function () {});
+      }
+    }
+    node.style.backgroundImage = wall.css;
   }
   function myName(l) {
     if (l.name) return l.name;
@@ -107,7 +126,7 @@
     el.className = 'my-lock' + (wall.dark ? ' dark' : '') + (l.font === 'sans' ? ' font-sans' : '');
     el.style.setProperty('--ml-size', (Number(l.size) || 76) + 'px');
     el.innerHTML =
-      '<div class="my-lock-wall" style="background-image:' + wall.css + '"></div>' +
+      '<div class="my-lock-wall" style="background-image:' + esc(wall.css) + '"></div>' +
       '<div class="my-lock-top">' +
         (l.date ? '<span class="my-lock-date">' + dateText() + '</span>' : '') +
         '<span class="my-lock-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5.4" y="10.2" width="13.2" height="9.4" rx="2"/><path d="M8.4 10V7.6a3.6 3.6 0 0 1 7.2 0V10"/></svg>' + (gated ? '已上锁' : '锁') + '</span>' +
@@ -138,6 +157,7 @@
 
     document.body.appendChild(el);
     preview = el;
+    applyWallBg(el.querySelector('.my-lock-wall'), wall);
 
     const clock = el.querySelector('.my-lock-clock');
     previewTimer = setInterval(function () {
@@ -273,7 +293,7 @@
       return '<button class="my-wall' + (w.dark ? ' dark' : '') + (l.wall === w.id ? ' on' : '') + '" type="button" data-lk-wall="' + w.id + '" style="background-image:' + w.css + '" aria-label="' + w.name + '"><span>' + w.name + '</span></button>';
     });
     if (l.custom) {
-      list.push('<button class="my-wall dark' + (l.wall === 'custom' ? ' on' : '') + '" type="button" data-lk-wall="custom" style="background-image:' + cur.css + '" aria-label="我的图"><span>我的图</span></button>');
+      list.push('<button class="my-wall dark' + (l.wall === 'custom' ? ' on' : '') + '" type="button" data-lk-wall="custom" style="background-image:' + esc(cur.css) + '" aria-label="我的图"><span>我的图</span></button>');
     }
     return '<div class="my-wall-grid">' + list.join('') + '</div>';
   }
@@ -367,6 +387,9 @@
         '<p class="rp-hint">「立刻锁屏」会直接盖上预览；上滑、点「上滑解锁」或按 Esc 回到桌面。</p>' +
       '</div>' +
     '</div>';
+
+    const customWallBtn = root.querySelector('[data-lk-wall="custom"]');
+    if (customWallBtn && wall.ref) applyWallBg(customWallBtn, wall);
 
     const file = root.querySelector('[data-lk-file]');
     file.addEventListener('change', function () {

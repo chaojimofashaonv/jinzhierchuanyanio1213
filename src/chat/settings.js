@@ -197,7 +197,9 @@
         if((k === 'meAvatar' || k === 'peerAvatar') && !avaTouched[k]) continue;
         cur[k] = st[k];
       }
-      localStorage.setItem(KEY, JSON.stringify(cur));
+      if(window.Y && window.Y.store && window.Y.store.saveRaw){
+        if(!window.Y.store.saveRaw(KEY, cur)) return false;
+      } else localStorage.setItem(KEY, JSON.stringify(cur));
       if(!PREVIEW) setTimeout(refreshLive, 0);
       return true;
     }
@@ -960,13 +962,13 @@
   /* ---------------- 真实聊天页实时预览 ----------------
      不再画假的迷你聊天：直接把本页自己（去掉副作用）嵌进设置里。
      顶部一份、气泡区一份，点「全屏预览」再开一份大图；三份都读同一份本机数据。 */
-  function previewUrl(){
-    return location.pathname + '?preview=1';
+  function previewUrl(mini){
+    return location.pathname + '?preview=1' + (mini ? '&mini=' + mini : '');
   }
-  function makeLiveFrame(label){
+  function makeLiveFrame(label, mini){
     var f = document.createElement('iframe');
     f.title = label;
-    f.src = previewUrl();
+    f.src = previewUrl(mini);
     f.setAttribute('loading', 'lazy');
     f.setAttribute('scrolling', 'yes');
     f.setAttribute('allowtransparency', 'true');
@@ -975,11 +977,11 @@
   }
   function mountLiveFrames(){
     if(PREVIEW) return;
-    [['csLiveTop', '真实聊天页实时预览'], ['csLiveBubble', '气泡实时预览']].forEach(function(t){
+    [['csLiveTop', '真实聊天页实时预览', 'top'], ['csLiveBubble', '气泡实时预览', 'bubble']].forEach(function(t){
       var box = $(t[0]);
       if(!box || box.dataset.live) return;
       box.dataset.live = '1';
-      var f = makeLiveFrame(t[1]);
+      var f = makeLiveFrame(t[1], t[2]);
       box.appendChild(f);
       liveFrames.push(f);
     });

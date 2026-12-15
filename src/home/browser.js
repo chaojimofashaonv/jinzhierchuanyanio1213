@@ -585,6 +585,7 @@
           '<div class="web-screen">' +
             '<div class="web-load" id="b-load"><i class="web-spin"></i><b>正在打开网页…</b></div>' +
             '<iframe class="web-frame" id="b-frame" src="' + esc(st.url) + '" title="' + esc(st.q) + '" loading="eager" referrerpolicy="no-referrer"></iframe>' +
+            '<button class="web-float-close" id="b-float-close" type="button" aria-label="关闭网页" title="关闭网页，回到搜索记录">×</button>' +
           '</div>' +
           '<p class="web-note">' + esc(st.note || '结果直接开在站内 · 个别网站不允许被嵌进来，打不开时点右上角「新标签」') + '</p>' +
         '</div>';
@@ -602,6 +603,8 @@
         frame.src = st.url;
       });
       $('#b-share', out).addEventListener('click', () => shareSheet(st));
+      const floatClose = $('#b-float-close', out);
+      if (floatClose) floatClose.addEventListener('click', history);
     }
 
     $('#b-go', el).addEventListener('click', () => search());

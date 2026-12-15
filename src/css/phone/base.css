@@ -38,6 +38,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{height:100%}
+html{background:#f0f0f0}
 body{
   margin:0;
   color:var(--ink);
@@ -241,9 +242,9 @@ h1,h2,h3,p{margin:0}
   pointer-events:none;width:max-content;max-width:86vw;
 }
 .toast{
-  padding:9px 16px;border-radius:999px;
+  max-width:100%;box-sizing:border-box;padding:9px 16px;border-radius:16px;
   background:rgba(38,36,31,.92);color:#fff;
-  font-size:12.5px;letter-spacing:.02em;
+  font-size:12.5px;letter-spacing:.02em;line-height:1.55;text-align:center;word-break:break-word;
   box-shadow:0 12px 30px -16px rgba(0,0,0,.5);
   animation:toastIn .24s ease both;
   backdrop-filter:blur(8px);

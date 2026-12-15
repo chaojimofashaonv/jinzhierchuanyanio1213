@@ -739,6 +739,11 @@
     if (u) return unique[u];
     const rc = REPLY_CATS.find((x) => name === x || name.indexOf(x) >= 0);
     if (rc) return 'reply.' + rc;
+    /* 聊天字卡七类：未知格式里 key / group 写着「表情包 / 图片 / 颜文字 / emoji / 拍一拍 / 语音」
+       的，以前一律落进 import.主字卡，导入后表情包分类还是 0 张。这里按名字归位。 */
+    if (name && /表情包|sticker|图片|image|photo|颜文字|kaomoji|拍一拍|poke|语音|voice|emoji|表情符号|主字卡/i.test(name)) {
+      return importPathFor(name);
+    }
     /* mochi / 言字卡 / 序字卡的聊天字卡：统一进「查手机 · 导入字卡」 */
     if (name) return 'import.主字卡';
     return 'reply.导入';
@@ -754,11 +759,13 @@
   }
 
   function objCard(raw, base, cat, groupHint) {
-    const text = firstStr(raw, ['text', 'content', 'quote', 'sentence', 'word', 'body', 'value', 'name', 'title', 'desc', 'description']);
-    if (!text) return null;
-    const hint = String(groupHint || '').trim();
+    let text = firstStr(raw, ['text', 'content', 'quote', 'sentence', 'word', 'body', 'value', 'name', 'title', 'desc', 'description']);
     const path = catFor(base, cat);
     const meta = M.PATHS.find((p) => p.path === path) || { kind: 'text' };
+    const mSrc = mediaCardSrc(raw);
+    if (!text && mSrc && (path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image)) text = mediaCardName(raw, '图片');
+    if (!text) return null;
+    const hint = String(groupHint || '').trim();
     if (meta.kind === 'status') {
       return { path, item: { text: text.slice(0, 12), tone: firstStr(raw, ['tone', 'state']) || 'online', weight: Number(raw.weight) || 5 } };
     }
@@ -767,7 +774,6 @@
     }
     if (meta.kind === 'photo') return { path, item: { name: text, note: firstStr(raw, ['note', 'desc']) || '' } };
     /* 未知格式里的表情包 / 图片卡：带上图片地址，别只留一个名字 */
-    const mSrc = mediaCardSrc(raw);
     if (mSrc && (path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image)) {
       const g = firstStr(raw, ['group', 'category', 'deck', 'tag']) || hint;
       const mi = { text: text.slice(0, 60), media: path.split('.')[1], src: mSrc };
@@ -788,9 +794,16 @@
     if (node == null) return;
     if (typeof node === 'string') {
       const s = node.trim();
-      if (s && s.length <= LONG_LIMIT) {
-        const base = appBase(ctx.baseHint || ctx.key);
-        const path = catFor(base, ctx.catHint || (base === 'status' ? ctx.key : ''));
+      if (!s) return;
+      const base = appBase(ctx.baseHint || ctx.key);
+      const path = catFor(base, ctx.catHint || (base === 'status' ? ctx.key : ''));
+      /* 表情包 / 图片分类下的纯图片地址（data: / http 图片链接）：别当成文字卡丢掉 */
+      if ((path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image) &&
+          (/^data:image\//i.test(s) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp)(\?\S*)?$/i.test(s))) {
+        pushMedia(out, s, ctx.groupHint, path, '图片');
+        return;
+      }
+      if (s.length <= LONG_LIMIT) {
         const meta = M.PATHS.find((p) => p.path === path) || { kind: 'text' };
         if (meta.kind === 'status') out.push({ path, item: { text: s.slice(0, 12), tone: 'online', weight: 5 } });
         else if (meta.kind === 'mood') out.push({ path, item: { text: s.replace(/^\S+\s*/, '').slice(0, 8) || s.slice(0, 8), emoji: (s.match(/^\S+/) || ['💬'])[0], group: ctx.groupHint || '自定义' } });
@@ -834,16 +847,20 @@
       const kb = appBase(key);
       const keyIsStatus = /status|状态|聊天状态/i.test(key);
       const keyIsMood = /mood|心情|emotion/i.test(key);
+      const keyIsCat = keyIsStatus || keyIsMood || !!kb ||
+        /表情包|sticker|图片|image|photo|颜文字|kaomoji|拍一拍|poke|语音|voice|emoji|表情符号|主字卡|文字/.test(key) ||
+        REPLY_CATS.some((x) => key.indexOf(x) >= 0);
       const next = {
         baseHint: kb || ctx.baseHint,
-        catHint: keyIsStatus || keyIsMood ? key : (Array.isArray(val) ? key : ctx.catHint),
+        catHint: keyIsStatus || keyIsMood ? key : (keyIsCat || !ctx.catHint ? key : ctx.catHint),
         groupHint: ctx.groupHint,
         key
       };
       if (keyIsMood) next.catHint = '心情';
       if (keyIsStatus) next.catHint = '聊天状态';
-      /* 「分组名 → 卡数组」的对象：key 就是分组 */
-      if (Array.isArray(val) && !kb && !keyIsStatus && !keyIsMood &&
+      /* 「分组名 → 卡数组」的对象：key 就是分组；已经是分类名的 key 不再当分组，
+         嵌套分组则保留父级分类名（表情包 → 猫 → 卡）。 */
+      if (Array.isArray(val) && !kb && !keyIsStatus && !keyIsMood && !keyIsCat &&
         NON_GROUP_KEYS.indexOf(key.toLowerCase()) < 0 && key.length <= 24) {
         next.groupHint = key;
       }
@@ -917,7 +934,7 @@
     };
     if (typeof x === 'string') return pick(x);
     if (x && typeof x === 'object') {
-      const keys = ['url', 'src', 'image', 'img', 'data', 'base64', 'link'];
+      const keys = ['url', 'src', 'image', 'img', 'data', 'base64', 'link', 'file', 'path', 'imageUrl', 'srcUrl', 'base64Data'];
       for (let i = 0; i < keys.length; i++) {
         const s = pick(x[keys[i]]);
         if (s) return s;

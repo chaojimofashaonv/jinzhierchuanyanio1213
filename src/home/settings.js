@@ -362,7 +362,14 @@
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
   }
   function writeJSON(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+    try {
+      if (Y.store && Y.store.saveRaw) return Y.store.saveRaw(key, val);
+      localStorage.setItem(key, JSON.stringify(val));
+      return true;
+    } catch (e) {
+      if (Y.util && Y.util.saveFail) Y.util.saveFail();
+      return false;
+    }
   }
   /* 写外观键的统一出口：存不下别装没事。
      以前 writeJSON 失败是静默的，开关刚点亮就被 syncIdentity 从存储里读回旧值弹回去，
@@ -587,10 +594,17 @@
   function rememberNick(st, which, name) {
     const s = String(name || '').trim().slice(0, 12);
     if (!s || s === (which === 'me' ? '用户' : '联系人')) return;
-    const list = nickList(st, which).filter(function (n) { return n !== s; });
-    list.unshift(s);
+    const cur = nickList(st, which);
     if (!st.nickLib || typeof st.nickLib !== 'object') st.nickLib = {};
-    st.nickLib[which] = list.slice(0, NICK_MAX);
+    /* 已在库里就保持原位置：以前每次点昵称都会把新旧两个名字重新 unshift，
+       点 B 再点 A 时排序就会来回跳、选中的总被顶到第二个。 */
+    if (cur.indexOf(s) >= 0) {
+      st.nickLib[which] = cur;
+      return;
+    }
+    cur.push(s);
+    while (cur.length > NICK_MAX) cur.shift();
+    st.nickLib[which] = cur;
   }
 
   function setIdentName(which, value, remember) {
@@ -600,11 +614,11 @@
       st.smsName = v;
     } else {
       const val = v || (which === 'me' ? '用户' : '联系人');
-      /* 改完把新旧名字都收进昵称库，换过一次就有两个可以轮换 */
+      /* 改完把新名字收进昵称库；旧名字要在改名之前取，否则已经拿到新值了 */
       if (remember) {
         const old = identName(which);
+        rememberNick(st, which, old);
         rememberNick(st, which, val);
-        if (old && old !== val) rememberNick(st, which, old);
       }
       if (which === 'me') st.me = val; else st.peer = val;
       const d = chatDoc();

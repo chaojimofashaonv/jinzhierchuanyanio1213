@@ -18,23 +18,31 @@ try {
   if(/[?&]preview=1(?:&|$)/.test(location.search)){
     window.YANIO_PREVIEW = true;
     document.documentElement.classList.add('chat-preview');
+    var mini = (location.search.match(/[?&]mini=(top|bubble)(?:&|$)/) || [])[1];
+    if(mini) document.documentElement.classList.add('mini-' + mini);
   }
 } catch(e) {}
+/* 资源失败登记：弱网 / GitHub 抽风时脚本 404 或超时不能静默变成空白聊天页 */
+window.__yanioAssetFails = window.__yanioAssetFails || [];
+window.addEventListener('error', function(e){
+  var t = e && e.target;
+  if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
+}, true);
 </script>
-<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261215d">
-<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261215d">
+<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261215e">
+<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261215e">
 <script>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
@@ -519,23 +527,23 @@ try {
 
 <div id="toast-root" aria-live="polite"></div>
 
-<script src="../../src/shared/config.js?v=20261215d"></script>
-<script src="../../src/shared/util.js?v=20261215d"></script>
-<script src="../../src/shared/linkcard.js?v=20261215d"></script>
-<script src="../../src/shared/store.js?v=20261215d"></script>
-<script src="../../src/shared/reply.js?v=20261215d"></script>
-<script src="../../src/shared/status-config.js?v=20261215d"></script>
-<script src="../../src/shared/materials.js?v=20261215d"></script>
-<script src="../../src/chat/core.js?v=20261215d"></script>
-<script src="../../src/chat/status.js?v=20261215d"></script>
-<script src="../../src/chat/poke.js?v=20261215d"></script>
-<script src="../../src/chat/favorites.js?v=20261215d"></script>
-<script src="../../src/chat/actions.js?v=20261215d"></script>
-<script src="../../src/chat/settings.js?v=20261215d"></script>
-<script src="../../src/chat/stickers.js?v=20261215d"></script>
-<script src="../../src/chat/pov.js?v=20261215d"></script>
-<script src="../../src/shared/mobile.js?v=20261215d"></script>
-<script src="../../src/shared/img-source.js?v=20261215d"></script>
+<script src="../../src/shared/config.js?v=20261215e"></script>
+<script src="../../src/shared/util.js?v=20261215e"></script>
+<script src="../../src/shared/linkcard.js?v=20261215e"></script>
+<script src="../../src/shared/store.js?v=20261215e"></script>
+<script src="../../src/shared/reply.js?v=20261215e"></script>
+<script src="../../src/shared/status-config.js?v=20261215e"></script>
+<script src="../../src/shared/materials.js?v=20261215e"></script>
+<script src="../../src/chat/core.js?v=20261215e"></script>
+<script src="../../src/chat/status.js?v=20261215e"></script>
+<script src="../../src/chat/poke.js?v=20261215e"></script>
+<script src="../../src/chat/favorites.js?v=20261215e"></script>
+<script src="../../src/chat/actions.js?v=20261215e"></script>
+<script src="../../src/chat/settings.js?v=20261215e"></script>
+<script src="../../src/chat/stickers.js?v=20261215e"></script>
+<script src="../../src/chat/pov.js?v=20261215e"></script>
+<script src="../../src/shared/mobile.js?v=20261215e"></script>
+<script src="../../src/shared/img-source.js?v=20261215e"></script>
 <script>
 /* 视图中：返回桌面 */
 (function(){
@@ -549,6 +557,40 @@ try {
       window.parent.postMessage(pov ? 'yanio:phone-home' : 'yanio:home', '*');
     }
   }, true);
+})();
+</script>
+<script>
+/* 关键脚本没加载完（弱网 / 文件失败）：给一张能重试的提示，不放一块空白聊天页 */
+(function(){
+  function ready(){ return !!(window.YanioChat && window.Y && window.Y.store); }
+  function fails(){
+    return (window.__yanioAssetFails || []).filter(function(x, i, a){ return x && a.indexOf(x) === i; });
+  }
+  function show(){
+    if(!ready() || fails().length){
+      if(document.getElementById('yanio-view-fail')) return;
+      var night = document.documentElement.classList.contains('night');
+      var d = document.createElement('div');
+      d.id = 'yanio-view-fail';
+      d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;' +
+        'background:' + (night ? '#0b0c0e' : '#f2f2f2') + ';color:' + (night ? '#ece9e1' : '#2b2925') + ';' +
+        'font:400 12px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center';
+      var n = fails().length;
+      d.innerHTML = '<div style="width:min(300px,100%);padding:20px;border-radius:18px;background:' +
+        (night ? '#1b1d23' : '#fbfaf6') + ';border:1px solid ' + (night ? 'rgba(255,255,255,.1)' : 'rgba(38,36,31,.08)') + '">' +
+        '<b style="display:block;font-size:15px;letter-spacing:.08em">聊天页没能打开</b>' +
+        '<span style="display:block;margin-top:8px;opacity:.66">' + (ready() && n ? '有 ' + n + ' 个文件没下载成功' : '网络不稳或关键文件没加载完') + '</span>' +
+        '<button type="button" style="margin-top:14px;height:36px;padding:0 22px;border:0;border-radius:999px;background:' +
+        (night ? '#ece9e1' : '#2b2a25') + ';color:' + (night ? '#17181d' : '#fbfaf6') + ';font:inherit;font-weight:600;cursor:pointer">重新加载</button></div>';
+      d.querySelector('button').onclick = function(){
+        var q = location.search.replace(/^\?/, '').replace(/(^|&)fresh=\d+/g, '').replace(/^&/, '');
+        location.replace(location.pathname + (q ? '?' + q + '&fresh=' : '?fresh=') + Date.now() + (location.hash || ''));
+      };
+      document.body.appendChild(d);
+      try { if(window.parent && window.parent !== window) window.parent.postMessage({ type: 'yanio:view-fail', kind: 'chat' }, '*'); } catch(e) {}
+    }
+  }
+  if(!ready() || fails().length) show();
 })();
 </script>
 </body>

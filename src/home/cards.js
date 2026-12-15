@@ -668,12 +668,10 @@
         return;
       }
       if(!query && (catFilter === 'all' || !chips.some(function(c){ return c.id === catFilter; }))){
-        /* 系统预设默认落在第一类有卡片的分类上，别一进来就是空分类 */
+        /* 默认落在第一类有卡片的分类上，别一进来就是空分类（导入表情包后尤其明显） */
         let pick = chips[0];
-        if(src === 'preset'){
-          const hit = chips.find(function(c){ return catHits(c.id) > 0; });
-          if(hit) pick = hit;
-        }
+        const hit = chips.find(function(c){ return catHits(c.id) > 0; });
+        if(hit) pick = hit;
         catFilter = pick ? pick.id : 'all';
       }
       catBar.hidden = false;
@@ -1296,6 +1294,8 @@
       if(parsed.some(function(p){ return p.items.some(function(x){ return x.path.indexOf('status.') === 0; }); })) grp = 'top';
       else if(parsed.some(function(p){ return p.items.some(function(x){ return x.path.indexOf('import.') === 0; }); })) grp = 'cards';
       else grp = 'phone';
+      /* 导入后回到自动挑选：哪个分类有新导入的卡就落在哪个分类，不再停在主字卡显示 0 张 */
+      catFilter = 'all';
       draw();
       if(!saved){
         H.toast('本地存储空间不足，这次导入没有保存（刷新后会丢）。请先清理其他数据或减少字卡后再试', 4200);

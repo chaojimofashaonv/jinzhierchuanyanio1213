@@ -779,27 +779,40 @@
     if (arr.some(function (x) { return x && x.shotAt === at && x.shotSrc === ev.shot.source; })) return false;
     const shotSrc = ev.shot.source === 'sms' ? 'sms' : ev.shot.source === 'dm' ? 'dm' : 'chat';
     const who = (ev.shot.look && ev.shot.look.meName) || myName();
-    arr.unshift({
-      id: H.uid('ps'),
-      album: '截图',
-      name: shotSrc === 'sms' ? '短信截图' : shotSrc === 'dm' ? '私信截图' : '聊天截图',
-      note: '和' + who + (shotSrc === 'sms' ? '的短信' : shotSrc === 'dm' ? '的私信' : '的聊天'),
-      at: at,
-      src: src,
-      shotAt: at,
-      shotSrc: shotSrc
-    });
-    if (arr.length > 24) arr = arr.slice(0, 24);
-    try {
-      localStorage.setItem(key, JSON.stringify(arr));
-      return true;
-    } catch (e) {
+    const write = function (storedSrc) {
+      arr.unshift({
+        id: H.uid('ps'),
+        album: '截图',
+        name: shotSrc === 'sms' ? '短信截图' : shotSrc === 'dm' ? '私信截图' : '聊天截图',
+        note: '和' + who + (shotSrc === 'sms' ? '的短信' : shotSrc === 'dm' ? '的私信' : '的聊天'),
+        at: at,
+        src: storedSrc,
+        shotAt: at,
+        shotSrc: shotSrc
+      });
+      if (arr.length > 24) arr = arr.slice(0, 24);
       try {
-        arr = arr.slice(0, 8);
         localStorage.setItem(key, JSON.stringify(arr));
         return true;
-      } catch (e2) { return false; }
+      } catch (e) {
+        try {
+          arr = arr.slice(0, 8);
+          localStorage.setItem(key, JSON.stringify(arr));
+          return true;
+        } catch (e2) { return false; }
+      }
+    };
+    /* 截图 SVG 可能带壁纸，体积很大：超过小图阈值就进 IndexedDB，只把 mref 留在列表里，
+       别让截图把 localStorage 顶满，连带设置 / 头像都写不进去 */
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    if (M && M.put && M.isRef && src.length > 16000) {
+      const name = 'phone-shot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+      M.put(name, src, true).then(function (ref) {
+        write(M.isRef(ref) ? ref : src);
+      }, function () { write(src); });
+      return true;
     }
+    return write(src);
   }
 
   function onUserMessage(source, msg, threadMsgs) {

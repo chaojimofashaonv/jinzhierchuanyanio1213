@@ -3,6 +3,7 @@
    写 yanio.system.v1 的 night.on / night.level。 */
 
 html.night, html.night body{color-scheme:dark}
+html.night{background:#07080a}
 
 body.night{
   --ink:#ece9e1;

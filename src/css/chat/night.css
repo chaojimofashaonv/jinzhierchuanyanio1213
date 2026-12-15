@@ -1,7 +1,7 @@
 /* yanio · 聊天视图：夜间模式深色档
    开关写在 yanio.system.v1 的 night.on，由 views/chat 的入口脚本挂 html.night。 */
 
-html.night{color-scheme:dark;--cs-head-bg:rgba(16,17,21,.92)}
+html.night{color-scheme:dark;background:#0b0c0e;--cs-head-bg:rgba(16,17,21,.92)}
 html.night body{
   background:
     radial-gradient(70% 55% at 50% 42%, #101216 0%, #0b0d10 58%, #060709 100%);

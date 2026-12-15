@@ -166,7 +166,10 @@ window.Y = window.Y || {};
 
   function save(next) {
     const out = normalize(next);
-    try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
+    try {
+      if (window.Y && Y.store && Y.store.saveRaw) { if (!Y.store.saveRaw(KEY, out)) return out; }
+      else localStorage.setItem(KEY, JSON.stringify(out));
+    } catch (e) { if (window.Y && Y.util && Y.util.saveFail) Y.util.saveFail(); }
     return out;
   }
 

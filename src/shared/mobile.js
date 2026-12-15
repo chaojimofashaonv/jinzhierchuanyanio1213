@@ -22,6 +22,7 @@
   var root = document.documentElement;
   var vv = window.visualViewport || null;
   var kb = 0, last = -1, queued = false;
+  var vvTop = 0, lastTop = -1;
   var layoutCache = 0;
   var lastViewH = 0;
   /* 聊天 / 查手机是 iframe：键盘高度只有顶层量得到，由顶层广播进来 */
@@ -201,19 +202,34 @@
     }
     lastViewH = viewH;
 
-    if (px === last) return;   /* 读数没变不惊动页面 */
+    /* iOS 弹键盘时常把可视区整体下滑（visualViewport.offsetTop > 0）：
+       只按底部 --kb 让位时，面板顶部会被顶出可视区、或留出一条背景空隙。
+       额外记一个 --vv-top＝可视区上移量，让全屏面板（短信 / 私信）对齐可视区。 */
+    var top = focused ? Math.max(0, Math.round(off)) : 0;
+    if (top > Math.round(layoutH * 0.5)) top = 0;
+    if (!isFinite(top)) top = 0;
+
+    var kbChanged = px !== last;
+    var topChanged = top !== lastTop;
+    if (!kbChanged && !topChanged) return;   /* 读数没变不惊动页面 */
     var was = last;
-    last = px;
-    kb = px;
+    if (kbChanged) { last = px; kb = px; }
+    if (topChanged) {
+      lastTop = top;
+      vvTop = top;
+      root.style.setProperty('--vv-top', top + 'px');
+    }
 
     if (px > 0) {
-      if (was <= 0) collectPinned();   /* 先记下贴底的列表，再让位 */
-      root.style.setProperty('--kb', px + 'px');
-      root.setAttribute('data-kb', String(px));
-      if (!guardOn) { document.addEventListener('touchmove', onTouchMove, { passive: false }); guardOn = true; }
-      if (pinned.length) { pinCollected(); requestAnimationFrame(pinCollected); }
-      pullRootBack();
-    } else {
+      if (kbChanged) {
+        if (was <= 0) collectPinned();   /* 先记下贴底的列表，再让位 */
+        root.style.setProperty('--kb', px + 'px');
+        root.setAttribute('data-kb', String(px));
+        if (!guardOn) { document.addEventListener('touchmove', onTouchMove, { passive: false }); guardOn = true; }
+        if (pinned.length) { pinCollected(); requestAnimationFrame(pinCollected); }
+        pullRootBack();
+      }
+    } else if (kbChanged) {
       pinned = [];
       root.style.setProperty('--kb', '0px');
       root.removeAttribute('data-kb');
@@ -221,9 +237,9 @@
     }
 
     /* 顶层量到的键盘高度广播给聊天 / 查手机这两个 iframe */
-    if (!isFrame) broadcast(px);
+    if (!isFrame && kbChanged) broadcast(px);
 
-    if (px > 0 && px !== was) {
+    if (px > 0 && kbChanged) {
       /* 第一次弹起当场补一拍：正在输入的框可能就压在键盘后面；
          之后的逐帧变化交给停稳后补，别每帧滚一次把列表拽得直跳 */
       if (was <= 0) ensureVisible();

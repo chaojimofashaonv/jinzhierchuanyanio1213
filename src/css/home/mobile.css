@@ -5,8 +5,8 @@
    加载顺序：必须是桌面最后一份 CSS（见 index.html）。
    ============================================================ */
 
-/* 键盘高度，由 src/shared/mobile.js 写进来；没弹键盘就是 0 */
-:root{--kb:0px}
+/* 键盘高度 / 可视区上移量，由 src/shared/mobile.js 写进来；没弹键盘就是 0 */
+:root{--kb:0px;--vv-top:0px}
 
 @media (hover:none),(pointer:coarse){
   /* 去掉双击缩放与点击延迟；滚动回弹不把整页带着走 */
@@ -21,8 +21,9 @@
   .home img,.panel img,.post-ava-img img,.avatar img{-webkit-touch-callout:none}
 }
 
-/* 键盘弹起：面板整体让到键盘上方，面板里的输入框不会被挡住 */
-.panel{bottom:var(--kb,0px)}
+/* 键盘弹起：面板整体对齐到「当前可视区」——底部让出键盘（--kb），
+   顶部跟上 iOS visualViewport 的下滑量（--vv-top），不再上留黑边 / 顶栏被切 */
+.panel{top:var(--vv-top,0px);bottom:var(--kb,0px)}
 
 /* 矮屏 / 横屏手机：一屏放不下时允许桌面纵向滚动。
    390×844 及更高的竖屏不会触发，看起来和原来一样。

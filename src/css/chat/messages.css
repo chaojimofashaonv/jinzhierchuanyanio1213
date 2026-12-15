@@ -366,7 +366,7 @@
   overflow:hidden;word-break:break-word;
 }
 .bubble.emoji-only{
-  padding:10px 16px;font-size:27px;line-height:1.2;
+  padding:8px 14px;font-size:22px;line-height:1.25;
   letter-spacing:.02em;
 }
 

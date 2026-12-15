@@ -3,3 +3,23 @@
 .view-frame{position:fixed;inset:0;z-index:300;background:#f2f2f2}
 .view-frame[hidden]{display:none !important}
 .view-frame iframe{display:block;width:100%;height:100%;border:0;background:#f2f2f2}
+
+/* 弱网 / 关键文件没下完：别把空白或点不动的 iframe 端给用户，给一张能重试的提示 */
+.view-retry{
+  position:absolute;inset:0;z-index:5;
+  display:flex;align-items:center;justify-content:center;padding:24px;
+  background:#f2f2f2;color:#2b2925;
+}
+.view-retry .vr-card{
+  width:min(320px,100%);padding:20px 20px 18px;border-radius:18px;
+  background:#fbfaf6;border:1px solid rgba(38,36,31,.08);
+  box-shadow:0 26px 64px -32px rgba(20,24,30,.45);
+  text-align:center;
+}
+.view-retry b{display:block;font-family:var(--serif);font-size:15px;font-weight:600;letter-spacing:.08em}
+.view-retry span{display:block;margin-top:8px;font-size:11.5px;line-height:1.7;color:#8a867c}
+.view-retry button{
+  margin-top:14px;height:36px;padding:0 22px;border-radius:999px;
+  border:0;background:#2b2a25;color:#fbfaf6;font-size:12px;font-weight:600;cursor:pointer;
+}
+.view-retry button:active{transform:scale(.97)}

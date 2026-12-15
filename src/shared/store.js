@@ -22,14 +22,19 @@
     }
   };
 
-  S.save = function (key, val) {
-    try {
-      localStorage.setItem(key, JSON.stringify(val));
-      return true;
-    } catch (e) {
-      U.toast('本地存储空间不足，这次没有保存成功');
+  S.saveRaw = function (key, val) {
+    let raw;
+    try { raw = typeof val === 'string' ? val : JSON.stringify(val); }
+    catch (e) { U.saveFail('数据太大，这次没保存上'); return false; }
+    try { localStorage.setItem(key, raw); return true; }
+    catch (e) {
+      U.saveFail('本地存储满了，这次设置没保存上；请先清理相册 / 备份后重试');
       return false;
     }
+  };
+
+  S.save = function (key, val) {
+    return S.saveRaw(key, val);
   };
 
   S.remove = function (key) {
@@ -252,14 +257,15 @@
     if (matReady) return matReady;
     matReady = (async function () {
       try {
-        /* 1) 旧版本留在 localStorage 的超大素材库先搬进 IDB 腾配额 */
+        /* 1) 旧版本留在 localStorage 的素材库（不论大小）都搬进 IDB 腾配额：
+              localStorage 只有 ~5MB，整站设置 / 聊天 / 头像都挤在里面；
+             只要素材库还占着一大块，后面任何一个设置键都可能写不进去。 */
         const migrate = [];
         try {
           for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
             if (!k || k.indexOf('yanio.materials.v1.') !== 0) continue;
             const raw = localStorage.getItem(k) || '';
-            if (raw.length <= MAT_LS_MAX) continue;
             let okJson = false;
             try {
               const d = JSON.parse(raw);
@@ -526,6 +532,41 @@
                 blobs[name] = data;
               }
               try { localStorage.removeItem(k); } catch (e) {}
+            }
+          } catch (e) {}
+          /* 旧版梦角手机截图（yanio.phone.shots.v1.*）整份存 localStorage，SVG 带壁纸时
+             十几张就能把配额顶满；大图迁进 IDB，localStorage 里只留 mref。 */
+          try {
+            const shotKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.indexOf('yanio.phone.shots.v1.') === 0) shotKeys.push(k);
+            }
+            for (const k of shotKeys) {
+              let arr = null;
+              try { arr = JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { arr = null; }
+              if (!Array.isArray(arr)) continue;
+              let changed = false;
+              for (let i = 0; i < arr.length; i++) {
+                const p = arr[i];
+                if (!p || typeof p.src !== 'string' || p.src.indexOf('data:') !== 0 || p.src.length < 8000) continue;
+                const name = 'phone-shot-' + Date.now().toString(36) + '-' + i + '-' + Math.random().toString(36).slice(2, 6);
+                const ok = await new Promise((resolve) => {
+                  try {
+                    const tx = db.transaction(DB_STORE, 'readwrite');
+                    tx.objectStore(DB_STORE).put(p.src, name);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                    tx.onabort = () => resolve(false);
+                  } catch (e) { resolve(false); }
+                });
+                if (!ok) continue;
+                memRaw.set(name, p.src);
+                memUrl.set(name, p.src);
+                p.src = 'mref:' + name;
+                changed = true;
+              }
+              if (changed) { try { localStorage.setItem(k, JSON.stringify(arr)); } catch (e) {} }
             }
           } catch (e) {}
           Object.keys(blobs).forEach((name) => {

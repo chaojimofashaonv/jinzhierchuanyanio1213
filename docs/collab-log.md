@@ -1,5 +1,7 @@
 # yanio 协作日志
 
+- 2026-12-15 多机型修复并升 0.1.10（build 20261215e）：弱网缺失文件给重试、iframe 就绪校验；聊天气泡预览紧凑布局、emoji 字号、关闭颜文字兜底；大素材/手机截图迁 IDB 与保存失败提示；字卡 JSON 分类归位与 toast 换行；动态发帖加图；锁屏自定义壁纸；相机滤镜即时预览；通话收起小条；浏览器常驻关闭；PWA/键盘可视区与保活通知增强。改 shared/{store,materials,mobile,util,reply,moments-config,status-config}、home/{core,settings,control,cards,lockscreen,moments,browser,calls,camera,social,relay,notice}、chat/{core,settings}、css 多份、三入口。check-site 全绿，无头 Chrome 39 项断言通过。
+
 - 2026-12-15 公告「本次更新」只写当前版真实改动并加「看全部版本记录」；历史面板按天分组报版数/处数，最新一天展开、可展开单天多版与全部；补齐 0.1.0–0.1.9 逐版记录（0.1.9 / build 20261215d）。改 `home/notice.js`、`css/home/notice.css`、`version.json`；check-site 绿，无头 Chrome 390×844 27 项断言全过。
 - 2026-12-15 修「由 TA 发送」的代发消息被标成未读：回执选择器写成 `[data-viaPhone]`，dataset 实际属性是 `data-via-phone`，排除条件失效；改 `chat/core.js` 选择器。check-site 绿，`node --check` 通过。
 - 2026-12-15 修聊天点输入栏后最新消息留在输入栏/键盘后面：安卓 resizes-content 键盘缩布局视口时 --kb 恒 0，贴底逻辑等不到；改 `shared/mobile.js` 在可视高度变矮时把贴底滚动区补回底部（上翻不硬拽），三入口与 version.json 构建同步 20261215d；check-site 绿，无头 Chrome 独立聊天页与 iframe 844→430 实测距底≈0、末条消息在输入栏上方。

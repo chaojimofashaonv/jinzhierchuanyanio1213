@@ -354,9 +354,21 @@
     } catch (e) { U.toast('复制失败'); }
   };
 
+  let failAt = 0;
+  /* 设置 / 字卡 / 图片写盘失败时的统一提示：节流 2.5 秒，桌面 / 聊天 / 手机三处都能看到 */
+  U.saveFail = function (text) {
+    const now = Date.now();
+    if (now - failAt < 2500) return;
+    failAt = now;
+    U.toast(text || '本地存储满了，这次没保存上；请先清理相册 / 备份后重试');
+  };
+
   U.toast = function (text) {
     const root = document.getElementById('toast-root');
-    if (!root) return;
+    if (!root) {
+      if (window.Home && typeof window.Home.toast === 'function') window.Home.toast(text, 2400);
+      return;
+    }
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = text;

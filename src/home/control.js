@@ -243,7 +243,10 @@
     const quiet = !!(Y.util && Y.util.isQuiet && Y.util.isQuiet());
     saveTimer = setTimeout(function () {
       const write = function () {
-        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+        try {
+          if (Y.store && Y.store.saveRaw) { Y.store.saveRaw(KEY, S); return; }
+          localStorage.setItem(KEY, JSON.stringify(S));
+        } catch (e) { if (Y.util && Y.util.saveFail) Y.util.saveFail(); }
       };
       if (quiet && Y.util && Y.util.quiet) Y.util.quiet(write);
       else write();
@@ -251,7 +254,10 @@
   }
   function saveNow() {
     clearTimeout(saveTimer);
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    try {
+      if (Y.store && Y.store.saveRaw) { Y.store.saveRaw(KEY, S); return; }
+      localStorage.setItem(KEY, JSON.stringify(S));
+    } catch (e) { if (Y.util && Y.util.saveFail) Y.util.saveFail(); }
   }
 
   function media() { return Y.store && Y.store.media; }
@@ -618,12 +624,33 @@
   }
 
   /* ================= 后台保活 =================
-     口径取自序字卡 keepalive.js：用一枚**独立的** AudioContext 循环播放一段
-     2 秒 / 8kHz / 近乎无声的 buffer（交替 ±0.0005，不是全零——全零会被有些实现
-     当成没声直接摘掉设备占用）；只在切到后台时播，回前台就停，省电。
-     它不保证进程一定活着，但能尽量压住浏览器对定时器的节流。 */
+     用一枚循环的 <audio>（默认是 8kHz 近无声 WAV，自定义时放上传的音频），
+     在用户点开保活的那次手势里就开始 play()；iOS 额外把 audioSession 设成 playback。
+     以前的 WebAudio 只在 visibilitychange 隐藏后才 resume：安卓 Chrome / iOS 主屏幕
+     里隐藏后再 resume 往往被挂起，切后台的消息只能等回前台才一股脑补出来。
+     现在保持音频通道一直开着（近无声 buffer 几乎不耗电），切后台时再补 MediaSession 卡片，
+     并保留 WebAudio 兜底。 */
   const KA_RATE = 8000, KA_SECS = 2, KA_GAIN = 0.001;
   let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false;
+  let kaSilentSrc = '';
+  function kaSilentUrl() {
+    if (kaSilentSrc) return kaSilentSrc;
+    try {
+      const n = KA_RATE * KA_SECS;
+      const buf = new ArrayBuffer(44 + n * 2);
+      const v = new DataView(buf);
+      const w = function (o, s) { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE');
+      w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, KA_RATE, true); v.setUint32(28, KA_RATE * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      w(36, 'data'); v.setUint32(40, n * 2, true);
+      /* 交替 ±120 ≈ 0.37% 振幅：听不见，但又不是全零（全零会被浏览器当成没声） */
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, (i % 2) ? 120 : -120, true);
+      kaSilentSrc = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    } catch (e) { kaSilentSrc = ''; }
+    return kaSilentSrc;
+  }
   function kaBuffer(ctx) {
     const n = KA_RATE * KA_SECS;
     const b = ctx.createBuffer(1, n, KA_RATE);
@@ -673,24 +700,24 @@
       }
     } catch (e) {}
   }
-  function kaPlay() {
-    /* 有自定义保活音频就放它（会占手机的音频通道）；没有就走近无声 buffer */
-    if (S.keep.custom) {
-      const src = mediaSrc(S.keep.custom);
-      if (src) {
-        try {
-          if (!kaEl) {
-            kaEl = new Audio(src);
-            kaEl.loop = true;
-            kaEl.volume = 0.55;
-          }
-          const p = kaEl.play();
-          if (p && p.catch) p.catch(function () {});
-          kaMeta(true);
-          return true;
-        } catch (e) { kaEl = null; }
-      }
-    }
+  function kaEnsureEl() {
+    const customSrc = S.keep.custom ? mediaSrc(S.keep.custom) : '';
+    const want = customSrc || kaSilentUrl();
+    if (!want) return null;
+    if (kaEl && kaEl.dataset.src === want) return kaEl;
+    try { if (kaEl) kaEl.pause(); } catch (e) {}
+    try {
+      kaEl = new Audio();
+      kaEl.loop = true;
+      kaEl.preload = 'auto';
+      kaEl.setAttribute('playsinline', '');
+      kaEl.dataset.src = want;
+      kaEl.volume = customSrc ? 0.55 : 0.08;
+      kaEl.src = want;
+      return kaEl;
+    } catch (e) { kaEl = null; return null; }
+  }
+  function kaFallbackPlay() {
     const ctx = kaEnsure();
     if (!ctx || !kaBuf) return false;
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
@@ -709,16 +736,29 @@
       return true;
     } catch (e) { kaSrc = null; return false; }
   }
-  function kaStop() {
-    if (kaEl) {
-      try { kaEl.pause(); } catch (e) {}
-      /* 回前台/关掉保活：连系统媒体卡一起收掉，别留一张「还在播」的假卡 */
-      kaMeta(false);
+  function kaPlay() {
+    if (!S.keep.on) return false;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    const el = kaEnsureEl();
+    if (el) {
+      try {
+        const p = el.play();
+        kaMeta(true);
+        if (p && p.catch) p.catch(function () { kaFallbackPlay(); });
+        return true;
+      } catch (e) {}
     }
-    if (!kaSrc) return;
-    try { kaSrc.stop(); } catch (e) {}
-    try { kaSrc.disconnect(); } catch (e) {}
-    kaSrc = null;
+    return kaFallbackPlay();
+  }
+  function kaStop() {
+    if (kaEl) { try { kaEl.pause(); } catch (e) {} }
+    kaMeta(false);
+    try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) {}
+    if (kaSrc) {
+      try { kaSrc.stop(); } catch (e) {}
+      try { kaSrc.disconnect(); } catch (e) {}
+      kaSrc = null;
+    }
   }
   function kaBindUnlock() {
     if (kaBound) return;
@@ -726,17 +766,15 @@
     ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
       document.addEventListener(ev, function () {
         if (!kaArmed) return;
-        kaEnsure();
-        if (document.hidden) kaPlay(); else kaStop();
+        kaPlay();
       }, { passive: true });
     });
   }
   function kaSync() {
     if (!S.keep.on) { kaArmed = false; kaStop(); return; }
     kaArmed = true;
-    kaEnsure();
     kaBindUnlock();
-    if (document.hidden) kaPlay(); else kaStop();
+    kaPlay();
   }
   function keepState() {
     const elPlaying = !!(kaEl && !kaEl.paused && !kaEl.ended);
@@ -757,8 +795,10 @@
   }
   document.addEventListener('visibilitychange', function () {
     if (!S.keep.on) return;
-    if (document.hidden) kaPlay(); else kaStop();
+    /* 后台时确保音频通道还在；回前台也不停，免得 iOS 后台无法重新起播 */
+    kaPlay();
   });
+  window.addEventListener('pageshow', function () { if (S.keep.on) kaPlay(); });
 
   /* ================= 通知 =================
      前台：桌面顶部横幅（showBanner，默认开）。
@@ -794,7 +834,15 @@
     if (local && forceLocal) qs.push('local=1');
     const q = qs.length ? ('?' + qs.join('&')) : '';
     swPromise = navigator.serviceWorker.register('sw.js' + q).then(function (reg) {
-      return navigator.serviceWorker.ready.then(function (r) { return r || reg; }, function () { return reg; });
+      return new Promise(function (resolve) {
+        let done = false;
+        const finish = function (r) { if (done) return; done = true; resolve(r || reg); };
+        const timer = setTimeout(function () { finish(reg); }, 4500);
+        try {
+          navigator.serviceWorker.ready.then(function (r) { clearTimeout(timer); finish(r || reg); },
+            function () { clearTimeout(timer); finish(reg); });
+        } catch (e) { clearTimeout(timer); finish(reg); }
+      });
     }).then(function (reg) {
       swReg = reg || null;
       swErr = swReg ? '' : '取不到 active registration';
@@ -861,13 +909,22 @@
       if (!reg || typeof reg.showNotification !== 'function') {
         return pageNotify(title, payload.body, payload.tag);
       }
-      try {
-        return Promise.resolve(reg.showNotification(title, payload)).then(function () { return true; }, function () {
-          return pageNotify(title, payload.body, payload.tag);
+      const show = function (p) {
+        try { return Promise.resolve(reg.showNotification(title, p)).then(function () { return true; }, function () { return false; }); }
+        catch (e) { return Promise.resolve(false); }
+      };
+      return show(payload).then(function (ok) {
+        if (ok) return true;
+        /* 某些安卓浏览器 / 系统版本会拒绝带 renotify / vibrate / requireInteraction 的完整 payload：
+           退回最小字段再试一次，仍不行才用页面 Notification 兜底 */
+        const minimal = {
+          body: payload.body, tag: payload.tag, icon: payload.icon, badge: payload.badge,
+          data: payload.data, silent: payload.silent
+        };
+        return show(minimal).then(function (ok2) {
+          return ok2 ? true : pageNotify(title, payload.body, payload.tag);
         });
-      } catch (e) {
-        return pageNotify(title, payload.body, payload.tag);
-      }
+      });
     });
   }
 
@@ -1356,7 +1413,23 @@
   /* 兜底入口：点左上角「yanio」字标直接拉控制中心。
      顶部下滑在某些手机浏览器上会被页面滚动 / 手势冲突吃掉，点字标一定能开。 */
   const brandBtn = document.getElementById('home-brand');
-  if (brandBtn) brandBtn.addEventListener('click', function () { open(); });
+  if (brandBtn) {
+    let lastBrand = 0;
+    const openByBrand = function (e) {
+      if (e && e.cancelable) {
+        /* 触屏上点按也可能被浏览器当成页面手势，拦住默认行为免得只闪一下 */
+        try { e.preventDefault(); } catch (err) {}
+      }
+      const now = Date.now();
+      if (now - lastBrand < 450) return;
+      lastBrand = now;
+      open();
+    };
+    brandBtn.addEventListener('click', openByBrand);
+    /* 部分国产浏览器 / 旧 WebView 在 touchend 后不补 click：补一条 pointerup / touchend 兜底 */
+    brandBtn.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') openByBrand(); });
+    brandBtn.addEventListener('touchend', function () { openByBrand(); }, { passive: false });
+  }
 
   layer.addEventListener('click', function (e) {
     if (e.target.closest('[data-ctrl-close]')) { close(); return; }
@@ -1839,12 +1912,12 @@
     const root = page(el);
     const st = keepState();
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('KEEP', '后台保活', '切到后台时循环播放一段音频，压住浏览器对定时器的节流，让 TA 的回复链尽量继续走。默认用近乎无声的 buffer。') +
+      hero('KEEP', '后台保活', '循环播放一段音频保持音频通道，压住浏览器对定时器的节流，让 TA 的回复链尽量继续走。默认用近乎无声的音频。') +
       group('g-keep', '01', '保活',
         card('后台保活', { key: 'keep', text: S.keep.on ? (st.audio ? '保活中' : '待命') : '未开启' }, 'keep.on',
-          line('保活音频', S.keep.custom ? '自定义音频（会占用手机音频通道）' : '默认近无声 buffer（不抢别的 App 音频）',
+          line('保活音频', S.keep.custom ? '自定义音频（会占用手机音频通道）' : '默认近无声音频（不抢别的 App 声音）',
             '<span class="rp-badge">' + (S.keep.custom ? '自定义' : '默认') + '</span>') +
-          line('当前状态', st.hidden ? '已切到后台' : '前台（切后台才播，省电）',
+          line('当前状态', st.hidden ? '已切到后台' : '前台（保持音频通道）',
             '<span class="rp-badge">' + (st.audio ? '播放中' : '待命') + '</span>') +
           line('已保活', keepElapsed() || '—', '<span class="rp-badge" data-keep-elapsed>' + (keepElapsed() || '—') + '</span>') +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="keep-test">立即检查</button>' +
@@ -1868,7 +1941,7 @@
           kaDropAudio();
           S.keep.custom = ref;
           saveNow();
-          if (S.keep.on && document.hidden) kaPlay();
+          if (S.keep.on) kaPlay();
           paintGrid();
           buildKeep(el);
           toast('已换成自定义保活音频');
@@ -1884,7 +1957,7 @@
         const s = keepState();
         const badge = root.querySelector('[data-keep-elapsed]');
         if (badge) badge.textContent = keepElapsed() || '—';
-        toast(s.audio ? '保活正常 · 音频在播' : '保活已就绪 · 切到后台后开始播放');
+        toast(s.audio ? '保活正常 · 音频在播' : '保活已就绪 · 点一下页面或切到后台后开始播放');
         paintGrid();
       }
       if (act === 'keep-upload' && file) file.click();
@@ -1894,7 +1967,7 @@
         kaDropAudio();
         saveNow();
         if (old) { try { const M = media(); if (M && M.remove) M.remove(old); } catch (e) {} }
-        if (S.keep.on && document.hidden) kaPlay();
+        if (S.keep.on) kaPlay();
         buildKeep(el);
         paintGrid();
         toast('已用回默认静音音频');

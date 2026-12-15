@@ -1,4 +1,7 @@
 /* ---------------- 回音同款：浅色纸面 ---------------- */
+/* 原来 html/body 底层是深色 #10110e：iOS 主屏幕全屏 / 弹键盘露出安全区时，
+   顶部会看到一条黑框。浅色档把最底层也铺成纸白，夜间档由 night.css 覆盖。 */
+html,body{background:#f0f0f0}
 .home{background:#f0f0f0}
 .home-top .home-brand{color:var(--dc-ink-dim, rgba(38,36,31,.45))}
 .home-top .hs-clock{color:var(--dc-ink-mid, rgba(38,36,31,.7))}

@@ -106,7 +106,12 @@
     if(before !== S.moments.length){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
   })();
 
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+  function save(){
+    try {
+      if (window.Y && window.Y.store && window.Y.store.saveRaw) { window.Y.store.saveRaw(KEY, S); return; }
+      localStorage.setItem(KEY, JSON.stringify(S));
+    } catch(e) {}
+  }
 
   /* ---------------- 照片引用 ----------------
      相机/相册的大图存在 IndexedDB，photos[].src 里只留 mref；

@@ -1159,7 +1159,7 @@
       const shot = capture();
       state.busy = false;
       if(!shot){ H.toast('拍照失败了，再试一次'); return; }
-      state.shot = Object.assign(shot, { base: shot.src, filter: 'none' });
+      state.shot = Object.assign(shot, { base: shot.src, filter: 'none', baked: {} });
       state.saved = false;
       state.sent = false;
       showReview();
@@ -1445,7 +1445,8 @@
       closeSheet();
       closeSetup();
       review.hidden = false;
-      shotImg.src = state.shot.src;
+      shotImg.src = state.shot.base || state.shot.src;
+      shotImg.style.filter = '';
       capInput.value = '';
       markFilter('none');
       const btn = $('#cam-cat', el);
@@ -1481,25 +1482,57 @@
       paintReview();
       markFilter(key);
     }
+    /* 滤镜：点下去只改预览上的 CSS filter，立刻出效果（不再每次点都开大图画布 + toDataURL，
+       连续点不同滤镜还会被异步 onload 乱序回写，看起来就是效果在跳、很卡）。
+       真正保存 / 发送 / 发动态时再按当前滤镜烘焙一次。 */
     function filterShot(key){
       if(!state.shot || !FILTERS.hasOwnProperty(key)) return;
-      const base = state.shot.base || state.shot.src;
-      const f = FILTERS[key];
-      if(!f){ setShotSrc(base, key); return; }
-      const img = new Image();
-      img.onerror = () => H.toast('滤镜处理失败');
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth;
-        c.height = img.naturalHeight;
-        const x = c.getContext('2d');
-        try { x.filter = f; } catch(e){}
-        x.drawImage(img, 0, 0);
-        let out = '';
-        try { out = c.toDataURL('image/jpeg', .86); } catch(e){}
-        if(out && state.shot) setShotSrc(out, key);
-      };
-      img.src = base;
+      state.shot.filter = key;
+      state.shot.src = state.shot.base || state.shot.src;
+      shotImg.style.filter = FILTERS[key] || '';
+      markFilter(key);
+      state.saved = false;
+      state.sent = false;
+      paintReview();
+    }
+    function bakeShot(key){
+      const s = state.shot;
+      if(!s) return Promise.resolve('');
+      const base = s.base || s.src;
+      if(!key || key === 'none' || !FILTERS[key]) return Promise.resolve(base);
+      if(!s.baked) s.baked = {};
+      if(s.baked[key]) return Promise.resolve(s.baked[key]);
+      return new Promise(function(resolve){
+        const img = new Image();
+        let done = false;
+        function finish(v){ if(done) return; done = true; resolve(v || base); }
+        img.onerror = function(){ finish(base); };
+        img.onload = function(){
+          try {
+            const max = 2400;
+            const k = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round((img.naturalWidth || 1) * k));
+            c.height = Math.max(1, Math.round((img.naturalHeight || 1) * k));
+            const x = c.getContext('2d');
+            try { x.filter = FILTERS[key]; } catch(e){}
+            x.drawImage(img, 0, 0, c.width, c.height);
+            let out = '';
+            try { out = c.toDataURL('image/jpeg', .86); } catch(e){}
+            if(out){ s.baked[key] = out; finish(out); return; }
+          } catch(e){}
+          finish(base);
+        };
+        img.src = base;
+      });
+    }
+    function shotOutputSrc(){
+      if(!state.shot) return Promise.resolve('');
+      const key = state.shot.filter || 'none';
+      return bakeShot(key).then(function(src){
+        if(state.shot){ state.shot.src = src; }
+        return src;
+      });
     }
     /* 拍完直接发到动态：图片进 IndexedDB，动态里只存引用 */
     async function postShot(){
@@ -1508,10 +1541,10 @@
       if(btn && btn.disabled) return;
       if(btn){ btn.disabled = true; btn.textContent = '正在发…'; }
       const id = uid('m');
-      let ref = state.shot.src;
+      let ref = await shotOutputSrc();
       try {
         const M = window.Y && window.Y.store && window.Y.store.media;
-        if(M) ref = await M.put('moment-' + id, state.shot.src);
+        if(M) ref = await M.put('moment-' + id, ref);
       } catch(e){}
       const cap = capValue() || (state.shot.together ? '和 TA 的合照' : '刚刚拍的');
       H.S.moments.unshift({ id, text: cap, at: Date.now(), photo: ref });
@@ -1523,7 +1556,7 @@
       if(!state.shot || state.saved || state.saving) return;
       state.saving = true;
       const id = uid('p');
-      let src = state.shot.src;
+      let src = await shotOutputSrc();
       try {
         const M = window.Y && window.Y.store && window.Y.store.media;
         if(M) src = await M.put('photo-' + id, src);
@@ -1556,7 +1589,7 @@
       const btn = review.querySelector('[data-act="send"]');
       if(btn.disabled) return;
       btn.disabled = true;
-      const dataUrl = state.shot.src;
+      const dataUrl = await shotOutputSrc();
       const caption = capValue() || (state.shot.together ? '合照' : '');
       /* 宿主可接管发送（梦角手机里以 TA 的身份把照片发到聊天） */
       if(typeof H.camSend === 'function'){
