@@ -888,6 +888,10 @@
     onUserMessage('chat', last, upto);
   }
   try { markChatSeen(readChatDoc()); } catch (e) {}
+  /* IndexedDB 兜底里的记录读回后同步已读条数，别把旧消息当新消息触发截图 */
+  window.addEventListener('yanio-chat-hydrated', function () {
+    try { markChatSeen(readChatDoc()); } catch (e) {}
+  });
   window.addEventListener('storage', function (e) {
     if (!e || e.key !== 'yanio.chat.v1') return;
     try { scanChatDoc(JSON.parse(e.newValue || 'null')); } catch (err) {}

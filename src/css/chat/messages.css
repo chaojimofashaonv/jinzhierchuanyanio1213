@@ -510,6 +510,14 @@
 .rc-x:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(38,36,31,.1)}
 .rc-body{flex:1;min-height:0;overflow-y:auto;padding:2px 0;scrollbar-width:none}
 .rc-body::-webkit-scrollbar{display:none}
+/* 撤回原文里跟着那条消息的心率 */
+.rc-hr{
+  display:flex;align-items:center;justify-content:flex-start;
+  margin-top:7px;padding:0 4px;
+  font-size:10px;letter-spacing:.06em;
+  color:rgba(38,36,31,.46);
+  font-variant-numeric:tabular-nums;
+}
 .rc-bubble{
   padding:10px 13px;
   border-radius:14px;

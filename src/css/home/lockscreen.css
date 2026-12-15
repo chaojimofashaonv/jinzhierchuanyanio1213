@@ -1,6 +1,8 @@
 /* ============================================================
    yanio · 我的锁屏（设计页 + 全屏预览）
-   设计页沿用桌面设置的纸卡；预览是一块盖住整页的锁屏。
+   锁屏按真实手机布局：状态栏 / 居中锁标·日期·大时钟 / 玻璃小组件 /
+   通知卡 / 底部左右圆钮 + 上滑提示 + Home 指示条。
+   桌面宽屏居中成 390×844 手机框；设计页有小手机实时预览。
    ============================================================ */
 
 /* ---------------- 设计页 ---------------- */
@@ -12,10 +14,10 @@
 .pg-lock .rp-line{margin-top:10px}
 
 .my-wall-grid{
-  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
 }
 .my-wall{
-  position:relative;height:74px;border-radius:14px;
+  position:relative;height:62px;border-radius:13px;
   overflow:hidden;
   background-size:cover;background-position:center;background-repeat:no-repeat;
   border:1px solid rgba(38,36,31,.08);
@@ -28,200 +30,341 @@
   box-shadow:0 0 0 2px rgba(38,36,31,.55),0 8px 18px -14px rgba(40,36,28,.5);
 }
 .my-wall span{
-  position:absolute;left:8px;bottom:6px;
-  font-size:8.5px;letter-spacing:.06em;
-  color:rgba(38,36,31,.7);
-  text-shadow:0 1px 4px rgba(255,255,255,.6);
+  position:absolute;left:7px;bottom:5px;
+  font-size:8px;letter-spacing:.05em;
+  color:rgba(38,36,31,.72);
+  text-shadow:0 1px 4px rgba(255,255,255,.65);
 }
-.my-wall.dark span{color:rgba(255,255,255,.78);text-shadow:0 1px 5px rgba(0,0,0,.45)}
+.my-wall.dark span{color:rgba(255,255,255,.8);text-shadow:0 1px 5px rgba(0,0,0,.5)}
 
-/* ---------------- 预览：整页锁屏 ---------------- */
-.my-lock{
+/* ---------------- 设计页：手机比例的实时预览 ---------------- */
+.lk-pv-card{padding:13px 14px 11px}
+.lk-pv-wrap{display:flex;justify-content:center;padding:2px 0 8px}
+.lk-pv{
+  position:relative;width:180px;height:389px;border-radius:29px;
+  cursor:pointer;outline:none;
+  transition:transform .14s ease,box-shadow .18s ease;
+}
+.lk-pv:active{transform:scale(.985)}
+.lk-pv:focus-visible{box-shadow:0 0 0 2px rgba(38,36,31,.35)}
+.lk-pv-clip{
+  position:relative;width:180px;height:389px;border-radius:29px;overflow:hidden;
+  background:#111;border:1px solid rgba(38,36,31,.12);
+  box-shadow:0 22px 44px -28px rgba(20,24,30,.55), inset 0 0 0 1px rgba(255,255,255,.18);
+  pointer-events:none;
+}
+/* 320×692 的锁屏按 0.5625 缩进 180×389 的手机壳 */
+.lk-pv-stage{
+  --safe-t:0px;--safe-b:0px;
+  position:absolute;left:0;top:0;width:320px;height:692px;
+  transform:scale(.5625);transform-origin:top left;
+  pointer-events:none;
+}
+.lk-pv-stage .my-lock{
+  position:absolute;inset:0;z-index:1;width:auto;height:auto;
+  border-radius:0;box-shadow:none;
+  transform:none;transition:none;touch-action:auto;
+}
+.lk-pv-stage .my-lock-clock{font-size:calc(var(--ml-size,80px) * .84)}
+.lk-pv-stage .my-lock-hero{margin-top:30px;padding:0 18px}
+.lk-pv-stage .my-lock-status{padding:10px 18px 0}
+.lk-pv-stage .my-lock-notifs{padding:14px 14px 10px}
+.lk-pv-stage .my-lock-bottom{padding:0 16px 8px}
+.lk-pv-stage .my-lock-widget{margin-top:10px;padding:7px 12px}
+.lk-pv-stage .my-lock-notif{padding:9px 10px;border-radius:16px}
+.lk-pv-stage .my-lock-nico{width:28px;height:28px;border-radius:8px}
+
+/* ---------------- 滑杆（压暗 / 模糊 / 字号） ---------------- */
+.lk-slider{margin-top:11px;padding-top:10px;border-top:1px dashed rgba(38,36,31,.09)}
+.lk-slider-k{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  font-size:11px;color:var(--ink-2);letter-spacing:.01em;
+}
+.lk-slider-k em{font-style:normal;font-size:10px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.lk-slider input[type=range]{
+  -webkit-appearance:none;appearance:none;
+  width:100%;height:30px;margin:2px 0 0;padding:0;background:transparent;
+  cursor:pointer;touch-action:pan-y;
+}
+.lk-slider input[type=range]::-webkit-slider-runnable-track{
+  height:4px;border-radius:4px;
+  background:linear-gradient(90deg,#26241f var(--lk-p,50%),rgba(38,36,31,.14) var(--lk-p,50%));
+}
+.lk-slider input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:20px;height:20px;margin-top:-8px;
+  border-radius:50%;background:#26241f;border:3px solid #fbfaf6;
+  box-shadow:0 2px 6px rgba(0,0,0,.25);
+}
+.lk-slider input[type=range]::-moz-range-track{
+  height:4px;border-radius:4px;background:rgba(38,36,31,.14);
+}
+.lk-slider input[type=range]::-moz-range-progress{
+  height:4px;border-radius:4px;background:#26241f;
+}
+.lk-slider input[type=range]::-moz-range-thumb{
+  width:14px;height:14px;border:3px solid #fbfaf6;border-radius:50%;background:#26241f;
+  box-shadow:0 2px 6px rgba(0,0,0,.25);
+}
+
+/* ---------------- 锁屏外壳：手机端铺满，桌面宽屏居中成手机框 ---------------- */
+.my-lock-overlay{
   position:fixed;inset:0;z-index:400;
+  width:100%;height:100vh;height:100dvh;
+  display:flex;align-items:center;justify-content:center;
+}
+.my-lock{
+  position:relative;width:100%;height:100%;
   display:flex;flex-direction:column;
   overflow:hidden;
-  color:#26241f;
+  color:#1f1d19;
+  background:#0b0c10;
   touch-action:none;
-  transform:translateY(0);
   transition:transform .3s cubic-bezier(.22,.9,.28,1),opacity .3s ease;
   -webkit-user-select:none;user-select:none;
 }
-.my-lock.dark{color:#f3f1ea}
+@media (min-width:520px) and (min-height:640px){
+  .my-lock-overlay{
+    background:rgba(14,16,20,.28);
+    -webkit-backdrop-filter:blur(16px) saturate(.95);backdrop-filter:blur(16px) saturate(.95);
+  }
+  .my-lock{
+    width:390px;height:min(844px,calc(100dvh - 62px));
+    border-radius:38px;
+    box-shadow:
+      0 30px 80px -34px rgba(18,22,30,.5),
+      0 8px 24px -12px rgba(18,22,30,.18);
+  }
+}
+.my-lock.dark{color:#f5f3ee}
+
 .my-lock-wall{
   position:absolute;inset:0;z-index:0;
   background-size:cover;background-position:center;background-repeat:no-repeat;
+  transition:filter .25s ease,transform .25s ease;
+  will-change:filter,transform;
 }
-.my-lock::after{
-  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
-  background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 32%,transparent 68%,rgba(0,0,0,.1));
+/* 壁纸压暗层 + 上下柔和渐隐，让亮图上的字也看得清 */
+.my-lock-dim{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:#000;opacity:0;
+  transition:opacity .22s ease;
 }
-.my-lock.dark::after{
-  background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 36%,transparent 64%,rgba(0,0,0,.38));
+.my-lock-scrim{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 26%,rgba(255,255,255,0) 72%,rgba(255,255,255,.08) 100%);
+}
+.my-lock.dark .my-lock-scrim{
+  background:linear-gradient(180deg,rgba(0,0,0,.28) 0%,rgba(0,0,0,0) 34%,rgba(0,0,0,0) 66%,rgba(0,0,0,.34) 100%);
 }
 
-.my-lock-top{
+/* ---------------- 顶部状态栏 ---------------- */
+.my-lock-status{
   position:relative;z-index:2;
-  display:flex;align-items:center;gap:9px;
-  padding:calc(17px + var(--safe-t)) 22px 0;
-  font-size:10.5px;font-weight:600;letter-spacing:.13em;
-  opacity:.78;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-height:28px;
+  padding:calc(12px + var(--safe-t)) 24px 0;
+  font-size:10.5px;font-weight:600;letter-spacing:.06em;
+  opacity:.86;
 }
-.my-lock-chip{
-  display:inline-flex;align-items:center;gap:4px;
-  padding:3px 8px;border-radius:999px;
-  background:rgba(255,255,255,.3);
-  font-size:9px;letter-spacing:.06em;font-weight:500;
-}
-.my-lock.dark .my-lock-chip{background:rgba(255,255,255,.12)}
-.my-lock.dark .my-lock-chip svg{color:rgba(255,255,255,.8)}
-.my-lock-chip svg{width:10px;height:10px}
+.my-lock-carrier{line-height:1;opacity:.85}
+.my-lock-sys{display:inline-flex;align-items:center;gap:5px;line-height:0}
+.my-lock-sys svg{display:block;height:11px;width:auto}
+.my-lock-sys .my-lock-sig{width:16px;height:11px}
+.my-lock-sys .my-lock-wifi{width:14px;height:11px}
+.my-lock-sys .my-lock-batt{width:23px;height:11px}
 .my-lock-x{
-  margin-left:auto;
-  width:30px;height:30px;border-radius:50%;
+  flex:none;width:28px;height:28px;margin:-4px 0 -4px -4px;border-radius:50%;
   display:grid;place-items:center;
-  font-size:18px;line-height:1;
-  color:inherit;opacity:.55;
+  color:inherit;opacity:.82;
   background:rgba(255,255,255,.28);
-  border:1px solid rgba(255,255,255,.35);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  transition:transform .14s ease,opacity .16s ease;
+  border:1px solid rgba(255,255,255,.36);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  transition:transform .14s ease,opacity .16s ease,background .16s ease;
 }
 .my-lock.dark .my-lock-x{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
-.my-lock-x:active{transform:scale(.9);opacity:.9}
+.my-lock-x svg{width:12px;height:12px}
+.my-lock-x:active{transform:scale(.9);opacity:1}
 
+/* ---------------- 居中锁标 / 日期 / 大时钟 / 玻璃小组件 ---------------- */
 .my-lock-hero{
   position:relative;z-index:2;
-  padding:0 24px;
-  margin-top:clamp(30px,10vh,76px);
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  padding:0 22px;
+  margin-top:clamp(20px,6.5vh,50px);
 }
-.my-lock-clock{
-  font-family:var(--serif);
-  font-size:var(--ml-size,76px);
-  font-weight:500;line-height:.95;
-  letter-spacing:.01em;
-  font-variant-numeric:tabular-nums;
-  color:inherit;
-}
-.my-lock.font-sans .my-lock-clock{font-family:var(--sans);font-weight:300;letter-spacing:-.02em}
-.my-lock-name{
-  position:relative;
-  margin-top:14px;padding-top:12px;
-  font-size:12.5px;letter-spacing:.14em;
+.my-lock-padlock{
+  display:grid;place-items:center;
+  width:22px;height:22px;margin-bottom:6px;
   opacity:.72;
 }
-.my-lock-name::before{
-  content:"";position:absolute;left:1px;top:0;
-  width:26px;height:1px;background:currentColor;opacity:.28;
+.my-lock-padlock svg{width:17px;height:17px}
+.my-lock-date{
+  font-size:13px;font-weight:500;letter-spacing:.03em;
+  opacity:.88;line-height:1.4;
+}
+.my-lock-clock{
+  font-family:var(--sans);
+  font-size:var(--ml-size,80px);
+  font-weight:600;line-height:.98;
+  letter-spacing:-.045em;
+  font-variant-numeric:tabular-nums;
+  color:inherit;
+  margin-top:2px;
+  text-shadow:0 2px 22px rgba(255,255,255,.28);
+}
+.my-lock.dark .my-lock-clock{text-shadow:0 2px 26px rgba(0,0,0,.4)}
+.my-lock.font-serif .my-lock-clock{
+  font-family:var(--serif);font-weight:500;letter-spacing:.005em;
+  font-size:calc(var(--ml-size,80px) * .92);
+}
+.my-lock.font-mono .my-lock-clock{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace;
+  font-weight:500;letter-spacing:-.03em;
+  font-size:calc(var(--ml-size,80px) * .86);
+}
+.my-lock-widget{
+  margin-top:14px;
+  display:inline-flex;flex-direction:column;align-items:center;gap:4px;
+  max-width:270px;padding:9px 16px 10px;border-radius:18px;
+  background:rgba(255,255,255,.26);
+  border:1px solid rgba(255,255,255,.36);
+  box-shadow:0 12px 28px -24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.28);
+  -webkit-backdrop-filter:blur(18px) saturate(1.1);backdrop-filter:blur(18px) saturate(1.1);
+}
+.my-lock-widget.solo{padding:6px 14px;border-radius:999px}
+.my-lock.dark .my-lock-widget{
+  background:rgba(28,29,35,.42);
+  border-color:rgba(255,255,255,.1);
+  box-shadow:0 12px 28px -24px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.08);
+}
+.my-lock-name{
+  font-size:10.5px;letter-spacing:.08em;line-height:1.35;opacity:.82;
 }
 .my-lock-quote{
-  margin:12px 0 0;max-width:270px;
-  font-family:var(--serif);font-size:13px;line-height:1.75;
-  letter-spacing:.03em;opacity:.8;
+  margin:0;max-width:238px;
+  font-family:var(--serif);font-size:12.5px;line-height:1.65;
+  letter-spacing:.02em;opacity:.95;
 }
 
+/* ---------------- 通知卡 ---------------- */
 .my-lock-notifs{
   position:relative;z-index:2;
   margin-top:auto;
+  width:100%;max-width:420px;align-self:center;
   display:flex;flex-direction:column;gap:8px;
-  padding:18px 22px 14px;
+  padding:18px 16px 12px;
 }
+.my-lock-spacer{flex:1;min-height:8px}
 .my-lock-notif{
-  display:flex;align-items:flex-start;gap:9px;
-  padding:11px 12px;border-radius:17px;
-  background:rgba(255,255,255,.52);
-  border:1px solid rgba(255,255,255,.55);
-  box-shadow:0 12px 26px -24px rgba(0,0,0,.5);
-  -webkit-backdrop-filter:blur(20px) saturate(1.05);
-  backdrop-filter:blur(20px) saturate(1.05);
+  display:flex;align-items:center;gap:10px;
+  padding:11px 12px;border-radius:20px;
+  background:rgba(255,255,255,.6);
+  border:1px solid rgba(255,255,255,.52);
+  box-shadow:0 14px 30px -24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.45);
+  -webkit-backdrop-filter:blur(22px) saturate(1.08);backdrop-filter:blur(22px) saturate(1.08);
 }
 .my-lock.dark .my-lock-notif{
-  background:rgba(30,31,34,.56);
-  border-color:rgba(255,255,255,.13);
+  background:rgba(28,29,35,.55);
+  border-color:rgba(255,255,255,.12);
+  box-shadow:0 14px 30px -24px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
 }
 .my-lock-nico{
-  flex:none;width:31px;height:31px;border-radius:9px;
+  flex:none;width:34px;height:34px;border-radius:10px;
   display:grid;place-items:center;
-  background:rgba(255,255,255,.5);
-  color:inherit;
+  background:linear-gradient(160deg,#ffffff,#eef2f7);
+  color:#3b6fd4;
+  box-shadow:0 4px 10px -6px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.7);
 }
-.my-lock.dark .my-lock-nico{background:rgba(255,255,255,.1)}
-.my-lock-nico svg{width:16px;height:16px;opacity:.75}
+.my-lock.dark .my-lock-nico{
+  background:linear-gradient(160deg,#343944,#252932);
+  color:#8eb7ff;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
+}
+.my-lock-nico svg{width:17px;height:17px}
 .my-lock-ntx{flex:1;min-width:0;line-height:1.35}
-.my-lock-ntx b{display:block;font-size:10.5px;font-weight:650;letter-spacing:.02em;opacity:.72}
+.my-lock-ntx b{display:block;font-size:11px;font-weight:650;letter-spacing:.02em;opacity:.8}
 .my-lock-ntx span{
-  display:block;margin-top:1px;font-size:10.5px;
+  display:-webkit-box;margin-top:1px;font-size:10.5px;
   overflow:hidden;text-overflow:ellipsis;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;
   opacity:.9;
 }
 .my-lock-notif time{
-  flex:none;font-size:8.5px;opacity:.5;
+  flex:none;align-self:flex-start;padding-top:1px;
+  font-size:8.5px;opacity:.55;
   font-variant-numeric:tabular-nums;
 }
 .my-lock-empty{
-  padding:12px 14px;border-radius:16px;
-  font-size:10px;letter-spacing:.04em;opacity:.55;
-  background:rgba(255,255,255,.3);
-  border:1px dashed rgba(38,36,31,.14);
+  align-self:center;
+  padding:7px 14px;border-radius:999px;
+  font-size:9.5px;letter-spacing:.06em;opacity:.62;
+  background:rgba(255,255,255,.2);
+  border:1px solid rgba(255,255,255,.24);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
 }
-.my-lock.dark .my-lock-empty{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)}
+.my-lock.dark .my-lock-empty{background:rgba(28,29,35,.32);border-color:rgba(255,255,255,.08)}
 
+/* ---------------- 底部：左右圆形快捷键 + 上滑提示 + Home 指示条 ---------------- */
 .my-lock-bottom{
   position:relative;z-index:2;
-  padding:0 22px calc(20px + var(--safe-b));
+  padding:0 22px calc(8px + var(--safe-b));
 }
-.my-lock-acts{display:flex;align-items:center;gap:10px}
+.my-lock-acts{display:flex;align-items:center;gap:8px}
+.my-lock-qslot{
+  flex:none;width:48px;height:48px;
+  display:grid;place-items:center;
+}
+.my-lock-qslot.end{justify-content:end}
 .my-lock-round{
-  flex:none;width:46px;height:46px;border-radius:50%;
+  width:48px;height:48px;border-radius:50%;
   display:grid;place-items:center;
   color:inherit;
-  background:rgba(255,255,255,.38);
-  border:1px solid rgba(255,255,255,.45);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  box-shadow:0 8px 20px -18px rgba(0,0,0,.45);
-  transition:transform .14s ease;
+  background:rgba(255,255,255,.3);
+  border:1px solid rgba(255,255,255,.4);
+  -webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15);
+  box-shadow:0 10px 24px -16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .14s ease,background .16s ease;
 }
-.my-lock.dark .my-lock-round{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}
+.my-lock.dark .my-lock-round{
+  background:rgba(24,25,30,.42);
+  border-color:rgba(255,255,255,.12);
+  box-shadow:0 10px 24px -16px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08);
+}
 .my-lock-round:active{transform:scale(.92)}
-.my-lock-round svg{width:19px;height:19px;opacity:.78}
+.my-lock-round svg{width:20px;height:20px;opacity:.86}
 .my-lock-unlock{
-  flex:1;min-width:0;height:46px;
-  display:inline-flex;align-items:center;justify-content:center;gap:9px;
-  border-radius:999px;
-  background:rgba(255,255,255,.38);
-  border:1px solid rgba(255,255,255,.45);
-  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-  color:inherit;
-  font-size:11.5px;letter-spacing:.1em;
-  box-shadow:0 8px 20px -18px rgba(0,0,0,.45);
-  transition:transform .14s ease;
+  flex:1;min-width:0;height:48px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:none;border:0;color:inherit;
+  font-size:10.5px;font-weight:500;letter-spacing:.1em;
+  opacity:.75;
+  text-shadow:0 1px 10px rgba(255,255,255,.4);
+  transition:opacity .16s ease,transform .14s ease;
 }
-.my-lock.dark .my-lock-unlock{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}
-.my-lock-unlock:active{transform:scale(.98)}
-.my-lock-unlock i{
-  position:relative;width:6px;height:6px;border-radius:50%;
-  background:currentColor;opacity:.55;
+.my-lock.dark .my-lock-unlock{text-shadow:0 1px 10px rgba(0,0,0,.45)}
+.my-lock-unlock:active{transform:scale(.98);opacity:1}
+.my-lock-chev{
+  display:grid;place-items:center;width:16px;height:16px;opacity:.8;
+  animation:mlFloat 2.4s ease-in-out infinite;
 }
-.my-lock-unlock i::after{
-  content:"";position:absolute;inset:-5px;border-radius:50%;
-  border:1px solid currentColor;opacity:.35;
-  animation:mlPulse 2.5s ease-out infinite;
-}
-@keyframes mlPulse{0%{transform:scale(.6);opacity:.5}70%,100%{transform:scale(1.4);opacity:0}}
-.my-lock-peek{
-  margin-top:10px;text-align:center;
-  font-size:9px;letter-spacing:.07em;opacity:.5;
+.my-lock-chev svg{width:14px;height:14px}
+@keyframes mlFloat{0%,100%{transform:translateY(1px);opacity:.45}50%{transform:translateY(-2px);opacity:.9}}
+.my-lock-home{
+  width:132px;height:5px;border-radius:999px;margin:8px auto 0;
+  background:currentColor;opacity:.38;
 }
 
 /* ---------------- 密码门 ---------------- */
 .my-lock-pass{
   position:absolute;inset:0;z-index:5;
   display:grid;place-items:center;
+  padding:20px;
   background:rgba(20,18,15,.16);
   -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
 }
 .my-lock-pass[hidden]{display:none}
 .mlp-card{
+  position:relative;
   width:min(238px,74vw);
   padding:17px 15px 13px;border-radius:24px;
   text-align:center;
@@ -231,6 +374,15 @@
   -webkit-backdrop-filter:blur(22px) saturate(1.05);backdrop-filter:blur(22px) saturate(1.05);
 }
 .my-lock.dark .mlp-card{background:rgba(28,29,33,.55);border-color:rgba(255,255,255,.14)}
+.mlp-back{
+  position:absolute;right:9px;top:9px;
+  width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:15px;line-height:1;color:inherit;opacity:.5;
+  background:rgba(255,255,255,.35);
+}
+.my-lock.dark .mlp-back{background:rgba(255,255,255,.1)}
+.mlp-back:active{opacity:.85}
 .mlp-title{display:block;font-size:11px;font-weight:600;letter-spacing:.12em;opacity:.82}
 .mlp-dots{display:flex;justify-content:center;gap:11px;margin:14px 0 4px;height:10px}
 .mlp-dots i{
@@ -264,6 +416,6 @@
 }
 
 @media (prefers-reduced-motion:reduce){
-  .my-lock,.my-lock-unlock i::after{transition:none;animation:none}
+  .my-lock,.my-lock-wall,.my-lock-dim,.my-lock-chev{transition:none;animation:none}
   .mlp-dots.err i{animation:none}
 }

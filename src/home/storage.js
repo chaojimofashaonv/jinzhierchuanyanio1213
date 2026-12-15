@@ -17,8 +17,43 @@
     'yanio.camera.v1': '相机合照贴纸',
     'yanio.decor.v1': '桌面装修',
     'yanio.prefs.v1': '偏好',
-    'yanio.system.v1': '控制中心设置'
+    'yanio.system.v1': '控制中心设置',
+    'yanio.backup.v1': '备份记录'
   };
+
+  /* ---------------- 定期备份提醒 ----------------
+     口径同言字卡：数据只存在这台设备的浏览器里，存储空间紧张时可能被浏览器
+     自动清理，清缓存 / 换浏览器 / 重装也会丢。每次成功导出写一次时间戳；
+     启动时有用户数据且超过 7 天没导出（或从没导出过）就弹一次提醒。 */
+  const BACKUP_KEY = 'yanio.backup.v1';
+  const REMIND_DAYS = 7;
+
+  function backupAt() {
+    try {
+      const o = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
+      return o && +o.at > 0 ? +o.at : 0;
+    } catch (e) { return 0; }
+  }
+
+  function stampBackup() {
+    const at = Date.now();
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: at })); } catch (e) {}
+    return at;
+  }
+
+  function backupDayText(ts) {
+    const d = new Date(ts), now = new Date();
+    const y = d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '年';
+    const hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    return y + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  }
+
+  function backupWhenText(ts) {
+    if (!ts) return '还从来没有备份过';
+    const days = Math.max(0, Math.floor((Date.now() - ts) / 86400000));
+    const day = backupDayText(ts).replace(/ \d\d:\d\d$/, '');
+    return '已经 ' + days + ' 天没备份 · 上次 ' + day;
+  }
 
   function labelOf(k) {
     if (LABELS[k]) return LABELS[k];
@@ -104,11 +139,13 @@
 
         '<div class="rp-group">' +
           '<h4 class="rp-gt"><span>03</span>备份与导入</h4>' +
-          '<div class="rp-card"><div class="rp-fields data-actions">' +
-            '<button class="id-btn" id="d-backup" type="button">导出完整备份</button>' +
-            '<button class="id-btn" id="d-import" type="button">导入备份</button>' +
-          '</div>' +
-          '<p class="rp-hint">备份包含桌面、聊天、外观、控制中心设置、TA 的手机、素材与导入的图片；导入会覆盖本机现有数据。</p></div>' +
+          '<div class="rp-card">' +
+            '<div class="rp-line"><span class="rp-k">最近一次备份</span><b id="d-lastbackup">…</b></div>' +
+            '<div class="rp-fields data-actions bk-acts-row">' +
+              '<button class="id-btn" id="d-backup" type="button">导出完整备份</button>' +
+              '<button class="id-btn" id="d-import" type="button">导入备份</button>' +
+            '</div>' +
+          '<p class="rp-hint">备份包含桌面、聊天、外观、控制中心设置、TA 的手机、素材与导入的图片；导入会覆盖本机现有数据。超过 7 天没导出会在进入首页时提醒一次。</p></div>' +
         '</div>' +
 
         '<input type="file" id="d-file" accept="application/json,.json" class="x-file-off" tabindex="-1" aria-hidden="true">' +
@@ -131,8 +168,14 @@
       const matidb = $('#d-matidb', el);
       const quota = $('#d-quota', el);
       const persist = $('#d-persist', el);
+      const lastEl = $('#d-lastbackup', el);
       /* 面板可能在 await 期间被换掉：元素先取齐，取不到就说明这一页已经关了 */
       if (!lsEl || !list || !idb || !quota || !persist) return;
+
+      if (lastEl) {
+        const at = backupAt();
+        lastEl.textContent = at ? backupDayText(at) : '还没有备份过';
+      }
 
       const ls = localStats();
       lsEl.textContent = fmt(ls.total) + ' · ' + ls.rows.length + ' 项';
@@ -186,6 +229,9 @@
       try {
         const payload = await S.exportAll();
         window.Y.util.download('yanio-backup-' + window.Y.util.todayKey() + '.json', JSON.stringify(payload, null, 2));
+        const at = stampBackup();
+        const lastEl = $('#d-lastbackup', el);
+        if (lastEl) lastEl.textContent = backupDayText(at);
         H.toast('备份已导出');
       } catch (e) {
         H.toast('导出失败，再试一次');
@@ -262,5 +308,128 @@
     paintStorage();
   }
 
+  /* ---------------- 启动时的备份提醒弹窗 ---------------- */
+  function hasUserData() {
+    try {
+      const chat = S.chat();
+      if (chat && Array.isArray(chat.messages) && chat.messages.length > 0) return true;
+    } catch (e) {}
+    try {
+      const s = H.S || {};
+      if ((s.cards || []).length || (s.favs || []).length || (s.moments || []).length || (s.calls || []).length) return true;
+      /* 默认种子（相册 p3/p4、短信 s1/s2）不算用户数据；在种子会话里继续聊过也算 */
+      if ((s.photos || []).some(function (p) { return p && p.id !== 'p3' && p.id !== 'p4'; })) return true;
+      if ((s.sms || []).some(function (t) {
+        if (!t) return false;
+        if (t.id !== 's1' && t.id !== 's2') return true;
+        return Array.isArray(t.msgs) && t.msgs.length > 2;
+      })) return true;
+    } catch (e) {}
+    try {
+      const c = window.Y.materials.counts(chatInfo().id);
+      if ((c.text || 0) + (c.images || 0) > 0) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function remindBusy() {
+    if (document.hidden) return true;
+    const boot = document.getElementById('boot-layer');
+    if (boot && !boot.classList.contains('done')) return true;
+    const gate = document.getElementById('beta-gate');
+    if (gate && !gate.hidden) return true;
+    const panel = document.getElementById('panel');
+    if (panel && !panel.hidden) return true;
+    return !!document.querySelector(
+      '.ctrl-layer.on,.ctrl-ask,.w-sheet,.dc-layer,.dc-mini-layer,.decor-bar,.u-cf,.ask-mask,' +
+      '.view-frame:not([hidden]),.notice-layer:not([hidden]),.nh-layer:not([hidden]),' +
+      '.call-layer:not([hidden]),.upgp:not([hidden])'
+    );
+  }
+
+  let remindLayer = null;
+
+  function closeRemind() {
+    if (!remindLayer || remindLayer.hidden) return;
+    remindLayer.hidden = true;
+    document.removeEventListener('keydown', onRemindKey);
+  }
+
+  function onRemindKey(e) {
+    if (e.key === 'Escape') closeRemind();
+  }
+
+  function ensureRemindLayer() {
+    if (remindLayer && remindLayer.parentNode) return remindLayer;
+    const host = document.getElementById('home') || document.body;
+    const el = document.createElement('div');
+    el.className = 'bk-mask';
+    el.id = 'backupRemind';
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="bk-panel" role="alertdialog" aria-modal="true" aria-labelledby="bk-title">' +
+        '<div class="bk-badge" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/>' +
+            '<path d="M9 12l2 2 4-4"/>' +
+          '</svg>' +
+        '</div>' +
+        '<div class="bk-title" id="bk-title">好久没有备份了</div>' +
+        '<div class="bk-when" id="bk-when"></div>' +
+        '<p class="bk-body">聊天记录、字卡、动态、相册和设置都只存在这台设备的浏览器里：浏览器存储空间紧张时可能会自动清理，清缓存、换浏览器或重装系统也会让它们一起消失。花十秒导出一份收好，换设备也找得回来。</p>' +
+        '<div class="bk-acts">' +
+          '<button type="button" class="bk-btn bk-later" id="bk-later">稍后再说</button>' +
+          '<button type="button" class="bk-btn bk-go" id="bk-go">去备份</button>' +
+        '</div>' +
+        '<div class="bk-note">导出的是一个 JSON 文件，建议另存到网盘或电脑上</div>' +
+      '</div>';
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('#bk-later') || e.target === el) {
+        closeRemind();
+        return;
+      }
+      if (e.target.closest('#bk-go')) {
+        closeRemind();
+        if (H && typeof H.openApp === 'function') H.openApp('storage');
+        setTimeout(function () {
+          const ex = document.getElementById('d-backup');
+          if (!ex) return;
+          ex.classList.remove('bk-flash');
+          void ex.offsetWidth;
+          ex.classList.add('bk-flash');
+          setTimeout(function () { ex.classList.remove('bk-flash'); }, 2200);
+        }, 120);
+      }
+    });
+    host.appendChild(el);
+    remindLayer = el;
+    return el;
+  }
+
+  function showRemind(at) {
+    const el = ensureRemindLayer();
+    const when = el.querySelector('#bk-when');
+    if (when) when.textContent = backupWhenText(at);
+    el.hidden = false;
+    document.addEventListener('keydown', onRemindKey);
+  }
+
+  function checkBackupRemind(tries) {
+    tries = tries || 0;
+    if (remindLayer && !remindLayer.hidden) return;
+    const last = backupAt();
+    const due = !last || Date.now() - last > REMIND_DAYS * 86400000;
+    if (!due || !hasUserData()) return;
+    if (remindBusy()) {
+      /* 开屏 / 公告 / 口令门 / 面板还开着：等它让开再弹，本轮最多等 6 分钟 */
+      if (tries < 240) setTimeout(function () { checkBackupRemind(tries + 1); }, 1500);
+      return;
+    }
+    showRemind(last);
+  }
+
   H.register('storage', { title: '存储与数据', build: buildStorage });
+
+  /* 进站 3 秒后检查一次（与言字卡同一触发时机）；在开屏 / 公告之后才真正弹出 */
+  setTimeout(function () { checkBackupRemind(0); }, 3000);
 })();

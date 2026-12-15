@@ -56,8 +56,10 @@ body.night .home-wall.has-img::after{
     var(--dc-img);
 }
 /* 每日留言落款：夜里转浅灰，悬停提亮提示可点重抽 */
-body.night .post-from{color:rgba(236,233,225,.45)}
-body.night .post-from:hover{color:rgba(236,233,225,.8)}
+body.night .post-from,body.night .post-open{color:rgba(236,233,225,.45)}
+body.night .post-from:hover,body.night .post-open:hover{color:rgba(236,233,225,.8)}
+body.night .w-note-full{color:var(--ink)}
+body.night .w-note-sign{color:rgba(236,233,225,.45)}
 body.night .post-handle-edit{background:rgba(255,255,255,.08);color:var(--ink-3)}
 body.night .post-ava{background:#2a2c33;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 body.night .w-card,
@@ -362,3 +364,32 @@ body.night .home-notice .hn-ver{color:rgba(236,233,225,.4)}
 body.night .home-notice.has-update{background:rgba(46,48,58,.9);border-color:rgba(255,255,255,.16);color:rgba(240,238,232,.85)}
 body.night .home-notice.has-update .hn-dot{background:#ece9e1;box-shadow:0 0 0 2.5px rgba(236,233,225,.1)}
 body.night .home-notice.has-update .hn-ver{color:rgba(236,233,225,.5)}
+
+/* 我的锁屏设计页：实时预览外壳 / 滑杆 / 壁纸选中态 */
+body.night .lk-pv-card{
+  background:linear-gradient(180deg,#1b1d23 0%,#17181d 100%);
+  border-color:rgba(255,255,255,.07);
+  box-shadow:0 18px 36px -32px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .lk-pv-clip{
+  border-color:rgba(255,255,255,.13);
+  box-shadow:0 22px 44px -28px rgba(0,0,0,.85),inset 0 0 0 1px rgba(255,255,255,.08);
+}
+body.night .lk-pv:focus-visible{box-shadow:0 0 0 2px rgba(236,233,225,.55)}
+body.night .my-wall{
+  border-color:rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+}
+body.night .my-wall.on{
+  box-shadow:0 0 0 2px rgba(236,233,225,.72),0 8px 18px -14px rgba(0,0,0,.7);
+}
+body.night .lk-slider{border-top-color:rgba(236,233,225,.09)}
+body.night .lk-slider-k{color:var(--ink-2)}
+body.night .lk-slider-k em{color:var(--ink-3)}
+body.night .lk-slider input[type=range]::-webkit-slider-runnable-track{
+  background:linear-gradient(90deg,#ece9e1 var(--lk-p,50%),rgba(236,233,225,.16) var(--lk-p,50%));
+}
+body.night .lk-slider input[type=range]::-webkit-slider-thumb{background:#ece9e1;border-color:#1b1d23}
+body.night .lk-slider input[type=range]::-moz-range-track{background:rgba(236,233,225,.16)}
+body.night .lk-slider input[type=range]::-moz-range-progress{background:#ece9e1}
+body.night .lk-slider input[type=range]::-moz-range-thumb{background:#ece9e1;border-color:#1b1d23}

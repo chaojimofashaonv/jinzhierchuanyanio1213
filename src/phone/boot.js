@@ -38,6 +38,8 @@
 
   async function boot() {
     try { await Y.store.media.boot(); } catch (e) {}
+    /* 等聊天记录的 IndexedDB 兜底读回，手机里的聊天 / 收藏 / 健康才不会读旧存档 */
+    try { if (Y.chatStore && Y.chatStore.ready) await Y.chatStore.ready; } catch (e) {}
 
     try { Y.phoneUI.open(); } catch (e) { console.error('[yanio] 手机打开失败', e); }
   }

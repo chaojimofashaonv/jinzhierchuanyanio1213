@@ -83,6 +83,24 @@
       st.savePrefs(p);
     } catch(e) {}
   }
+  /* 发送后自动关闭 / 保持面板手关：三端共用 yanio.prefs.v1 的 stkAutoClose，默认发送后关闭 */
+  function readAutoClosePref(){
+    try {
+      const st = prefStore();
+      if(!st) return true;
+      const p = st.prefs() || {};
+      return p.stkAutoClose !== false && p.stkAutoClose !== 0;
+    } catch(e) { return true; }
+  }
+  function saveAutoClosePref(on){
+    try {
+      const st = prefStore();
+      if(!st) return;
+      const p = st.prefs() || {};
+      p.stkAutoClose = on ? 1 : 0;
+      st.savePrefs(p);
+    } catch(e) {}
+  }
 
   function buildCats(){
     const cats = CATS.map(function(c){
@@ -156,12 +174,13 @@
   }
 
   let sheet = null, packsEl = null, gridEl = null, titleEl = null, countEl = null;
-  let groupsEl = null, styleBtn = null, gpickEl = null, gpickListEl = null, gpickQEl = null;
+  let groupsEl = null, styleBtn = null, modeBtn = null, gpickEl = null, gpickListEl = null, gpickQEl = null;
   let cats = [];
   let flat = [];
   let active = 0;
   let activeGroup = 'all';
   let emojiBig = false;
+  let autoClose = true;
 
   function ensure(){
     if(sheet) return;
@@ -173,6 +192,7 @@
     sheet.setAttribute('aria-label', '表情包');
     sheet.innerHTML =
       '<header class="stk-head">' +
+        '<button type="button" class="stk-mode" aria-pressed="true">发送后关闭</button>' +
         '<b>表 情</b>' +
         '<button type="button" class="stk-x" aria-label="关闭表情包">×</button>' +
       '</header>' +
@@ -208,6 +228,7 @@
     countEl = sheet.querySelector('.stk-count');
     groupsEl = sheet.querySelector('.stk-groups');
     styleBtn = sheet.querySelector('.stk-style');
+    modeBtn = sheet.querySelector('.stk-mode');
     gpickEl = sheet.querySelector('.stk-gpick');
     gpickListEl = sheet.querySelector('.stk-gpick-list');
     gpickQEl = sheet.querySelector('.stk-gpick-q');
@@ -232,6 +253,7 @@
       b.classList.remove('pop');
       void b.offsetWidth;
       b.classList.add('pop');
+      if(autoClose) close();
     });
 
     groupsEl.addEventListener('click', function(e){
@@ -249,6 +271,12 @@
       emojiBig = !emojiBig;
       saveBigPref(emojiBig);
       updateStyleBtn();
+    });
+
+    modeBtn.addEventListener('click', function(){
+      autoClose = !autoClose;
+      saveAutoClosePref(autoClose);
+      updateModeBtn();
     });
 
     gpickEl.addEventListener('click', function(e){
@@ -301,6 +329,16 @@
       ? '发送样式：大透明表情，点击切换为小气泡'
       : '发送样式：小气泡，点击切换为大透明表情');
     styleBtn.title = emojiBig ? '当前：大透明表情（点击切回小气泡）' : '当前：小气泡（点击切换大透明表情）';
+  }
+  function updateModeBtn(){
+    if(!modeBtn) return;
+    modeBtn.textContent = autoClose ? '发送后关闭' : '发送后保持';
+    modeBtn.classList.toggle('on', autoClose);
+    modeBtn.setAttribute('aria-pressed', autoClose ? 'true' : 'false');
+    modeBtn.setAttribute('aria-label', autoClose
+      ? '发送后自动关闭面板，点击切换为保持打开'
+      : '发送后保持面板打开手动关闭，点击切换为自动关闭');
+    modeBtn.title = autoClose ? '发送后关闭面板（点击切换为保持打开）' : '发送后保持面板打开（点击切换为自动关闭）';
   }
 
   function renderGroups(cat, groups){
@@ -450,6 +488,8 @@
     try { if(C && C.inVoiceMode && C.inVoiceMode()) C.exitVoiceMode(); } catch(e) {}
     ensure();
     emojiBig = readBigPref();
+    autoClose = readAutoClosePref();
+    updateModeBtn();
     cats = buildCats();
     active = defaultCat();
     activeGroup = 'all';

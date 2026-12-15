@@ -930,8 +930,9 @@
     return el;
   }
 
-  /* 撤回要落库：给那条消息打 recalled 标记，刷新后仍渲染成可点开看原文的系统话。 */
-  function markRecalled(mid){
+  /* 撤回要落库：给那条消息打 recalled 标记，刷新后仍渲染成可点开看原文的系统话。
+     若撤回时那条消息挂着心率，一并记下，原文弹层里跟着那条消息显示。 */
+  function markRecalled(mid, hr){
     if(!mid) return;
     try {
       const doc = readChatDoc();
@@ -939,6 +940,7 @@
         const m = doc.messages.find(function(x){ return x && x.id === mid; });
         if(m && !m.recalled){
           m.recalled = 1;
+          if(hr) m.hr = hr;
           writeChatDoc(doc);
           document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
         }
@@ -946,21 +948,38 @@
     } catch(e) {}
     if(Array.isArray(chatList)){
       const mm = chatList.find(function(x){ return x && x.id === mid; });
-      if(mm) mm.recalled = 1;
+      if(mm){
+        mm.recalled = 1;
+        if(hr) mm.hr = hr;
+      }
     }
+  }
+
+  /* 撤回前先把那条消息上的心率读出来，随后放进原文弹层 */
+  function readHr(el){
+    const n = el && el.querySelector('.hr');
+    if(!n) return null;
+    const b = n.querySelector('b');
+    const bpm = Number(b && b.textContent);
+    if(!bpm) return null;
+    const label = n.getAttribute('aria-label') || n.title || '';
+    const m = /，(.+)$/.exec(label);
+    return { bpm: bpm, status: m ? m[1] : '' };
   }
 
   /* 撤回：TA 按设置里的概率把刚回的那条收回去，点系统话可以看原文。 */
   function dropRecall(target, item, seq, again){
     if(!target || !target.isConnected || seq !== turnSeq) return;
     const sys = sysEl('对方撤回了一条消息', 'recall');
-    sys.__yanioItem = item || target.__yanioItem || null;
+    const hr = readHr(target);
+    const payload = item || target.__yanioItem || null;
+    sys.__yanioItem = hr ? Object.assign({}, payload || {}, { hr: hr }) : payload;
     sys.classList.add('can-open');
     sys.setAttribute('role', 'button');
     sys.setAttribute('tabindex', '0');
     sys.setAttribute('title', '点击查看撤回的消息');
     sys.setAttribute('aria-label', '对方撤回了一条消息，点击查看');
-    markRecalled(target.dataset.mid);
+    markRecalled(target.dataset.mid, hr);
     target.parentNode.replaceChild(sys, target);
     if(!again) return;
     setTimeout(function(){
@@ -1087,6 +1106,13 @@
         '<i class="rc-arrow" aria-hidden="true"></i>' +
       '</div>';
     document.body.appendChild(host);
+    const rcBody = host.querySelector('.rc-body');
+    if(rcBody && item.hr && item.hr.bpm){
+      const hrMeta = document.createElement('div');
+      hrMeta.className = 'rc-hr';
+      hrMeta.appendChild(hrNode({ bpm: item.hr.bpm, status: item.hr.status || '' }));
+      rcBody.appendChild(hrMeta);
+    }
     const card = host.querySelector('.rc-card');
     card.style.maxHeight = Math.min(window.innerHeight - 24, 380) + 'px';
     placeRecall(host, anchor || chat);
@@ -1784,7 +1810,10 @@
   }
   function writeChatDoc(d){
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(d)); return true; }
-    catch(e){ return false; }
+    catch(e){
+      try { if(window.Y && Y.util && Y.util.saveFail) Y.util.saveFail('聊天记录没能保存：本地存储已满'); } catch(_) {}
+      return false;
+    }
   }
   function newMsgId(){
     return 'msg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
@@ -2175,6 +2204,7 @@
     if(!chatList.length){
       /* 首次访问也是空状态：不再有任何预置的示例消息 */
       showChatEmpty();
+      if(window.YanioChat) window.YanioChat.hydrated = true;
       return;
     }
 
@@ -2188,9 +2218,16 @@
     chat.scrollTop = chat.scrollHeight;
     olderReady = false;
     setTimeout(function(){ olderReady = true; }, 420);
+    if(window.YanioChat) window.YanioChat.hydrated = true;
   }
   applyChatStyle();
-  hydrateChat();
+  /* 等聊天记录的 IndexedDB 兜底读回再铺首屏：localStorage 满时最新记录只在 IDB 里，
+     直接同步读 localStorage 会拿到旧存档（看起来像今天聊的都没了）。 */
+  (function bootHydrate(){
+    const cs = window.Y && window.Y.chatStore;
+    if(cs && cs.ready && typeof cs.ready.then === 'function') cs.ready.then(hydrateChat);
+    else hydrateChat();
+  })();
 
   /* 新消息、撤回、补历史都会改动 #chat 的子节点：rAF 去抖后重排分组 */
   if(window.MutationObserver){
@@ -2275,15 +2312,41 @@
     if(!doc) return;
     var stick = nearBottom();
     var added = false;
-    doc.messages.filter(function(m){ return m && m.id; }).sort(byAt).forEach(function(m){
+    var all = doc.messages.filter(function(m){ return m && m.id; }).sort(byAt);
+    /* 当前已加载区间的第一条：比它更早的消息属于「上滑加载更早消息」的旧页，
+       不能因为一次 storage / 广播同步就被补进 DOM，否则时间轴里会突然冒出旧消息 */
+    var anchor = (chatList && loadFrom < chatList.length) ? chatList[loadFrom] : null;
+    var anchorId = anchor ? anchor.id : '';
+    var anchorAt = anchor ? msgAt(anchor) : 0;
+    all.forEach(function(m){
       if(isDrawn(m.id)) return;
+      var t = msgAt(m);
+      if(loadFrom > 0 && anchorAt && t < anchorAt) return;
       var el = msgEl(m);
       if(!el) return;
       dropEmpty();
       stampEl(el, m);
-      insertByTime(el, msgAt(m));
+      insertByTime(el, t);
       added = true;
     });
+    /* 同步 chatList 并保持已加载区间锚在同一条消息上，后续 loadOlder 不重不漏 */
+    if(chatList && chatList.length){
+      var nextFrom = loadFrom;
+      if(anchorId){
+        for(var i = 0; i < all.length; i++){
+          if(all[i].id === anchorId){ nextFrom = i; break; }
+        }
+      }else if(loadFrom > 0){
+        nextFrom = all.length === chatList.length ? 0 : Math.max(0, all.length - (chatList.length - loadFrom));
+      }
+      chatList = all;
+      loadFrom = Math.max(0, Math.min(nextFrom, chatList.length));
+      if(loadFrom > 0) ensureMoreChip(); else dropMoreChip();
+    }else{
+      chatList = all;
+      loadFrom = Math.max(0, chatList.length - CHAT_PAGE);
+      if(loadFrom > 0) ensureMoreChip();
+    }
     if(added && stick) scrollBottom(false);
   }
   window.addEventListener('storage', function(e){

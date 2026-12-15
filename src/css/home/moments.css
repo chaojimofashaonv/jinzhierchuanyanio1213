@@ -1224,6 +1224,19 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
   transition:background .16s ease,color .16s ease;
 }
 .x-stk-x:hover,.x-stk-x:active{background:var(--x-press);color:var(--x-text)}
+/* 发送后自动关闭 / 保持打开 切换 */
+.x-stk-mode{
+  position:absolute;left:7px;top:8px;
+  height:26px;padding:0 9px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:var(--x-dim);
+  background:var(--x-chip);
+  border:1px solid var(--x-line);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.x-stk-mode:active{transform:scale(.95)}
+.x-stk-mode.on{background:var(--x-text);border-color:var(--x-text);color:var(--x-menu)}
 .x-stk-body{flex:1;min-height:0;display:flex}
 .x-stk-packs{
   flex:none;width:84px;overflow-y:auto;

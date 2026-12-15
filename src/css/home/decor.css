@@ -411,6 +411,7 @@
 .dc-pv-slot .dc-pv-clone.home-wall .post-handle{margin-top:10px}
 .dc-pv-slot .dc-pv-clone.home-wall .post-quote{--note-lh:1.75;margin-top:7px;font-size:10.5px;line-height:var(--note-lh)}
 .dc-pv-slot .dc-pv-clone.home-wall .post-note{max-height:3.5em}
+.dc-pv-slot .dc-pv-clone.home-wall .post-open{display:none}
 .dc-pv-slot .dc-pv-clone .w-temp{font-size:30px}
 .dc-pv-slot .dc-pv-clone .w-day{font-size:34px}
 .dc-pv-slot .dc-pv-clone .w-kicker{font-size:9px}

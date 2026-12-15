@@ -1548,6 +1548,11 @@
     }
   }
 
+  /* 聊天记录从 IndexedDB 兜底读回后，设置里的昵称 / 预览再跟一次 */
+  window.addEventListener('yanio-chat-hydrated', function(){
+    try { st = load(); applyNames(); applyAvatars(); } catch(e) {}
+  });
+
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

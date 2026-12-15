@@ -246,6 +246,35 @@
     const atEnd = !over || note.scrollTop + note.clientHeight >= note.scrollHeight - 1;
     wrap.classList.toggle('is-long', over);
     wrap.classList.toggle('at-end', atEnd);
+    note.title = over ? '点一下看完整留言' : '';
+  }
+
+  /* 完整留言弹层：两行框里滑不顺手时，点一下就能看全（文字很长时弹层内部仍可上下滑） */
+  function openNoteSheet() {
+    const quote = document.getElementById('post-quote');
+    const note = quote && quote.querySelector('.post-note');
+    if (!note) return;
+    const name = chatInfo().peerName === '联系人' ? 'TA' : chatInfo().peerName;
+    const el = openSheet(
+      '<div class="w-sheet-head"><b>今日留言</b>' +
+        '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
+      '<div class="w-note-full">' + esc(note.textContent || '') + '</div>' +
+      '<div class="w-note-sign">—— ' + esc(name) + '的今日留言</div>' +
+      '<div class="w-sheet-btns">' +
+        '<button class="w-btn ghost" type="button" data-wreroll>换一批</button>' +
+        '<button class="w-btn" type="button" data-wclose>关闭</button>' +
+      '</div>'
+    );
+    const reroll = el.querySelector('[data-wreroll]');
+    if (reroll) reroll.addEventListener('click', function () {
+      rerollNotes();
+      const next = document.querySelector('#post-quote .post-note');
+      const full = el.querySelector('.w-note-full');
+      if (next && full) full.textContent = next.textContent || '';
+      quote.classList.remove('note-swap');
+      void quote.offsetWidth;
+      quote.classList.add('note-swap');
+    });
   }
 
   function paintPost() {
@@ -265,7 +294,10 @@
           '<span class="post-note">' + esc('“' + body + '”') + '</span>' +
           '<i class="post-more" aria-hidden="true">…</i>' +
         '</span>' +
-        '<em class="post-from" title="点一下换一批留言">—— ' + esc(name) + '的今日留言</em>';
+        '<span class="post-foot">' +
+          '<button class="post-open" type="button" aria-label="查看完整留言">展开全文</button>' +
+          '<em class="post-from" title="点一下换一批留言">—— ' + esc(name) + '的今日留言</em>' +
+        '</span>';
       const nextNote = quote.querySelector('.post-note');
       if (nextNote) {
         /* 60s 定时刷新内容没变时保留阅读滚动位置；换了一批留言就回到开头 */
@@ -746,16 +778,37 @@
       editMomentsName();
     });
   }
-  /* 点落款「××的今日留言」重抽一批（内容直接覆盖，带一个轻淡入） */
+  /* 点落款「××的今日留言」重抽一批（内容直接覆盖，带一个轻淡入）；点留言本身看全文 */
   const quoteEl = document.getElementById('post-quote');
   if (quoteEl) {
+    let noteDownTop = -1;
+    quoteEl.addEventListener('pointerdown', function () {
+      const n = quoteEl.querySelector('.post-note');
+      noteDownTop = n ? n.scrollTop : -1;
+    });
     quoteEl.addEventListener('click', function (e) {
-      if (!e.target.closest('.post-from')) return;
+      if (e.target.closest('.post-from')) {
+        e.stopPropagation();
+        rerollNotes();
+        quoteEl.classList.remove('note-swap');
+        void quoteEl.offsetWidth;
+        quoteEl.classList.add('note-swap');
+        return;
+      }
+      const openBtn = e.target.closest('.post-open');
+      const onNote = e.target.closest('.post-note-wrap');
+      if (!openBtn && !onNote) return;
+      const note = quoteEl.querySelector('.post-note');
+      const wrap = quoteEl.querySelector('.post-note-wrap');
+      if (!openBtn && (!wrap || !wrap.classList.contains('is-long'))) return;
+      /* 框内刚滑过（不是点按）时不误开弹层 */
+      if (!openBtn && note && noteDownTop >= 0 && Math.abs(note.scrollTop - noteDownTop) > 1) {
+        noteDownTop = -1;
+        return;
+      }
+      noteDownTop = -1;
       e.stopPropagation();
-      rerollNotes();
-      quoteEl.classList.remove('note-swap');
-      void quoteEl.offsetWidth;
-      quoteEl.classList.add('note-swap');
+      openNoteSheet();
     });
   }
   const cal = document.getElementById('w-cal');

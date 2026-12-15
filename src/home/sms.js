@@ -421,6 +421,7 @@
         '</div>' +
         '<div class="sms-emojis" id="sms-emojis" hidden>' +
           '<header class="se-head">' +
+            '<button class="se-mode" type="button" id="se-mode" aria-pressed="true">发送后关闭</button>' +
             '<b>表 情</b>' +
             '<button class="se-x" type="button" id="se-close" aria-label="关闭表情">×</button>' +
           '</header>' +
@@ -471,11 +472,40 @@
     const seGpick = $('#se-gpick', el);
     const seGpickList = $('#se-gpick-list', el);
     const seGpickQ = $('#se-gpick-q', el);
+    const seMode = $('#se-mode', el);
     const plus = $('#sms-plus', el);
     let emojiCats = [];
     let emojiFlat = [];
     let emojiActive = 0;
     let emojiGroup = 'all';
+    let emojiAutoClose = true;
+
+    function readEmojiAutoClose() {
+      try {
+        const st = window.Y && window.Y.store;
+        const p = st && st.prefs ? (st.prefs() || {}) : {};
+        return p.stkAutoClose !== false && p.stkAutoClose !== 0;
+      } catch (e) { return true; }
+    }
+    function saveEmojiAutoClose(on) {
+      try {
+        const st = window.Y && window.Y.store;
+        if (!st || !st.savePrefs) return;
+        const p = st.prefs() || {};
+        p.stkAutoClose = on ? 1 : 0;
+        st.savePrefs(p);
+      } catch (e) {}
+    }
+    function updateEmojiMode() {
+      if (!seMode) return;
+      seMode.textContent = emojiAutoClose ? '发送后关闭' : '发送后保持';
+      seMode.classList.toggle('on', emojiAutoClose);
+      seMode.setAttribute('aria-pressed', emojiAutoClose ? 'true' : 'false');
+      seMode.setAttribute('aria-label', emojiAutoClose
+        ? '发送后自动关闭面板，点击切换为保持打开'
+        : '发送后保持面板打开手动关闭，点击切换为自动关闭');
+      seMode.title = emojiAutoClose ? '发送后关闭面板（点击切换为保持打开）' : '发送后保持面板打开（点击切换为自动关闭）';
+    }
 
     function syncSend() { send.disabled = !input.value.trim(); }
 
@@ -701,6 +731,8 @@
       emojiCats = buildEmojiCats();
       emojiActive = emojiDefaultCat();
       emojiGroup = 'all';
+      emojiAutoClose = readEmojiAutoClose();
+      updateEmojiMode();
       closeEmojiGpick();
       drawEmoji();
       if (active) active.forceBottom = true;
@@ -843,6 +875,11 @@
 
     plus.addEventListener('click', function () { openEmoji(sheet.hidden); });
     $('#se-close', el).addEventListener('click', function () { openEmoji(false); });
+    if (seMode) seMode.addEventListener('click', function () {
+      emojiAutoClose = !emojiAutoClose;
+      saveEmojiAutoClose(emojiAutoClose);
+      updateEmojiMode();
+    });
     packsEl.addEventListener('click', function (e) {
       const b = e.target.closest('[data-pack]');
       if (!b) return;
@@ -857,7 +894,9 @@
       const b = e.target.closest('.se-item');
       if (!b) return;
       const item = emojiFlat[Number(b.dataset.i)];
-      if (item) sendEmoji(item);
+      if (!item) return;
+      sendEmoji(item);
+      if (emojiAutoClose) hideEmoji();
     });
     if (seGroups) seGroups.addEventListener('click', function (e) {
       const more = e.target.closest('[data-gpick-open]');

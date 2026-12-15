@@ -38,6 +38,19 @@
   transition:background .16s ease,color .16s ease;
 }
 .stk-x:active{background:rgba(38,36,31,.08);color:#26241f}
+/* 发送后自动关闭 / 保持打开 切换 */
+.stk-mode{
+  position:absolute;left:8px;top:9px;
+  height:26px;padding:0 9px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:rgba(38,36,31,.55);
+  background:rgba(255,255,255,.7);
+  border:1px solid rgba(38,36,31,.08);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.stk-mode:active{transform:scale(.95)}
+.stk-mode.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
 
 .stk-body{flex:1;min-height:0;display:flex}
 

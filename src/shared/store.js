@@ -112,6 +112,256 @@
     return S.save(K.chat, fixMeName(data));
   };
 
+  /* ---------- 聊天记录的 IndexedDB 兜底 ----------
+     localStorage 每个源只有约 10MB，同域其它站点 / 旧应用把配额占满时，
+     localStorage.setItem('yanio.chat.v1', ...) 会直接 QuotaExceeded。
+     聊天页以前把写入异常吞掉：消息在页面上看着发出去了，刷新只剩旧存档。
+     这里给 yanio.chat.v1 加一层透明兜底（键名 / 数据结构完全不变）：
+     · 能写 localStorage 就仍写 localStorage；
+     · 写不下时把整份聊天记录存进 IndexedDB `yanio-chat`，并在当前页
+       覆盖 Storage 对 yanio.chat.v1 的同步读写，所有模块不用改；
+     · 开机优先读回 IndexedDB 里的最新记录，再通过 BroadcastChannel
+       同步给父页 / 聊天 / 手机 iframe。 */
+  const CHAT_LS_KEY = K.chat;
+  const CHAT_DB = 'yanio-chat';
+  const CHAT_STORE = 'kv';
+  const CHAT_REC = 'doc';
+  let chatDBPromise = null;
+  let chatOverflow = false;
+  let chatOverflowRaw = null;
+  let chatHydrated = false;
+  let chatPendingRaw = null;
+  let chatReadyResolved = false;
+  let chatReadyResolve = null;
+  const chatReady = new Promise(function (res) { chatReadyResolve = res; });
+  let chatBC = null;
+  try { if (typeof BroadcastChannel === 'function') chatBC = new BroadcastChannel('yanio-chat-sync'); } catch (e) { chatBC = null; }
+  let chatOverflowToastAt = 0;
+
+  function chatDB() {
+    if (chatDBPromise) return chatDBPromise;
+    chatDBPromise = new Promise(function (resolve) {
+      if (!('indexedDB' in window)) return resolve(null);
+      let req;
+      try { req = indexedDB.open(CHAT_DB, 1); }
+      catch (e) { return resolve(null); }
+      req.onupgradeneeded = function () {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CHAT_STORE)) db.createObjectStore(CHAT_STORE);
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { resolve(null); };
+      req.onblocked = function () { resolve(null); };
+    });
+    return chatDBPromise;
+  }
+  function chatIdbGet() {
+    return chatDB().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          const r = db.transaction(CHAT_STORE, 'readonly').objectStore(CHAT_STORE).get(CHAT_REC);
+          r.onsuccess = function () { resolve(typeof r.result === 'string' ? r.result : null); };
+          r.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  function chatIdbPut(raw) {
+    return chatDB().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(CHAT_STORE, 'readwrite');
+          tx.objectStore(CHAT_STORE).put(String(raw), CHAT_REC);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function chatIdbDel() {
+    return chatDB().then(function (db) {
+      if (!db) return;
+      try {
+        const tx = db.transaction(CHAT_STORE, 'readwrite');
+        tx.objectStore(CHAT_STORE).delete(CHAT_REC);
+      } catch (e) {}
+    }).catch(function () {});
+  }
+  function chatFireStorage(raw) {
+    try {
+      let ev = null;
+      try {
+        ev = new StorageEvent('storage', { key: CHAT_LS_KEY, newValue: raw, oldValue: null, storageArea: localStorage, url: location.href });
+      } catch (e) { ev = null; }
+      if (!ev) {
+        ev = document.createEvent('Event');
+        ev.initEvent('storage', false, false);
+        ev.key = CHAT_LS_KEY;
+        ev.newValue = raw;
+      }
+      window.dispatchEvent(ev);
+    } catch (e) {}
+  }
+  function chatNotifyOverflow() {
+    const now = Date.now();
+    if (now - chatOverflowToastAt < 8000) return;
+    chatOverflowToastAt = now;
+    try { U.toast('本地存储已满，聊天记录已自动改存到浏览器大容量存储'); } catch (e) {}
+  }
+  function chatBroadcast(raw) {
+    if (!chatBC) return;
+    try { chatBC.postMessage({ type: 'chat-doc', raw: raw }); } catch (e) {}
+  }
+  function chatPersist(raw, broadcast) {
+    chatIdbPut(raw).then(function (ok) {
+      if (!ok) {
+        try { U.saveFail('聊天记录没能保存：浏览器大容量存储也不可用'); } catch (e) {}
+      }
+    });
+    if (broadcast) chatBroadcast(raw);
+  }
+  function chatFinishHydrate(stored) {
+    if (chatHydrated) return;
+    if (chatPendingRaw != null) {
+      const pend = chatPendingRaw;
+      chatPendingRaw = null;
+      if (!chatOverflow && typeof stored === 'string') {
+        chatOverflowRaw = pend;
+        chatOverflow = true;
+        chatPersist(pend, false);
+      }
+    }
+    if (!chatOverflow && typeof stored === 'string') {
+      chatOverflowRaw = stored;
+      chatOverflow = true;
+    }
+    chatHydrated = true;
+    if (!chatReadyResolved) { chatReadyResolved = true; chatReadyResolve(); }
+    const wasOverflow = chatOverflow;
+    setTimeout(function () {
+      try { window.dispatchEvent(new CustomEvent('yanio-chat-hydrated')); } catch (e) {}
+      if (wasOverflow) chatFireStorage(chatOverflowRaw);
+    }, 0);
+  }
+  (function hydrateChatOverflow() {
+    let settled = false;
+    const timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      chatFinishHydrate(null);
+    }, 1500);
+    chatIdbGet().then(function (stored) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chatFinishHydrate(stored);
+    }, function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chatFinishHydrate(null);
+    });
+  })();
+
+  (function patchChatStorage() {
+    const proto = window.Storage && window.Storage.prototype;
+    if (!proto || typeof proto.setItem !== 'function' || proto.__yanioChatPatch) return;
+    try {
+      Object.defineProperty(proto, '__yanioChatPatch', { value: true, configurable: true });
+    } catch (e) { proto.__yanioChatPatch = true; }
+    const rawGet = proto.getItem;
+    const rawSet = proto.setItem;
+    const rawRemove = proto.removeItem;
+    function isChatStorage(self) {
+      try { return self === window.localStorage; } catch (e) { return false; }
+    }
+    proto.getItem = function (k) {
+      if (isChatStorage(this) && k === CHAT_LS_KEY) {
+        if (chatPendingRaw != null) return chatPendingRaw;
+        if (chatOverflow) return chatOverflowRaw;
+      }
+      return rawGet.call(this, k);
+    };
+    proto.setItem = function (k, v) {
+      if (!isChatStorage(this) || k !== CHAT_LS_KEY) return rawSet.call(this, k, v);
+      const s = String(v);
+      if (!chatHydrated) chatPendingRaw = s;
+      if (chatOverflow) {
+        chatOverflowRaw = s;
+        try { rawSet.call(this, k, s); } catch (e) {}
+        chatPersist(s, true);
+        return;
+      }
+      try {
+        rawSet.call(this, k, s);
+        if (!chatHydrated) chatPendingRaw = s;
+        return;
+      } catch (e) {
+        if (!('indexedDB' in window)) {
+          chatOverflow = false;
+          chatOverflowRaw = null;
+          chatPendingRaw = null;
+          throw e;
+        }
+        chatOverflow = true;
+        chatOverflowRaw = s;
+        chatPendingRaw = null;
+        chatPersist(s, true);
+        chatNotifyOverflow();
+      }
+    };
+    proto.removeItem = function (k) {
+      if (isChatStorage(this) && k === CHAT_LS_KEY) {
+        chatOverflow = false;
+        chatOverflowRaw = null;
+        chatPendingRaw = null;
+        try { rawRemove.call(this, k); } catch (e) {}
+        chatIdbDel();
+        chatBroadcast(null);
+        return;
+      }
+      rawRemove.call(this, k);
+    };
+  })();
+
+  if (chatBC) {
+    try {
+      chatBC.addEventListener('message', function (ev) {
+        const d = ev && ev.data;
+        if (!d || d.type !== 'chat-doc') return;
+        if (d.raw === null || d.raw === undefined) {
+          chatOverflow = false;
+          chatOverflowRaw = null;
+          chatPendingRaw = null;
+          chatFireStorage(null);
+          return;
+        }
+        if (typeof d.raw !== 'string') return;
+        chatOverflow = true;
+        chatOverflowRaw = d.raw;
+        chatPendingRaw = null;
+        chatFireStorage(d.raw);
+      });
+    } catch (e) {}
+  }
+
+  Y.chatStore = {
+    ready: chatReady,
+    key: CHAT_LS_KEY,
+    get done() { return chatHydrated; },
+    get overflow() { return chatOverflow; },
+    read: function () {
+      try { return JSON.parse(localStorage.getItem(CHAT_LS_KEY) || 'null'); } catch (e) { return null; }
+    },
+    write: function (doc) {
+      try { localStorage.setItem(CHAT_LS_KEY, JSON.stringify(doc)); return true; }
+      catch (e) { return false; }
+    }
+  };
+
   /* ---------- 手机 ---------- */
   S.phone = function (id) {
     return S.load(K.phone(id), null);
@@ -925,6 +1175,13 @@
         if (k in ls) continue;
         try { takeRaw(k, JSON.stringify(data)); } catch (e) {}
       }
+      /* 聊天记录改存 IndexedDB 兜底、localStorage 里可能没有原键时，也补进备份 */
+      if (!(CHAT_LS_KEY in ls)) {
+        try {
+          const raw = localStorage.getItem(CHAT_LS_KEY);
+          if (raw != null) takeRaw(CHAT_LS_KEY, raw);
+        } catch (e) {}
+      }
     } catch (e) {}
     const media = {};
     for (const name of Object.keys(refs)) {
@@ -989,6 +1246,9 @@
           if (!(k in keep)) dead.push(k);
         }
       } catch (e) {}
+      if (!(CHAT_LS_KEY in keep)) {
+        try { localStorage.removeItem(CHAT_LS_KEY); } catch (e) {}
+      }
       dead.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
       /* 素材库 IDB 里备份没有的也删掉，避免旧数据复活 */
       for (const id of Array.from(matMem.keys())) {
@@ -1019,6 +1279,7 @@
         if (k && k.indexOf('yanio.') === 0) keys.push(k);
       }
     } catch (e) {}
+    try { if (!keys.includes(CHAT_LS_KEY)) localStorage.removeItem(CHAT_LS_KEY); } catch (e) {}
     keys.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
     matMem.clear();
     matDirty.clear();

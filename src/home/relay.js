@@ -87,12 +87,15 @@
   /* 聊天页第一次落库时，里面的示例对话不是“新消息”，不能触发监视转发 */
   const seen = new Set();
   let chatBooted = false;
-  (function () {
+  function seedSeenChat() {
     const d = realChat();
     if (!d) return;
     chatBooted = true;
     d.messages.forEach(function (m) { if (m && m.id) seen.add(m.id); });
-  })();
+  }
+  seedSeenChat();
+  /* IndexedDB 兜底里的记录读回后，先把它当成已见，不触发监视转发 */
+  window.addEventListener('yanio-chat-hydrated', seedSeenChat);
 
   function isForwarded(m) {
     if (!m) return true;

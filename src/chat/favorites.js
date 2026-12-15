@@ -17,6 +17,9 @@
   var chat = document.getElementById('chat');
   if(!chat) return;
 
+  /* 等聊天记录从 IndexedDB 兜底读回、core.js 铺完首屏再接管收藏；
+     否则会把旧存档当成唯一数据 mergeWrite 写回去。 */
+  function boot(){
   var peerName = ((document.querySelector('.peer-name') || {}).textContent || '').trim() || '联系人';
   var meName = '用户';
 
@@ -413,4 +416,8 @@
   document.addEventListener('yanio-chat-cleared', function(){
     data.messages = [];
   });
+  }
+  var cs = window.Y && window.Y.chatStore;
+  if(cs && cs.ready && typeof cs.ready.then === 'function') cs.ready.then(boot);
+  else boot();
 })();

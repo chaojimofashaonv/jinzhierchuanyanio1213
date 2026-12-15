@@ -274,7 +274,7 @@
   let composeVis = null, composePhoto = '';
   let dmFwdMenu = null, dmFwdPress = null, dmBubbleBound = false;
   let dmQuery = '', gifOpen = false;
-  let stkOpen = false, stkCats = [], stkFlat = [], stkActive = 0, stkGroup = 'all', stkOutsideBound = false;
+  let stkOpen = false, stkCats = [], stkFlat = [], stkActive = 0, stkGroup = 'all', stkAutoClose = true, stkOutsideBound = false;
   /* 私信分页：一次只铺最近 DM_PAGE 条，滚到顶再往前补 */
   const DM_PAGE = 40;
   let dmShown = DM_PAGE, renderedDmId = null, dmRenderedAt = 0;
@@ -1764,9 +1764,38 @@
       }
     });
   }
+  function readStkAutoClose() {
+    try {
+      const st = window.Y && window.Y.store;
+      const p = st && st.prefs ? (st.prefs() || {}) : {};
+      return p.stkAutoClose !== false && p.stkAutoClose !== 0;
+    } catch (e) { return true; }
+  }
+  function saveStkAutoClose(on) {
+    try {
+      const st = window.Y && window.Y.store;
+      if (!st || !st.savePrefs) return;
+      const p = st.prefs() || {};
+      p.stkAutoClose = on ? 1 : 0;
+      st.savePrefs(p);
+    } catch (e) {}
+  }
+  function paintStkModeBtn(sheet) {
+    const b = sheet && sheet.querySelector('[data-xstk-mode]');
+    if (!b) return;
+    b.textContent = stkAutoClose ? '发送后关闭' : '发送后保持';
+    b.classList.toggle('on', stkAutoClose);
+    b.setAttribute('aria-pressed', stkAutoClose ? 'true' : 'false');
+    b.setAttribute('aria-label', stkAutoClose
+      ? '发送后自动关闭面板，点击切换为保持打开'
+      : '发送后保持面板打开手动关闭，点击切换为自动关闭');
+    b.title = stkAutoClose ? '发送后关闭面板（点击切换为保持打开）' : '发送后保持面板打开（点击切换为自动关闭）';
+  }
   function stkPanelHtml() {
     return '<section class="x-stk-sheet" role="dialog" aria-modal="true" aria-label="表情包">' +
-      '<header class="x-stk-head"><b>表 情</b>' +
+      '<header class="x-stk-head">' +
+        '<button class="x-stk-mode" type="button" data-xstk-mode aria-pressed="true">发送后关闭</button>' +
+        '<b>表 情</b>' +
         '<button class="x-stk-x" type="button" data-xstk-close aria-label="关闭表情">×</button></header>' +
       '<div class="x-stk-body">' +
         '<nav class="x-stk-packs" aria-label="表情分组"></nav>' +
@@ -1877,6 +1906,7 @@
   function drawStk() {
     const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
     if (!sheet) return;
+    paintStkModeBtn(sheet);
     const packsEl = sheet.querySelector('.x-stk-packs');
     const gridEl = sheet.querySelector('.x-stk-grid');
     const titleEl = sheet.querySelector('.x-stk-title b');
@@ -1936,6 +1966,7 @@
     stkCats = buildStkCats();
     stkActive = defaultStkCat();
     stkGroup = 'all';
+    stkAutoClose = readStkAutoClose();
     render();
     const next = $('#x-dm-input', bodyEl);
     if (next && keep) next.value = keep;
@@ -2475,6 +2506,12 @@
       return;
     }
     if (e.target.closest('[data-xstk-close]')) { closeStk(); return; }
+    if (e.target.closest('[data-xstk-mode]')) {
+      stkAutoClose = !stkAutoClose;
+      saveStkAutoClose(stkAutoClose);
+      paintStkModeBtn(bodyEl && bodyEl.querySelector('.x-stk-sheet'));
+      return;
+    }
     if (e.target.closest('[data-xstk-gpickclose]')) { closeStkGpick(); return; }
     const stkGpickOpen = e.target.closest('[data-xstk-gpickopen]');
     if (stkGpickOpen) { openStkGpick(); return; }
@@ -2509,6 +2546,7 @@
       stkItem.classList.remove('pop');
       void stkItem.offsetWidth;
       stkItem.classList.add('pop');
+      if (stkAutoClose) closeStk();
       return;
     }
     if (e.target.closest('[data-xdm-emoji]')) {

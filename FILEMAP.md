@@ -22,14 +22,14 @@
 | 桌面装修（长按桌面 / 图标 / 小组件：壁纸、组件图片、自定义图标、透明度与颜色） | `src/home/decor.js` | `decor.css` |
 | 控制中心（顶栏下拉 / 点横条，12 格：音效 · 来电铃声 · 后台保活 · 通知弹窗 · MiniMax 语音 · 桌面美化 · 手机锁屏 · 信息诊断 · 夜间模式 · 全屏模式 · 免打扰 · 数据；音效/铃声按事件分开并支持自定义音频，保活走切后台的静音 WebAudio，通知分「桌面前台横幅 / 后台系统通知（Service Worker）」且默认都开，MiniMax 直连 t2a_v2，免打扰按 23:00–07:00 三档，诊断含能力自检 + 屏幕诊断（视口 / 安全区 / 横向溢出 / 键盘 / 屏幕测试图），写 `yanio.system.v1`） | `src/home/control.js` | `control.css` |
 | 夜间模式深色档（桌面纸卡 / 小组件 / 面板 / 控制中心；开关写 `yanio.system.v1`） | `control.js` | `night.css` |
-| 我的锁屏（自己的锁屏：壁纸 / 时钟字体与大小 / 一句话 / 通知与快捷键；全屏预览上滑回桌面，写 `yanio.system.v1` 的 `lock`） | `src/home/lockscreen.js` | `lockscreen.css` |
+| 我的锁屏（自己的锁屏：壁纸与压暗/模糊、时钟字体（衬线/无衬线/等宽）与连续字号、一句话、通知、左右快捷键可选相机/相册/聊天/短信/无、4 位密码（内测口令兜底）；设计页带实时小预览，全屏预览 / 立刻锁屏，写 `yanio.system.v1` 的 `lock`） | `src/home/lockscreen.js` | `lockscreen.css` |
 | 动态（含私密账号、发帖「仅联系人可见」、TA 截图卡片＝按来源画原生 UI（聊天 / 短信 iMessage / 私信黑X）+ 我的美化与在线状态快照，可再存进 TA 相册；私信表情按钮打开与聊天同源的四类表情包页，标题行分组 chips（超 8 组可搜索选分组），点选真发送；头像/昵称可点进主页，联系人主页与「编辑资料」写 `yanio.x.ui.v1` 的 `handle/banner/bio`） | `src/home/moments.js` | `moments.css` |
 | 动态社交（联系人主动发圈 / 点赞评论 / 截图发动态，读动态设置） | `src/home/social.js` | — |
 | 字卡库（系统预设 + 自行添加；聊天字卡含主字卡 / 颜文字 / emoji / 表情包 / 拍一拍 / 图片 / 语音，「全屏批量」一行一张整段粘贴导入） | `src/home/cards.js` | `cards.css` |
 | 收藏（只显示我收藏的；TA 收藏去查手机→收藏看） | `src/home/favorites.js` | `favorites.css` |
 | 相册 | `src/home/album.js` | `album.css` |
 | 统计（聊天记录：条数 / 字数 / 连续天数 / 近七天 / 时段 / 类型 / 常用字） | `src/home/data.js` | `data.css` |
-| 存储与数据（查看存储占用 / 完整备份导入导出 / 清空；控制中心「数据」入口） | `src/home/storage.js` | `data.css` |
+| 存储与数据（查看存储占用 / 最近备份时间 / 完整备份导入导出 / 清空；进站超过 7 天未导出弹备份提醒（`yanio.backup.v1`）；控制中心「数据」入口） | `src/home/storage.js` | `data.css` |
 | 设置（形象 / 回复 / 主动 / 动态 / 监视五页签；回复＝节奏（聊天 / 短信 / 私信可统一或分开）+ 回不回 / 怎么说 / 余韵；主动＝TA 按概率、闲置与等待先开口；监视＝跨页转发 + 偷拿手机（字卡 / 我发过的 / 转发）+ 换我的在线状态 / 心情概率；动态＝TA 发圈 / 回应 / 内容 / 截图概率；形象＝聊天 / 通讯录（短信）/ 动态及私信三套昵称头像与昵称库 / 头像库（独立库或共用池，统一走 `Y.store.identity`）+ 我/TA 自动轮换（概率 / 最短~最长分钟），写 `yanio.chat.style.v1` 的 root / `idViews` 并同步 `yanio.chat.v1` 档案与 `yanio.x.ui.v1.name`） | `src/home/settings.js` | `settings.css` |
 | 通话 + 通话浮层（通讯录列表：我的名片可直接改我的昵称、联系人详情可改通讯录昵称，与设置形象 / 昵称库同步 / 拨号（双音按键音）/ 语音视频 · 按住/点按说话 · 通话消息回看与语音气泡回放 · 白天纸白/夜间深色） | `src/home/calls.js` | `calls.css` `calls-overlay.css` |
 | 短信（只和联系人的单线会话；表情面板标题行分组 chips，超 8 组走可搜索「选分组」弹层） | `src/home/sms.js` | `sms.css` |

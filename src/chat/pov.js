@@ -218,6 +218,24 @@
   setTimeout(flipAll, 900);
 
   document.addEventListener('yanio-status-me', renderPovStatus);
+  /* 聊天记录从 IndexedDB 兜底读回后，重新取梦女的昵称 / 手机档案 */
+  window.addEventListener('yanio-chat-hydrated', function () {
+    try {
+      var p = window.Y && window.Y.chat && window.Y.chat.profile ? window.Y.chat.profile() : null;
+      if (!p) {
+        var doc = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+        if (doc && doc.profile) p = doc.profile;
+      }
+      if (p) {
+        var n = String(p.me || '').trim();
+        myName = (!n || n === '我' || n === '序') ? '用户' : n;
+        phoneId = p.id ? String(p.id) : 'ta';
+      }
+    } catch (e) {}
+    applyTopbar();
+    flipAll();
+    refreshCount();
+  });
   window.addEventListener('storage', function (e) {
     if (!e.key) return;
     if (e.key === 'yanio.status.state.v1') { renderPovStatus(); return; }

@@ -110,11 +110,13 @@
     dnd: { on: false, mode: 'ask', nightOn: false, by: '', askedDay: '' },
     /* 全屏：tipOff=进全屏时不再弹浏览器限制提示 */
     full: { tipOff: false },
-    /* 我自己的锁屏：壁纸、时钟、一句话与底部快捷键 */
+    /* 我自己的锁屏：壁纸（含压暗/模糊）、时钟、一句话、底部快捷键与 4 位密码；
+       uiV2 标记旧默认（左对齐衬线 76px）已迁到新手机锁屏样式，避免每次刷新重置字体 */
     lock: {
-      wall: 'paper', custom: '', lightText: false,
-      font: 'serif', size: 76, date: true,
-      quote: '', name: '', notif: true, quick: true
+      wall: 'paper', custom: '', lightText: false, dim: 0, blur: 0,
+      font: 'sans', size: 80, date: true,
+      quote: '', name: '', notif: true, quick: true,
+      quickL: 'camera', quickR: 'album', pass: '', uiV2: true
     },
     diag: { errors: [] }
   };
@@ -233,13 +235,26 @@
     out.lock.wall = str(o.lock.wall, DEF.lock.wall);
     out.lock.custom = str(o.lock.custom, '');
     out.lock.lightText = !!o.lock.lightText;
-    out.lock.font = o.lock.font === 'sans' ? 'sans' : 'serif';
-    out.lock.size = num(o.lock.size, DEF.lock.size, 56, 104);
+    out.lock.dim = num(o.lock.dim, DEF.lock.dim, 0, 70);
+    out.lock.blur = num(o.lock.blur, DEF.lock.blur, 0, 16);
+    out.lock.font = o.lock.font === 'serif' ? 'serif' : (o.lock.font === 'mono' ? 'mono' : 'sans');
+    out.lock.size = num(o.lock.size, DEF.lock.size, 52, 108);
     out.lock.date = o.lock.date == null ? true : !!o.lock.date;
     out.lock.quote = str(o.lock.quote, '');
     out.lock.name = str(o.lock.name, '');
     out.lock.notif = o.lock.notif == null ? true : !!o.lock.notif;
     out.lock.quick = o.lock.quick == null ? true : !!o.lock.quick;
+    const lkQuick = ['camera', 'album', 'chat', 'sms', 'none'];
+    out.lock.quickL = lkQuick.indexOf(o.lock.quickL) >= 0 ? o.lock.quickL : DEF.lock.quickL;
+    out.lock.quickR = lkQuick.indexOf(o.lock.quickR) >= 0 ? o.lock.quickR : DEF.lock.quickR;
+    out.lock.pass = /^\d{4}$/.test(String(o.lock.pass || '')) ? String(o.lock.pass) : '';
+    out.lock.uiV2 = o.lock.uiV2 === true;
+    /* 旧版默认左对齐衬线 76px 看起来像海报不是手机；旧档一次性迁到居中系统字 80px */
+    if (!out.lock.uiV2) {
+      if (o.lock.font == null || o.lock.font === 'serif') out.lock.font = 'sans';
+      if (o.lock.size == null || +o.lock.size === 76) out.lock.size = DEF.lock.size;
+      out.lock.uiV2 = true;
+    }
 
     out.diag.errors = Array.isArray(o.diag.errors) ? o.diag.errors.slice(0, 20).filter(Boolean) : [];
     return out;
@@ -1389,6 +1404,19 @@
       });
     } catch (e) {}
   })();
+
+  /* 聊天记录从 IndexedDB 兜底读回：先把已读水位抬到最新，避免随后的同步事件
+     把旧会话里的消息当成“新消息”再响一遍 / 再弹一遍通知 */
+  window.addEventListener('yanio-chat-hydrated', function () {
+    try {
+      const d = Y.store ? Y.store.chat() : null;
+      ((d && d.messages) || []).forEach(function (m) {
+        if (!m) return;
+        if (m.from === 'ta') lastTaAt = Math.max(lastTaAt, +m.at || 0);
+        if (m.from === 'me') lastMeAt = Math.max(lastMeAt, +m.at || 0);
+      });
+    } catch (e) {}
+  });
 
   window.addEventListener('storage', function (e) {
     if (e.key !== 'yanio.chat.v1' || !e.newValue) return;
@@ -2987,6 +3015,7 @@
     try {
       const d = Y.store ? Y.store.chat() : null;
       add('聊天消息', ((d && d.messages) || []).length + ' 条');
+      if (Y.chatStore && Y.chatStore.overflow) add('聊天存储', 'IndexedDB 兜底（localStorage 已满时自动启用）');
     } catch (e) { add('聊天消息', '读取失败'); }
     const HS = H.S || {};
     add('桌面数据', [(HS.cards || []).length + ' 字卡',

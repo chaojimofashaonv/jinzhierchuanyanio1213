@@ -1,6 +1,16 @@
 # yanio 协作日志
 
+- 2026-12-15 发版 v0.1.16 / build 20261215l：汇总本批聊天存储兜底、锁屏完善、备份提醒、留言展开、表情面板发送后关闭与分组筛选等；改 `version.json`、`home/notice.js`、三入口；check-site 全绿。
+- 2026-12-15 修本地存储写满时聊天记录刷新丢失：`yanio.chat.v1` 加 IndexedDB `yanio-chat` 透明兜底 + BroadcastChannel 跨 iframe 同步，聊天 / 手机等全部读写无需改 API；聊天页与桌面启动等兜底读回再铺；storage 同步不再把未加载分页的旧消息插回时间轴；同步修 `exportAll/importAll/wipeAll`；改 `shared/store.js`、`chat/{core,favorites,status,settings,pov}.js`、`phone/boot.js`、`home/{control,relay,social}.js`、`index.html`、`AGENTS.md`；check-site 全绿，无头 Chrome 模拟 QuotaExceeded 验证发送→IDB→刷新仍在、跨 iframe 同步正常，正常存储路径回归通过。
+- 2026-12-15 补齐我的锁屏：修 `system.v1.lock.pass` 刷新即丢（持久化归一化漏字段）与锁定后点快捷键绕过密码；设计页加手机比例实时预览、壁纸压暗/模糊、等宽时钟与连续字号、左右快捷键可选（相机/相册/聊天/短信/无）、恢复默认；密码盘可返回，锁屏盖层捕获键盘不再穿透到底层；「立刻锁屏」解锁后真回桌面。改 `home/control.js`、`home/lockscreen.js`、`css/home/{lockscreen,night}.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，无头 Chrome 实测设置持久化/密码门/快捷键解锁/回桌面/390×844 无溢出。
+
 - 2026-12-15 后台保活补连接锚点 + 清理死开关（v0.1.15 / build 20261215k）：切后台建立本地回环 WebRTC 连接、回前台关闭并失败退避重建，不连外网，配合 18kHz 音频保活；通知设置移除无触发方的「通话」开关并删掉提示里的来电；改 `home/control.js`、`version.json`、`home/notice.js`、三入口。check-site 全绿；本地实测 0 报错、通知页无通话开关、保活状态正常。
+
+- 2026-12-15 补言字卡同款定期备份提醒：成功导出写 `yanio.backup.v1` 时间戳；进站 3 秒后有用户数据且超 7 天未备份（或从未备份）弹提醒（等开屏/公告/口令/面板让路），支持「稍后再说 / 去备份」，落地高亮导出钮；存储页显示最近一次备份；改 `home/storage.js`、`css/home/data.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，无头 Chrome 实测触发/去备份/导出后不再提醒、旧档与无数据不弹、夜间样式。
+- 2026-12-15 桌面每日留言超两行看不清：保留框内上下滑，新增「展开全文」按钮/点留言开完整留言弹层（长文本弹层内可滑、可换一批），两行溢出才显示；改 home/widgets.js、css/home/{widgets,night,decor}.css；语法检查通过，浏览器实测展开/换批/关闭、短文本右对齐与夜间样式。
+- 2026-12-15 表情面板三端新增「发送后关闭 / 发送后保持」切换（偏好存 `yanio.prefs.v1` 的 `stkAutoClose`，默认发送后关闭）；改 chat/stickers.js、home/{sms,moments}.js、css/chat/stickers.css、css/home/{sms,moments}.css；check-site 全绿，浏览器实测两端发送关闭与保持生效。
+
+- 2026-12-15 撤回原文弹层补回心率：撤回时读取那条消息的心率并随原文落库，弹层里显示在原文下方，不再挂系统话右侧；改 chat/core.js、css/chat/messages.css；check-site 全绿。
 - 2026-12-15 表情面板三端同步：短信 / 动态私信的表情面板补上标题行分组 chips（全部 + 各分组，超过 8 组走可搜索「选分组」弹层），与聊天表情面板一致；改 `home/{sms,moments}.js`、`css/home/{sms,moments}.css`；check-site 全绿，浏览器实测两端分组筛选通过。
 
 - 2026-12-15 修动态私信联系人表情包过大：TA 回话字卡图（kind:image + src）改按 sticker 样式 110px 渲染，与用户自己发的表情包统一；改 `home/moments.js`；check-site 全绿。

@@ -721,6 +721,10 @@
     }
     if(e.key === STATE_KEY && sheet && !sheet.hidden) openSheet();
   });
+  /* 聊天记录从 IndexedDB 兜底读回后重画一次（昵称以聊天档案为准） */
+  window.addEventListener('yanio-chat-hydrated', function(){
+    try { render(); renderStatusNote(); } catch(e) {}
+  });
   render();
   renderStatusNote();
 

@@ -237,6 +237,19 @@
   display:grid;place-items:center;font-size:20px;line-height:1;
   color:#8e8e93;background:#e9e9eb;
 }
+/* 发送后自动关闭 / 保持打开 切换 */
+.se-mode{
+  position:absolute;left:8px;top:9px;
+  height:26px;padding:0 9px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:rgba(60,60,67,.58);
+  background:rgba(255,255,255,.8);
+  border:1px solid rgba(60,60,67,.1);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.se-mode:active{transform:scale(.95)}
+.se-mode.on{background:#000;border-color:#000;color:#fff}
 .se-body{flex:1;min-height:0;display:flex}
 .se-packs{
   flex:none;width:82px;overflow-y:auto;
