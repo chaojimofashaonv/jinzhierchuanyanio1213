@@ -90,7 +90,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | `yanio.materials.v1.<charId>` | 素材库（文字/图片元数据；查手机侧只留 `unsent/search/moments/photos` 四类，其余应用走真实数据；小库照旧写 localStorage，超过 1MB 或配额写不下时整份落 IndexedDB `yanio-materials`，原键只留 36 字节标记） |
 | `yanio.camera.v1` | 相机合照贴纸（图片引用 + 位置 + 大小；可选 `keepPlaced` 是否保留画面贴纸，默认清空） |
 | `yanio.decor.v1` | 桌面装修（壁纸 / 小组件背景 / 应用图标 / 玻璃与文字颜色） |
-| `yanio.system.v1` | 控制中心设置（音效总开关/音量/按事件 `sound.ev.*`：TA 发来、我发出、点按、拨号按键、语音来电、视频来电，各含 `on/preset/custom`（拨号按键实际走 DTMF 双音）；后台保活 `keep.on/at`（切后台静音 WebAudio）；通知弹窗 `notify.on/banner/msg/call/social/sound/dur`；MiniMax `voice.on/key/group/host/model/voice/speed/pitch/emotion/emo(auto|neutral|happy|sad)/q(hd|lite)/voices`；夜间模式 `night.on/level`；免打扰 `dnd.on/mode(ask/auto/off)/nightOn/by/askedDay`；我的锁屏 `lock`（壁纸/时钟/文案/通知/快捷键）；诊断错误记录） |
+| `yanio.system.v1` | 控制中心设置（音效总开关/音量/按事件 `sound.ev.*`：TA 发来、我发出、点按、拨号按键、语音来电、视频来电，各含 `on/preset/custom`（拨号按键实际走 DTMF 双音）；后台保活 `keep.on/at`（切后台静音 WebAudio）；通知弹窗 `notify.on/banner/msg/call/social/sound/dur`（可选 `migrated` 旧档默认开启迁移、`keepAuto` 手机自动保活已决定、`asked` 自动权限询问已做过）；MiniMax `voice.on/key/group/host/model/voice/speed/pitch/emotion/emo(auto|neutral|happy|sad)/q(hd|lite)/voices`；夜间模式 `night.on/level`；免打扰 `dnd.on/mode(ask/auto/off)/nightOn/by/askedDay`；我的锁屏 `lock`（壁纸/时钟/文案/通知/快捷键）；诊断错误记录） |
 | `yanio.prefs.v1` | 壁纸/主题等偏好 |
 | `yanio.x.ui.v1` | 动态（X 页）外观、喜欢/书签/已读、动态昵称 `name`（仅 UI，默认 yanio） |
 | `yanio.relay.v1` | 主动消息 / 监视转发设置（概率、闲置、延迟、冷却） |

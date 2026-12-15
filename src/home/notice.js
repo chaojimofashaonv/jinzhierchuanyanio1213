@@ -7,7 +7,7 @@
   const $ = H.$;
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.13', build: '20261215h', date: '2026-12-15', name: '初雪内测' };
+  const APP = { version: '0.1.13', build: '20261215i', date: '2026-12-15', name: '初雪内测' };
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';

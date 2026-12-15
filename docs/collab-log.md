@@ -1,5 +1,6 @@
 # yanio 协作日志
 
+- 2026-12-15 修手机端后台通知不弹：`requestNotify` 兼容旧 Safari 回调式权限；旧档 `notify.on:false` 一次性迁成默认开（`migrated` 记忆手动关闭）；首次点页面自动请求权限（`asked`）；手机通知权限到位时自动开一次后台保活（`keepAuto`，用户手关后不再改）；每条系统通知用唯一 tag 不再被同 tag 顶掉；后台保活/权限/iPhone 标签页提示进设置页与通知弹窗状态；后台测试改为立即发一条 + 切后台再弹一条。改 `home/control.js`、`AGENTS.md`；check-site 全绿；实测回调式权限、自动保活、推送 payload/唯一 tag、老档迁移与手动关闭记忆。
 - 2026-12-15 修七处：聊天栏迁移一次性标记、昵称输入不污染库、H.contact 补聊天场景、预设主字卡不误关自建卡、设置改动态名同步旧动态、保存失败回滚提示、装修滑杆补标签。改 chat/settings、home 多文件、shared/store；check-site 绿。
 
 - 2026-12-15 拍一拍按序字卡重做：动作句预设、分组+原文/预览两列面板、只是拍一拍、现写存入/拍、发送效果四档，`kind:'poke'` 落库刷新仍在，TA 拍我也走同一套念法；改 `chat/{poke,core}.js`、`css/chat/poke.css`、`shared/{reply,materials}.js`、`home/{control,relay,favorites}.js`；check-site 全绿，无头 Chrome 验证预览/四档/模板/存入/导入序字卡/TA 回拍/刷新持久化。

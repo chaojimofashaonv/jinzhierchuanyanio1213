@@ -91,8 +91,11 @@
     /* 保活：on 是意图；at 是这次开启的时刻（用于显示已保活多久）；custom 可换成自己的音频 */
     keep: { on: false, at: 0, custom: '' },
     /* 通知：banner=桌面前台横幅（默认开），on=后台系统通知（默认开）；
-       msg/call/social 是三类事件 */
-    notify: { on: true, banner: true, msg: true, call: true, social: true, sound: true, dur: 6 },
+       msg/call/social 是三类事件；migrated/keepAuto/asked 是旧档迁移与手机自动保活/询问标记 */
+    notify: {
+      on: true, banner: true, msg: true, call: true, social: true, sound: true, dur: 6,
+      migrated: false, keepAuto: false, asked: false
+    },
     /* MiniMax：group 只有老控制台 Key 才要；host 留空=自动轮询；
        model / voice 留空=自动（模型按 MM_TRY 轮，音色走官方默认） */
     voice: {
@@ -183,8 +186,16 @@
     out.keep.at = num(o.keep.at, 0, 0, 9e15) || 0;
     out.keep.custom = str(o.keep.custom, '');
 
-    /* 老档没写 notify.on：按新默认开后台通知；明确关过的仍然尊重 */
+    /* 老档没有 migrated：旧版后台通知默认关且此前并不可用，升级后一次性改成默认开；
+       之后用户自己关掉会记下 migrated=true，下次不再改回 */
+    out.notify.migrated = o.notify.migrated === true;
+    out.notify.keepAuto = o.notify.keepAuto === true;
+    out.notify.asked = o.notify.asked === true;
     out.notify.on = o.notify.on == null ? DEF.notify.on : !!o.notify.on;
+    if (!out.notify.migrated) {
+      out.notify.on = true;
+      out.notify.migrated = true;
+    }
     out.notify.banner = o.notify.banner == null ? DEF.notify.banner : !!o.notify.banner;
     out.notify.msg = o.notify.msg == null ? true : !!o.notify.msg;
     out.notify.call = o.notify.call == null ? true : !!o.notify.call;
@@ -789,6 +800,8 @@
   function keepToggle(on) {
     S.keep.on = !!on;
     S.keep.at = on ? Date.now() : 0;
+    /* 用户手动动过保活（包括主动关掉）：标记做过决定，之后不再被自动保活改回来 */
+    if (S.notify) S.notify.keepAuto = true;
     saveNow();
     kaSync();
     paintGrid();
@@ -805,11 +818,139 @@
      后台：页面切到后台 / 锁屏后，横幅没人看得见，改由 Service Worker 的
      reg.showNotification 交给系统通知（默认开）。纯本地站点没有推送服务端：
      页面被系统彻底回收后弹不出，回来自动补看消息，不丢。 */
+  /* 通知权限：兼容回调式（旧 Safari / iOS 主屏幕）与 Promise 式；同时只挂一次请求 */
+  let notifyPermPromise = null;
   function requestNotify() {
     if (!('Notification' in window)) return Promise.resolve('unsupported');
     if (Notification.permission === 'granted') return Promise.resolve('granted');
     if (Notification.permission === 'denied') return Promise.resolve('denied');
-    try { return Notification.requestPermission(); } catch (e) { return Promise.resolve('denied'); }
+    if (notifyPermPromise) return notifyPermPromise;
+    notifyPermPromise = new Promise(function (resolve) {
+      let done = false;
+      let timer = null;
+      const finish = function (res) {
+        if (done) return;
+        done = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+        let out = res;
+        if (out !== 'granted' && out !== 'denied') {
+          try { out = Notification.permission; } catch (e) {}
+        }
+        if (out !== 'granted' && out !== 'denied') out = 'default';
+        notifyPermPromise = null;
+        resolve(out);
+      };
+      timer = setTimeout(function () { finish('default'); }, 120000);
+      try {
+        const ret = Notification.requestPermission(function (res) { finish(res); });
+        if (ret && typeof ret.then === 'function') {
+          ret.then(function (res) { finish(res); }, function () { finish('denied'); });
+        } else if (typeof ret === 'string') {
+          finish(ret);
+        }
+      } catch (e) {
+        finish('denied');
+      }
+    });
+    return notifyPermPromise;
+  }
+  function isPhoneUA() {
+    try { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''); } catch (e) { return false; }
+  }
+  function isIOSUA() {
+    try {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    } catch (e) { return false; }
+  }
+  function isStandalone() {
+    try {
+      if (navigator.standalone === true) return true;
+      return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    } catch (e) { return false; }
+  }
+  /* 手机锁屏后页面会被冻结：通知权限到位时把「后台保活」自动开一次；
+     用户自己关过保活（keepAuto 已记下）就不再自动改回来。 */
+  function autoKeepForNotify(quiet) {
+    if (!isPhoneUA() || !S.notify.on) return false;
+    if (S.notify.keepAuto) return false;
+    const need = !S.keep.on;
+    S.notify.keepAuto = true;
+    if (need) {
+      S.keep.on = true;
+      S.keep.at = Date.now();
+      saveNow();
+      kaSync();
+      paintGrid();
+      if (!quiet) toast('已同时开启后台保活，锁屏后也能收到通知');
+      return true;
+    }
+    saveNow();
+    return false;
+  }
+  /* 第一次点页面时顺手请求通知权限 / 手机自动补开保活。
+     只弹一次（asked 记在本机设置里），不打断公告、控制中心和功能页里的操作。 */
+  let notifyBootBound = false;
+  function armNotifyBoot() {
+    if (notifyBootBound || !S.notify.on) return;
+    if (!('Notification' in window)) return;
+    if (isIOSUA() && !isStandalone()) return;   /* Safari 标签页没有系统通知，先把权限问题留给设置页提示 */
+    const p = Notification.permission;
+    const needPerm = p === 'default' && S.notify.asked !== true;
+    const needKeep = p === 'granted' && isPhoneUA() && !S.notify.keepAuto;
+    if (!needPerm && !needKeep) return;
+    notifyBootBound = true;
+    let done = false;
+    const onTap = function (e) {
+      if (done) return;
+      try {
+        const t = e && e.target;
+        if (t && t.closest && t.closest('.notice-layer,.notice-card,.ctrl-layer,#panel,[data-sys-switch],[data-sys-act]')) return;
+      } catch (err) {}
+      done = true;
+      try { document.removeEventListener('click', onTap, true); } catch (err) {}
+      if (!S.notify.on || !('Notification' in window)) return;
+      if (Notification.permission === 'default') {
+        if (S.notify.asked === true) return;
+        S.notify.asked = true;
+        saveNow();
+        requestNotify().then(function (res) {
+          if (res === 'granted') {
+            ensureSW();
+            const kept = autoKeepForNotify(true);
+            toast(kept ? '通知已允许，并已开启后台保活' : '通知已允许，锁屏后也会弹消息');
+            paintGrid();
+          } else if (res === 'denied') {
+            toast('通知权限被拒绝，可在浏览器网站设置里重新允许');
+            paintGrid();
+          }
+        });
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        ensureSW();
+        autoKeepForNotify(false);
+      }
+    };
+    try { document.addEventListener('click', onTap, true); } catch (e) {}
+  }
+  function notifyBgShort() {
+    if (!S.notify.on) return '未开启';
+    if (!window.isSecureContext || !('Notification' in window)) return '后台不支持';
+    if (Notification.permission === 'denied') return '后台被拒';
+    if (Notification.permission !== 'granted') return '待授权';
+    if (!(swReg && swReg.active)) return '后台准备中';
+    return '后台已就绪';
+  }
+  function notifyHintText() {
+    if (!window.isSecureContext) return '当前不是 HTTPS（本机 localhost 除外）：浏览器不会给网页通知权限，请用 HTTPS 线上地址打开。';
+    if (isIOSUA() && !isStandalone()) return 'iPhone / iPad 的 Safari 标签页不能弹系统通知：请点分享 →「添加到主屏幕」，再从主屏幕图标打开并在弹窗里允许通知（iOS 16.4 及以上）。';
+    if (!('Notification' in window)) return '当前浏览器不支持系统通知：请换 Chrome / Edge / 系统自带浏览器打开。';
+    if (Notification.permission === 'denied') return '通知权限被拒绝：去浏览器地址栏左侧图标 → 网站设置 → 通知 → 允许；iPhone 去系统设置 → 通知 → 本站允许。';
+    if (Notification.permission !== 'granted') return '还没拿到通知权限：点「申请权限」，或在页面任意处点一下并在弹窗里点允许；没允许之前后台不会弹。';
+    if (isPhoneUA() && !S.keep.on) return '手机锁屏后系统会冻结页面：请打开「后台保活」，否则消息不会在后台生成、通知也弹不出来。';
+    if (swErr) return '后台通知通道没就绪（' + swErr + '）：刷新页面后再试一次。';
+    return '页面切到后台 / 锁屏后，TA 的新消息、短信、私信、动态和来电改用系统通知弹出；点通知直接回到对应页面。纯本地站点被系统彻底回收后弹不出，回来自动补看。';
   }
   const NOTIFY_ICON = 'assets/icons/png/yanio-256.png';
   const NOTIFY_BADGE = 'assets/icons/png/yanio-96.png';
@@ -923,9 +1064,12 @@
     if (!document.hidden && !opts.force) return Promise.resolve(false);
     const route = String(opts.route || 'chat');
     const dmId = String(opts.dmId || '');
+    /* tag 每条唯一：同一 tag 会让安卓/桌面 Chrome 把旧通知原地替换、不重新弹横幅/响铃；
+       时间戳 + 随机尾数保留来源前缀，方便排查又不互相顶掉 */
+    const baseTag = tag || 'yanio-msg';
     const payload = {
       body: String(body || '收到一条新消息').slice(0, 160),
-      tag: tag || 'yanio-msg',
+      tag: baseTag + '-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36),
       icon: absAsset(NOTIFY_ICON),
       badge: absAsset(NOTIFY_BADGE),
       renotify: true,
@@ -954,7 +1098,12 @@
           data: payload.data, silent: payload.silent
         };
         return show(minimal).then(function (ok2) {
-          return ok2 ? true : pageNotify(title, payload.body, payload.tag, route, dmId);
+          if (ok2) return true;
+          /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag 与跳转数据再试 */
+          const bare = { body: payload.body, tag: payload.tag, data: payload.data };
+          return show(bare).then(function (ok3) {
+            return ok3 ? true : pageNotify(title, payload.body, payload.tag, route, dmId);
+          });
         });
       });
     });
@@ -970,9 +1119,20 @@
       });
     } catch (e) {}
   }
-  /* 进站后就把 SW 注册上：第一次收消息前通道已经热好；
-     不主动弹权限框，权限由「通知弹窗 → 申请权限」或系统提示决定。 */
-  setTimeout(function () { ensureSW(); }, 1400);
+  /* 进站后就把 SW 注册上；第一次点页面时让 armNotifyBoot 顺手请求权限 / 手机补开保活 */
+  setTimeout(function () { ensureSW().then(function () { paintGrid(); }); }, 1200);
+  armNotifyBoot();
+  /* 后台通知测试：点按钮后一进后台就发，不赌后台页面里的 3 秒定时器还活着 */
+  let bgTestPending = false, bgTestTimer = null;
+  function fireBgTestNow() {
+    if (!bgTestPending) return;
+    bgTestPending = false;
+    if (bgTestTimer) { clearTimeout(bgTestTimer); bgTestTimer = null; }
+    systemNotify('yanio · 后台通知测试', '看到这条就说明后台通知通了。', 'yanio-test-bg', { force: true });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) fireBgTestNow();
+  });
 
   /* 桌面横幅 */
   let bannerEl = null, bannerTimer = null, bannerAction = null;
@@ -1412,9 +1572,11 @@
         return st.audio ? ('保活中 ' + keepElapsed()) : ('待命 ' + keepElapsed());
       }
       case 'notify': {
-        if (S.notify.banner && S.notify.on) return '前台 + 后台';
-        if (S.notify.banner) return '仅前台';
-        return S.notify.on ? '仅后台' : '未开启';
+        if (!S.notify.on && !S.notify.banner) return '未开启';
+        if (!S.notify.on) return '仅前台';
+        const s = notifyBgShort();
+        if (!S.notify.banner) return s;
+        return s === '后台已就绪' ? '前台 + 后台' : ('前台 + ' + s.replace(/^后台/, ''));
       }
       case 'voice': return (S.voice.on && S.voice.key) ? ('音色 ' + voiceShort(S.voice.voice)) : '未配置';
       case 'decor': return '长按桌面继续';
@@ -1766,6 +1928,9 @@
         b.classList.toggle('on', b.dataset.v === v);
       });
     });
+    root.querySelectorAll('[data-notify-hint]').forEach(function (el) {
+      el.textContent = notifyHintText();
+    });
   }
   function mount(root, act) {
     root.addEventListener('click', function (e) {
@@ -1782,11 +1947,20 @@
           toast(v ? '免打扰已开启' : '免打扰已关闭');
         }
         if (p === 'notify.on' && v) {
+          S.notify.asked = true;
           ensureSW();
           requestNotify().then(function (res) {
-            syncSys(root);
-            paintGrid();
-            if (res !== 'granted') toast('后台通知要允许通知权限才会弹');
+            if (res === 'granted') {
+              const kept = autoKeepForNotify(true);
+              ensureSW();
+              syncSys(root);
+              paintGrid();
+              toast(kept ? '后台通知已开启，并已开启后台保活' : '后台通知已开启');
+            } else {
+              syncSys(root);
+              paintGrid();
+              toast('后台通知要允许通知权限才会弹');
+            }
           });
         }
         if (p === 'notify.banner') toast(v ? '前台横幅已开启' : '前台横幅已关闭');
@@ -2069,6 +2243,12 @@
   /* ---------------- 04 通知弹窗 ---------------- */
   function buildNotify(el) {
     const root = page(el);
+    const keepRow = isPhoneUA()
+      ? line('后台保活',
+          S.keep.on ? '已开启（锁屏后保持页面活跃）' : '未开启（手机锁屏后需要它才能继续收消息）',
+          S.keep.on ? '<span class="rp-badge">已开启</span>'
+            : '<button class="id-btn" type="button" data-sys-act="notify-keep">开启保活</button>', true)
+      : '';
     root.innerHTML = '<div class="rp-sec yg-sec">' +
       hero('NOTIFY', '通知弹窗', '前台在桌面顶部弹横幅；切到后台或锁屏后改走系统通知。两边可以分开开关，免打扰期间一律不弹。') +
       group('g-notify-fg', '01', '前台弹窗',
@@ -2080,7 +2260,8 @@
         card('后台系统通知', { key: 'bg', text: notifyBgText() }, 'notify.on',
           line('通知权限', permText(), '<button class="id-btn ghost" type="button" data-sys-act="perm">申请权限</button>', true) +
           line('后台通道', swChannelText(), '<span class="rp-badge">Service Worker</span>', true) +
-          '<p class="rp-hint">页面切到后台 / 锁屏后，TA 的新消息、短信、私信、动态和来电改用系统通知弹出；点通知直接回到聊天。电脑浏览器、安卓浏览器、iPhone 主屏幕应用（16.4+）可用。纯本地站点被系统彻底回收后弹不出，回来自动补看。默认开启，首次要允许通知权限；手机上消息来得慢时，把「后台保活」也打开。</p>')) +
+          keepRow +
+          '<p class="rp-hint" data-notify-hint>' + esc(notifyHintText()) + '</p>')) +
       group('g-notify-ev', '03', '哪些事件',
         card('事件', null, null,
           line('聊天消息', 'TA 发来的新消息', sysSw('notify.msg', S.notify.msg)) +
@@ -2090,18 +2271,31 @@
         card('通知测试', null, null,
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="notify-test">前台横幅测试</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="notify-test-bg">后台通知测试</button></div>' +
-          '<p class="rp-hint">后台测试会在 3 秒后发一条系统通知；点完立刻切到后台或锁屏，看屏幕上方有没有弹出。只看通知栏里多一枚小图标不算，要看横幅本身。</p>')) +
+          '<p class="rp-hint">后台测试会先发一条系统通知，再在切到后台 / 锁屏时补发一条后台通知；不用抢时间，切出去就会弹。只看通知栏小图标不算，要看屏幕上方弹窗。</p>')) +
     '</div>';
     mount(root, function (act) {
       if (act === 'perm') {
-        requestNotify().then(function () {
+        S.notify.asked = true;
+        saveNow();
+        requestNotify().then(function (res) {
           ensureSW();
+          let kept = false;
+          if (res === 'granted') kept = autoKeepForNotify(true);
           syncSys(root);
           paintGrid();
-          toast('系统通知权限：' + permText());
+          buildNotify(el);
+          toast('系统通知权限：' + permText() + (kept ? ' · 已开启后台保活' : ''));
         });
       }
+      if (act === 'notify-keep') {
+        if (!S.keep.on) keepToggle(true);
+        paintGrid();
+        buildNotify(el);
+        toast('已开启后台保活，锁屏后也能收通知');
+      }
       if (act === 'notify-test') {
+        S.notify.asked = true;
+        saveNow();
         requestNotify().then(function () {
           syncSys(root);
           paintGrid();
@@ -2110,20 +2304,29 @@
         });
       }
       if (act === 'notify-test-bg') {
+        if (!S.notify.on) { toast('先打开「后台系统通知」开关'); return; }
+        S.notify.asked = true;
+        saveNow();
         requestNotify().then(function (res) {
           syncSys(root);
           paintGrid();
           if (res !== 'granted') { toast('系统通知权限没开，先在浏览器里允许通知'); return; }
+          const kept = autoKeepForNotify(true);
           ensureSW().then(function (reg) {
             if (!reg) { toast('后台通知通道没就绪，刷新后再试'); return; }
-            toast('3 秒后发一条后台通知，请现在切到后台或锁屏');
-            setTimeout(function () {
-              systemNotify('yanio · 后台通知测试', '看到这条就说明后台通知通了。', 'yanio-test-bg', { force: true }).then(function (ok) {
-                if (!ok) toast('后台通知没发出去，检查系统通知权限');
-              });
-              syncSys(root);
-              paintGrid();
-            }, 3000);
+            bgTestPending = true;
+            if (bgTestTimer) clearTimeout(bgTestTimer);
+            bgTestTimer = setTimeout(function () {
+              if (!bgTestPending) return;
+              bgTestPending = false; bgTestTimer = null;
+              systemNotify('yanio · 后台通知测试', '看到这条就说明后台通知通了。', 'yanio-test-bg', { force: true });
+            }, 12000);
+            /* 先立刻发一条验证权限与系统通道，再等切后台发第二条 */
+            systemNotify('yanio · 通知测试', '系统通知通道是通的；切到后台或锁屏后会再弹一条后台通知。', 'yanio-test-now', { force: true }).then(function (ok) {
+              if (!ok) toast('系统通知没发出去，检查通知权限或系统通知开关');
+            });
+            if (document.hidden) fireBgTestNow();
+            else toast((kept ? '已开启后台保活；' : '') + '先发了一条系统通知，切到后台或锁屏还会再弹一条');
           });
         });
       }
@@ -2859,6 +3062,10 @@
   H.register('dnd', { title: '免打扰', build: buildDnd });
 
   /* 启动时恢复保活 / 免打扰 / 夜间 */
+  /* 手机上通知权限已允许、但还没自动开过保活的老设备：进站直接补开（首次点按后音频就开始） */
+  if (isPhoneUA() && S.notify.on && 'Notification' in window && Notification.permission === 'granted') {
+    autoKeepForNotify(true);
+  }
   if (S.keep.on) {
     if (!S.keep.at) { S.keep.at = Date.now(); save(); }
     setTimeout(function () { kaSync(); }, 1200);
