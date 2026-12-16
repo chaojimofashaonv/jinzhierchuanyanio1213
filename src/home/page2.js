@@ -103,22 +103,43 @@
   }
 
   /* 所有联系人里各取「最新一条收藏」，按时间倒序；当前只有一位联系人所以就是一条。
-     以后多联系人时每人的消息带 contactId / contactName，这里按联系人分组后全部显示。 */
+     来源覆盖聊天 / 短信 / 私信 / 动态（taFav 收藏我发的、taSelfFav 收藏自己发的，旧数据 taFav 兼容）。 */
   function latestFavorites() {
     const d = readJSON(CHAT_KEY) || {};
     const p = d.profile || {};
     const fallbackName = String(p.name || '联系人').trim() || '联系人';
-    const msgs = Array.isArray(d.messages) ? d.messages : [];
     const groups = new Map();
-    msgs.forEach(function (m) {
-      if (!m || !m.taFav) return;
-      const at = m.taFav === true ? (Number(m.at) || 0) : (Number(m.taFav) || Number(m.at) || 0);
-      const cid = String(m.contactId || m.contact || p.id || 'ta');
-      const cname = String(m.contactName || '').trim() || fallbackName;
+    function take(m, text, at) {
+      if (!at) return;
+      const cid = String((m && (m.contactId || m.contact)) || p.id || 'ta');
+      const cname = String((m && m.contactName) || '').trim() || fallbackName;
       const prev = groups.get(cid);
       if (!prev || at > prev.at) {
-        groups.set(cid, { contact: cname, text: preview(m), at: at });
+        groups.set(cid, { contact: cname, text: text, at: at });
       }
+    }
+    const msgs = Array.isArray(d.messages) ? d.messages : [];
+    msgs.forEach(function (m) {
+      if (!m) return;
+      const at = Number(m.taFav) || Number(m.taSelfFav) || 0;
+      if (!at) return;
+      take(m, preview(m), at);
+    });
+    const home = readJSON('yanio.glass.home.v1') || {};
+    (Array.isArray(home.sms) ? home.sms : []).forEach(function (t) {
+      if (!t || !Array.isArray(t.msgs)) return;
+      t.msgs.forEach(function (m) {
+        if (!m) return;
+        const at = Number(m.taFav) || Number(m.taSelfFav) || 0;
+        if (!at) return;
+        take(m, preview(m), at);
+      });
+    });
+    (Array.isArray(home.moments) ? home.moments : []).forEach(function (m) {
+      if (!m) return;
+      const at = Number(m.taFav) || Number(m.taSelfFav) || 0;
+      if (!at) return;
+      take(m, '[动态] ' + String(m.text || (m.shot ? '截图' : '动态')).slice(0, 80), at);
     });
     return Array.from(groups.values()).sort(function (a, b) { return b.at - a.at; });
   }
@@ -230,6 +251,7 @@
   });
   window.addEventListener('yanio:identity', refresh);
   window.addEventListener('yanio:social', refresh);
+  window.addEventListener('yanio:fav-updated', refresh);
   window.addEventListener('yanio:home-page', function (e) {
     if (e && e.detail && Number(e.detail.page) === 1) refresh();
   });

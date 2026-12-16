@@ -66,6 +66,12 @@
   function statusUid(){
     return 'cus-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
   }
+  /* 自定义聊天状态字卡权重：0–100，越大越常被抽到；0 不参与随机 */
+  function weightNum(v){
+    const n = Number(v);
+    if(!isFinite(n)) return 5;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
   function statusChatCards(){
     const out = STATUS_CHAT_PRESETS.slice();
     const seen = {};
@@ -74,7 +80,7 @@
       const text = String(c.text).trim().slice(0, 12);
       if(!text || seen[text]) return;
       seen[text] = 1;
-      out.push({ id: c.id || ('cus-chat-' + i), text: text, tone: c.tone || 'online', weight: typeof c.weight === 'number' ? c.weight : 5, custom: true });
+      out.push({ id: c.id || ('cus-chat-' + i), text: text, tone: c.tone || 'online', weight: weightNum(c.weight), custom: true });
     });
     return out;
   }
@@ -137,12 +143,14 @@
     const wrap = document.createElement('div');
     el.appendChild(wrap);
 
-    let src = 'preset';
-    let grp = 'cards';
-    let app = 'all';
-    let catFilter = 'all';
+    const init = (H.cardsInit && typeof H.cardsInit === 'object') ? H.cardsInit : null;
+    if (H.cardsInit) H.cardsInit = null;
+    let src = init && init.src === 'added' ? 'added' : 'preset';
+    let grp = init && ['cards', 'top', 'phone'].indexOf(init.grp) >= 0 ? init.grp : 'cards';
+    let app = init && init.app ? String(init.app) : 'all';
+    let catFilter = init && init.catFilter ? String(init.catFilter) : 'all';
     let query = '';
-    let addOpen = false;
+    let addOpen = !!(init && init.addOpen);
     let SD = statusDisabledState();
     /* 添加状态 / 心情时选中的图标（状态点 tone / 心情 emoji） */
     let addTone = 'online';
@@ -167,7 +175,7 @@
     wrap.innerHTML =
       '<div class="rp-sec rp-page pg-cards">' +
         H.hero('CARDS', '所有会说的话',
-          '系统预设与自行添加的字卡都在这里。关掉的字卡不会出现在聊天、顶部栏和查手机里。') +
+          '系统预设与自行添加的字卡都在这里。关掉的字卡不会出现在聊天、顶部栏、查手机和动态配文里。') +
         '<div class="rp-seg set-tabs" id="lib-src-tabs">' +
           '<button type="button" data-libsrc="preset">系统预设字卡</button>' +
           '<button type="button" data-libsrc="added">自行添加字卡</button>' +
@@ -391,10 +399,16 @@
       const lead = kind === 'chat'
         ? '<i class="st-dot tone-' + esc(c.tone || 'online') + '"></i>'
         : '<span class="st-emoji">' + esc(c.emoji || '💬') + '</span>';
+      const weightUi = added && kind === 'chat'
+        ? '<label class="st-weight" title="权重 0–100，越大越常被抽到；0 不参与随机">' +
+            '<input type="number" inputmode="numeric" min="0" max="100" value="' + weightNum(c.weight) +
+            '" data-stweight="' + esc(c.id) + '" aria-label="状态字卡权重">' +
+            '<span>权重</span></label>'
+        : '<span class="st-badge">' + esc(badge) + '</span>';
       const action = switchHtml(!off, 'data-libsc="' + esc(c.id) + '" data-kind="' + kind + '"', off ? '启用这张字卡' : '关闭这张字卡') +
         (added ? '<button class="st-del" type="button" data-delstatus="' + esc(c.id) + '" data-kind="' + kind + '" aria-label="删除这张字卡">×</button>' : '');
       return '<div class="rp-card lib-card st-card' + (off ? ' off' : '') + '">' + lead +
-        '<p>' + esc(c.text) + '</p><span class="st-badge">' + esc(badge) + '</span>' + action + '</div>';
+        '<p>' + esc(c.text) + '</p>' + weightUi + action + '</div>';
     }
 
     function statusSection(kind, label, list, added){
@@ -417,6 +431,7 @@
       renderTotal += items.length;
       return '<section class="rp-group lib-cat' + (gOff ? ' off' : '') + (folded[key] ? ' folded' : '') + '" data-fold="' + key + '">' +
         secHead(label, count, list.length ? switchHtml(!gOff, 'data-libsg="' + kind + '"', gOff ? '启用整组' : '关闭整组') : '') +
+        (added && kind === 'chat' ? '<p class="rp-hint st-weight-tip">自行添加的聊天状态可以单独调权重（0–100）：数字越大越常被抽到，填 0 不会随机出现。系统预设权重固定；心情卡目前等概率。</p>' : '') +
         (kind === 'mood' ? groupChips(key, buckets, list.length, gf) : '') +
         '<div class="lib-cat-list">' + (rows || '<div class="lib-empty">还没有字卡。</div>') + '</div>' +
         '</section>';
@@ -439,6 +454,8 @@
         '<div class="rp-fields">' +
           '<div class="add-row"><input type="search" class="id-input" id="add-chat" maxlength="12" placeholder="例如：开会中">' +
           '<button class="id-btn" type="button" data-add="chat">添加状态</button></div>' +
+          '<div class="rp-line"><span class="rp-k">权重<small>0–100，越大越常被抽到；0 不参与随机</small></span>' +
+            '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-chat-weight" min="0" max="100" value="5"></div></div>' +
           '<div class="add-picker">' +
             '<div class="add-picker-lab"><span>状态图标</span><em id="add-tone-name">' + esc(toneLabel()) + '</em></div>' +
             '<div class="add-icons" role="group" aria-label="选择状态图标">' + toneBtns + '</div>' +
@@ -614,11 +631,12 @@
 
     function addPhoneHtml(cats){
       if(!cats.length) return '';
+      const cur = cats.find(function(c){ return c.path === catFilter; }) || cats[0];
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加查手机字卡</span>' +
         '<span class="rp-badge">' + cats.length + ' 个分类</span></div>' +
         '<div class="rp-fields">' +
-          '<button class="id-input" type="button" id="add-phone-cat" data-v="' + esc(cats[0].path) + '">' +
-            esc(MAT.pathLabel(cats[0].path)) + '</button>' +
+          '<button class="id-input" type="button" id="add-phone-cat" data-v="' + esc(cur.path) + '">' +
+            esc(MAT.pathLabel(cur.path)) + '</button>' +
           '<textarea class="id-input" id="add-phone-text" rows="2" maxlength="180" placeholder="写一条内容…"></textarea>' +
           '<div class="add-row"><span class="rp-hint add-note" id="add-phone-hint"></span>' +
           '<button class="id-btn" type="button" data-add="phone">添加</button></div>' +
@@ -703,10 +721,10 @@
           '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="' + (isActCat ? '写动作名，如 捏捏脸…' : '写一张字卡…') + '"></textarea>' +
           (isActCat ? '<div class="act-tpl" data-act-tpl>' +
             '<span class="rp-hint add-note">动作模板（可选，留空则按动作名拼句）：</span>' +
-            '<input class="id-input" id="add-act-user" maxlength="80" placeholder="对我的说法，如 轻轻捏了捏你的脸">' +
-            '<input class="id-input" id="add-act-peer" maxlength="80" placeholder="对TA的说法，可用 {peer}，如 轻轻捏了捏{peer}的脸">' +
-            '<input class="id-input" id="add-act-ask" maxlength="80" placeholder="申请问法，如 可以捏一下你的脸吗？">' +
-            '<input class="id-input" id="add-act-core" maxlength="80" placeholder="申请核心短语（组合时用），如 捏一下你的脸">' +
+            '<input class="id-input" id="add-act-user" maxlength="120" placeholder="对我的说法，如 轻轻捏了捏你的脸">' +
+            '<input class="id-input" id="add-act-peer" maxlength="120" placeholder="对TA的说法，可用 {peer}，如 轻轻捏了捏{peer}的脸">' +
+            '<input class="id-input" id="add-act-ask" maxlength="120" placeholder="申请问法，如 可以捏一下你的脸吗？">' +
+            '<input class="id-input" id="add-act-core" maxlength="120" placeholder="申请核心短语（组合时用），如 捏一下你的脸">' +
           '</div>' : '') +
           '<div class="add-row"><span class="rp-hint add-note">' + (isActCat
             ? '选到「└ 分组」就把动作字卡加进分组；下方模板字段留空也能用。'
@@ -887,7 +905,7 @@
           ? '关闭的预设字卡不会出现在聊天顶部栏。'
           : grp === 'cards'
             ? '关闭的预设字卡不会参与聊天。'
-            : '关闭的预设字卡不会再生成手机内容。') + '</span>';
+            : '关闭的预设字卡不会再出现在查手机内容 / 发圈配文里。') + '</span>';
       }
       if(grp === 'phone' && src === 'added') updatePhoneHint();
       syncLinkBoxes();
@@ -912,8 +930,9 @@
       const text = input ? input.value.trim().slice(0, 12) : '';
       if(!text) return;
       if(statusChatCards().some(function(c){ return c.text === text; })){ H.toast('已经有这张字卡了'); return; }
+      const weightInput = $('#add-chat-weight', wrap);
       const list = statusRead(STATUS_CHAT_KEY);
-      list.push({ id: statusUid(), text: text, tone: addTone || 'online', weight: 5, system: false });
+      list.push({ id: statusUid(), text: text, tone: addTone || 'online', weight: weightNum(weightInput && weightInput.value), system: false });
       statusWrite(STATUS_CHAT_KEY, list);
       notifyStatus();
       draw();
@@ -1235,11 +1254,11 @@
       ov.innerHTML = '<div class="pv-card act-edit-card">' +
         '<header><b>编辑动作字卡</b><span>同名会覆盖系统预设 · 留空模板则按动作名拼句</span></header>' +
         '<div class="pv-list act-edit-list">' +
-          '<label class="act-edit-field"><span>动作名</span><input class="id-input" id="edit-act-text" maxlength="80" value="' + esc(cardText(it)) + '"></label>' +
-          '<label class="act-edit-field"><span>对我的说法</span><input class="id-input" id="edit-act-user" maxlength="80" value="' + esc(val('touchToUser')) + '" placeholder="如 轻轻捏了捏你的脸"></label>' +
-          '<label class="act-edit-field"><span>对TA的说法（可用 {peer}）</span><input class="id-input" id="edit-act-peer" maxlength="80" value="' + esc(val('touchToPeer')) + '" placeholder="如 轻轻捏了捏{peer}的脸"></label>' +
-          '<label class="act-edit-field"><span>申请核心短语（组合时用）</span><input class="id-input" id="edit-act-core" maxlength="80" value="' + esc(val('askCore')) + '" placeholder="如 捏一下你的脸"></label>' +
-          '<label class="act-edit-field"><span>申请问法</span><input class="id-input" id="edit-act-ask" maxlength="80" value="' + esc(val('ask')) + '" placeholder="如 可以捏一下你的脸吗？"></label>' +
+          '<label class="act-edit-field"><span>动作名</span><input class="id-input" id="edit-act-text" maxlength="180" value="' + esc(cardText(it)) + '"></label>' +
+          '<label class="act-edit-field"><span>对我的说法</span><input class="id-input" id="edit-act-user" maxlength="120" value="' + esc(val('touchToUser')) + '" placeholder="如 轻轻捏了捏你的脸"></label>' +
+          '<label class="act-edit-field"><span>对TA的说法（可用 {peer}）</span><input class="id-input" id="edit-act-peer" maxlength="120" value="' + esc(val('touchToPeer')) + '" placeholder="如 轻轻捏了捏{peer}的脸"></label>' +
+          '<label class="act-edit-field"><span>申请核心短语（组合时用）</span><input class="id-input" id="edit-act-core" maxlength="120" value="' + esc(val('askCore')) + '" placeholder="如 捏一下你的脸"></label>' +
+          '<label class="act-edit-field"><span>申请问法</span><input class="id-input" id="edit-act-ask" maxlength="120" value="' + esc(val('ask')) + '" placeholder="如 可以捏一下你的脸吗？"></label>' +
         '</div>' +
         '<footer><span class="rp-hint">清空模板字段会回退到动作名拼句</span>' +
         '<button class="id-btn" type="button" data-act-edit-cancel>取消</button>' +
@@ -1298,7 +1317,7 @@
       ov.innerHTML = '<div class="pv-card act-edit-card msg-edit-card">' +
         '<header><b>编辑留言字卡</b><span>「触碰留言」分类 · 只影响之后抽取</span></header>' +
         '<div class="pv-list act-edit-list">' +
-          '<label class="act-edit-field"><span>留言内容</span><input class="id-input" id="edit-msg-text" maxlength="80" value="' + esc(cardText(it)) + '"></label>' +
+          '<label class="act-edit-field"><span>留言内容</span><input class="id-input" id="edit-msg-text" maxlength="180" value="' + esc(cardText(it)) + '"></label>' +
         '</div>' +
         '<footer><span class="rp-hint">旧记录里已保存的留言文字不会跟着变</span>' +
         '<button class="id-btn" type="button" data-msg-edit-cancel>取消</button>' +
@@ -1315,7 +1334,7 @@
       const current = list.find(function(x){ return (editingMsg.id && x.id === editingMsg.id) || cardText(x) === editingMsg.text; });
       if(!current){ H.toast('这张字卡已经不在了'); hideMsgEdit(); return; }
       const el = $('#edit-msg-text', wrap);
-      const text = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      const text = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 180) : '';
       if(!text){ H.toast('留言内容不能为空'); return; }
       const dup = list.some(function(x){ return x !== current && cardText(x) === text; });
       if(dup){ H.toast('「' + text + '」已经有一张一样的留言字卡了'); return; }
@@ -1371,7 +1390,7 @@
       const list = statusRead(key);
       if(kind === 'chat'){
         if(statusChatCards().some(function(c){ return c.text === text; })) return false;
-        list.push({ id: statusUid(), text: text, tone: item.tone || 'online', weight: Number(item.weight) || 5, system: false });
+        list.push({ id: statusUid(), text: text, tone: item.tone || 'online', weight: weightNum(item.weight), system: false });
       } else {
         const emoji = String(item.emoji || '💬').slice(0, 4) || '💬';
         if(statusMoodCards().some(function(c){ return c.text === text && c.emoji === emoji; })) return false;
@@ -1609,7 +1628,7 @@
         if(statusSeen[kind].has(k)) return 'dup';
         statusSeen[kind].add(k);
         pendingStatus[kind].push(kind === 'chat'
-          ? { id: statusUid(), text: text, tone: item.tone || 'online', weight: Number(item.weight) || 5, system: false }
+          ? { id: statusUid(), text: text, tone: item.tone || 'online', weight: weightNum(item.weight), system: false }
           : { id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', system: false });
         return 'added';
       }
@@ -2069,6 +2088,9 @@
         const row = e.target.closest('.gm-row');
         const btn = row ? row.querySelector('[data-gm-rename]') : null;
         if(btn) btn.click();
+      } else if(e.target.dataset && e.target.dataset.stweight){
+        e.preventDefault();
+        e.target.blur();
       }
     });
     wrap.addEventListener('change', function(e){
@@ -2080,6 +2102,23 @@
           const bb = $('.batch-bar b', wrap);
           if(bb) bb.textContent = '已选 ' + Object.keys(batchSel).length + ' 张';
         }
+        return;
+      }
+      if(e.target.dataset && e.target.dataset.stweight){
+        const id = e.target.dataset.stweight;
+        const list = statusRead(STATUS_CHAT_KEY);
+        const card = list.find(function(c){ return c.id === id; });
+        if(!card) return;
+        const raw = String(e.target.value || '').trim();
+        if(raw === ''){
+          e.target.value = weightNum(card.weight);
+          return;
+        }
+        const w = weightNum(raw);
+        card.weight = w;
+        statusWrite(STATUS_CHAT_KEY, list);
+        e.target.value = w;
+        notifyStatus();
         return;
       }
       if(e.target.id === 'add-card-file'){

@@ -24,6 +24,7 @@
   ];
   const SIZE_LABEL = { small: '小', medium: '中', large: '大' };
   const TYPE_LABEL = { text: '写字', drawing: '画画', mixed: '混合' };
+  const CHANNEL_LABEL = { chat: '聊天', sms: '短信', dm: '私信', moment: '动态' };
   /* 概率集中配置（数值为百分比，每组合计必须为 100） */
   const PROBS = {
     active: { text: 35, drawing: 35, none: 30 },
@@ -303,7 +304,9 @@
           cats: { cute: true, nature: true, winter: true, simple: true },
           selfPick: false,
           recent: { pats: [], fams: [], cards: [] }
-        }
+        },
+        /* 雪迹发送：联系人留下作品时按概率再发到聊天框 / 发动态；一次发 2~3 个框进入查岗模式 */
+        ext: { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true }
       },
       customCards: [],
       canvases: [{ id: 'c1', createdAt: Date.now() }],
@@ -368,6 +371,15 @@
         cards: cleanRecent(artRecentRaw.cards, 12)
       }
     };
+    const extRaw = s.ext && typeof s.ext === 'object' ? s.ext : {};
+    out.settings.ext = {
+      sendPct: Math.round(clampNum(extRaw.sendPct, 30, 0, 100)),
+      twoPct: Math.round(clampNum(extRaw.twoPct, 20, 0, 100)),
+      threePct: Math.round(clampNum(extRaw.threePct, 5, 0, 100)),
+      momentPct: Math.round(clampNum(extRaw.momentPct, 20, 0, 100)),
+      remindPct: Math.round(clampNum(extRaw.remindPct, 60, 0, 100)),
+      syncReply: extRaw.syncReply !== false
+    };
     if (Array.isArray(d.customCards)) {
       const seen = {};
       d.customCards.forEach(function (c, i) {
@@ -392,13 +404,41 @@
         const creator = w.creator === 'contact' ? 'contact' : 'user';
         const type = (w.type === 'drawing' || w.type === 'mixed' || w.type === 'text') ? w.type : 'text';
         const canvasId = validCanvas(w.canvasId) ? w.canvasId : out.canvases[0].id;
-        out.works.push({
+        const to = Array.isArray(w.to) ? w.to.filter(function (x, i, arr) {
+          return typeof x === 'string' && x in CHANNEL_LABEL && arr.indexOf(x) === i;
+        }) : [];
+        let ci = null;
+        if (w.checkInfo && typeof w.checkInfo === 'object') {
+          const rawCi = w.checkInfo;
+          const chs = Array.isArray(rawCi.channels) ? rawCi.channels.filter(function (x, i, arr) {
+            return typeof x === 'string' && (x === 'chat' || x === 'sms' || x === 'dm') && arr.indexOf(x) === i;
+          }) : [];
+          if (chs.length > 1) {
+            const primary = chs.indexOf(rawCi.primary) >= 0 ? rawCi.primary : chs[0];
+            ci = {
+              at: Number(rawCi.at) || Number(w.createdAt) || Date.now(),
+              primary: primary,
+              channels: chs,
+              state: (rawCi.state === 'replied' || rawCi.state === 'closed') ? rawCi.state : 'pending',
+              repliedIn: chs.indexOf(rawCi.repliedIn) >= 0 ? rawCi.repliedIn : '',
+              repliedAt: Number(rawCi.repliedAt) || 0,
+              nudged: !!rawCi.nudged,
+              nudgedAt: Number(rawCi.nudgedAt) || 0,
+              steal: String(rawCi.steal || ''),
+              statusAction: String(rawCi.statusAction || ''),
+              feedbackAt: Number(rawCi.feedbackAt) || 0
+            };
+          }
+        }
+        const pushed = {
           id: String(w.id), creator: creator, type: type,
           createdAt: Number(w.createdAt) || Date.now(),
           sent: w.sent !== false, read: w.read !== false ? true : (creator === 'user' ? true : !!w.read),
           canvasId: canvasId, objects: w.objects.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); }),
-          fav: !!w.fav, trigger: w.trigger || ''
-        });
+          fav: !!w.fav, trigger: w.trigger || '', to: to, check: !!w.check || !!ci
+        };
+        if (ci) pushed.checkInfo = ci;
+        out.works.push(pushed);
       });
     }
     if (Array.isArray(d.messages)) {
@@ -411,6 +451,16 @@
         });
       });
     }
+    /* 已读状态对齐：作品与对应消息任一边已读就算已读，避免记录里显示「已读」、
+       桌面角标却还把它算成未读；作品已不存在的旧消息也不再挂在未读数上 */
+    const workById = {};
+    out.works.forEach(function (w) { workById[w.id] = w; });
+    out.messages.forEach(function (m) {
+      if (m.from !== 'contact') return;
+      const w = workById[m.workId];
+      if (!w) { m.read = true; return; }
+      if (w.read || m.read) { w.read = true; m.read = true; }
+    });
     if (Array.isArray(d.events)) {
       d.events.forEach(function (e) {
         if (!e || !e.id) return;
@@ -1363,14 +1413,36 @@
     if (!work) { ev.status = 'failed'; save(); return; }
     let exists = false;
     DATA.messages.forEach(function (m) { if (m.workId === work.id && m.from === 'contact') exists = true; });
+    /* 去向和提醒先判定：外发到聊天框 / 动态的作品不进雪迹未读角标，但记录照常保留；
+       只留在雪迹里的作品按「提醒查看概率」决定亮未读 + 弹通知，否则安静入库。 */
+    const plan = deliveryPlan('contact');
+    const external = plan.channels.length > 0 || plan.moment;
+    const extCfg = DATA.settings.ext || defaults().settings.ext;
+    const remind = !external && (Math.random() * 100 < Number(extCfg.remindPct || 0));
+    const quiet = external || !remind;
     let msg = null;
     if (!exists) {
-      msg = { id: uid('m'), workId: work.id, from: 'contact', createdAt: Date.now(), read: false };
+      msg = { id: uid('m'), workId: work.id, from: 'contact', createdAt: Date.now(), read: !!quiet };
       DATA.messages.push(msg);
     }
+    work.read = !!quiet;
     ev.status = 'sent'; save();
     if (DATA.settings.animOn) animIds[work.id] = 1;
-    notifyContact(work, msg);
+    if (external) {
+      deliverWork(work, 'contact', function (res) {
+        if ((!res || !res.channels.length) && !(res && res.moment)) {
+          /* 外发全部失败：退回雪迹提醒，别让作品彻底悄无声息 */
+          work.read = false;
+          if (msg) msg.read = false;
+          DATA.messages.forEach(function (m) { if (m.workId === work.id && m.from === 'contact') m.read = false; });
+          save();
+          notifyContact(work, msg);
+          refreshIfVisible();
+        }
+      }, plan);
+    } else if (remind) {
+      notifyContact(work, msg);
+    }
     refreshIfVisible();
   }
   function activeTick() {
@@ -1458,6 +1530,642 @@
     if (window.YanioSnow && window.YanioSnow.openWork) window.YanioSnow.openWork(workId);
   }
 
+  /* ---------------- 作品发到聊天框 / 动态 ----------------
+     用户点「发送」或联系人留下作品时：
+     随机挑聊天 / 短信 / 动态私信里的 1 个框；有概率一次发 2 个或 3 个框。
+     多于 1 个框 = 查岗模式：第一个框照常通知，其余框标 fwd 查岗转发、不重复弹通知。
+     另外按概率把作品发成一条动态。 */
+  function toLabels(w) {
+    const arr = (w && Array.isArray(w.to)) ? w.to : [];
+    return arr.map(function (k) { return CHANNEL_LABEL[k] || ''; }).filter(Boolean).join(' / ');
+  }
+  function checkTrail(w) {
+    const ci = w && w.checkInfo;
+    if (!ci) return '';
+    const parts = (ci.channels || []).map(function (ch) {
+      return (ch === ci.primary ? '主框 ' : '查岗 ') + (CHANNEL_LABEL[ch] || ch);
+    });
+    let t = '查岗模式：' + parts.join(' / ');
+    if (ci.state === 'pending') t += ci.nudged ? ' · 等回复（已追问）' : ' · 等回复';
+    else t += ' · 已收网：在' + (CHANNEL_LABEL[ci.repliedIn] || '消息') + '首次回复';
+    const ext = DATA.settings.ext || {};
+    if (ci.state !== 'pending' && ext.syncReply !== false) t += ' · 回复已同步';
+    const stealMap = { chat: '聊天偷发', sms: '短信偷发', dm: '私信偷发', like: '偷赞', comment: '偷评', repost: '偷转', post: '偷发动态' };
+    if (ci.steal) t += ' · 偷拿手机：' + (stealMap[ci.steal] || ci.steal);
+    const stMap = { direct: '直接更换', request: '提出申请', 'request-direct': '申请已同意', 'request-declined': '申请被拒' };
+    if (ci.statusAction) t += ' · 换状态：' + (stMap[ci.statusAction] || ci.statusAction);
+    return t;
+  }
+  function workCaption(w) {
+    if (!w) return '雪迹';
+    const t = workTextOf(w).trim();
+    if (t) return t.slice(0, 120);
+    return '在雪地上留了一份雪迹 · ' + (TYPE_LABEL[w.type] || '作品');
+  }
+  function fireChatStorage(raw) {
+    try {
+      let ev = null;
+      try {
+        ev = new StorageEvent('storage', { key: 'yanio.chat.v1', newValue: raw, oldValue: null, storageArea: localStorage, url: location.href });
+      } catch (e) { ev = null; }
+      if (!ev) {
+        ev = document.createEvent('Event');
+        ev.initEvent('storage', false, false);
+        ev.key = 'yanio.chat.v1';
+        ev.newValue = raw;
+      }
+      window.dispatchEvent(ev);
+    } catch (e) {}
+  }
+  function chatForDeliver() {
+    let d = null;
+    try {
+      if (window.Y && window.Y.store && window.Y.store.chat) d = window.Y.store.chat();
+    } catch (e) {}
+    if (!d || typeof d !== 'object') d = {};
+    if (!Array.isArray(d.messages)) d.messages = [];
+    const id = identity();
+    if (!d.profile) d.profile = { id: 'ta', name: id.peer || '联系人', me: id.me || '用户', status: 'yanio · 在线' };
+    if (!d.meta) d.meta = {};
+    if (!d.v) d.v = 1;
+    return d;
+  }
+  function saveChatForDeliver(d) {
+    try {
+      if (window.Y && window.Y.store && window.Y.store.saveChat) return window.Y.store.saveChat(d) !== false;
+      localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+      return true;
+    } catch (e) { return false; }
+  }
+  function emitContactMessage(t, m, fwd) {
+    try {
+      window.dispatchEvent(new CustomEvent('yanio:contact-message', {
+        detail: {
+          id: t.id, name: t.name, at: m.at,
+          kind: m.kind || '', sticker: 0,
+          img: String(m.img || m.src || '').trim(),
+          text: m.text || (m.kind === 'image' ? '[图片]' : ''),
+          fwd: fwd || undefined
+        }
+      }));
+    } catch (e) {}
+  }
+  function pushChannelMessage(channel, who, ref, caption, opts) {
+    opts = opts || {};
+    const contact = who === 'contact';
+    const fwd = opts.fwd || '';
+    const at = Date.now();
+    if (channel === 'chat') {
+      const d = chatForDeliver();
+      const m = {
+        id: uid('snow-'), from: contact ? 'ta' : 'me', kind: 'image',
+        img: ref, text: caption, at: at, fav: false, taFav: 0, snow: 1
+      };
+      /* 雪迹消息统一带 fwd：「雪迹」防查岗转发把已发的图再转发一遍；查岗副本写「查岗」 */
+      m.fwd = fwd || '雪迹';
+      d.messages.push(m);
+      const ok = saveChatForDeliver(d);
+      if (ok && contact && !fwd) fireChatStorage(JSON.stringify(d));
+      return ok;
+    }
+    if (channel === 'sms' || channel === 'dm') {
+      const t = channel === 'dm'
+        ? (typeof H.ensureDmThread === 'function' ? H.ensureDmThread() : null)
+        : (typeof H.ensureContactThread === 'function' ? H.ensureContactThread() : null);
+      if (!t || !Array.isArray(t.msgs)) return false;
+      const m = {
+        from: contact ? 'them' : 'me', kind: 'image', img: ref,
+        text: caption, at: at, snow: 1
+      };
+      if (fwd) m.fwd = fwd;
+      t.msgs.push(m);
+      H.save();
+      if (contact) emitContactMessage(t, m, !!fwd);
+      return true;
+    }
+    return false;
+  }
+  function pushChannelText(channel, who, text, opts) {
+    opts = opts || {};
+    const contact = who === 'contact';
+    const fwd = opts.fwd || '';
+    const at = Date.now();
+    const body = opts.raw ? String(text == null ? '' : text) : ('雪迹 · ' + text);
+    const tag = function (m) {
+      if (opts.snowCheck) m.snowCheck = String(opts.snowCheck);
+      if (opts.checkFeedback) m.checkFeedback = 1;
+      if (opts.checkNudge) m.checkNudge = 1;
+      return m;
+    };
+    if (channel === 'chat') {
+      const d = chatForDeliver();
+      const m = tag({ id: uid('snow-'), from: contact ? 'ta' : 'me', kind: 'text', text: body, at: at, fav: false, taFav: 0, snow: 1 });
+      /* 雪迹消息统一带 fwd：「雪迹」防查岗转发把已发的图再转发一遍；查岗副本写「查岗」 */
+      m.fwd = fwd || '雪迹';
+      d.messages.push(m);
+      const ok = saveChatForDeliver(d);
+      if (ok && contact && !fwd) fireChatStorage(JSON.stringify(d));
+      return ok;
+    }
+    if (channel === 'sms' || channel === 'dm') {
+      const t = channel === 'dm'
+        ? (typeof H.ensureDmThread === 'function' ? H.ensureDmThread() : null)
+        : (typeof H.ensureContactThread === 'function' ? H.ensureContactThread() : null);
+      if (!t || !Array.isArray(t.msgs)) return false;
+      const m = tag({ from: contact ? 'them' : 'me', kind: 'text', text: body, at: at, snow: 1 });
+      if (fwd) m.fwd = fwd;
+      t.msgs.push(m);
+      H.save();
+      if (contact) emitContactMessage(t, m, !!fwd);
+      return true;
+    }
+    return false;
+  }
+  function openMomentsForSnow() {
+    try {
+      if (H.openApp) H.openApp('moments');
+      else if (window.YanioShell && window.YanioShell.open) window.YanioShell.open('moments');
+    } catch (e) {}
+  }
+  function pushMomentPost(who, ref, caption, work) {
+    if (!H.S) return false;
+    if (!Array.isArray(H.S.moments)) H.S.moments = [];
+    const contact = who === 'contact';
+    const idn = identity();
+    const text = String(caption || '雪迹').slice(0, 160);
+    const post = { id: uid('m'), text: text, at: Date.now(), snow: 1, snowWorkId: work && work.id || '' };
+    if (ref) post.photo = ref;
+    if (contact) {
+      post.by = idn.peer || '联系人';
+      try {
+        const c = H.contact ? H.contact('moments') : null;
+        if (c && c.id) post.byId = String(c.id);
+      } catch (e) {}
+    }
+    H.S.moments.unshift(post);
+    if (typeof H.save === 'function') H.save();
+    try { window.dispatchEvent(new CustomEvent('yanio:social', { detail: { at: Date.now(), snow: 1 } })); } catch (e) {}
+    if (contact) {
+      const sys = window.Y && window.Y.system;
+      if (sys && typeof sys.notify === 'function') {
+        try { sys.notify('social', post.by, '发了新动态：' + text.slice(0, 60), { action: openMomentsForSnow }); } catch (e) {}
+      }
+    } else if (H.social && typeof H.social.onMyPost === 'function') {
+      try { H.social.onMyPost(post); } catch (e) {}
+    }
+    return true;
+  }
+  function workImageDataUrl(w, cb) {
+    let done = false;
+    const finish = function (data) {
+      if (done) return;
+      done = true;
+      cb(data || '');
+    };
+    const fallback = function () {
+      try { finish('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(workSvgString(w))); }
+      catch (e) { finish(''); }
+    };
+    try {
+      workPngDataUrl(w, function (data) {
+        if (data) finish(data);
+        else fallback();
+      });
+    } catch (e) { fallback(); }
+    setTimeout(function () { if (!done) fallback(); }, 2600);
+  }
+  function persistWorkImage(w, cb) {
+    workImageDataUrl(w, function (data) {
+      if (!data) { cb(''); return; }
+      const M = window.Y && window.Y.store && window.Y.store.media;
+      if (!M) { cb(data); return; }
+      const name = 'snow-' + w.id + '-' + Date.now().toString(36);
+      let p;
+      try {
+        if (typeof M.put === 'function') p = M.put(name, data, true);
+        else if (typeof M.hold === 'function') p = Promise.resolve(M.hold(data, 'snow'));
+        else p = Promise.resolve(data);
+      } catch (e) { p = Promise.resolve(''); }
+      Promise.resolve(p).then(function (ref) {
+        if (ref) { cb(ref); return; }
+        try { cb(typeof M.hold === 'function' ? M.hold(data, 'snow') : data); }
+        catch (e) { cb(data); }
+      }, function () {
+        try { cb(typeof M.hold === 'function' ? M.hold(data, 'snow') : data); }
+        catch (e) { cb(data); }
+      });
+    });
+  }
+  function deliveryPlan(who) {
+    const ext = DATA.settings.ext || defaults().settings.ext;
+    const channels = [];
+    const doChannels = who === 'user' ? true : (Math.random() * 100 < Number(ext.sendPct || 0));
+    if (doChannels) {
+      const r = Math.random() * 100;
+      const p3 = Number(ext.threePct) || 0;
+      const p2 = Number(ext.twoPct) || 0;
+      let count = 1;
+      if (r < p3) count = 3;
+      else if (r < p3 + p2) count = 2;
+      const pool = ['chat', 'sms', 'dm'];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+      }
+      for (let k = 0; k < count; k++) channels.push(pool[k]);
+    }
+    const moment = Math.random() * 100 < Number(ext.momentPct || 0);
+    return { channels: channels, moment: moment, check: channels.length > 1 };
+  }
+  function deliverWork(work, who, cb, presetPlan) {
+    if (!work) { if (cb) cb({ channels: [], moment: false, check: false }); return; }
+    const plan = presetPlan || deliveryPlan(who);
+    const plannedTo = plan.channels.slice();
+    if (plan.moment) plannedTo.push('moment');
+    if (!plannedTo.length) {
+      if (cb) cb({ channels: [], moment: false, check: false });
+      return;
+    }
+    work.to = plannedTo;
+    work.check = !!plan.check;
+    save();
+    persistWorkImage(work, function (ref) {
+      const caption = workCaption(work);
+      const sent = [];
+      const sendStart = Date.now();
+      plan.channels.forEach(function (ch, i) {
+        const fwd = plan.check && i > 0 ? '查岗' : '';
+        try {
+          const ok = ref
+            ? pushChannelMessage(ch, who, ref, caption, { fwd: fwd })
+            : pushChannelText(ch, who, caption, { fwd: fwd });
+          if (ok) sent.push(ch);
+        } catch (e) {}
+      });
+      let momentOk = false;
+      if (plan.moment) {
+        try { momentOk = pushMomentPost(who, ref, caption, work); } catch (e) {}
+      }
+      work.to = sent.slice();
+      if (momentOk) work.to.push('moment');
+      work.check = sent.length > 1;
+      let isNewCheck = false;
+      if (who === 'contact' && sent.length > 1 && !work.checkInfo) {
+        work.checkInfo = {
+          at: sendStart, primary: sent[0], channels: sent.slice(), state: 'pending',
+          repliedIn: '', repliedAt: 0, nudged: false, nudgedAt: 0,
+          steal: '', statusAction: '', feedbackAt: 0
+        };
+        isNewCheck = true;
+      }
+      save();
+      if (isNewCheck) {
+        try { triggerCheckLinkage(work); } catch (e) {}
+        try { scanChecksSoon(); } catch (e) {}
+      }
+      try { refreshIfVisible(); } catch (e) {}
+      if (cb) cb({ channels: sent, moment: momentOk, check: work.check });
+    });
+  }
+
+  /* ---------------- 查岗模式：多框查岗生命周期 ----------------
+     联系人一次发到 >1 个聊天框即进入查岗：
+     追踪用户首次在哪个框回复 → 可选把回复以「查岗」副本同步到其他框 →
+     首次回复触发一次收网反馈；未回按设置→查岗里跨页转发的冷却追问一次；
+     查岗触发时按设置→查岗的概率各掷一次偷拿手机 / 换我的状态。 */
+  let checkScanTimer = 0;
+  function dndOnSnow() {
+    try { return !!(window.Y && window.Y.system && window.Y.system.isDnd && window.Y.system.isDnd()); }
+    catch (e) { return false; }
+  }
+  function checkThread(ch) {
+    if (!H.S || !Array.isArray(H.S.sms)) return null;
+    const idn = identity();
+    const cid = (function () {
+      try { const c = H.contact ? H.contact(ch === 'dm' ? 'moments' : 'sms') : null; return c && c.id ? String(c.id) : 'ta'; }
+      catch (e) { return 'ta'; }
+    })();
+    const wantId = (ch === 'dm' ? 'dm-' : 'sms-') + cid;
+    let t = H.S.sms.filter(function (x) { return x && x.id === wantId; })[0];
+    if (t) return t;
+    return H.S.sms.filter(function (x) {
+      if (!x) return false;
+      const isDm = x.ch === 'dm' || String(x.id || '').indexOf('dm-') === 0;
+      if (ch === 'dm') return isDm;
+      return !isDm && (x.ch === 'sms' || String(x.id || '').indexOf('sms-') === 0);
+    })[0] || null;
+  }
+  function checkChannelMessages(ch) {
+    if (ch === 'chat') {
+      const d = chatForDeliver();
+      return Array.isArray(d.messages) ? d.messages : [];
+    }
+    const t = checkThread(ch);
+    return t && Array.isArray(t.msgs) ? t.msgs : [];
+  }
+  function isCheckReplyMsg(m, ci) {
+    if (!m || m.from !== 'me') return false;
+    if (m.viaPhone || m.fwd || m.snow || m.checkReply) return false;
+    if (m.kind === 'poke') return false;
+    return (Number(m.at) || 0) > (Number(ci.at) || 0);
+  }
+  function findCheckReply(ci) {
+    let best = null;
+    (ci.channels || []).forEach(function (ch) {
+      const list = checkChannelMessages(ch);
+      list.forEach(function (m) {
+        if (!isCheckReplyMsg(m, ci)) return;
+        const at = Number(m.at) || 0;
+        if (!best || at < best.at) best = { channel: ch, at: at, m: m };
+      });
+    });
+    return best;
+  }
+  function checkReplyPayload(m) {
+    const kind = m.kind || 'text';
+    if (kind === 'image' || kind === 'pic' || kind === 'gif') {
+      return { kind: 'image', img: String(m.img || m.src || ''), text: String(m.text || '') };
+    }
+    if (kind === 'sticker') {
+      if (m.img || m.src) return { kind: 'image', img: String(m.img || m.src), text: '' };
+      return { kind: 'sticker', text: String(m.text || '') };
+    }
+    if (kind === 'voice') return { kind: 'voice', dur: Number(m.dur) || 4, audio: String(m.audio || '') };
+    if (kind === 'emoji') {
+      const out = { kind: 'emoji', text: String(m.text || '') };
+      if (m.big) out.big = 1;
+      return out;
+    }
+    if (kind === 'card') return { kind: 'text', text: String(m.text || (m.card && m.card.quote) || m.url || '') };
+    return { kind: 'text', text: String(m.text || '') };
+  }
+  function pushSyncedCheckReply(ch, item, work, at) {
+    const base = { fwd: '查岗', snowCheck: work.id, checkReply: 1, at: at };
+    if (ch === 'chat') {
+      const d = chatForDeliver();
+      const m = Object.assign({ id: uid('snowchk-'), from: 'me', fav: false, taFav: 0 }, base, item);
+      d.messages.push(m);
+      return saveChatForDeliver(d);
+    }
+    const t = checkThread(ch);
+    if (!t || !Array.isArray(t.msgs)) return false;
+    const m = Object.assign({ from: 'me' }, base, item);
+    t.msgs.push(m);
+    H.save();
+    return true;
+  }
+  function checkCloseLine(channel) {
+    const label = CHANNEL_LABEL[channel] || '消息';
+    return pick(['抓到你了。', '原来在' + label + '回我。', '查到了，是在' + label + '。', '查岗结束，抓到你了。']);
+  }
+  function completeCheckReply(work, ci, found) {
+    ci.state = 'replied';
+    ci.repliedIn = found.channel;
+    ci.repliedAt = Number(found.at) || Date.now();
+    save();
+    const ext = DATA.settings.ext || defaults().settings.ext;
+    const targets = (ci.channels || []).filter(function (ch) { return ch !== found.channel; });
+    if (ext.syncReply !== false) {
+      const item = checkReplyPayload(found.m);
+      targets.forEach(function (ch) {
+        try { pushSyncedCheckReply(ch, item, work, Date.now()); } catch (e) {}
+      });
+    }
+    const line = checkCloseLine(found.channel);
+    targets.forEach(function (ch) {
+      try {
+        pushChannelText(ch, 'contact', line, {
+          raw: true, fwd: '查岗', snowCheck: work.id, checkFeedback: 1
+        });
+      } catch (e) {}
+    });
+    ci.feedbackAt = Date.now();
+    save();
+  }
+  function processCheckNudge(work, ci) {
+    if (ci.nudged || ci.state !== 'pending') return false;
+    if (dndOnSnow()) return false;
+    let cool = 15;
+    try {
+      if (H.relay && typeof H.relay.load === 'function') {
+        const f = H.relay.load().fwd || {};
+        cool = Math.max(1, Number(f.cool) || 15);
+      }
+    } catch (e) {}
+    const due = (Number(ci.at) || 0) + cool * 60e3;
+    if (Date.now() < due) return false;
+    const text = pick(['在吗？', '看到雪迹了吗？', '怎么还没回我。', '有空看一下雪迹。']);
+    const pool = (ci.channels || []).slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    for (let k = 0; k < pool.length; k++) {
+      try {
+        if (pushChannelText(pool[k], 'contact', text, { raw: true, snowCheck: work.id, checkNudge: 1 })) {
+          ci.nudged = true;
+          ci.nudgedAt = Date.now();
+          save();
+          return true;
+        }
+      } catch (e) {}
+    }
+    return false;
+  }
+  function scanChecks() {
+    let changed = false;
+    DATA.works.forEach(function (w) {
+      const ci = w && w.checkInfo;
+      if (!ci || ci.state !== 'pending') return;
+      const found = findCheckReply(ci);
+      if (found) {
+        completeCheckReply(w, ci, found);
+        changed = true;
+        return;
+      }
+      if (processCheckNudge(w, ci)) changed = true;
+    });
+    if (changed) {
+      try { refreshIfVisible(); } catch (e) {}
+    }
+  }
+  function scanChecksSoon() {
+    if (checkScanTimer) return;
+    checkScanTimer = setTimeout(function () {
+      checkScanTimer = 0;
+      try { scanChecks(); } catch (e) {}
+    }, 60);
+  }
+  /* 偷拿手机：按设置→查岗的概率与冷却掷一次，落在查岗框或动态互动 */
+  function stealFromChatBox() {
+    try {
+      const R = window.Y && window.Y.reply;
+      const cfg = R && R.load ? R.load() : null;
+      if (!R || !R.pickSteal || !R.makeStealRecord || !cfg) return '';
+      const doc = chatForDeliver();
+      const picked = R.pickSteal(doc, cfg);
+      if (!picked || !picked.item) return '';
+      const rec = R.makeStealRecord(picked.item) || null;
+      if (!rec) return '';
+      rec.from = 'me';
+      rec.viaPhone = 1;
+      rec.at = Date.now();
+      doc.messages.push(rec);
+      if (!doc.meta) doc.meta = {};
+      doc.meta.lastStealAt = rec.at;
+      if (!saveChatForDeliver(doc)) return '';
+      return 'chat';
+    } catch (e) { return ''; }
+  }
+  function rollCheckSteal(work, ci) {
+    try {
+      if (dndOnSnow()) return;
+      const R = window.Y && window.Y.reply;
+      const cfg = R && R.load ? R.load() : null;
+      const s = (cfg && cfg.steal) || {};
+      if (!s.on) return;
+      const doc = chatForDeliver();
+      const last = Number(doc.meta && doc.meta.lastStealAt) || 0;
+      const cool = Math.max(1, Number(s.cool) || 20) * 60e3;
+      if (last && Date.now() - last < cool) return;
+      if (!(Math.random() * 100 < (Number(s.pct) || 0))) return;
+      const canMoment = typeof H.stealMomentReady === 'function' && H.stealMomentReady();
+      let done = '';
+      if (canMoment && Math.random() < 0.45) {
+        done = typeof H.stealMomentFromPhone === 'function' ? H.stealMomentFromPhone() : '';
+      }
+      if (!done) {
+        const pool = (ci.channels || []).slice();
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+        }
+        for (let k = 0; k < pool.length && !done; k++) {
+          const ch = pool[k];
+          if (ch === 'chat') done = stealFromChatBox();
+          else if (typeof H.stealMessageNow === 'function') {
+            const res = H.stealMessageNow(ch);
+            if (res && res.ok) done = ch;
+          }
+        }
+      }
+      if (!done && canMoment && typeof H.stealMomentFromPhone === 'function') {
+        done = H.stealMomentFromPhone();
+      }
+      if (done) {
+        ci.steal = String(done);
+        save();
+      }
+    } catch (e) {}
+  }
+  function statusStateRead() {
+    try { const o = JSON.parse(localStorage.getItem('yanio.status.state.v1') || '{}'); return o && typeof o === 'object' ? o : {}; }
+    catch (e) { return {}; }
+  }
+  function statusStateWrite(all) {
+    try { localStorage.setItem('yanio.status.state.v1', JSON.stringify(all)); return true; }
+    catch (e) { return false; }
+  }
+  function fallbackStatusDirect() {
+    const all = statusStateRead();
+    const chatPool = [['在线', 'online'], ['刚刚在线', 'justnow'], ['忙碌', 'busy'], ['请勿打扰', 'dnd'], ['暂时离开', 'away'], ['休息中', 'rest'], ['隐身', 'invisible']];
+    const moodPool = [['😊', '开心'], ['😌', '平静'], ['💭', '想念'], ['🌷', '安心'], ['😏', '调皮'], ['😴', '疲惫'], ['🤍', '宁静']];
+    const cp = pick(chatPool), mp = pick(moodPool);
+    const now = Date.now();
+    const me = all.me && typeof all.me === 'object' ? all.me : {};
+    me.chat = { id: 'chk-chat-' + cp[1], text: cp[0], tone: cp[1], at: now, until: 0, by: 'ta' };
+    me.mood = { id: 'chk-mood-' + mp[1], text: mp[1], emoji: mp[0], at: now, until: 0, by: 'ta' };
+    all.me = me;
+    all.statusNote = { text: '梦角把你的状态改成了：' + cp[0] + ' · ' + mp[0] + mp[1], at: now };
+    statusStateWrite(all);
+  }
+  function statusDirectNow() {
+    const cf = document.getElementById('chat-frame');
+    let st = null;
+    try { st = cf && cf.contentWindow && cf.contentWindow.YanioStatus; } catch (e) {}
+    if (st && typeof st.direct === 'function') {
+      try { st.direct(); return; } catch (e) {}
+    }
+    fallbackStatusDirect();
+  }
+  function statusRequestNow(ci) {
+    const chatView = document.getElementById('view-chat');
+    const visible = !!(chatView && !chatView.hidden && !document.hidden);
+    if (visible) {
+      const cf = document.getElementById('chat-frame');
+      let st = null;
+      try { st = cf && cf.contentWindow && cf.contentWindow.YanioStatus; } catch (e) {}
+      if (st && typeof st.request === 'function') {
+        try { st.request(); return; } catch (e) {}
+      }
+    }
+    if (H.confirm) {
+      H.confirm('TA 想换你的状态', 'TA 想把你现在的在线状态 / 心情换掉，同意吗？', '同意').then(function (ok) {
+        if (ok) {
+          statusDirectNow();
+          ci.statusAction = 'request-direct';
+        } else {
+          ci.statusAction = 'request-declined';
+        }
+        save();
+      }, function () {
+        ci.statusAction = 'request-declined';
+        save();
+      });
+    } else {
+      statusDirectNow();
+      ci.statusAction = 'request-direct';
+      save();
+    }
+  }
+  function rollCheckStatus(work, ci) {
+    try {
+      const S = window.Y && window.Y.statusConfig;
+      if (!S) return;
+      const c = S.load();
+      if (!c || !c.enabled) return;
+      const all = statusStateRead();
+      const now = Date.now();
+      const cool = Math.max(1, Number(c.cooldownMin) || 30) * 60e3;
+      if (all.autoAt && now - Number(all.autoAt) < cool) return;
+      const direct = Number(c.directProb) || 0;
+      const req = Number(c.requestProb) || 0;
+      const r = Math.random() * 100;
+      const action = r < direct ? 'direct' : (r < direct + req ? 'request' : '');
+      if (!action) return;
+      all.autoAt = now;
+      statusStateWrite(all);
+      if (action === 'direct') {
+        ci.statusAction = 'direct';
+        statusDirectNow();
+      } else {
+        ci.statusAction = 'request';
+        statusRequestNow(ci);
+      }
+      save();
+    } catch (e) {}
+  }
+  function triggerCheckLinkage(work) {
+    const ci = work && work.checkInfo;
+    if (!ci) return;
+    try { rollCheckSteal(work, ci); } catch (e) {}
+    try { rollCheckStatus(work, ci); } catch (e) {}
+  }
+  function installCheckWatchers() {
+    try {
+      if (H && typeof H.save === 'function' && !H.save.__xjCheckWrap) {
+        const raw = H.save;
+        const wrapped = function () {
+          const r = raw.apply(this, arguments);
+          try { scanChecksSoon(); } catch (e) {}
+          return r;
+        };
+        wrapped.__xjCheckWrap = true;
+        H.save = wrapped;
+      }
+    } catch (e) {}
+  }
+
   /* ---------------- 界面状态 ---------------- */
   let appRoot = null;
   let ui = null;
@@ -1498,7 +2206,9 @@
           const fromContact = m.from === 'contact';
           const name = fromContact ? id.peer : id.me;
           const src = fromContact ? id.peerAv : id.meAv;
-          const body = fromContact ? '留下了一份新的雪迹' : '你发送了一份雪迹';
+          const dest = w ? toLabels(w) : '';
+          const body = (fromContact ? '留下了一份新的雪迹' : '你发送了一份雪迹') +
+            (dest ? ' · ' + (w && w.check ? '查岗转发 ' : '发到 ') + dest : '');
           const thumb = w ? '<span class="xj-msg-thumb">' + thumbSvg(w) + '</span>' : '<span class="xj-msg-thumb xj-msg-gone">这份雪迹已被清理</span>';
           return '<button type="button" class="xj-msg' + (!m.read ? ' unread' : '') + '" data-open-msg="' + esc(m.id) + '">' +
             avaHtml(src, name, fromContact ? 'peer' : 'me') +
@@ -1604,7 +2314,11 @@
     return '<div class="xj-recs">' + list.map(function (w) {
       const who = w.creator === 'user' ? id.me : id.peer;
       const typeLabel = TYPE_LABEL[w.type] || '写字';
-      const sentLabel = w.creator === 'user' ? (w.sent ? '已发送' : '未发送') : '已收到';
+      const dest = toLabels(w);
+      const trail = checkTrail(w);
+      const sentLabel = w.creator === 'user'
+        ? (w.sent ? ('已发送' + (dest ? ' · ' + (w.check ? '查岗 · ' : '') + dest : '')) : '未发送')
+        : ('已收到' + (dest ? ' · 发到 ' + dest : ''));
       return '<div class="xj-rec' + (w.creator === 'contact' && !w.read ? ' unread' : '') + '">' +
         '<button type="button" class="xj-rec-thumb" data-open-work="' + esc(w.id) + '">' + thumbSvg(w) + '</button>' +
         '<div class="xj-rec-info">' +
@@ -1613,6 +2327,7 @@
               (w.creator === 'contact' ? (w.read ? '<em class="xj-tag">已读</em>' : '<em class="xj-tag new">未读</em>') : '') +
               (w.fav ? '<em class="xj-tag fav">收藏</em>' : '') + '</span>' +
             '<span class="xj-rec-sub">' + esc(dayLabel(w.createdAt)) + ' · ' + sentLabel + ' · 雪地 ' + canvasNo(w.canvasId) + '</span>' +
+            (trail ? '<span class="xj-rec-sub">' + esc(trail) + '</span>' : '') +
           '</button>' +
           '<div class="xj-rec-acts">' +
             '<button type="button" data-open-work="' + esc(w.id) + '">查看</button>' +
@@ -1665,6 +2380,7 @@
     const curCanvasIdx = Math.max(0, DATA.canvases.findIndex(function (c) { return c.id === DATA.currentCanvasId; }));
     const curWorks = DATA.works.filter(function (w) { return w.canvasId === DATA.currentCanvasId; }).length;
     const art = artCfg();
+    const ext = st.ext || { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true };
     const catCounts = {};
     PATTERNS.forEach(function (p) { const k = CAT_KEY[p.cat]; if (k) catCounts[k] = (catCounts[k] || 0) + 1; });
     return '<div class="xj-settings">' +
@@ -1697,7 +2413,23 @@
         '</div>' +
         '<p class="xj-note">关闭类别后只从启用类别里抽，全部关闭时仍从全部图案里抽；连续创作会避开最近用过的图案、线型和字卡。</p>' +
       '</div></div>' +
-      '<div class="xj-group"><h4 class="rp-gt"><span>02</span>雪迹文字库</h4>' +
+      '<div class="xj-group"><h4 class="rp-gt"><span>02</span>发送与查岗</h4>' +
+        '<div class="rp-card xj-set">' +
+          '<p class="xj-note">联系人留下雪迹时，大概率只在本功能里显示；也可以按概率再发到聊天 / 短信 / 动态私信，或发成一条动态。你点「发送」时也会随机落到聊天框里。</p>' +
+          '<div class="xj-set-grid">' +
+            '<label class="xj-field"><span>联系人作品发到聊天框概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="sendPct" value="' + ext.sendPct + '"></label>' +
+            '<label class="xj-field"><span>作品发动态概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="momentPct" value="' + ext.momentPct + '"></label>' +
+            '<label class="xj-field"><span>只在雪迹显示时提醒查看概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="remindPct" value="' + ext.remindPct + '"></label>' +
+            '<label class="xj-field"><span>发送时一次发 2 个框概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="twoPct" value="' + ext.twoPct + '"></label>' +
+            '<label class="xj-field"><span>3 个框都发概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="threePct" value="' + ext.threePct + '"></label>' +
+          '</div>' +
+          '<div class="xj-set-row"><span><b>查岗时同步我的回复</b><em>首次回复后把这条回复以「查岗」副本同步到其他查岗框</em></span>' + swHtml('ext.syncReply', ext.syncReply !== false) + '</div>' +
+          '<p class="xj-note">发送时从聊天 / 短信 / 动态私信里随机挑 1 个框；命中 2 个或 3 个框时自动进入查岗模式（只第一个框正常通知，其余框标为查岗转发）。发送的是雪迹作品图片。</p>' +
+          '<p class="xj-note">查岗模式会追踪你首次在哪个框回复并触发一次收网反馈；未回会按桌面「设置 → 查岗 → 跨页转发」的冷却追问一次；查岗触发时按「设置 → 查岗」的概率各掷一次偷拿手机 / 换我的状态；雪迹记录里保留完整查岗轨迹。</p>' +
+          '<p class="xj-note">作品如果发到了聊天 / 短信 / 私信 / 动态，就不再计入桌面「雪迹」未读数字，也不重复弹雪迹通知，但雪迹记录照常保留；只留在雪迹里的作品按上面的提醒概率决定亮未读并提醒查看。</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="xj-group"><h4 class="rp-gt"><span>03</span>雪迹文字库</h4>' +
         '<div class="rp-card xj-set">' +
           '<p class="xj-note">雪迹单独的文字库，与字卡库互不写入。内置 ' + BUILTIN_CARDS.length + ' 张雪地短句，另有在下方自行添加、启用的字卡' + (DATA.customCards.length ? '（' + DATA.customCards.length + ' 张）' : '') + '。</p>' +
           '<details class="xj-lib-fold"><summary>查看内置文字库（' + BUILTIN_CARDS.length + ' 张）</summary><div class="xj-cardlist xj-builtin-list">' +
@@ -1710,7 +2442,7 @@
               '<button type="button" class="xj-card-x" data-del-card="' + esc(c.id) + '" aria-label="删除">×</button></span>';
           }).join('') + '</div>' : '<p class="xj-note">还没有单独添加的雪迹字卡。</p>') +
         '</div></div>' +
-      '<div class="xj-group"><h4 class="rp-gt"><span>03</span>雪地与记录</h4>' +
+      '<div class="xj-group"><h4 class="rp-gt"><span>04</span>雪地与记录</h4>' +
         '<div class="rp-card xj-set">' +
           '<p class="xj-note">当前是第 ' + (curCanvasIdx + 1) + ' 块雪地，上面有 ' + curWorks + ' 份作品。写字 / 画画会追加到当前雪地；首页或画布右上角可新开雪地，旧作品保留在记录里。</p>' +
           '<div class="xj-acts">' +
@@ -2148,7 +2880,13 @@
     ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null; ui.tool = 'select';
     H.toast(send ? '已发送给联系人' : '已保存到雪迹记录');
     renderCanvasView();
-    if (send) queueReply(work.id);
+    if (send) {
+      queueReply(work.id);
+      deliverWork(work, 'user', function (res) {
+        const labels = toLabels(work);
+        if (labels) H.toast((res && res.check ? '查岗模式 · 已发到 ' : '已发到 ') + labels);
+      });
+    }
     maybeSuggestNewCanvas();
   }
   function sendSavedWork(id) {
@@ -2162,6 +2900,10 @@
     if (ui.screen === 'records') renderApp();
     else if (appRoot && ui.screen === 'canvas') paintCanvas();
     queueReply(w.id);
+    deliverWork(w, 'user', function (res) {
+      const labels = toLabels(w);
+      if (labels) H.toast((res && res.check ? '查岗模式 · 已发到 ' : '已发到 ') + labels);
+    });
   }
   function markReadForWork(workId) {
     let changed = false;
@@ -2400,6 +3142,8 @@
     if (!w) return;
     const go = function () {
       DATA.works = DATA.works.filter(function (x) { return x.id !== id; });
+      /* 连带清掉这份作品的消息，否则未读的旧消息会变成孤儿把桌面角标一直挂着 */
+      DATA.messages = DATA.messages.filter(function (m) { return m.workId !== id; });
       save();
       H.toast('已删除这份雪迹');
       renderApp();
@@ -2678,6 +3422,19 @@
         renderApp();
         return;
       }
+      const extEl = e.target && e.target.closest ? e.target.closest('[data-xjext]') : null;
+      if (extEl) {
+        if (!DATA.settings.ext) DATA.settings.ext = defaults().settings.ext;
+        const key = extEl.dataset.xjext;
+        let ev = Number(String(extEl.value || '').trim());
+        if (!isFinite(ev)) ev = defaults().settings.ext[key] || 0;
+        ev = Math.round(clamp(ev, 0, 100));
+        DATA.settings.ext[key] = ev;
+        extEl.value = String(ev);
+        save();
+        H.toast('已保存');
+        return;
+      }
       const el = e.target && e.target.closest ? e.target.closest('[data-xjnum]') : null;
       if (!el) return;
       const key = el.dataset.xjnum;
@@ -2736,7 +3493,8 @@
     openCanvas: function (id, opts) { H.openApp('xueji'); if (id) openCanvas(id, opts || {}); },
     data: function () { return DATA; },
     pool: function () { return poolCards(); },
-    checkActive: activeTick
+    checkActive: activeTick,
+    scan: scanChecks
   };
 
   /* 启动：恢复未完成事件、检查主动创作、刷新角标 */
@@ -2744,11 +3502,19 @@
     try { recoverEvents(); } catch (e) {}
     try { patchNotifyRoute(); } catch (e) {}
     setTimeout(function () { try { patchNotifyRoute(); } catch (e) {} }, 300);
+    try { installCheckWatchers(); } catch (e) {}
     updateBadge();
     setTimeout(function () { try { activeTick(); } catch (e) {} }, 2400);
     setInterval(function () { try { activeTick(); } catch (e) {} }, 60000);
     setInterval(updateBadge, 5000);
+    /* 查岗：启动补扫一次回复 / 追问；之后定时扫，避免错过跨 iframe 写入 */
+    setTimeout(function () { try { scanChecks(); } catch (e) {} }, 1600);
+    setInterval(function () { try { scanChecks(); } catch (e) {} }, 20000);
     window.addEventListener('storage', function (e) {
+      if (e.key === 'yanio.chat.v1') {
+        try { scanChecksSoon(); } catch (err) {}
+        return;
+      }
       if (e.key !== KEY || !e.newValue) return;
       try {
         DATA = normalize(JSON.parse(e.newValue));
@@ -2756,7 +3522,10 @@
         if (appRoot && appRoot.isConnected) refreshIfVisible();
       } catch (err) {}
     });
-    window.addEventListener('focus', function () { updateBadge(); });
+    window.addEventListener('focus', function () {
+      updateBadge();
+      try { scanChecksSoon(); } catch (e) {}
+    });
   }
   boot();
 })();

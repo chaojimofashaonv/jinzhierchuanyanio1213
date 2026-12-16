@@ -188,7 +188,7 @@
     }, i === 0 ? 280 : 650 + Math.random() * 700);
   }
 
-  /* ---------------- 偷拿手机：短信 / 私信发消息 + 动态点赞 ----------------
+  /* ---------------- 偷拿手机：短信 / 私信发消息 + 动态点赞 / 评论 / 转推 / 发动态 ----------------
      配置读 yanio.reply.v1.steal；冷却写 yanio.chat.v1.meta.lastStealAt，三端共用。
      偷发落库仍是被用账号 + viaPhone，由小标写真实按键人。 */
   function stealRootCfg() {
@@ -213,73 +213,244 @@
     } catch (e) {}
   }
   function stealCoolMs(s) { return Math.max(1, Number(s && s.cool) || 20) * 60e3; }
+  function lastStealTimerAt() {
+    const d = chatData();
+    return Number(d && d.meta && d.meta.lastStealTimerAt) || 0;
+  }
+  function markStealTimerAt(ts) {
+    try {
+      const d = chatData();
+      if (!d) return;
+      d.meta = d.meta || {};
+      d.meta.lastStealTimerAt = Number(ts) || Date.now();
+      const st = window.Y && window.Y.store;
+      if (st && st.saveChat) st.saveChat(d);
+      else localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+    } catch (e) {}
+  }
 
-  /* 找一条能偷点的动态：优先联系人自己的动态，没有再退回我的动态 */
-  function findStealLikePost() {
-    const posts = H.S && Array.isArray(H.S.moments) ? H.S.moments : [];
+  function stealContactInfo() {
     const c = typeof H.contact === 'function' ? H.contact('moments') : null;
     if (!c) return null;
-    const cid = String(c.id || 'ta');
-    const cname = String(c.name || '联系人').trim() || '联系人';
-    const liked = function (m) {
-      return (Array.isArray(m && m.likes) ? m.likes : []).some(function (l) {
-        if (!l) return false;
-        if (l.byId && String(l.byId) === cid) return true;
-        return String(l.by || '') === cname;
+    return { c: c, cid: String(c.id || 'ta'), cname: String(c.name || '联系人').trim() || '联系人' };
+  }
+  function isContactPost(m, info) {
+    return !!(m && m.by && (String(m.byId || '') === info.cid || String(m.by) === info.cname));
+  }
+  function byContact(x, info) {
+    return !!(x && ((x.byId && String(x.byId) === info.cid) || String(x.by || '') === info.cname));
+  }
+  function stealMomentPosts() {
+    const info = stealContactInfo();
+    if (!info) return { info: null, list: [] };
+    const raw = H.S && Array.isArray(H.S.moments) ? H.S.moments : [];
+    const own = [], other = [];
+    raw.filter(function (m) { return m && !m.hidden; })
+      .sort(function (a, b) { return (b.at || 0) - (a.at || 0); })
+      .forEach(function (m) {
+        if (isContactPost(m, info)) own.push(m);
+        else if (!m.by) other.push(m);
       });
-    };
-    const ok = function (m) { return m && !m.hidden && !liked(m); };
-    const own = posts.filter(function (m) {
-      return m && m.by && ok(m) && (String(m.byId || '') === cid || String(m.by) === cname);
-    }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    if (own.length) return own[0];
-    const mine = posts.filter(function (m) { return m && !m.by && ok(m); })
-      .sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    return mine[0] || null;
+    return { info: info, list: own.concat(other) };
+  }
+  /* 找一条能偷点的动态：优先联系人自己的动态，没有再退回我的动态 */
+  function findStealLikePost(snap) {
+    snap = snap || stealMomentPosts();
+    if (!snap.info) return null;
+    for (let i = 0; i < snap.list.length; i++) {
+      const m = snap.list[i];
+      const likes = Array.isArray(m.likes) ? m.likes : [];
+      if (!likes.some(function (l) { return byContact(l, snap.info); })) return m;
+    }
+    return null;
+  }
+  function findStealCommentPost(snap) {
+    snap = snap || stealMomentPosts();
+    if (!snap.info) return null;
+    for (let i = 0; i < snap.list.length; i++) {
+      const m = snap.list[i];
+      const cs = Array.isArray(m.comments) ? m.comments : [];
+      if (!cs.some(function (c) { return c && c.viaPhone && c.viaSender !== 'user' && byContact(c, snap.info); })) return m;
+    }
+    return null;
+  }
+  function findStealRepostPost(snap) {
+    snap = snap || stealMomentPosts();
+    if (!snap.info) return null;
+    for (let i = 0; i < snap.list.length; i++) {
+      const m = snap.list[i];
+      const rs = Array.isArray(m.reposts) ? m.reposts : [];
+      if (!rs.some(function (r) { return byContact(r, snap.info); })) return m;
+    }
+    return null;
+  }
+  const STEAL_COMMENTS = [
+    '这条我看了两遍。', '看到就停了一下。', '嗯，是我会说的话。', '写得真好。',
+    '我也是这么想的。', '这句想记下来。', '有点喜欢这句。', '刚刚还在想这个。'
+  ];
+  const STEAL_POSTS = [
+    '今天的风比昨天轻一点。', '刚忙完，坐下来歇了一会儿。',
+    '想把这一刻记下来。', '看到一句话，觉得挺像今天。',
+    '没什么大事，就是想说一声。'
+  ];
+  function pickStealComment() {
+    return STEAL_COMMENTS[Math.floor(Math.random() * STEAL_COMMENTS.length)];
+  }
+  function stealPostText() {
+    const info = stealContactInfo();
+    if (!info) return '';
+    const out = [];
+    const posts = H.S && Array.isArray(H.S.moments) ? H.S.moments : [];
+    posts.forEach(function (m) {
+      if (m && !m.by && !m.viaPhone && m.text) out.push(String(m.text).trim());
+    });
+    try {
+      const M = window.Y && window.Y.materials;
+      const cd = chatData() || {};
+      const id = (cd.profile && cd.profile.id) || 'ta';
+      if (M && M.invalidate) M.invalidate();
+      let cards = M && M.pool ? (M.pool(id, 'import.主字卡') || []) : [];
+      if (!cards.length && M && M.pool) cards = M.pool(id, 'reply.通用') || [];
+      cards.forEach(function (x) {
+        if (!x || x.src) return;
+        const t = String(x.text || x.title || x.name || '').trim();
+        if (t) out.push(t);
+      });
+    } catch (e) {}
+    STEAL_POSTS.forEach(function (t) { out.push(t); });
+    const existing = {};
+    posts.forEach(function (m) {
+      const t = String((m && m.text) || '').trim();
+      if (t) existing[t] = 1;
+    });
+    const clean = out.filter(function (t) {
+      return t && t.length <= 160 && !existing[String(t).trim()];
+    });
+    if (!clean.length) return '';
+    return clean[Math.floor(Math.random() * clean.length)].slice(0, 160);
+  }
+  function stealMomentActions(snap, s) {
+    snap = snap || stealMomentPosts();
+    const acts = [];
+    if (s.like !== false && findStealLikePost(snap)) acts.push('like');
+    if (s.comment !== false && findStealCommentPost(snap)) acts.push('comment');
+    if (s.repost !== false && findStealRepostPost(snap)) acts.push('repost');
+    if (s.post !== false && stealPostText()) acts.push('post');
+    return acts;
   }
   H.stealLikeReady = function () { return !!findStealLikePost(); };
-  H.stealLikeFromPhone = function (opts) {
+  H.stealMomentReady = function () {
+    const cfg = stealRootCfg();
+    const s = (cfg && cfg.steal) || {};
+    if (!s.on) return false;
+    return stealMomentActions(null, s).length > 0;
+  };
+  H.stealMomentFromPhone = function (opts) {
+    opts = opts || {};
     try {
-      if (dndOn()) return false;
+      if (dndOn()) return '';
       const cfg = stealRootCfg();
       const s = (cfg && cfg.steal) || {};
-      if (!s.on || s.like === false) return false;
-      if (!(opts && opts.force)) {
+      if (!s.on) return '';
+      if (!opts.force) {
         const last = lastStealAt();
-        if (last && Date.now() - last < stealCoolMs(s)) return false;
+        if (last && Date.now() - last < stealCoolMs(s)) return '';
       }
-      const post = findStealLikePost();
-      const c = typeof H.contact === 'function' ? H.contact('moments') : null;
-      if (!post || !c) return false;
+      const snap = stealMomentPosts();
+      if (!snap.info) return '';
+      const acts = stealMomentActions(snap, s);
+      if (!acts.length) return '';
+      const action = acts.indexOf(opts.action) >= 0 ? opts.action : acts[Math.floor(Math.random() * acts.length)];
+      const info = snap.info;
       const at = Date.now();
-      post.likes = Array.isArray(post.likes) ? post.likes : [];
-      post.likes.push({ by: String(c.name || '联系人'), byId: String(c.id || 'ta'), at: at, viaPhone: 1 });
+      let post = null;
+      if (action === 'like') {
+        post = findStealLikePost(snap);
+        if (!post) return '';
+        post.likes = Array.isArray(post.likes) ? post.likes : [];
+        post.likes.push({ by: info.cname, byId: info.cid, at: at, viaPhone: 1, viaSender: 'contact' });
+      } else if (action === 'comment') {
+        post = findStealCommentPost(snap);
+        if (!post) return '';
+        post.comments = Array.isArray(post.comments) ? post.comments : [];
+        post.comments.push({ by: info.cname, byId: info.cid, text: pickStealComment(), at: at, viaPhone: 1, viaSender: 'contact' });
+      } else if (action === 'repost') {
+        post = findStealRepostPost(snap);
+        if (!post) return '';
+        post.reposts = Array.isArray(post.reposts) ? post.reposts : [];
+        post.reposts.push({ by: info.cname, byId: info.cid, at: at, viaPhone: 1, viaSender: 'contact' });
+      } else if (action === 'post') {
+        const text = stealPostText();
+        if (!text) return '';
+        const id = H.uid ? H.uid('m') : ('m' + at);
+        post = { id: id, text: text, at: at, viaPhone: 1, viaSender: 'contact' };
+        H.S.moments = Array.isArray(H.S.moments) ? H.S.moments : [];
+        H.S.moments.unshift(post);
+      } else {
+        return '';
+      }
       H.save();
       markStealAt(at);
-      emit('yanio:social', { at: at, stealLike: 1, postId: post.id });
-      return true;
-    } catch (e) { return false; }
+      emit('yanio:social', { at: at, stealMoment: action, postId: post && post.id });
+      return action;
+    } catch (e) { return ''; }
   };
-  /* 回完话后按概率偷一次：当前会话偷发一条，或去动态偷点一个赞 */
+  H.stealLikeFromPhone = function (opts) {
+    return H.stealMomentFromPhone(Object.assign({}, opts || {}, { action: 'like' })) === 'like';
+  };
+  /* 手动测试：立刻在某条短信 / 私信会话里偷发一条（不占冷却检查，但会写冷却） */
+  H.stealMessageNow = function (channel) {
+    try {
+      if (dndOn()) return { ok: false, reason: 'dnd' };
+      const R = window.Y && window.Y.reply;
+      const cfg = R && R.load ? R.load() : null;
+      const s = (cfg && cfg.steal) || {};
+      if (!s.on) return { ok: false, reason: 'off' };
+      const thread = channel === 'dm' ? ensureDmThread() : ensureThread();
+      if (!thread || !Array.isArray(thread.msgs)) return { ok: false, reason: 'empty' };
+      const cd = chatData() || {};
+      const fake = { profile: cd.profile || {}, messages: thread.msgs };
+      let picked = null;
+      try { picked = R.pickSteal ? R.pickSteal(fake, cfg) : null; } catch (e) { picked = null; }
+      if (!picked || !picked.item) return { ok: false, reason: 'empty' };
+      const rec = R.makeStealRecord(picked.item) || null;
+      if (!rec) return { ok: false, reason: 'empty' };
+      rec.from = 'me';
+      rec.viaPhone = 1;
+      rec.at = Date.now();
+      thread.msgs.push(rec);
+      H.save();
+      markStealAt(rec.at);
+      emit('yanio:contacts-changed', { id: thread.id, name: thread.name });
+      return { ok: true, channel: channel === 'dm' ? 'dm' : 'sms', item: rec };
+    } catch (e) { return { ok: false, reason: 'err' }; }
+  };
+
+  /* 回完话 / 发动态 / 打开动态 / 定时：按概率偷一次（当前会话偷发或动态操作） */
   H.maybeStealPhone = function (thread, channel, onSteal) {
-    if (!thread || !Array.isArray(thread.msgs)) return false;
+    const hasThread = !!(thread && Array.isArray(thread.msgs));
     const R = window.Y && window.Y.reply;
     if (!R || !R.pickSteal || !R.makeStealRecord) return false;
     const cfg = R.load ? R.load() : null;
     const s = (cfg && cfg.steal) || {};
     if (!s.on || dndOn()) return false;
+    const isTimer = channel === 'timer';
+    if (isTimer && s.timerOn === false) return false;
     const last = lastStealAt();
     if (last && Date.now() - last < stealCoolMs(s)) return false;
-    const pct = Number(s.pct) || 0;
+    const pctRaw = isTimer ? s.timerPct : s.pct;
+    const pct = isFinite(Number(pctRaw)) ? Number(pctRaw) : (Number(s.pct) || 0);
     if (!(pct > 0 && Math.random() * 100 < pct)) return false;
-    const cd = chatData() || {};
-    const fake = { profile: cd.profile || {}, messages: thread.msgs };
     let picked = null;
-    try { picked = R.pickSteal(fake, cfg); } catch (e) { picked = null; }
+    if (hasThread) {
+      const cd = chatData() || {};
+      const fake = { profile: cd.profile || {}, messages: thread.msgs };
+      try { picked = R.pickSteal(fake, cfg); } catch (e) { picked = null; }
+    }
     const canMsg = !!(picked && picked.item);
-    const canLike = !!(s.like !== false && H.stealLikeReady && H.stealLikeReady());
-    if (!canMsg && !canLike) return false;
-    const doLike = canLike && (!canMsg || Math.random() < 0.5);
+    const canMoment = !!(H.stealMomentReady && H.stealMomentReady());
+    if (!canMsg && !canMoment) return false;
+    const doMoment = canMoment && (!canMsg || Math.random() < 0.5);
     setTimeout(function () {
       try {
         if (dndOn()) return;
@@ -288,13 +459,14 @@
         if (!s2.on) return;
         const last2 = lastStealAt();
         if (last2 && Date.now() - last2 < stealCoolMs(s2)) return;
-        if (doLike) {
-          if (H.stealLikeFromPhone && H.stealLikeFromPhone()) {
-            if (typeof onSteal === 'function') { try { onSteal(thread, null, 'like'); } catch (e) {} }
+        if (doMoment) {
+          const act = H.stealMomentFromPhone ? H.stealMomentFromPhone() : '';
+          if (act && typeof onSteal === 'function') {
+            try { onSteal(hasThread ? thread : null, null, 'moment:' + act); } catch (e) {}
           }
           return;
         }
-        if (!canMsg) return;
+        if (!canMsg || !hasThread) return;
         const rec = R.makeStealRecord(picked.item) || null;
         if (!rec) return;
         rec.from = 'me';
@@ -432,4 +604,22 @@
   });
   setTimeout(maybePoke, 4000);
   setInterval(maybePoke, 5 * 60e3);
+  /* 定时随机偷拿手机（冷却与概率照设置；没会话也能偷动态） */
+  function stealTimerTick() {
+    try {
+      const cfg = stealRootCfg();
+      const s = (cfg && cfg.steal) || {};
+      if (!s.on || s.timerOn === false || dndOn()) return false;
+      const mins = Math.max(1, Math.min(720, Number(s.timerMin) || 6));
+      const now = Date.now();
+      const last = lastStealTimerAt();
+      if (!last) { markStealTimerAt(now); return false; }
+      if (now - last < mins * 60e3) return false;
+      markStealTimerAt(now);
+      return H.maybeStealPhone(null, 'timer');
+    } catch (e) { return false; }
+  }
+  H.stealTimerTick = stealTimerTick;
+  /* 每 30 秒检查一次：到定时设置的间隔后单独掷定时概率，和偷拿手机总概率分开 */
+  setInterval(stealTimerTick, 30 * 1000);
 })();

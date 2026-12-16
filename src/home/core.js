@@ -176,9 +176,6 @@
     panelBody.innerHTML = '';
     panelBody.onclick = null;
     panelBody.scrollTop = 0;
-    panel.style.animation = 'none';
-    void panel.offsetWidth;
-    panel.style.animation = '';
     def.build(panelBody);
   }
 

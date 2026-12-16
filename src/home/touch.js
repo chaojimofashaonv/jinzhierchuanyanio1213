@@ -21,7 +21,7 @@
   const Y = window.Y || {};
   const KEY = 'yanio.touch.v1';
   const MAX_RECORDS = 300;
-  const CARD_MAX = 80;
+  const CARD_MAX = 180;
   const MAX_ACTIONS = 5;
   const TOUCH_ACT_PATH = 'import.触碰动作';
   const TOUCH_MSG_PATH = 'import.触碰留言';
@@ -69,6 +69,7 @@
   ];
   const ACCEPT_REPLIES = ['好呀。', '嗯，可以。', '来吧。', '就一下哦。', '可以。'];
   const REJECT_REPLIES = ['这次先不要啦。', '等会儿再说吧。', '现在不太方便。', '下次吧。', '先不了。'];
+  const CARD_REPLIES = ['嗯，听到了。', '好呀。', '我在呢。', '知道啦。', '嗯嗯，会的。', '你也是哦。', '那就好。', '嗯，再碰一下。'];
   /* 三类动作的轻动效图标：拍抚 / 牵手拥抱 / 照顾递物 */
   const ACTION_GLYPHS = {
     pat: '<path d="M4.8 14.2c1.8-2.9 4.4-4.4 7.2-4.4s5.4 1.5 7.2 4.4"/><path d="M8.4 11V7.4a1.3 1.3 0 0 1 2.6 0V11"/><path d="M11 10.4V5.8a1.3 1.3 0 0 1 2.6 0v4.4"/><path d="M13.6 9.8V7.2a1.3 1.3 0 0 1 2.6 0v4.8"/>',
@@ -104,6 +105,7 @@
         requestPct: 45,
         manualCool: 1,
         manualPct: 80,
+        replyPct: 80,
         cards: { preset: true, custom: true }
       },
       records: [],
@@ -205,7 +207,7 @@
     if (!core) core = deriveAskCore(givenAsk || rawText);
     if (!core) core = base ? base.askCore : rawText;
     const ask = givenAsk || ('可以' + core + '吗？');
-    return {
+    const out = {
       id: base ? base.id : 't:' + rawText,
       label: label,
       touchToUser: toUser,
@@ -214,6 +216,11 @@
       askCore: core,
       custom: true
     };
+    if (base) {
+      out.group = base.group || actionGroupOf(base.id);
+      out.overridden = true;
+    }
+    return out;
   }
   function customActionFromText(text) {
     return customActionFromItem({ text: text }, null);
@@ -322,7 +329,7 @@
     const out = {};
     (actions || []).forEach(function (a) {
       if (!a || !a.custom) return;
-      out[a.id] = {
+      const snap = {
         label: a.label,
         touchToUser: a.touchToUser,
         touchToPeer: a.touchToPeer,
@@ -330,6 +337,8 @@
         askCore: a.askCore,
         group: a.group || ''
       };
+      if (a.overridden) snap.overridden = true;
+      out[a.id] = snap;
     });
     return Object.keys(out).length ? out : null;
   }
@@ -338,7 +347,7 @@
     const fallback = String(id || '').replace(/^t:/, '');
     const label = actionTemplateText(snap.label) || fallback;
     const core = actionTemplateText(snap.askCore) || deriveAskCore(actionTemplateText(snap.ask) || label) || label;
-    return {
+    const out = {
       id: id,
       label: label.length > 14 ? label.slice(0, 14) + '…' : label,
       touchToUser: actionTemplateText(snap.touchToUser) || label,
@@ -348,6 +357,8 @@
       custom: true,
       group: actionTemplateText(snap.group) || '自行添加'
     };
+    if (snap.overridden) out.overridden = true;
+    return out;
   }
   function recActions(r) {
     const snaps = r && r.actionSnaps && typeof r.actionSnaps === 'object' && !Array.isArray(r.actionSnaps) ? r.actionSnaps : null;
@@ -409,6 +420,7 @@
     out.settings.requestPct = Math.round(clampNum(s.requestPct, 45, 0, 100));
     out.settings.manualCool = Math.round(clampNum(s.manualCool, 1, 0, 1440));
     out.settings.manualPct = Math.round(clampNum(s.manualPct, 80, 0, 100));
+    out.settings.replyPct = Math.round(clampNum(s.replyPct, 80, 0, 100));
     const cs = s.cards && typeof s.cards === 'object' ? s.cards : {};
     out.settings.cards = { preset: cs.preset !== false, custom: cs.custom !== false };
     if (Array.isArray(d.records)) {
@@ -432,7 +444,7 @@
           if (a && acts.indexOf(a.id) < 0) acts.push(a.id);
         });
         if (!acts.length) acts.push(ACTIONS[0].id);
-        const card = String(r.card == null ? (r.text || '') : r.card).trim().slice(0, 160);
+        const card = String(r.card == null ? (r.text || '') : r.card).trim().slice(0, 180);
         let snaps = null;
         if (r.actionSnaps && typeof r.actionSnaps === 'object' && !Array.isArray(r.actionSnaps)) {
           const src = r.actionSnaps;
@@ -442,18 +454,21 @@
             keys.forEach(function (k) {
               const v = src[k];
               if (!v || typeof v !== 'object') return;
-              snaps[String(k).slice(0, 100)] = {
-                label: String(v.label || '').slice(0, 80),
+              const snap = {
+                label: String(v.label || '').slice(0, 180),
                 touchToUser: String(v.touchToUser || '').slice(0, 120),
                 touchToPeer: String(v.touchToPeer || '').slice(0, 120),
                 ask: String(v.ask || '').slice(0, 120),
                 askCore: String(v.askCore || '').slice(0, 120),
                 group: String(v.group || '').slice(0, 24)
               };
+              if (v.overridden) snap.overridden = true;
+              snaps[String(k).slice(0, 220)] = snap;
             });
             if (!Object.keys(snaps).length) snaps = null;
           }
         }
+        const thread = normalizeCardThread(r);
         const recOut = {
           id: id, kind: kind, from: from, action: acts[0], actions: acts,
           card: card,
@@ -465,6 +480,7 @@
           read: typeof r.read === 'boolean' ? r.read : from === 'user',
           reply: String(r.reply || '').slice(0, 80)
         };
+        if (thread.length) recOut.cardThread = thread;
         if (snaps) recOut.actionSnaps = snaps;
         if (r.backfill) recOut.backfill = true;
         out.records.push(recOut);
@@ -717,9 +733,13 @@
   function badgeCount() {
     let n = 0;
     DATA.records.forEach(function (r) {
-      if (r.from !== 'contact') return;
-      if (!r.read) n++;
-      else if (r.kind === 'request' && r.status === 'pending') n++;
+      if (r.from === 'contact') {
+        if (!r.read) n++;
+        else if (r.kind === 'request' && r.status === 'pending') n++;
+      }
+      if (Array.isArray(r.cardThread)) {
+        r.cardThread.forEach(function (m) { if (m && m.unread) n++; });
+      }
     });
     return n;
   }
@@ -745,6 +765,11 @@
     let changed = false;
     DATA.records.forEach(function (r) {
       if (r.from === 'contact' && !r.read) { r.read = true; changed = true; }
+      if (Array.isArray(r.cardThread)) {
+        r.cardThread.forEach(function (m) {
+          if (m && m.unread) { m.unread = false; changed = true; }
+        });
+      }
     });
     if (changed) { save(); updateBadge(); }
   }
@@ -827,7 +852,7 @@
     const rec = {
       id: uid('tc'), kind: isReq ? 'request' : 'touch', from: 'contact',
       action: chosen[0].id, actions: chosen.map(function (a) { return a.id; }),
-      card: card ? card.text.slice(0, 160) : '',
+      card: card ? card.text.slice(0, 180) : '',
       cardSource: card ? card.from : 'preset',
       status: isReq ? 'pending' : 'done',
       at: now, decidedAt: 0, due: 0, read: false, reply: ''
@@ -1002,6 +1027,66 @@
     if (!notifyList.length) schedulePendingTimers();
     return true;
   }
+  function scheduleCardReplyTimers() {
+    const now = Date.now();
+    DATA.records.forEach(function (r) {
+      if (!Array.isArray(r.cardThread)) return;
+      r.cardThread.forEach(function (m) {
+        if (!m || m.from !== 'user') return;
+        const due = Number(m.replyDue) || 0;
+        if (!due) return;
+        const wait = Math.max(200, Math.min(30000, due - now + 120));
+        setTimeout(function () { processCardReplies(); }, wait);
+      });
+    });
+  }
+  /* 用户每发一条留言回复，稍后按「回复留言概率」决定联系人回一句还是显示「TA 这次没回复」；
+     未读结果计入角标，不在触碰页时通知 */
+  function processCardReplies() {
+    const now = Date.now();
+    const pct = clampNum(DATA.settings.replyPct, 80, 0, 100);
+    const visible = isVisible();
+    let changed = false;
+    let notifyList = [];
+    DATA.records.forEach(function (r) {
+      if (!Array.isArray(r.cardThread)) return;
+      for (let i = 0; i < r.cardThread.length; i++) {
+        const m = r.cardThread[i];
+        if (!m || m.from !== 'user' || !(Number(m.replyDue) > 0)) continue;
+        if (now < Number(m.replyDue)) continue;
+        m.replyDue = 0;
+        const ok = pct >= 100 ? true : (pct <= 0 ? false : Math.random() * 100 < pct);
+        const item = {
+          id: uid('tm'),
+          from: ok ? 'contact' : 'note',
+          text: ok ? (pick(CARD_REPLIES) || '嗯，听到了。') : 'TA 这次没回复',
+          at: now,
+          unread: !visible
+        };
+        r.cardThread.push(item);
+        changed = true;
+        notifyList.push({ rec: r, item: item, ok: ok });
+      }
+    });
+    if (!changed) return false;
+    save();
+    updateBadge();
+    notifyList.forEach(function (ev) {
+      if (ev.ok) {
+        if (visible) {
+          if (H.toast) H.toast('TA 回复：“' + ev.item.text + '”');
+        } else {
+          const idn = identity();
+          const who = idn.peer || '联系人';
+          notifyUser(ev.rec, who + ' 回复了你的留言：“' + ev.item.text + '”', who + ' 回复了你的留言');
+        }
+      } else if (visible) {
+        if (H.toast) H.toast('TA 这次没回复');
+      }
+    });
+    refreshIfVisible();
+    return true;
+  }
   function decideIncoming(id, status) {
     const rec = DATA.records.filter(function (r) { return r.id === id; })[0];
     if (!rec || rec.kind !== 'request' || rec.from !== 'contact' || rec.status !== 'pending') return;
@@ -1017,7 +1102,7 @@
     } else if (H.toast) H.toast('已婉拒这次触碰');
     if (ui && status === 'accepted') ui.stageId = id;
     updateBadge();
-    renderApp();
+    renderApp({ keepScroll: true });
   }
   function submitRequest() {
     if (!ui || !ui.sheetOpen) return;
@@ -1032,6 +1117,7 @@
       if (H.toast) H.toast('这个字卡来源已在设置里关闭');
       return;
     }
+    const sourceCards = anyCards ? poolCards(ui.sheetSource) : [];
     const actions = enabledActions();
     const chosen = (ui.sheetActions || []).filter(function (id) {
       return actions.some(function (a) { return a.id === id; });
@@ -1040,9 +1126,13 @@
       if (H.toast) H.toast('先选一个触碰动作吧');
       return;
     }
-    const card = String(ui.sheetCard || '').trim();
+    const card = anyCards ? String(ui.sheetCard || '').trim() : '';
     if (!card && anyCards) {
       if (H.toast) H.toast('先选一张留言字卡吧');
+      return;
+    }
+    if (card && !sourceCards.some(function (c) { return c.text === card; })) {
+      if (H.toast) H.toast('这张留言字卡已经不可用了，请重新选一张');
       return;
     }
     const now = Date.now();
@@ -1050,7 +1140,7 @@
     const rec = {
       id: uid('tc'), kind: 'request', from: 'user',
       action: chosen[0].id, actions: chosen.map(function (a) { return a.id; }),
-      card: card.slice(0, 160), cardSource: ui.sheetSource === 'custom' ? 'custom' : 'preset',
+      card: card.slice(0, 180), cardSource: ui.sheetSource === 'custom' ? 'custom' : 'preset',
       status: 'pending', at: now, decidedAt: 0,
       due: now + rint(4000, 9000), read: true, reply: ''
     };
@@ -1072,6 +1162,8 @@
   let ui = null;
   let tlSearchTimer = 0;
   let overlayReturnFocus = null;
+  let replyDrafts = {};
+  let replyComposing = false;
   function freshUI() {
     return {
       screen: 'home', filter: 'all',
@@ -1150,7 +1242,10 @@
     ui.sheetActGroup = common.length ? '常用' : (first ? (first.group || 'all') : '常用');
     ui.sheetActions = first ? [first.id] : [];
     const cs = DATA.settings.cards || { preset: true, custom: true };
-    ui.sheetSource = cs.preset !== false ? 'preset' : 'custom';
+    let source = cs.preset !== false ? 'preset' : 'custom';
+    if (source === 'preset' && !libraryPresetCards().length && cs.custom !== false && libraryCustomCards().length) source = 'custom';
+    else if (source === 'custom' && !libraryCustomCards().length && cs.preset !== false && libraryPresetCards().length) source = 'preset';
+    ui.sheetSource = source;
     ui.sheetCard = '';
     resetBatch(ui.sheetSource, true);
     renderOverlay();
@@ -1284,6 +1379,123 @@
     if (!r.reply) return '';
     return '<p class="tc-reply">“' + esc(r.reply) + '”</p>';
   }
+  function validReplyText(v) {
+    const t = String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
+    return t ? t.slice(0, 1000) : '';
+  }
+  /* 旧版单条 userReply / taReply 字段迁移成 cardThread 对话记录 */
+  function normalizeCardThread(r) {
+    const out = [];
+    const seen = {};
+    const push = function (m, idx) {
+      if (!m || typeof m !== 'object') return;
+      const from = m.from === 'user' ? 'user' : (m.from === 'contact' ? 'contact' : (m.from === 'note' ? 'note' : ''));
+      if (!from) return;
+      const text = from === 'note' ? (validReplyText(m.text) || 'TA 这次没回复') : validReplyText(m.text);
+      if (!text) return;
+      let id = String(m.id || '').trim().slice(0, 120);
+      if (!id || seen[id]) id = 'tm-legacy-' + idx + '-' + out.length + '-' + Math.random().toString(36).slice(2, 6);
+      seen[id] = 1;
+      const item = { id: id, from: from, text: text, at: Number(m.at) || 0, unread: from !== 'user' && !!m.unread };
+      const due = from === 'user' ? (Number(m.replyDue) || 0) : 0;
+      if (due > 0) item.replyDue = due;
+      out.push(item);
+    };
+    if (Array.isArray(r.cardThread)) {
+      r.cardThread.forEach(function (m, i) { push(m, i); });
+    } else if (r.userReply || r.taReply) {
+      const at = Number(r.userReplyAt) || Number(r.at) || 0;
+      if (r.userReply) push({ id: 'tm-legacy-' + (r.id || '') + '-u', from: 'user', text: r.userReply, at: at, unread: false }, 0);
+      if (r.taReply) push({ id: 'tm-legacy-' + (r.id || '') + '-t', from: 'contact', text: r.taReply, at: Number(r.taReplyAt) || at, unread: false }, 1);
+    }
+    return out;
+  }
+  function threadSearchText(r) {
+    if (!Array.isArray(r.cardThread)) return '';
+    return r.cardThread.map(function (m) { return m && m.text ? m.text : ''; }).join(' ');
+  }
+  function autosizeReplyInput(el) {
+    if (!el || !el.style) return;
+    el.style.height = 'auto';
+    const h = Math.min(96, Math.max(32, el.scrollHeight || 32));
+    el.style.height = h + 'px';
+  }
+  function resizeReplyInputs() {
+    if (!appRoot) return;
+    const list = appRoot.querySelectorAll('[data-tc-reply-input]');
+    for (let i = 0; i < list.length; i++) autosizeReplyInput(list[i]);
+  }
+  function focusReplyInput(id) {
+    if (!appRoot) return;
+    setTimeout(function () {
+      if (!appRoot) return;
+      const list = appRoot.querySelectorAll('[data-tc-reply-input]');
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].dataset.tcReplyInput === String(id)) {
+          try { list[i].focus(); } catch (e) {}
+          autosizeReplyInput(list[i]);
+          break;
+        }
+      }
+    }, 0);
+  }
+  /* 联系人的留言卡：可连续多轮回复；每条回复稍后按设置概率触发联系人回一句或未回复提示 */
+  function cardReplyHtml(r) {
+    if (!r || r.from !== 'contact' || !r.card) return '';
+    const thread = Array.isArray(r.cardThread) ? r.cardThread : [];
+    let msgs = '';
+    let waiting = false;
+    thread.forEach(function (m) {
+      if (!m) return;
+      if (m.from === 'user') {
+        if (Number(m.replyDue) > 0) waiting = true;
+        msgs += '<div class="tc-reply-msg me"><span>我</span><b>' + esc(validReplyText(m.text)) + '</b></div>';
+      } else if (m.from === 'contact') {
+        msgs += '<div class="tc-reply-msg peer"><span>TA 回复</span><b>' + esc(validReplyText(m.text)) + '</b></div>';
+      } else if (m.from === 'note') {
+        msgs += '<div class="tc-reply-note">' + esc(validReplyText(m.text) || 'TA 这次没回复') + '</div>';
+      }
+    });
+    if (waiting) msgs += '<div class="tc-reply-wait">等 TA 回应…</div>';
+    const draft = replyDrafts[r.id] || '';
+    const placeholder = thread.length ? '继续回复这张留言卡…' : '回复这张留言卡…';
+    return '<div class="tc-card-reply">' +
+      (msgs ? '<div class="tc-reply-thread">' + msgs + '</div>' : '') +
+      '<div class="tc-reply-form">' +
+        '<textarea rows="1" maxlength="1000" autocomplete="off" enterkeyhint="send" data-tc-reply-input="' + esc(r.id) + '" placeholder="' + placeholder + '" aria-label="回复联系人留言卡">' + esc(draft) + '</textarea>' +
+        '<button type="button" data-tc-reply-send="' + esc(r.id) + '">发送</button>' +
+      '</div>' +
+    '</div>';
+  }
+  function sendCardReply(id) {
+    const rec = DATA.records.filter(function (r) { return r.id === String(id); })[0];
+    if (!rec || rec.from !== 'contact' || !rec.card) return;
+    let input = null;
+    if (appRoot) {
+      const list = appRoot.querySelectorAll('[data-tc-reply-input]');
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].dataset.tcReplyInput === String(id)) { input = list[i]; break; }
+      }
+    }
+    const text = validReplyText(input ? input.value : (replyDrafts[id] || ''));
+    if (!text) {
+      if (H.toast) H.toast('先写一句回复吧');
+      if (input && typeof input.focus === 'function') { try { input.focus(); } catch (e) {} }
+      return;
+    }
+    if (!Array.isArray(rec.cardThread)) rec.cardThread = [];
+    const now = Date.now();
+    rec.cardThread.push({
+      id: uid('tm'), from: 'user', text: text, at: now, unread: false,
+      replyDue: now + rint(3000, 8000)
+    });
+    delete replyDrafts[id];
+    save();
+    scheduleCardReplyTimers();
+    if (H.toast) H.toast('已发送，等 TA 回应');
+    renderApp({ keepScroll: true });
+    focusReplyInput(id);
+  }
   function recordHtml(r, opts) {
     const idn = opts.idn;
     const v = viewRecord(r, idn);
@@ -1305,7 +1517,7 @@
             '<button type="button" class="tc-meta-btn" data-tc-actview="' + esc(r.id) + '">动作字卡</button></div>' +
         '</div>' +
       '</div>' +
-      cardQuoteHtml(r) + replyHtml(r) + acts +
+      cardQuoteHtml(r) + cardReplyHtml(r) + replyHtml(r) + acts +
     '</article>';
   }
 
@@ -1313,6 +1525,12 @@
     return DATA.records.filter(function (r) {
       return r.from === 'contact' && (r.kind === 'touch' || (r.kind === 'request' && r.status === 'accepted'));
     });
+  }
+
+  /* ---------------- 当前 TA 在怎么碰我（纯查看） ----------------
+     最近一次联系人碰我的记录就是「当前」；没有时间窗口 / 等待，也不依赖申请与冷却。 */
+  function latestContactTouch() {
+    return contactTouchList()[0] || null;
   }
   function stageDeckHtml(r) {
     const acts = recActions(r);
@@ -1359,9 +1577,19 @@
     const acts = recActions(r);
     const line = touchLine(acts, 'touchToUser');
     const acceptedReq = r.kind === 'request';
+    const latest = list[0] || null;
+    const isLatest = !!latest && latest.id === r.id;
+    const kicker = isLatest
+      ? '当前 TA 在怎么碰我'
+      : 'TA 碰我 · 第 ' + (idx + 1) + ' / ' + list.length + ' 次';
+    const backBar = !isLatest && latest
+      ? '<div class="tc-stage-back"><span>正在看较早的一次</span>' +
+        '<button type="button" data-tc-current-go>回到当前 →</button></div>'
+      : '';
     return '<section class="tc-stage' + (ui.newId === r.id ? ' is-new' : '') + '">' +
-      '<div class="tc-stage-top"><span class="tc-stage-kicker">TA 碰我 · 第 ' + (idx + 1) + ' / ' + list.length + ' 次' + (r.backfill ? ' · 离线补算' : '') + '</span>' +
+      '<div class="tc-stage-top"><span class="tc-stage-kicker">' + esc(kicker) + (r.backfill ? ' · 离线补算' : '') + '</span>' +
         '<em>' + esc(dayLabel(r.at)) + '</em></div>' +
+      backBar +
       '<div class="tc-stage-hero">' +
         stageVisualHtml(idn, acts) +
         '<div class="tc-stage-copy">' +
@@ -1371,6 +1599,7 @@
       '</div>' +
       stageDeckHtml(r) +
       (r.card ? '<div class="tc-stage-quote"><span>TA 选的留言卡</span><p>“' + esc(r.card) + '”</p></div>' : '') +
+      cardReplyHtml(r) +
       (r.reply ? replyHtml(r) : '') +
       '<div class="tc-stage-foot"><span>' + acts.length + ' 张动作字卡混合</span>' +
         '<span class="tc-stage-arrows">' +
@@ -1404,6 +1633,7 @@
     const acts = recActions(r);
     const words = [
       dayGroupLabel(r.at), dayLabel(r.at), hmLabel(r.at), r.card || '', r.reply || '',
+      threadSearchText(r),
       askLine(acts), tlStatusWords(r)
     ].concat(acts.map(function (a) { return a.label; }))
      .concat(acts.map(function (a) { return a.touchToUser || ''; }));
@@ -1439,7 +1669,7 @@
       html += '<button type="button" class="tc-tl-item' + (active ? ' on' : '') + '" data-tc-stage-pick="' + esc(r.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
         '<span class="tc-tl-dot" aria-hidden="true"></span>' +
         '<span class="tc-tl-main">' +
-          '<span class="tc-tl-top"><em>' + esc(hmLabel(r.at)) + '</em>' + (touches.length && r.id === touches[0].id ? '<i>最近</i>' : '') + (r.backfill ? '<i class="bf">离线补算</i>' : '') + '</span>' +
+          '<span class="tc-tl-top"><em>' + esc(hmLabel(r.at)) + '</em>' + (touches.length && r.id === touches[0].id ? '<i>当前</i>' : '') + (r.backfill ? '<i class="bf">离线补算</i>' : '') + '</span>' +
           '<b>' + esc(acts.map(function (a) { return a.label; }).join(' + ')) + '</b>' +
           '<p>' + esc(touchLine(acts, 'touchToUser')) + '</p>' +
         '</span>' +
@@ -1490,6 +1720,7 @@
           '<div class="tc-now-txt"><b>' + esc(v.title) + '</b>' +
             '<div class="tc-now-actions">' + incActs.map(function (a) { return '<span>' + esc(a.label) + '</span>'; }).join('') + '</div>' +
             (incoming.card ? '<div class="tc-now-card"><span>TA 选的留言卡</span><p>' + esc(incoming.card) + '</p></div>' : '') +
+            cardReplyHtml(incoming) +
           '</div>' +
         '</div>' +
         '<div class="tc-now-acts"><button type="button" class="tc-btn pri" data-tc-accept="' + esc(incoming.id) + '">同意</button>' +
@@ -1528,10 +1759,28 @@
     '</div>';
   }
 
+  /* 非主页顶部的「当前查看」入口：只展示联系人当前（最近一次）怎么碰我，点开回主页定位，不掺其他状态 */
+  function liveStripHtml() {
+    if (!ui || ui.screen === 'home') return '';
+    const r = latestContactTouch();
+    if (!r) {
+      return '<button type="button" class="tc-live" data-tc-current-go aria-label="当前 TA 还没碰过你，去 TA 碰我">' +
+        '<span class="tc-live-dot" aria-hidden="true"></span>' +
+        '<span class="tc-live-main"><span class="tc-live-k">当前 TA 在怎么碰我</span><b>TA 还没有碰过你</b></span>' +
+        '<span class="tc-live-go" aria-hidden="true">去 TA 碰我 →</span>' +
+      '</button>';
+    }
+    const line = touchLine(recActions(r), 'touchToUser');
+    return '<button type="button" class="tc-live" data-tc-current-go aria-label="当前 TA 在怎么碰我：' + esc(line) + '">' +
+      '<span class="tc-live-dot" aria-hidden="true"></span>' +
+      '<span class="tc-live-main"><span class="tc-live-k">当前 TA 在怎么碰我 <em>' + esc(dayLabel(r.at)) + '</em></span><b>' + esc(line) + '</b></span>' +
+      '<span class="tc-live-go" aria-hidden="true">查看 →</span>' +
+    '</button>';
+  }
   function recordSearchWords(r) {
     const acts = recActions(r);
     return [
-      r.card || '', r.reply || '', askLine(acts),
+      r.card || '', r.reply || '', threadSearchText(r), askLine(acts),
       touchLine(acts, 'touchToUser'), touchLine(acts, 'touchToPeer', 'TA'),
       tlStatusWords(r), dayLabel(r.at), dayGroupLabel(r.at)
     ].concat(acts.map(function (a) { return a.label; })).join(' ').toLowerCase();
@@ -1561,6 +1810,7 @@
     const q = String(ui.recQuery || '').trim();
     return '<div class="tc-records">' +
       headHtml('RECORDS', '触碰记录', '每一次触碰、每一份申请和回应，都按时间留在这里。') +
+      liveStripHtml() +
       '<div class="tc-seg tc-filter">' + tabs.map(function (t) {
         return '<button type="button" data-tc-filter="' + t[0] + '"' + (ui.filter === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>';
       }).join('') + '</div>' +
@@ -1642,7 +1892,7 @@
     if (latest) {
       const v = viewRecord(latest, idn);
       pickHtml = '<div class="tc-picked">' +
-        '<div class="tc-picked-k"><span>联系人最近怎么碰你</span><em>' + esc(dayLabel(latest.at)) + '</em></div>' +
+        '<div class="tc-picked-k"><span>联系人当前怎么碰你</span><em>' + esc(dayLabel(latest.at)) + '</em></div>' +
         '<button type="button" class="tc-picked-main" data-tc-actview="' + esc(latest.id) + '">' +
           '<span class="tc-picked-act">' + esc(v.title) + '</span>' +
           '<b>' + esc(recActions(latest).map(function (a) { return a.label; }).join(' + ')) + '</b>' +
@@ -1662,6 +1912,7 @@
     '</div>';
     return '<div class="tc-cards">' +
       headHtml('ACTION CARDS', '动作字卡', '触碰会用到的全部动作字卡都在这里：它们在字卡库里是独立的「触碰动作」分类，可多个混合使用；这一页只用于查看。') +
+      liveStripHtml() +
       pickHtml +
       '<div class="tc-lib-tabs tc-card-filters">' +
         '<button type="button" data-tc-card-filter="all"' + (filter === 'all' ? ' class="on"' : '') + '>全部 <em>' + catalog.length + '</em></button>' +
@@ -1745,6 +1996,7 @@
     };
     return '<div class="tc-settings">' +
       headHtml('SETTINGS', '触碰设置', '联系人的主动触碰只从字卡库里开启的动作字卡与留言字卡里抽取，动作可以混合多个；不调用 AI，也不生成库外内容。') +
+      liveStripHtml() +
       '<div class="tc-group"><h4 class="rp-gt"><span>01</span>联系人的主动</h4>' +
         '<div class="rp-card tc-set">' +
           '<div class="tc-set-row"><span><b>允许联系人主动</b><em>联系人会随机来碰你，或向你申请一次触碰</em></span>' + sw('activeOn', st.activeOn, '允许联系人主动') + '</div>' +
@@ -1754,8 +2006,10 @@
             '<label class="tc-field"><span>先申请再碰（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="requestPct" value="' + st.requestPct + '"></label>' +
             '<label class="tc-field"><span>按钮间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualCool" value="' + st.manualCool + '"></label>' +
             '<label class="tc-field"><span>按钮成功概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualPct" value="' + st.manualPct + '"></label>' +
+            '<label class="tc-field"><span>回复留言概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="replyPct" value="' + st.replyPct + '"></label>' +
           '</div>' +
-          '<p class="tc-note">联系人主动时，有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你；你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。有申请等你回应时，联系人的新主动会先暂停，回应后继续。</p>' +
+          '<p class="tc-note">联系人主动时，有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你；你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。有申请等你回应时，联系人的新主动会先暂停，回应后继续。回复联系人的留言卡可连续回复多次，每条回复约 ' + st.replyPct + '% 会得到联系人回应，其余时候会显示未回复提示。</p>' +
+          '<p class="tc-note tc-prob-note">联系人回复留言概率 ' + st.replyPct + '% · 联系人未回复留言概率 ' + (100 - st.replyPct) + '%（概率未命中时明确显示「TA 这次没回复」）</p>' +
         '</div></div>' +
       '<div class="tc-group"><h4 class="rp-gt"><span>02</span>字卡来源</h4>' +
         '<div class="rp-card tc-set">' +
@@ -1904,6 +2158,11 @@
 
   function renderApp(opts) {
     if (!appRoot) return;
+    let replyFocus = null;
+    const ae0 = document.activeElement;
+    if (opts && opts.keepReplyFocus && ae0 && ae0.matches && ae0.matches('[data-tc-reply-input]') && appRoot.contains(ae0)) {
+      replyFocus = { id: ae0.dataset.tcReplyInput, start: ae0.selectionStart, end: ae0.selectionEnd };
+    }
     markRead();
     const oldMain = opts && opts.keepScroll ? appRoot.querySelector('.tc-main') : null;
     const keepTop = oldMain ? oldMain.scrollTop : 0;
@@ -1917,6 +2176,21 @@
       const nextMain = appRoot.querySelector('.tc-main');
       if (nextMain) nextMain.scrollTop = keepTop;
     }
+    resizeReplyInputs();
+    if (replyFocus) {
+      const list = appRoot.querySelectorAll('[data-tc-reply-input]');
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].dataset.tcReplyInput !== replyFocus.id) continue;
+        const el = list[i];
+        try {
+          el.focus();
+          const len = el.value.length;
+          el.setSelectionRange(Math.min(replyFocus.start, len), Math.min(replyFocus.end, len));
+        } catch (e) {}
+        autosizeReplyInput(el);
+        break;
+      }
+    }
     renderOverlay();
     updateManualCta();
   }
@@ -1924,8 +2198,11 @@
     if (!isVisible() || !appRoot || !appRoot.isConnected) return;
     if (ui && (ui.sheetOpen || ui.viewer)) return;
     const ae = document.activeElement;
-    if (ae && appRoot.contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName)) return;
-    renderApp({ keepScroll: true });
+    if (ae && appRoot.contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName)) {
+      if (!(ae.matches && ae.matches('[data-tc-reply-input]'))) return;
+      if (replyComposing) return;
+    }
+    renderApp({ keepScroll: true, keepReplyFocus: true });
   }
 
   function toggleSetting(key) {
@@ -1945,6 +2222,7 @@
       DATA.records = [];
       DATA.state.lastActiveAt = Date.now();
       DATA.state.lastManualAt = 0;
+      replyDrafts = {};
       if (ui) {
         ui.stageId = '';
         ui.tlQuery = '';
@@ -1986,6 +2264,16 @@
         return;
       }
       if ((el = t.closest('[data-tcreq]'))) { openSheet(); return; }
+      if ((el = t.closest('[data-tc-current-go]'))) {
+        const cur = latestContactTouch();
+        forgetOverlayFocus();
+        ui.sheetOpen = false;
+        ui.viewer = null;
+        ui.screen = 'home';
+        if (cur) ui.stageId = cur.id;
+        renderApp();
+        return;
+      }
       if ((el = t.closest('[data-tc-touchnow]'))) { contactTouchNow(); return; }
       if ((el = t.closest('[data-tc-tl-more]'))) {
         ui.tlLimit = Math.max(8, Number(ui.tlLimit) || 8) + 8;
@@ -2076,6 +2364,7 @@
         return;
       }
       if ((el = t.closest('[data-tc-submit]'))) { submitRequest(); return; }
+      if ((el = t.closest('[data-tc-reply-send]'))) { sendCardReply(el.dataset.tcReplySend); return; }
       if ((el = t.closest('[data-tc-accept]'))) { decideIncoming(el.dataset.tcAccept, 'accepted'); return; }
       if ((el = t.closest('[data-tc-reject]'))) { decideIncoming(el.dataset.tcReject, 'rejected'); return; }
       if ((el = t.closest('[data-tc-filter]'))) {
@@ -2110,6 +2399,12 @@
     });
     root.addEventListener('input', function (e) {
       if (!e.target) return;
+      if (e.target.matches && e.target.matches('[data-tc-reply-input]')) {
+        const rid = e.target.dataset.tcReplyInput;
+        if (rid) replyDrafts[rid] = e.target.value;
+        autosizeReplyInput(e.target);
+        return;
+      }
       if (e.target.id === 'tc-rec-q') {
         ui.recQuery = e.target.value;
         clearTimeout(tlSearchTimer);
@@ -2119,6 +2414,7 @@
           if (!box) return;
           const list = recordsFilteredList();
           box.innerHTML = recordsListHtml(list, identity());
+          resizeReplyInputs();
           const cnt = appRoot.querySelector('#tc-rec-count');
           if (cnt) cnt.textContent = String(ui.recQuery || '').trim()
             ? ('命中 ' + list.length + ' / 共 ' + DATA.records.length + ' 条')
@@ -2158,8 +2454,24 @@
       if (H.toast) H.toast('已保存');
       renderApp();
     });
+    root.addEventListener('compositionstart', function (e) {
+      if (e.target && e.target.matches && e.target.matches('[data-tc-reply-input]')) replyComposing = true;
+    });
+    root.addEventListener('compositionend', function (e) {
+      if (!(e.target && e.target.matches && e.target.matches('[data-tc-reply-input]'))) return;
+      replyComposing = false;
+      setTimeout(function () { refreshIfVisible(); }, 0);
+    });
+    root.addEventListener('focusout', function (e) {
+      if (e.target && e.target.matches && e.target.matches('[data-tc-reply-input]')) replyComposing = false;
+    });
     root.addEventListener('keydown', function (e) {
       if (!ui) return;
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target && e.target.matches && e.target.matches('[data-tc-reply-input]')) {
+        e.preventDefault();
+        sendCardReply(e.target.dataset.tcReplyInput);
+        return;
+      }
       if (e.key === 'Tab' && (ui.viewer || ui.sheetOpen)) {
         const host = appRoot && appRoot.querySelector('#tc-overlay');
         const modal = host && host.querySelector(ui.viewer ? '.tc-actview' : '.tc-sheet');
@@ -2229,6 +2541,7 @@
     updateBadge();
     setTimeout(function () {
       try { processDecisions(); } catch (e) {}
+      try { processCardReplies(); } catch (e) {}
       try { activeTick(); } catch (e) {}
     }, 420);
   }
@@ -2276,13 +2589,16 @@
     } catch (e) {}
     updateBadge();
     schedulePendingTimers();
+    scheduleCardReplyTimers();
     setTimeout(function () {
       try { processDecisions(); } catch (e) {}
+      try { processCardReplies(); } catch (e) {}
       try { activeTick(); } catch (e) {}
       updateBadge();
     }, 2400);
     setInterval(function () {
       try { processDecisions(); } catch (e) {}
+      try { processCardReplies(); } catch (e) {}
       try { activeTick(); } catch (e) {}
       updateBadge();
     }, 12000);
@@ -2303,7 +2619,10 @@
           invalidateLibCache();
           try { if (Y.materials && Y.materials.invalidate) Y.materials.invalidate(); } catch (err) {}
           refreshIfVisible();
-        } else if (e.key === 'yanio.chat.v1' || e.key === 'yanio.chat.style.v1' || e.key === 'yanio.x.ui.v1') invalidateIdentity();
+        } else if (e.key === 'yanio.chat.v1' || e.key === 'yanio.chat.style.v1' || e.key === 'yanio.x.ui.v1') {
+          invalidateIdentity();
+          refreshIfVisible();
+        }
         return;
       }
       if (!e.newValue) return;
@@ -2311,17 +2630,20 @@
         DATA = normalize(JSON.parse(e.newValue));
         updateBadge();
         schedulePendingTimers();
-        if (isVisible()) renderApp({ keepScroll: true });
+        scheduleCardReplyTimers();
+        refreshIfVisible();
       } catch (err) {}
     });
     window.addEventListener('focus', function () {
       try { processDecisions(); } catch (e) {}
+      try { processCardReplies(); } catch (e) {}
       updateBadge();
       refreshIfVisible();
     });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       try { processDecisions(); } catch (e) {}
+      try { processCardReplies(); } catch (e) {}
       updateBadge();
       refreshIfVisible();
     });

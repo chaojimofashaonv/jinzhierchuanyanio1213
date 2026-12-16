@@ -24,15 +24,15 @@
 | 夜间模式深色档（桌面纸卡 / 小组件 / 面板 / 控制中心；开关写 `yanio.system.v1`） | `control.js` | `night.css` |
 | 我的锁屏（自己的锁屏：真实手机布局（状态栏 / 居中锁标·日期·大时钟 / 玻璃小组件 / 通知卡 / 底部圆钮与 Home 条，桌面宽屏居中手机框）、8 套壁纸与上传/压暗/模糊、时钟字体（系统/衬线/等宽）与连续字号、一句话、通知、左右快捷键可选相机/相册/聊天/短信/无、4 位密码（内测口令兜底）；设计页带实时小预览，全屏预览 / 立刻锁屏，写 `yanio.system.v1` 的 `lock`） | `src/home/lockscreen.js` | `lockscreen.css` |
 | 动态（含私密账号、发帖「仅联系人可见」、TA 截图卡片＝按来源画原生 UI（聊天 / 短信 iMessage / 私信黑X）+ 我的美化与在线状态快照，可再存进 TA 相册；私信表情按钮打开与聊天同源的四类表情包页，标题行分组 chips（超 8 组可搜索选分组）、emoji 可切小气泡/大表情，点选真发送；头像/昵称可点进主页，联系人主页与「编辑资料」写 `yanio.x.ui.v1` 的 `handle/banner/bio`） | `src/home/moments.js` | `moments.css` |
-| 动态社交（联系人主动发圈 / 点赞评论 / 截图发动态，读动态设置；联系人发的动态按概率过一阵隐藏/删除＝写 `hidden/hiddenMode/hiddenAt` 软隐藏，用户侧不显示、TA 手机仍可见） | `src/home/social.js` | — |
-| 字卡库（系统预设 + 自行添加；聊天字卡含主字卡 / 颜文字 / emoji / 表情包 / 拍一拍 / 触碰动作 / 触碰留言 / 图片 / 语音，「全屏批量」一行一张整段粘贴导入） | `src/home/cards.js` | `cards.css` |
-| 收藏（只显示我收藏的；TA 收藏去查手机→收藏看） | `src/home/favorites.js` | `favorites.css` |
+| 动态社交（联系人主动发圈 / 点赞评论 / 截图发动态，读动态设置；正常发圈按概率从「发动态字卡（字卡库查手机→动态）」或「聊天字卡（reply.* + 自行添加主字卡）」抽文字，并按概率从「字卡库 → 聊天 → 表情包 / 图片」取一张配图；截图配文同样按概率抽两类字卡，都没命中用「动态 · 截图配文」（系统预设 + 自行添加），截图动态也可按概率追加相同来源的图片；所有相关字卡（含兜底系统卡）被关闭时不硬发并提醒用户添加字卡或检查开关；联系人发的动态按概率过一阵隐藏/删除＝写 `hidden/hiddenMode/hiddenAt` 软隐藏，用户侧不显示、TA 手机仍可见；`H.social.testPost` 供设置页立刻试发） | `src/home/social.js` | — |
+| 字卡库（系统预设 + 自行添加；聊天字卡含主字卡 / 颜文字 / emoji / 表情包 / 拍一拍 / 触碰动作 / 触碰留言 / 图片 / 语音，「全屏批量」一行一张整段粘贴导入；自行添加 · 顶部栏的聊天状态字卡可设单卡权重 0–100，添加时填 / 列表内改，系统预设权重固定） | `src/home/cards.js` | `cards.css` |
+| 收藏（我收藏：聊天/短信/私信/动态；查手机联系人收藏按 TA 收藏我发的 / TA 收藏自己的分开，消息与动态分开显示，可取消收藏并跳到来源） | `src/home/favorites.js` | `favorites.css` |
 | 相册 | `src/home/album.js` | `album.css` |
-| 统计（聊天记录：条数 / 字数 / 连续天数 / 近七天 / 时段 / 类型 / 常用字） | `src/home/data.js` | `data.css` |
+| 统计（从本机聊天与通话记录现算：概览 / 时段 / 字卡 / 收藏 / 通话 / 时光线；含相处天数、消息比例与类型构成、24 小时与星期分布、近七天、字卡榜、emoji / 常用字、收藏列表、通话统计与里程碑） | `src/home/data.js` | `data.css` |
 | 存储与数据（查看存储占用 / 最近备份时间 / 完整备份导入导出 / 清空；进站超过 7 天未导出弹备份提醒（`yanio.backup.v1`）；控制中心「数据」入口） | `src/home/storage.js` | `data.css` |
-| 设置（形象 / 回复 / 主动 / 动态 / 监视五页签；回复＝节奏（聊天 / 短信 / 私信可统一或分开）+ 回不回 / 怎么说 / 余韵；主动＝TA 按概率、闲置与等待先开口；监视＝跨页转发 + 偷拿手机（字卡 / 我发过的 / 转发）+ 换我的在线状态 / 心情概率；动态＝TA 发圈 / 回应 / 内容 / 截图 / 联系人动态多久后按概率隐藏或删除；形象＝聊天 / 通讯录（短信）/ 动态及私信三套昵称头像与昵称库 / 头像库（独立库或共用池，统一走 `Y.store.identity`）+ 我/TA 自动轮换（概率 / 最短~最长分钟），写 `yanio.chat.style.v1` 的 root / `idViews` 并同步 `yanio.chat.v1` 档案与 `yanio.x.ui.v1.name`） | `src/home/settings.js` | `settings.css` |
+| 设置（形象 / 回复 / 主动 / 动态 / 监视五页签；回复＝节奏（聊天 / 短信 / 私信可统一或分开）+ 回不回 / 怎么说 / 余韵；主动＝TA 按概率、闲置与等待先开口；监视＝跨页转发 + 偷拿手机（字卡 / 我发过的 / 转发）+ 换我的在线状态 / 心情概率；动态＝TA 发圈 / 回应 / 内容 / 正常发圈的发动态·聊天字卡与字卡库配图概率 / 截图配文的发动态·聊天字卡·追加图片概率 / 截图 / 立刻试发按钮 / 联系人动态多久后按概率隐藏或删除；形象＝聊天 / 通讯录（短信）/ 动态及私信三套昵称头像与昵称库 / 头像库（独立库或共用池，统一走 `Y.store.identity`）+ 我/TA 自动轮换（概率 / 最短~最长分钟），写 `yanio.chat.style.v1` 的 root / `idViews` 并同步 `yanio.chat.v1` 档案与 `yanio.x.ui.v1.name`） | `src/home/settings.js` | `settings.css` |
 | 通话 + 通话浮层（通讯录列表：我的名片可直接改我的昵称、联系人详情可改通讯录昵称，与设置形象 / 昵称库同步 / 拨号（双音按键音）/ 语音视频 · 按住说话或模拟发送 · 40 个表情分全部/最近/常用/情绪/动作并会互动 · 通话消息回看与语音气泡回放 · 通话中不可收起/按 Esc/浏览器返回或刷新，仅红色挂断关闭 · 双方模拟话费余额按秒扣费（¥1/分钟）、低余额倒计时提醒、结束摘要与充值弹层（固定档位/自定义/记住上次，`yanio.call.credit.v1` / `yanio.call.prefs.v1`）· 白天纸白/夜间深色） | `src/home/calls.js` | `calls.css` `calls-overlay.css` |
-| 短信（只和联系人的单线会话；表情面板标题行分组 chips，超 8 组走可搜索「选分组」弹层、表情两本书 tab 按来源取字卡、emoji 可切小气泡/大表情；联系人回话抽到 emoji 字卡时按回复设置 `bigEmoji` 概率发大表情） | `src/home/sms.js` | `sms.css` |
+| 短信（只和联系人的单线会话；表情面板标题行分组 chips，超 8 组走可搜索「选分组」弹层、表情两本书 tab 按来源取字卡、emoji 可切小气泡/大表情；联系人回话抽到 emoji 字卡时按回复设置 `bigEmoji` 概率发大表情；长按消息引用 / 复制 / 收藏 / 转发，收藏写 `fav` / `taFav` / `taSelfFav`，引用随消息存 `quote`） | `src/home/sms.js` | `sms.css` |
 | 桌面拍一拍浮层（短信 / 私信共用；两本书 tab 选动作卡、发送效果 std/raw/subj/tpl、按分组绑定、现写卡存自行添加；落库 `kind:'poke'` 由调用方完成，`H.openPoke({me,peer,send})`） | `src/home/poke.js` | `poke.css` |
 | 联系人（聊天档案 → 通讯录唯一联系人 / 固定号码 520） | `src/home/contacts.js` | — |
 | 跨页转发 / 监视（聊天 ↔ 短信 · 私信） | `src/home/relay.js` | 设置「监视」页 |
@@ -42,8 +42,8 @@
 | 桌面分页（整页滑动：第一页＝留言卡 + 天气/日历 + 8 应用；第二页＝动态主页卡 + 2×2 应用（雪迹/问心/触碰/心跳）+ 联系人收藏卡；左右滑动与圆点切换；保留 `#apps` 与 `data-app` 供路由、装修、角标查询） | `src/home/pager.js` | `shell.css` `page2.css` `night.css` `widgets.css` `mobile.css` |
 | 桌面第二页小组件（顶部动态主页卡：读动态「我」的昵称/@用户名/头像/简介/帖子/关注/关注者 + 右上「私信」信封按钮直达动态私信列表，卡片点击落到动态用户主页；中间向日葵卡：日期/当日一句 + 矢量向日葵（轻摇动画、点击换句旋转）；右下联系人最新收藏卡：读聊天 `taFav`，多联系人时按联系人各取最新收藏全部显示，点击直达查手机 → 收藏；三张卡同第一页小组件支持装修：装修模式预览卡、上传背景图、整卡不透明度、白纱蒙版；不写新存储键） | `src/home/page2.js` | `page2.css` |
 | 问心 · 房间（桌面独立应用：大厅列出每间独立房间与留影；房间页先「邀请联系人入座」——每位联系人随机同意或婉拒（约 60% 同意），至少一位同意入座后才解锁「开始互动」，可再加联系人 / 再邀请；点开始进入分类的「挑一种互动」页（选择与投票 / 文字与接话 / 配对与顺序 / 接龙 四组十种题型），写完题卡放到桌上 → 联系人当场抽卡翻牌作答 → 结果收进「桌上的记录」，可重抽；房间布置可改门牌 / 说明 / 发言方式 / 规则，档案与新建房间；多联系人逐个或同时作答；每人独立回答行为与补充回答；本地 `yanio.wenxin.v1`，不接 AI、不分析语义、不自动发聊天） | `src/home/wenxin.js` | `wenxin.css` |
-| 雪迹（桌面第二页独立应用：雪地画布 / 用户写字与自由绘画 / 联系人随机创作（字卡三来源：字卡库系统预设聊天、字卡库自行添加聊天（均不含图片/表情包/语音）、雪迹单独文字库）+ 40 种预设 SVG 图案（按可爱/自然/冬日/简单分类可开关）/ 联系人代码随机线条（9 类基础线型随机组合、可 1-2 笔+点缀）/ 随机机制设置（线条占比/类别/联系人自选/最近去重）/ 雪地列表切换与空雪地删除 / 布局网格避让与拥挤提示 / 作品搜索、按雪地筛选、导出 SVG/PNG、存相册 / 主动与回应概率及冷却 / 作品消息卡与未读 / 记录 / 设置；纯代码随机不接 AI，结构化存 `yanio.snow.v1`；未读角标挂桌面图标） | `src/home/xueji.js` | `xueji.css` |
-| 触碰（桌面第二页独立应用：主页面「TA 怎么碰我」＝回放联系人每次触碰的动作字卡 / 留言大卡片，可翻更早 / 更近一次、点开全部动作字卡高亮本次所用，「让 TA 碰碰我」按用户设置的按钮间隔（分钟，0 不限）与成功概率触发；下方 TA 碰我时间线按日期分组、可搜索（含状态 / 回复 + 命中数） / 分批加载，跨年显示年份；右侧入口向联系人申请（动作最多混合 5 个、已选胶囊可跨分组移除，+ 一张留言字卡）与动作字卡页；内置 36 张动作字卡放在字卡库独立分类「触碰动作」（系统预设可单独开关，可自行添加动作卡：支持对我的说法 / 对TA的说法 / 申请核心短语 / 申请问法模板、同名覆盖确认与编辑；按拍抚 / 牵手 / 照顾三类显示不同图标动效 + 混合副类别徽章），留言字卡独立在字卡库「触碰留言」分类（32 张预设 + 可自行添加）；动作字卡页与申请面板按 常用 / 小互动 / 亲近 / 照顾 分组筛选（动作卡页另有全部 / TA 用过 / 我选过 / 已关闭），离线错过主动最多补 8 次（待回应申请时补直接触碰，历史补算标已读），弹层焦点圈定 / 归还且背景 inert；记录页可搜索动作 / 留言 / 回复 / 状态并带命中计数，设置里可把旧自行添加文字卡迁移到「触碰留言」，自定义留言可编辑；离线补算带标记提醒，时间线直出上限 120 条后引导记录页，清空同时重置主动与按钮冷却；主动冷却与概率设置、记录筛选、未读角标、通知路由；纯随机不接 AI，写 `yanio.touch.v1`） | `src/home/touch.js` | `touch.css` |
+| 雪迹（桌面第二页独立应用：雪地画布 / 用户写字与自由绘画 / 联系人随机创作（字卡三来源：字卡库系统预设聊天、字卡库自行添加聊天（均不含图片/表情包/语音）、雪迹单独文字库）+ 40 种预设 SVG 图案（按可爱/自然/冬日/简单分类可开关）/ 联系人代码随机线条（9 类基础线型随机组合、可 1-2 笔+点缀）/ 随机机制设置（线条占比/类别/联系人自选/最近去重）/ 雪地列表切换与空雪地删除 / 布局网格避让与拥挤提示 / 作品搜索、按雪地筛选、导出 SVG/PNG、存相册 / 主动与回应概率及冷却 / 作品消息卡与未读 / 记录 / 设置 / 用户与联系人都能发送作品，按概率随机发到聊天 / 短信 / 动态私信的 1~3 个框（>1 个进入查岗模式，其余框标 fwd 查岗转发）并可能发动态；纯代码随机不接 AI，结构化存 `yanio.snow.v1`；未读角标挂桌面图标） | `src/home/xueji.js` | `xueji.css` |
+| 触碰（桌面第二页独立应用：主页面「TA 怎么碰我」＝回放联系人每次触碰的动作字卡 / 留言大卡片，可翻更早 / 更近一次、点开全部动作字卡高亮本次所用，「让 TA 碰碰我」按用户设置的按钮间隔（分钟，0 不限）与成功概率触发；下方 TA 碰我时间线按日期分组、可搜索（含状态 / 回复 + 命中数） / 分批加载，跨年显示年份；右侧入口向联系人申请（动作最多混合 5 个、已选胶囊可跨分组移除，+ 一张留言字卡）与动作字卡页；内置 36 张动作字卡放在字卡库独立分类「触碰动作」（系统预设可单独开关，可自行添加动作卡：支持对我的说法 / 对TA的说法 / 申请核心短语 / 申请问法模板、同名覆盖确认与编辑；按拍抚 / 牵手 / 照顾三类显示不同图标动效 + 混合副类别徽章），留言字卡独立在字卡库「触碰留言」分类（32 张预设 + 可自行添加），联系人的留言卡可连续多轮回复（多行输入、草稿保留），每条回复按设置概率延迟触发联系人回一句或显示「TA 这次没回复」，结果未读计入角标；动作字卡页与申请面板按 常用 / 小互动 / 亲近 / 照顾 分组筛选（动作卡页另有全部 / TA 用过 / 我选过 / 已关闭），离线错过主动最多补 8 次（待回应申请时补直接触碰，历史补算标已读），弹层焦点圈定 / 归还且背景 inert；记录页可搜索动作 / 留言 / 回复 / 状态并带命中计数，设置里可把旧自行添加文字卡迁移到「触碰留言」，自定义留言可编辑；离线补算带标记提醒，时间线直出上限 120 条后引导记录页，清空同时重置主动与按钮冷却；主动冷却与概率设置、记录筛选、未读角标、通知路由；当前查看：最近一次联系人碰我的记录即「当前 TA 在怎么碰我」，主页大字卡直接展示动作 / 留言，翻看较早记录时显示「回到当前」；记录 / 字卡 / 设置页顶部有「当前 TA 在怎么碰我」查看条可回主页定位（纯查看，不引入时间窗口 / 等待，也不依赖申请或冷却）；纯随机不接 AI，写 `yanio.touch.v1`） | `src/home/touch.js` | `touch.css` |
 | 心跳（桌面第二页独立应用：把查手机「健康」的 TA 心率模型搬过来重新设计（今日心跳 / 最心动一刻 / 24h 曲线 / 波动记录，与手机健康同源同种子）；新增「TA 感知的你」：与 TA 的心跳同一套机制、只由对方动作带动——按 TA 发来的消息 / 短信 / 私信、TA 的动态与评论推测用户心率（用户自己发的消息不触发），大字显示 TA 认为用户此刻的 BPM，并给出实际推算、偏差与感知曲线（实线感知 / 虚线实际）、感知记录；不写新存储键，读 `yanio.chat.v1` / `yanio.glass.home.v1` / `yanio.phone.v1.<id>`，同一天刷新稳定） | `src/home/heartbeat.js` | `heartbeat.css` |
 | toast / 返回键 | `src/home/toast.js` `back.js` | `toast.css` |
 | 内测公告（桌面纸卡公告 / 顶栏「公告·新版」胶囊 / 版号 / 检查与拉取更新 / 内测口令门；读同源 `version.json`，写 `yanio.beta.v1`） | `src/home/notice.js` | `notice.css` |
@@ -56,10 +56,10 @@
 | 外壳/消息流/输入/回复引擎/键盘（含浏览器分享的网页卡 `kind:'card'` + `url`；文字里的网址自动出链接卡，点开走站内浏览器；语音按住真实录音 → `audio` 存 IndexedDB；撤回＝按概率收回刚回的那条；TA 偷用我手机发消息时落在右边并标「由 TA 发送」） | `src/chat/core.js` | `base.css` `shell.css` `messages.css` `composer.css` |
 | 顶栏 + 联系人和我的在线状态/心情；点顶栏头像/状态字打开状态面板，可用联系人的状态/心情字卡或手动输入换我的状态；梦角按设置概率直接换/申请换 | `src/chat/status.js` | `topbar.css` |
 | 拍一拍（点聊天左侧联系人消息头像或输入栏「拍」键开半屏浮层，空聊天也能用，聊天仍可见；按序字卡口径：顶部「系统预设字卡 / 自行添加字卡」两本 + 书内分组 chips + 两列卡片同时预览发出去的样子，第一条固定「只是拍一拍」，底部现写存入/拍，发送效果四档（标准/原文/加名字/自定义模板）并可按分组单独绑定念法；拍一拍按 `kind:'poke'` 落库并在 core 回复队列里让 TA 回话） | `src/chat/poke.js` | `poke.css` |
-| 消息星标（我收藏 / TA 收藏） | `src/chat/favorites.js` | `favorites.css` |
+| 消息星标（我收藏 / TA 收藏；按 `fav.msgMinePct/msgSelfPct` 概率排期，`taFav` 收藏我发的、`taSelfFav` 收藏自己发的） | `src/chat/favorites.js` | `favorites.css` |
 | 聊天设置（昵称/头像/背景/气泡；「美化」页顶部与气泡区各嵌一份真实聊天页预览（`?preview=1` 只读：不跑回复/定时写入/交互，外观写入靠同源 storage 与主动刷新跟随），另有全屏真实预览；预设气泡已移除，改为自选颜色 + 气泡 CSS + 「恢复默认气泡」） | `src/chat/settings.js` | `settings.css` |
 | 聊天夜间深色档（读 `yanio.system.v1` 的 night，入口脚本挂 `html.night`） | — | `night.css` |
-| 消息长按：引用 / 收藏 / 图片存相册 / 多选 / 删除 | `src/chat/actions.js` | `actions.css` |
+| 消息长按：引用 / 复制 / 收藏（多选）/ 图片存相册 / 转发 / 撤回 / 删除；联系手机视角收藏按发送人写 taFav / taSelfFav | `src/chat/actions.js` | `actions.css` |
 | 表情半屏浮层（左侧四类：颜文字 / emoji / 表情包 / 图片；右侧标题行显示当前分类全部分组 chips，超过 8 组收成「选分组」弹层可搜索；emoji 可切换小气泡 / 大透明表情发送；点选直接发送） | `src/chat/stickers.js` | `stickers.css` |
 | 梦角视角（`?pov=ta`：复用原生聊天页、左右换边、顶栏换成梦女；保留原生输入栏；右上角「草稿」抽屉，内容从字卡库抽取；发消息存 `from:ta + viaPhone`；梦女聊天里仍算联系人账号并标「由联系人发送」，梦角手机里算用户发的并标「由用户发送」；有概率被抓包） | `src/chat/pov.js` | `pov.css` |
 | 聊天菜单 / 空状态 | `core.js` | `menus.css` |
@@ -100,11 +100,12 @@
 | `src/shared/heart.js` | 心率区间 / 权重 / 状态文案（`Y.heart`）：聊天消息旁心跳与 TA 手机「健康」共用一份 |
 | `src/shared/store.js` | localStorage + IndexedDB 封装、导入导出 |
 | `src/shared/art.js` | 程序化照片/壁纸/封面 SVG |
-| `src/shared/materials.js` | 内置素材池、TXT/图片导入 |
-| `src/shared/reply.js` | 回复设置默认值、归一化与读写（`yanio.reply.v1`）；偷拿手机的选词（字卡 / 我发过的 / 转发） |
+| `src/shared/materials.js` | 内置素材池（含「动态 · 截图配文」分类）、TXT/图片导入 |
+| `src/shared/reply.js` | 回复设置默认值、归一化与读写（`yanio.reply.v1`）；偷拿手机的选词（字卡 / 我发过的 / 转发）；收藏概率 `fav` 归一化 |
 | `src/shared/status-config.js` | 状态设置（梦角换我状态 / 申请我换）默认值、归一化与读写（`yanio.status.cfg.v1`） |
-| `src/shared/moments-config.js` | 动态设置默认值（言字卡朋友圈设置口径）、归一化与读写（`yanio.x.social.cfg.v1`） |
+| `src/shared/moments-config.js` | 动态设置默认值（言字卡朋友圈设置口径、发圈 / 截图配文字卡来源概率与配图概率）、归一化与读写（`yanio.x.social.cfg.v1`） |
 | `src/shared/linkcard.js` | 链接卡：聊天/短信/私信/手机聊天里识别网址 → 原生卡片（标题/来源/缩略块），点开走站内浏览器；`Y.links` |
+| `src/shared/fav.js` | 收藏概率读取（`Y.reply.load().fav`）与短信/私信/动态自动标星：按发送人写 `taFav`（我发的）/`taSelfFav`（联系人自己发的），动态按 `by` 区分；定时扫描 `yanio.glass.home.v1`，发 `yanio:fav-updated`；`Y.fav` |
 | `src/shared/mobile.js` | 真机适配：量软键盘高度写 `--kb` / `data-kb`，逐帧跟手、聚焦框补滚、键盘开着时守住根滚动；iframe 里收顶层广播（`yanio:kb`）；触屏标记 `.touch`，禁手势/双击缩放；`YanioViewport.keyboard()` |
 | `src/shared/img-source.js` | 触屏取图来源菜单：拦下所有图片文件框（含 label 包着的），弹「系统相册 / 文件管理 / 取消」；文件管理起一枚不写 `accept` 的 input，选完只留图片用 DataTransfer 写回原入口，保留原 `multiple`；`YanioImgSource` |
 
@@ -126,7 +127,7 @@
 ## 加载顺序（不要随意动）
 
 - `index.html`：`shared`（含 `heart.js`、`reply.js`、`moments-config.js`、`status-config.js`、`linkcard.js`）→ `home/core` → `contacts` → `social` → `relay` → `clock` → 各功能（`widgets` → `decor` 装修 → `control` 控制中心 → `lockscreen` 我的锁屏 → `data` 统计 → `storage` 存储与数据）→ `toast` → `notice` 内测公告 → `back` → `shared/mobile` → `shared/img-source` → 路由脚本；`pager.js`、`wenxin.js` 排在 `camera.js` 之后、`badges.js` 之前（`xueji.js`、`touch.js`、`heartbeat.js` 紧随 `wenxin.js`），`page2.js` 紧随 `pager.js`（依赖 `moments.js` 的主页资料接口）；`wenxin.css` 排在 `poke.css` 之后，`xueji.css`、`touch.css` 紧随 `wenxin.css`（`heartbeat.css` 紧随 `touch.css`），`page2.css` 紧跟 `widgets.css`。`badges.js` 排在五个功能之后、`toast.js` 之前（要能读到 `moments.js` 的未读接口）。CSS 里 `control.css` 紧跟 `decor.css`，`lockscreen.css` 紧跟 `control.css`，`notice.css` 紧跟 `lockscreen.css`，都在 `widgets.css` 之后、`views.css` 之前，`night.css` 与 `home/mobile.css` 最后。
-- `views/chat/index.html`：`shared/config` → `shared/util` → `shared/heart` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/status-config` → `shared/materials` → `core` → `status` → `poke` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile` → `shared/img-source`；CSS 顺序 `base → shell → topbar → poke → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile → night`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
+- `views/chat/index.html`：`shared/config` → `shared/util` → `shared/heart` → `shared/linkcard` → `shared/store` → `shared/reply` → `shared/fav` → `shared/status-config` → `shared/materials` → `core` → `status` → `poke` → `favorites` → `actions` → `settings` → `stickers` → `pov` → `shared/mobile` → `shared/img-source`；CSS 顺序 `base → shell → topbar → poke → messages → composer → menus → settings → favorites → actions → stickers → pov → mobile → night`（settings 有多层覆盖，必须最后；actions 只加长按/多选样式；stickers 只加表情包页面）。
 - `views/phone/index.html`：`shared`（含 `reply.js`、`moments-config.js`）→ `chat-data` → `phone/data` → `apps/registry` → `apps/shared` → `home-host` → `home/{poke,moments,sms,favorites,album,browser,calls}` → 手机应用（`chat → sms → moments → calls → album`）→ `cam-host` → `home/camera` → `apps/camera` → `browser → weather → favs → health` → `ui` → `boot` → `shared/mobile` → `shared/img-source`；CSS `base → shell → home/{moments,sms,poke} → home/{settings,favorites,album,browser,calls,calls-overlay} → phone/{native-pages,app-sms} → home/camera → phone/{app-camera,app-weather,app-health} → shell-tail → mobile → phone/night → home/night → phone/native-night`；旧手机独立应用样式（app-chat/moments/calls/album/browser/favs）已清掉；桌面 panel.css 不再载入手机，手机用到的 `.ddp` 下拉与 `.text-back` 已抽进 `native-pages.css`。手机内不显示状态栏，原生页面直接铺满；关闭 × 在手机屏右上角内侧；`#phone-screen` 末尾的 `#call` 给原生通话浮层使用。`home-host.js` 与 `cam-host.js` 都用 `window.Home` 跑原生页：原生页面加载时闭包自己的宿主，手机应用入口从 `YanioPhoneHome` 取；`cam-host` 仍负责相机。
 
 ## 不要改

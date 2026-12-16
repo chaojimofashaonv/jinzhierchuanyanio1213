@@ -50,8 +50,7 @@
 }
 .wx-root *{box-sizing:border-box}
 .wx-root button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.wx-root .rp-card{margin-top:0;animation:wxCardIn .34s cubic-bezier(.22,.82,.3,1) both}
-.wx-root .wx-stage{animation:wxStageIn .32s cubic-bezier(.22,.82,.3,1) both}
+.wx-root .rp-card{margin-top:0}
 
 /* ---------------- 共用 ---------------- */
 .wx-ticon{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -668,7 +667,7 @@
 .wx-question-card{
   position:relative;margin-bottom:2px;padding:22px 16px 15px;border-radius:24px;
   background:var(--wx-card-grad);border:1px solid var(--wx-edge);
-  box-shadow:var(--wx-shadow);animation:wxCardIn .34s cubic-bezier(.22,.82,.3,1) both;
+  box-shadow:var(--wx-shadow);
 }
 .wx-qtape{
   position:absolute;top:-6px;left:50%;width:50px;height:12px;
@@ -728,7 +727,7 @@
   position:relative;margin-top:13px;padding:18px 15px 16px;border-radius:24px;
   background:var(--wx-stage-grad);border:1px solid var(--wx-edge);
   box-shadow:var(--wx-shadow),inset 0 1px 0 rgba(255,255,255,.5);
-  text-align:center;animation:wxStageIn .32s cubic-bezier(.22,.82,.3,1) both;
+  text-align:center;
 }
 .wx-stage-head{display:flex;flex-direction:column;align-items:center;gap:7px}
 .wx-stage-spot{position:relative;display:inline-grid;place-items:center;width:64px;height:64px}
@@ -1303,8 +1302,6 @@ body.night .wx-res-acts .wx-textlink[disabled]{color:var(--wx-sage)}
 @keyframes wxTwinkle{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:.75;transform:scale(1.15)}}
 @keyframes wxCardBob{0%,100%{transform:translateX(-50%) translateY(0) rotate(-5deg)}50%{transform:translateX(-50%) translateY(-4px) rotate(-2deg)}}
 @keyframes wxSeatBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
-@keyframes wxCardIn{from{opacity:0;transform:translateY(8px) scale(.992)}to{opacity:1;transform:none}}
-@keyframes wxStageIn{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes wxSeatPulse{0%,100%{box-shadow:0 0 0 3px rgba(188,115,101,.1)}50%{box-shadow:0 0 0 6px rgba(188,115,101,.04)}}
 @keyframes wxSpotSpin{to{transform:rotate(360deg)}}
 @keyframes wxReveal{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}

@@ -125,6 +125,9 @@
     if (item.card && typeof item.card === 'object') p.card = item.card;
     if (item.alt) p.alt = String(item.alt);
     if (item.big) p.big = 1;
+    /* 原消息是跨手机发的：转发时带一个 via 小标，注明原消息由谁发送 */
+    if (item.viaPhone) p.fwdVia = (item.rawFrom || item.from) === 'me' ? 'contact' : 'user';
+    else if (item.fwdVia) p.fwdVia = item.fwdVia;
     return p;
   }
   /* 这条消息里有没有可以转发的内容 */
@@ -151,6 +154,7 @@
       at: Date.now(),
       fwd: source || '消息'
     };
+    if (p.fwdVia) m.fwdVia = p.fwdVia;
     let kind = p.kind;
     /* 短信 / 私信的 GIF 在聊天里就是一张会动的图 */
     if (kind === 'gif' || kind === 'pic') kind = 'image';
@@ -197,6 +201,7 @@
     const t = H.activeThread ? H.activeThread() : (H.ensureContactThread ? H.ensureContactThread() : null);
     if (!t) return false;
     const m = { from: who === 'me' ? 'me' : 'them', at: Date.now(), fwd: source || '消息' };
+    if (p.fwdVia) m.fwdVia = p.fwdVia;
     let kind = p.kind;
     if (kind === 'pic' || kind === 'gif') kind = 'image';
     if (kind === 'image') {

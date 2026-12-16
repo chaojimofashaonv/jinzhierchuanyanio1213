@@ -209,6 +209,22 @@ body.night{background:#141413}
 /* 声音/铃声里的胶囊小按钮沿用设置「形象」页的 id-btn */
 .yg-sec .rp-syms button{height:30px;padding:0 10px;font-size:10px}
 .yg-sec .rp-card+.rp-card{margin-top:8px}
+/* 设备限制说明块：保活 / 后台通知页里常驻，比普通提示更醒目 */
+.rp-note{
+  margin:10px 0 0;padding:10px 11px 10px 12px;border-radius:12px;
+  background:rgba(38,36,31,.035);
+  border:1px solid rgba(38,36,31,.075);
+  border-left:3px solid var(--ink-2);
+  font-size:9.5px;line-height:1.75;color:var(--ink-2);letter-spacing:.01em;
+}
+.rp-note b{display:block;margin-bottom:2px;font-size:10px;font-weight:650;letter-spacing:.03em;color:var(--ink)}
+.rp-note p{margin:4px 0 0}
+.rp-note p b{display:inline;margin:0;font-size:inherit;letter-spacing:inherit;color:var(--ink)}
+body.night .rp-note{
+  background:rgba(255,255,255,.04);
+  border-color:rgba(255,255,255,.075);
+  border-left-color:var(--ink-2);
+}
 
 /* ---------------- 窄屏 / 矮屏 ---------------- */
 @media (max-width:360px){
@@ -317,17 +333,17 @@ body.night{background:#141413}
   content:"";position:absolute;inset:0;
   border:2px solid #ff3b30;pointer-events:none;
 }
-.st-corner{
+.screen-test .st-corner{
   position:absolute;z-index:1;
   padding:3px 7px;border-radius:6px;
   background:rgba(0,0,0,.55);
   font-size:10px;letter-spacing:.12em;
 }
-.st-corner.tl{left:10px;top:calc(10px + var(--safe-t, env(safe-area-inset-top, 0px)))}
-.st-corner.tr{right:10px;top:calc(10px + var(--safe-t, env(safe-area-inset-top, 0px)))}
-.st-corner.bl{left:10px;bottom:calc(15% + 10px)}
-.st-corner.br{right:10px;bottom:calc(15% + 10px)}
-.st-center{
+.screen-test .st-corner.tl{left:10px;top:calc(10px + var(--safe-t, env(safe-area-inset-top, 0px)))}
+.screen-test .st-corner.tr{right:10px;top:calc(10px + var(--safe-t, env(safe-area-inset-top, 0px)))}
+.screen-test .st-corner.bl{left:10px;bottom:calc(15% + 10px)}
+.screen-test .st-corner.br{right:10px;bottom:calc(15% + 10px)}
+.screen-test .st-center{
   position:absolute;left:50%;top:44%;z-index:1;
   transform:translate(-50%,-50%);
   display:flex;flex-direction:column;align-items:center;gap:6px;
@@ -335,14 +351,14 @@ body.night{background:#141413}
   background:rgba(0,0,0,.58);
   text-align:center;
 }
-.st-center b{font-family:var(--serif);font-size:15px;letter-spacing:.16em}
-.st-center span{font-size:10px;line-height:1.6;color:rgba(255,255,255,.7)}
-.st-bars{
+.screen-test .st-center b{font-family:var(--serif);font-size:15px;letter-spacing:.16em}
+.screen-test .st-center span{font-size:10px;line-height:1.6;color:rgba(255,255,255,.7)}
+.screen-test .st-bars{
   position:absolute;left:0;right:0;bottom:0;z-index:1;
   display:flex;height:14%;
 }
-.st-bars i{display:block;flex:1;height:100%}
-.st-close{
+.screen-test .st-bars i{display:block;flex:1;height:100%}
+.screen-test .st-close{
   position:absolute;left:50%;bottom:calc(14% + 20px);z-index:1;
   transform:translateX(-50%);
   padding:5px 12px;border-radius:999px;

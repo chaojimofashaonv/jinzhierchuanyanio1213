@@ -8,14 +8,11 @@
   overflow:hidden;
   isolation:isolate;
   background:#f0f0f0;
-  animation:appIn .5s cubic-bezier(.22,.8,.3,1) both;
 }
 /* 浅色皮肤：首帧就应是纸白，别让深色底透出来（否则打开聊天像闪一下黑屏） */
 body{
   background:radial-gradient(70% 55% at 50% 42%, #fdfdfd 0%, #f2f2f2 58%, #e9e9e9 100%);
 }
-/* 只做轻微上浮，不做整屏淡入：淡入在浅色页面上等于先白/黑一下 */
-@keyframes appIn{from{transform:translateY(10px) scale(.995)}to{transform:none}}
 
 @media (min-width:520px) and (min-height:640px){
   body{

@@ -78,9 +78,7 @@
     0 2px 6px -5px rgba(20,24,30,.16),
     inset 0 1px 0 rgba(255,255,255,.98),
     inset 0 0 0 1px rgba(255,255,255,.5);
-  animation:rpIn .38s cubic-bezier(.22,.82,.3,1) both;
 }
-@keyframes rpIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 @media (hover:hover){
   .rp-card:hover{
     border-color:rgba(38,36,31,.11);
@@ -231,10 +229,6 @@
 .rp-reset::before{content:"↺";margin-right:5px;font-size:12px;opacity:.8;vertical-align:-1px}
 .rp-reset:active{color:var(--ink-2);text-decoration-color:var(--rp-accent)}
 
-@media (prefers-reduced-motion:reduce){
-  .rp-card{animation:none}
-}
-
 /* ---------------- 设置页页签：回复 / 动态 ---------------- */
 .set-tabs{
   margin:0 2px 12px;
@@ -296,15 +290,54 @@ button.id-input{text-align:left;cursor:pointer}
 button.id-input:active{background:#fff}
 .id-acts{display:flex;flex-wrap:wrap;gap:7px}
 .id-btn{
+  display:inline-flex;align-items:center;justify-content:center;
   height:29px;padding:0 12px;border-radius:999px;
-  font-size:10.5px;letter-spacing:.03em;color:var(--ink-2);
+  font-size:10.5px;line-height:1;letter-spacing:.03em;color:var(--ink-2);
   background:rgba(255,255,255,.9);
   border:1px solid rgba(38,36,31,.08);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.98), 0 4px 12px -12px rgba(20,24,30,.5);
   transition:transform .12s ease,background .16s ease,color .16s ease;
+  cursor:pointer;white-space:nowrap;
 }
+label.id-btn{user-select:none;-webkit-user-select:none}
+/* 由谁发送的小胶囊：聊天在 chat/messages.css，短信 / 私信引用共用同一套底样式 */
+.via-mark{
+  display:inline-flex;align-items:center;gap:1px;
+  margin-right:6px;padding:1px 6px;border-radius:999px;
+  background:rgba(128,128,128,.16);color:inherit;
+  font-size:8px;line-height:1.5;letter-spacing:.02em;
+  font-style:normal;white-space:nowrap;opacity:.9;
+}
+.via-mark b{font-weight:600;color:inherit}
+body.night .via-mark,html.night .via-mark{color:rgba(236,233,225,.56);background:rgba(255,255,255,.08)}
+body.night .via-mark b,html.night .via-mark b{color:rgba(236,233,225,.76)}
 .id-btn:active{transform:scale(.96);background:#fff;color:var(--ink)}
 .id-btn.ghost{background:none;color:var(--ink-3);box-shadow:none}
+.id-btn.danger{
+  color:#8c3f31;border-color:rgba(168,74,58,.24);
+  background:rgba(168,74,58,.07);
+}
+.id-btn.dark{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}
+/* 取图 input 不用 display:none：部分手机浏览器 / WebView 不让程序化点开隐藏的文件框 */
+.x-file-off{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden}
+/* 字卡库 / 相册 / 浏览器共用的添加行与小圆按钮（手机页也引 settings.css） */
+.add-row{display:flex;align-items:center;gap:8px;min-width:0}
+.add-row .id-input{flex:1;min-width:0}
+.add-row .id-btn{flex:none;white-space:nowrap}
+.add-note{flex:1;min-width:0;margin:0}
+.lib-tiny{flex:1;min-width:140px;margin:0}
+.st-del{
+  flex:none;width:26px;height:26px;border-radius:50%;
+  color:var(--ink-3);font-size:15px;line-height:1;
+  transition:background .16s ease,color .16s ease;
+}
+.st-del:hover{background:rgba(170,64,58,.1);color:#a5524c}
+.st-edit{
+  flex:none;width:26px;height:26px;border-radius:50%;
+  color:var(--ink-3);font-size:13px;line-height:1;
+  transition:background .16s ease,color .16s ease;
+}
+.st-edit:hover{background:rgba(176,138,126,.14);color:#8f6c61}
 .id-note{margin:0;font-size:9.5px;line-height:1.6;color:var(--ink-3)}
 .id-hint{margin:9px 0 0;font-size:9.5px;line-height:1.7;color:var(--ink-3)}
 .id-empty{

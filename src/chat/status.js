@@ -687,7 +687,18 @@
     });
   })();
   document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape' && sheet && !sheet.hidden){
+    if(e.key !== 'Escape') return;
+    if(requestSheet && !requestSheet.hidden){
+      e.stopPropagation();
+      requestSheet.hidden = true;
+      return;
+    }
+    if(meSheet && !meSheet.hidden){
+      e.stopPropagation();
+      closeMeSheet();
+      return;
+    }
+    if(sheet && !sheet.hidden){
       e.stopPropagation();
       closeSheet();
     }

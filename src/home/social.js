@@ -8,6 +8,7 @@
   const KEY = 'yanio.x.social.v1';
 
   const MOMENT_PATHS = ['moments.日常', 'moments.外出', 'moments.工作', 'moments.兴趣', 'moments.休息', 'moments.特别'];
+  const SHOT_CAPTION_PATHS = ['moments.截图配文'];
 
   const FALLBACK_POSTS = [
     '今天过得还行。', '刚忙完，坐了一会儿。', '外面天色不错。',
@@ -27,6 +28,8 @@
     postEnabled: true, publishProbability: 35, dailyMaxMoments: 2,
     minPublishIntervalMin: 90, maxPublishIntervalMin: 480, publishCooldownMin: 60,
     useKaomojiProb: 20, useEmojiProb: 20,
+    postMomentCardProb: 30, postChatCardProb: 70, postImageProb: 35, postImageMax: 3,
+    shotMomentCardProb: 20, shotChatCardProb: 30, shotImageProb: 30, shotImageMax: 2, shotShotsMax: 2,
     likeProbability: 70, likeMinSec: 2, likeMaxSec: 120,
     taCommentOnMyPostProbability: 70, commentMinSec: 1, commentMaxSec: 60,
     useKaomojiInComment: 15, useEmojiInComment: 15,
@@ -168,22 +171,60 @@
   function postById(id) {
     return (H.S.moments || []).filter(function (m) { return m && m.id === id; })[0] || null;
   }
+  /* 事件里的图片：新格式 photos 数组，兼容旧的单张 photo */
+  function eventPhotos(ev) {
+    const raw = [];
+    if (ev && Array.isArray(ev.photos)) ev.photos.forEach(function (s) { raw.push(s); });
+    if (ev && ev.photo) raw.unshift(ev.photo);
+    const out = [];
+    raw.forEach(function (s) {
+      s = String(s || '');
+      if (s && out.indexOf(s) < 0 && out.length < 9) out.push(s);
+    });
+    return out;
+  }
+  function normalizeShot(ev, shot) {
+    if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return null;
+    const msgs = shot.msgs.slice(0, 6).map(function (x) {
+      const kind = x && ['sticker', 'voice', 'image'].indexOf(x.kind) >= 0 ? x.kind : 'text';
+      const out = {
+        from: x && x.from === 'ta' ? 'ta' : 'me',
+        kind: kind,
+        text: String((x && x.text) || '').slice(0, 120),
+        at: Number(x && x.at) || Number(shot.at) || ev.due
+      };
+      if (kind === 'voice') out.dur = Math.max(1, Number(x && x.dur) || 4);
+      return out;
+    }).filter(function (x) { return x.kind !== 'text' || x.text; });
+    if (!msgs.length) return null;
+    return {
+      source: shot.source === 'sms' ? 'sms' : shot.source === 'dm' ? 'dm' : 'chat',
+      at: Number(shot.at) || ev.due,
+      msgs: msgs,
+      look: shot.look && typeof shot.look === 'object' ? shot.look : null
+    };
+  }
 
   /* 把到时间的互动写进动态数据 */
   function apply(ev) {
     if (ev.kind === 'post') {
       if (!ev.text) return false;
       const post = {
-        id: H.uid('m'),
+        id: H.uid(ev.test ? 'test' : 'm'),
         text: String(ev.text).slice(0, 160),
         at: ev.due,
         by: ev.by,
         byId: ev.byId
       };
+      const photos = eventPhotos(ev);
+      if (photos.length) {
+        post.photo = photos[0];
+        if (photos.length > 1) post.photos = photos;
+      }
       H.S.moments.unshift(post);
       /* 联系人自己发的动态：按设置概率在过一阵后从用户这边隐藏 / 删除；
          内容仍留在共享数据里（软隐藏），联系人手机里照样看得到 */
-      if (ev.by) {
+      if (ev.by && !ev.test) {
         const c = conf();
         if (chance(Number(c.hideProbability) || 0)) {
           const lo = Math.max(1, Number(c.hideAfterMin) || 1);
@@ -208,31 +249,24 @@
       return true;
     }
     if (ev.kind === 'shot') {
-      const shot = ev.shot;
-      if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return false;
-      H.S.moments.unshift({
-        id: H.uid('m'),
+      const rawShots = Array.isArray(ev.shots) && ev.shots.length ? ev.shots : (ev.shot ? [ev.shot] : []);
+      const shots = rawShots.map(function (s) { return normalizeShot(ev, s); }).filter(Boolean);
+      if (!shots.length) return false;
+      const shotPost = {
+        id: H.uid(ev.test ? 'test' : 'm'),
         text: String(ev.text || '').slice(0, 160),
         at: ev.due,
         by: ev.by,
         byId: ev.byId,
-        shot: {
-          source: shot.source === 'sms' ? 'sms' : shot.source === 'dm' ? 'dm' : 'chat',
-          at: Number(shot.at) || ev.due,
-          msgs: shot.msgs.slice(0, 6).map(function (x) {
-            const kind = x && ['sticker', 'voice', 'image'].indexOf(x.kind) >= 0 ? x.kind : 'text';
-            const out = {
-              from: x && x.from === 'ta' ? 'ta' : 'me',
-              kind: kind,
-              text: String((x && x.text) || '').slice(0, 120),
-              at: Number(x && x.at) || Number(shot.at) || ev.due
-            };
-            if (kind === 'voice') out.dur = Math.max(1, Number(x && x.dur) || 4);
-            return out;
-          }).filter(function (x) { return x.kind !== 'text' || x.text; }),
-          look: shot.look && typeof shot.look === 'object' ? shot.look : null
-        }
-      });
+        shot: shots[0]
+      };
+      if (shots.length > 1) shotPost.shots = shots;
+      const photos = eventPhotos(ev);
+      if (photos.length) {
+        shotPost.photo = photos[0];
+        if (photos.length > 1) shotPost.photos = photos;
+      }
+      H.S.moments.unshift(shotPost);
       if (ev.saveAlbum) { try { saveShotToAlbum(ev); } catch (e) {} }
       H.save();
       return true;
@@ -310,9 +344,10 @@
   }
 
   /* ---------------- 文字来源：字卡库优先 ---------------- */
-  function poolText(id, paths) {
+  function poolText(id, paths, maxLen) {
     const M = window.Y && window.Y.materials;
     if (!M) return [];
+    const limit = maxLen || 180;
     const out = [];
     paths.forEach(function (path) {
       try {
@@ -322,20 +357,138 @@
         });
       } catch (e) {}
     });
-    return out.filter(function (t) { return t && t.length <= 80; });
+    return out.filter(function (t) { return t && t.length <= limit; });
   }
-  function pickText(id, paths, fallback, used) {
-    let pool = poolText(id, paths);
+  function pickText(id, paths, fallback, used, maxLen) {
+    const M = window.Y && window.Y.materials;
+    const base = poolText(id, paths, maxLen);
+    let pool = base;
     if (used && used.length) {
-      pool = pool.filter(function (t) { return used.indexOf(t) < 0; });
+      pool = base.filter(function (t) { return used.indexOf(t) < 0; });
     }
     if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
+    if (base.length) return base[Math.floor(Math.random() * base.length)];
+    if (M) return '';
     let fb = fallback || [];
     if (used && used.length) {
       const left = fb.filter(function (t) { return used.indexOf(t) < 0; });
       if (left.length) fb = left;
     }
     return fb[Math.floor(Math.random() * fb.length)] || '';
+  }
+  /* 聊天字卡：回复预设（reply.*）+ 自行添加的主字卡（import.主字卡） */
+  function chatCardPaths() {
+    const M = window.Y && window.Y.materials;
+    const out = ['import.主字卡'];
+    if (M && typeof M.categories === 'function') {
+      (M.categories('chat') || []).forEach(function (c) {
+        if (c && c.path && out.indexOf(c.path) < 0) out.push(c.path);
+      });
+    }
+    return out;
+  }
+  /* 依次按概率抽来源：先「发动态字卡」，再「聊天字卡」；都没命中返回空串交给兜底。
+     两个概率相加超过 100 时只取到 100，后面的不会再命中。 */
+  function rollSource(momentPct, chatPct) {
+    const p1 = Math.max(0, Number(momentPct) || 0);
+    const p2 = Math.max(0, Number(chatPct) || 0);
+    const r = Math.random() * 100;
+    if (r < p1) return 'moment';
+    if (r < p1 + p2) return 'chat';
+    return '';
+  }
+  function pickPostText(id, c, used) {
+    const src = rollSource(c.postMomentCardProb, c.postChatCardProb);
+    const momentT = function () { return pickText(id, MOMENT_PATHS, FALLBACK_POSTS, used); };
+    const chatT = function () { return pickText(id, chatCardPaths(), null, used); };
+    if (src === 'moment') return momentT() || chatT();
+    if (src === 'chat') return chatT() || momentT();
+    return momentT() || chatT();
+  }
+  function pickShotCaption(id, c, used) {
+    const src = rollSource(c.shotMomentCardProb, c.shotChatCardProb);
+    const momentT = function () { return pickText(id, MOMENT_PATHS, FALLBACK_POSTS, used); };
+    const chatT = function () { return pickText(id, chatCardPaths(), null, used); };
+    const captionT = function () { return pickText(id, SHOT_CAPTION_PATHS, SHOT_CAPTIONS, used); };
+    if (src === 'moment') return momentT() || chatT() || captionT();
+    if (src === 'chat') return chatT() || momentT() || captionT();
+    return captionT() || momentT() || chatT();
+  }
+  /* 配图从字卡库「聊天 → 表情包 / 图片」里取启用的图片字卡 */
+  function imageCardPool(id) {
+    const M = window.Y && window.Y.materials;
+    if (!M) return [];
+    const out = [];
+    ['import.表情包', 'import.图片'].forEach(function (path) {
+      try {
+        (M.pool(id, path) || []).forEach(function (x) {
+          const src = x && x.src ? String(x.src) : '';
+          if (src && out.indexOf(src) < 0) out.push(src);
+        });
+      } catch (e) {}
+    });
+    return out;
+  }
+  function pickCardPhotos(id, pct, maxCount) {
+    if (!chance(Number(pct) || 0)) return [];
+    const pool = imageCardPool(id);
+    if (!pool.length) return [];
+    const cap = Math.max(1, Math.min(pool.length, Math.round(Number(maxCount) || 1), 9));
+    const want = 1 + Math.floor(Math.random() * cap);
+    const recent = {};
+    ((H.S && H.S.moments) || []).slice(0, 20).forEach(function (m) {
+      if (!m) return;
+      if (m.photo) recent[String(m.photo)] = 1;
+      if (Array.isArray(m.photos)) m.photos.forEach(function (s) { recent[String(s)] = 1; });
+    });
+    (state.pending || []).forEach(function (ev) {
+      if (!ev) return;
+      if (ev.photo) recent[String(ev.photo)] = 1;
+      if (Array.isArray(ev.photos)) ev.photos.forEach(function (s) { recent[String(s)] = 1; });
+    });
+    const ids = pool.slice();
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    }
+    const fresh = ids.filter(function (s) { return !recent[s]; });
+    const rest = ids.filter(function (s) { return recent[s]; });
+    return fresh.concat(rest).slice(0, Math.min(want, pool.length));
+  }
+  let emptyWarn = { at: 0, kind: '' };
+  function remindEmptyCards(kind) {
+    const now = Date.now();
+    if (emptyWarn.kind === kind && now - emptyWarn.at < 5 * 60000) return;
+    emptyWarn = { at: now, kind: kind };
+    const msg = kind === 'shot'
+      ? 'TA 的截图动态发不出来：发动态字卡、聊天字卡和截图配文都被关闭了。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。'
+      : 'TA 发不出动态：发动态字卡和聊天字卡都被关闭了。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。';
+    let shown = false;
+    try {
+      const sys = window.Y && window.Y.system;
+      if (sys && typeof sys.notify === 'function') {
+        let bannerOn = true, notifyOn = true, perm = false;
+        try {
+          const st = typeof sys.settings === 'function' ? sys.settings() : null;
+          if (st && st.notify) {
+            bannerOn = st.notify.banner !== false;
+            notifyOn = st.notify.on !== false;
+          }
+        } catch (e) {}
+        try { perm = typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch (e) {}
+        shown = !!sys.notify('social', '动态提醒', msg, {
+          action: function () { try { if (typeof H.openApp === 'function') H.openApp('cards'); } catch (e) {} },
+          route: 'cards'
+        });
+        if (shown) {
+          if (document.hidden) { if (!(notifyOn && perm)) shown = false; }
+          else if (!bannerOn) shown = false;
+        }
+      }
+    } catch (e) {}
+    if (!shown) {
+      try { if (typeof H.toast === 'function') H.toast(msg, 4500); } catch (e) {}
+    }
   }
   function recentTexts(n) {
     return (H.S.moments || []).slice(-n).map(function (m) { return String(m.text || ''); });
@@ -397,7 +550,7 @@
   function shotCountToday() {
     const key = dayKey(Date.now());
     const done = (H.S.moments || []).filter(function (m) {
-      return m && m.shot && Array.isArray(m.shot.msgs) && dayKey(m.at) === key;
+      return m && m.shot && Array.isArray(m.shot.msgs) && dayKey(m.at) === key && !/^test/i.test(String(m.id || ''));
     }).length;
     /* 还在队列里没发出来的也算，免得概率/冷却调成 0 时一次塞太多 */
     const pending = (state.pending || []).filter(function (e) {
@@ -405,11 +558,32 @@
     }).length;
     return done + pending;
   }
-  function buildShot(source, msg, threadMsgs) {
+  function buildShots(source, msg, threadMsgs, c) {
     const list = Array.isArray(threadMsgs) && threadMsgs.length ? threadMsgs : [msg];
-    const picked = list.map(shotItem).filter(Boolean).slice(-6);
-    if (!picked.length) return null;
-    return { source: source, msgs: picked, at: Date.now(), look: captureLook(source) };
+    const items = list.map(shotItem).filter(Boolean).slice(-12);
+    if (!items.length) return [];
+    const maxCards = Math.max(1, Math.min(6, Math.round(Number(c && c.shotShotsMax) || 1)));
+    const want = 1 + Math.floor(Math.random() * maxCards);
+    const count = Math.min(want, items.length);
+    const at = Date.now();
+    const look = captureLook(source);
+    if (count <= 1) {
+      return [{ source: source, msgs: items.slice(-6), at: at, look: look }];
+    }
+    const out = [];
+    const base = Math.floor(items.length / count);
+    const rem = items.length % count;
+    let idx = 0;
+    for (let i = 0; i < count; i++) {
+      const size = base + (i < rem ? 1 : 0);
+      const chunk = items.slice(idx, idx + size).slice(0, 6);
+      idx += size;
+      if (!chunk.length) continue;
+      const shot = { source: source, msgs: chunk, at: at };
+      if (i === 0) shot.look = look;
+      out.push(shot);
+    }
+    return out;
   }
   function shotIdent(source) {
     try {
@@ -811,53 +985,65 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out);
   }
   function saveShotToAlbum(ev) {
-    if (!ev || !ev.shot) return false;
+    const rawShots = Array.isArray(ev && ev.shots) && ev.shots.length ? ev.shots : (ev && ev.shot ? [ev.shot] : []);
+    if (!rawShots.length) return false;
     const p = contact();
     if (!p) return false;
-    const src = buildShotSvg(ev.shot);
-    if (!src) return false;
     const key = 'yanio.phone.shots.v1.' + p.id;
     let arr = [];
     try { arr = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { arr = []; }
     if (!Array.isArray(arr)) arr = [];
-    const at = Number(ev.due) || Date.now();
-    if (arr.some(function (x) { return x && x.shotAt === at && x.shotSrc === ev.shot.source; })) return false;
-    const shotSrc = ev.shot.source === 'sms' ? 'sms' : ev.shot.source === 'dm' ? 'dm' : 'chat';
-    const who = (ev.shot.look && ev.shot.look.meName) || myName();
-    const write = function (storedSrc) {
-      arr.unshift({
-        id: H.uid('ps'),
-        album: '截图',
-        name: shotSrc === 'sms' ? '短信截图' : shotSrc === 'dm' ? '私信截图' : '聊天截图',
-        note: '和' + who + (shotSrc === 'sms' ? '的短信' : shotSrc === 'dm' ? '的私信' : '的聊天'),
-        at: at,
-        src: storedSrc,
-        shotAt: at,
-        shotSrc: shotSrc
-      });
-      if (arr.length > 24) arr = arr.slice(0, 24);
-      try {
-        localStorage.setItem(key, JSON.stringify(arr));
-        return true;
-      } catch (e) {
-        try {
-          arr = arr.slice(0, 8);
-          localStorage.setItem(key, JSON.stringify(arr));
-          return true;
-        } catch (e2) { return false; }
-      }
-    };
-    /* 截图 SVG 可能带壁纸，体积很大：超过小图阈值就进 IndexedDB，只把 mref 留在列表里，
-       别让截图把 localStorage 顶满，连带设置 / 头像都写不进去 */
+    const baseAt = Number(ev.due) || Date.now();
+    const firstLook = (rawShots[0] && rawShots[0].look && typeof rawShots[0].look === 'object') ? rawShots[0].look : {};
     const M = window.Y && window.Y.store && window.Y.store.media;
-    if (M && M.put && M.isRef && src.length > 16000) {
-      const name = 'phone-shot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-      M.put(name, src, true).then(function (ref) {
-        write(M.isRef(ref) ? ref : src);
-      }, function () { write(src); });
-      return true;
-    }
-    return write(src);
+    let any = false;
+    rawShots.forEach(function (shot, idx) {
+      const look = (shot.look && typeof shot.look === 'object') ? shot.look : firstLook;
+      const sh = (shot.look && typeof shot.look === 'object') ? shot : Object.assign({}, shot, { look: look });
+      const src = buildShotSvg(sh);
+      if (!src) return;
+      const at = baseAt + idx;
+      const shotSrc = sh.source === 'sms' ? 'sms' : sh.source === 'dm' ? 'dm' : 'chat';
+      if (arr.some(function (x) { return x && x.shotAt === at && x.shotSrc === shotSrc; })) return;
+      const who = look.meName || myName();
+      const write = function (storedSrc) {
+        arr.unshift({
+          id: H.uid('ps'),
+          album: '截图',
+          name: shotSrc === 'sms' ? '短信截图' : shotSrc === 'dm' ? '私信截图' : '聊天截图',
+          note: '和' + who + (shotSrc === 'sms' ? '的短信' : shotSrc === 'dm' ? '的私信' : '的聊天'),
+          at: at,
+          src: storedSrc,
+          shotAt: at,
+          shotSrc: shotSrc
+        });
+        if (arr.length > 24) arr = arr.slice(0, 24);
+        try {
+          localStorage.setItem(key, JSON.stringify(arr));
+          any = true;
+          return true;
+        } catch (e) {
+          try {
+            arr = arr.slice(0, 8);
+            localStorage.setItem(key, JSON.stringify(arr));
+            any = true;
+            return true;
+          } catch (e2) { return false; }
+        }
+      };
+      /* 截图 SVG 可能带壁纸，体积很大：超过小图阈值就进 IndexedDB，只把 mref 留在列表里，
+         别让截图把 localStorage 顶满，连带设置 / 头像都写不进去 */
+      if (M && M.put && M.isRef && src.length > 16000) {
+        const name = 'phone-shot-' + (Date.now() + idx).toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+        any = true;
+        M.put(name, src, true).then(function (ref) {
+          write(M.isRef(ref) ? ref : src);
+        }, function () { write(src); });
+      } else {
+        any = write(src) || any;
+      }
+    });
+    return any;
   }
 
   function onUserMessage(source, msg, threadMsgs) {
@@ -870,18 +1056,23 @@
     if (!chance(shotProb(c, source))) return false;
     const p = contact();
     if (!p) return false;
-    const shot = buildShot(source, msg, threadMsgs);
-    if (!shot) return false;
+    const shots = buildShots(source, msg, threadMsgs, c);
+    if (!shots.length) return false;
+    const caption = decorate(pickShotCaption(p.id, c, recentTexts(30)), c, false);
+    if (!caption) { remindEmptyCards('shot'); return false; }
+    const photos = pickCardPhotos(p.id, c.shotImageProb, c.shotImageMax);
     state.lastShotAt = Date.now();
     const lo = Math.max(1, Number(c.shotMinSec) || 5);
     const hi = Math.max(lo, Number(c.shotMaxSec) || lo);
-    queue({
+    const ev = {
       kind: 'shot', by: p.name, byId: p.id,
-      text: decorate(pick(SHOT_CAPTIONS), c, false),
-      shot: shot,
+      text: caption,
+      shots: shots,
       saveAlbum: !!c.shotAlbumEnabled && chance(Number(c.shotAlbumProb)),
       due: Date.now() + rnd(lo, hi) * 1000
-    });
+    };
+    if (photos.length) ev.photos = photos;
+    queue(ev);
     save();
     schedule();
     return true;
@@ -939,7 +1130,9 @@
     if (!p) return;
     const now = Date.now();
     const next = Number(state.next[p.id]);
-    const theirs = (H.S.moments || []).filter(function (m) { return m && m.byId === p.id; });
+    const theirs = (H.S.moments || []).filter(function (m) {
+      return m && m.byId === p.id && !/^test/i.test(String(m.id || ''));
+    });
     const today = dayKey(now);
     const todayCount = theirs.filter(function (m) { return dayKey(m.at) === today; }).length;
 
@@ -965,11 +1158,16 @@
     const stale = now - next > 24 * 3600e3;
     let posted = false;
     if (!stale && !dndOn() && todayCount < c.dailyMaxMoments && chance(c.publishProbability)) {
-      const text = decorate(pickText(p.id, MOMENT_PATHS, FALLBACK_POSTS, recentTexts(30)), c, false);
+      const text = decorate(pickPostText(p.id, c, recentTexts(30)), c, false);
       if (text) {
-        queue({ kind: 'post', by: p.name, byId: p.id, text: text, due: now });
+        const postEv = { kind: 'post', by: p.name, byId: p.id, text: text, due: now };
+        const photos = pickCardPhotos(p.id, c.postImageProb, c.postImageMax);
+        if (photos.length) postEv.photos = photos;
+        queue(postEv);
         flush();
         posted = true;
+      } else {
+        remindEmptyCards('post');
       }
     }
 
@@ -977,6 +1175,52 @@
     state.next[p.id] = total >= c.dailyMaxMoments ? tomorrowAt(now) : nextSlot(now, c, posted);
     save();
     schedule();
+  }
+
+  /* 设置里「立刻试发一条」：用当前设置立刻生成一条动态 / 截图动态，不等发圈节奏 */
+  function testPost(kind) {
+    const p = contact();
+    if (!p) return { ok: false, msg: '还没有联系人，先去聊天建立联系人' };
+    const c = conf();
+    const now = Date.now();
+    if (kind === 'shot') {
+      const text = decorate(pickShotCaption(p.id, c, []), c, false);
+      if (!text) {
+        return { ok: false, msg: '没有可用的截图配文，请到字卡库添加或启用字卡' };
+      }
+      const thread = [
+        { from: 'me', kind: 'text', text: '今天路过那家店，想起你说想吃。', at: now - 240000 },
+        { from: 'ta', kind: 'text', text: '哪家？是街角那家吗。', at: now - 180000 },
+        { from: 'me', kind: 'text', text: '嗯，还开着，人不多。', at: now - 120000 },
+        { from: 'ta', kind: 'text', text: '那下次一起去。', at: now - 60000 }
+      ];
+      const shots = buildShots('chat', thread[thread.length - 1], thread, c);
+      if (!shots.length) return { ok: false, msg: '试发失败，请稍后再试' };
+      const ev = { kind: 'shot', by: p.name, byId: p.id, text: text, shots: shots, due: now, test: 1 };
+      const photos = pickCardPhotos(p.id, c.shotImageProb, c.shotImageMax);
+      if (photos.length) ev.photos = photos;
+      if (!apply(ev)) return { ok: false, msg: '试发失败，请稍后再试' };
+      emit();
+      return {
+        ok: true,
+        msg: '已试发一条截图动态' +
+          (shots.length > 1 ? '（' + shots.length + ' 张截图）' : '') +
+          (photos.length ? '（带 ' + photos.length + ' 张图）' : '') + '，去动态页看看'
+      };
+    }
+    const text = decorate(pickPostText(p.id, c, []), c, false);
+    if (!text) {
+      return { ok: false, msg: '没有可用的发圈文字，请到字卡库添加或启用字卡' };
+    }
+    const ev = { kind: 'post', by: p.name, byId: p.id, text: text, due: now, test: 1 };
+    const photos = pickCardPhotos(p.id, c.postImageProb, c.postImageMax);
+    if (photos.length) ev.photos = photos;
+    if (!apply(ev)) return { ok: false, msg: '试发失败，请稍后再试' };
+    emit();
+    return {
+      ok: true,
+      msg: '已试发一条动态' + (photos.length ? '（带 ' + photos.length + ' 张图）' : '') + '，去动态页看看'
+    };
   }
 
   /* 设置里刚打开「自己发动态」时，不用等满一轮间隔 */
@@ -991,6 +1235,21 @@
   /* ---------------- 启动 ---------------- */
   window.addEventListener('yanio:contacts-changed', function () {
     setTimeout(function () { try { ensureFeed(); } catch (e) {} }, 120);
+  });
+  /* 字卡库里改了字卡（尤其是把文字字卡全关掉）时立刻检查，别等到下一个发圈排期才提醒 */
+  let cardCheckTimer = 0;
+  window.addEventListener('yanio-materials-updated', function () {
+    if (cardCheckTimer) clearTimeout(cardCheckTimer);
+    cardCheckTimer = setTimeout(function () {
+      cardCheckTimer = 0;
+      try {
+        const p = contact();
+        if (!p) return;
+        const c = conf();
+        if (!c.postEnabled) return;
+        if (!pickPostText(p.id, c, [])) remindEmptyCards('post');
+      } catch (e) {}
+    }, 400);
   });
 
   setTimeout(function () {
@@ -1016,6 +1275,7 @@
     onMyPost: onMyPost,
     onMyComment: onMyComment,
     onUserMessage: onUserMessage,
+    testPost: testPost,
     kick: kick,
     reset: function () {
       state = { v: 2, pending: [], next: {}, lastShotAt: 0 };

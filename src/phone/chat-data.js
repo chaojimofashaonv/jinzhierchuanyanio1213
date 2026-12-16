@@ -138,5 +138,14 @@
     C.save();
   };
 
+  /* 桌面 / 聊天页改了聊天记录、头像或兜底库读回时失效缓存：
+     手机 iframe 是预热的，不失效就会一直读打开手机那一刻的旧快照 */
+  try {
+    window.addEventListener('storage', function (e) {
+      if (e && e.key === 'yanio.chat.v1') data = null;
+    });
+    window.addEventListener('yanio-chat-hydrated', function () { data = null; });
+  } catch (e) {}
+
   Y.chat = C;
 })();

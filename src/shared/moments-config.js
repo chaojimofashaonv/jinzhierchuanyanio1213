@@ -26,6 +26,20 @@ window.Y = window.Y || {};
     useKaomojiProb: 20,
     useEmojiProb: 20,
 
+    /* 联系人正常发圈 / 截图配文的文字来源：
+       依次按概率抽「发动态字卡」(moments.*) → 「聊天字卡」(reply.* + import.主字卡)；
+       都没命中的部分，正常发圈用动态默认字卡兜底，截图配文用「动态 · 截图配文」
+       （系统预设 + 自行添加，见字卡库 → 查手机 → 动态 → 截图配文）兜底。 */
+    postMomentCardProb: 30,
+    postChatCardProb: 70,
+    postImageProb: 35,
+    postImageMax: 3,
+    shotMomentCardProb: 20,
+    shotChatCardProb: 30,
+    shotImageProb: 30,
+    shotImageMax: 2,
+    shotShotsMax: 2,
+
     likeProbability: 70,
     likeMinSec: 2,
     likeMaxSec: 120,
@@ -73,6 +87,15 @@ window.Y = window.Y || {};
     hideAfterMax: [1, 1440],
     useKaomojiProb: [0, 100],
     useEmojiProb: [0, 100],
+    postMomentCardProb: [0, 100],
+    postChatCardProb: [0, 100],
+    postImageProb: [0, 100],
+    postImageMax: [1, 9],
+    shotMomentCardProb: [0, 100],
+    shotChatCardProb: [0, 100],
+    shotImageProb: [0, 100],
+    shotImageMax: [1, 9],
+    shotShotsMax: [1, 6],
     likeProbability: [0, 100],
     likeMinSec: [1, 3600],
     likeMaxSec: [1, 3600],

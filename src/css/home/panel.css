@@ -7,7 +7,6 @@
     radial-gradient(120% 70% at 24% -12%, #ffffff 0%, rgba(255,255,255,0) 62%),
     linear-gradient(180deg,#f7f7f7 0%,#efefef 100%);
   isolation:isolate;
-  animation:panelIn .28s cubic-bezier(.22,.82,.3,1) both;
 }
 /* 很轻的纸面颗粒：只在面板底上，不盖内容 */
 .panel::before{

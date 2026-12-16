@@ -141,6 +141,17 @@
   function dmPeerName(t) { return POV ? IDENT.peer : String((t && t.name) || '联系人'); }
   function dataUserName() { return POV ? IDENT.peer : meName(); }
   function dataContactName(t) { return POV ? IDENT.me : String((t && t.name) || IDENT.peer || '联系人'); }
+  /* 跨手机操作的真实操作人：动态里的 viaPhone 内容一律写清是谁按的 */
+  function viaRealName(item, fallback) {
+    if (!item || !item.viaPhone) return '';
+    if (item.viaSender === 'user') return dataUserName();
+    if (item.viaSender === 'contact') return dataContactName();
+    return fallback === 'user' ? dataUserName() : dataContactName();
+  }
+  function viaTagHtml(item, fallback) {
+    if (!item || !item.viaPhone) return '';
+    return '<i class="x-via-tag">由 ' + esc(viaRealName(item, fallback)) + ' 发送</i>';
+  }
   function posterOf(name) {
     const nm = String(name == null ? '' : name).trim();
     if (POV) {
@@ -247,12 +258,28 @@
     const grow = k => Math.min(1, hrs / k);
     const cm = Array.isArray(m.comments) ? m.comments.length : 0;
     const lk = Array.isArray(m.likes) ? m.likes.length : 0;
+    const rp = Array.isArray(m.reposts) ? m.reposts.length : 0;
     return {
       reply: cm,
-      repost: Math.floor((3 + r() * 160) * grow(7)),
+      repost: Math.floor((3 + r() * 160) * grow(7)) + rp,
       like: Math.floor((9 + r() * 720) * grow(4)) + lk,
       view: Math.floor((320 + r() * 21000) * grow(3))
     };
+  }
+  /* 当前视角点过的赞是否已经写进 m.likes（viaPhone 是别人偷点的，不算自己点的） */
+  function viewerLikeRecorded(m) {
+    const arr = Array.isArray(m && m.likes) ? m.likes : [];
+    const myName = meName();
+    return arr.some(function (l) {
+      if (!l) return false;
+      if (l.viaPhone && l.viaSender !== 'user') return false;
+      if (POV) return (contactId() && String(l.byId || '') === contactId()) || String(l.by || '') === myName;
+      return !l.byId && String(l.by || '') === myName;
+    });
+  }
+  function likeDisplay(m, onLike) {
+    const st = stats(m);
+    return st.like + ((onLike && !viewerLikeRecorded(m)) ? 1 : 0);
   }
   function topicOf(text) {
     const seg = String(text || '').split(/[，。！？、,.!?…\s]+/).filter(Boolean);
@@ -313,6 +340,7 @@
     like: '<svg class="x-ic" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
     views: '<svg class="x-ic" viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>',
     bookmark: '<svg class="x-ic" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+    star: '<svg class="x-ic" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 20l1-6.1L3.2 9.6l6.1-.9z"/></svg>',
     share: '<svg class="x-ic" viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>',
     image: '<svg class="x-ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.4"/><path d="M4 17l5-5 3 3 2-2 5 5"/></svg>',
     gif: '<svg class="x-ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8.2 10.2H6.8a1.3 1.3 0 0 0-1.3 1.3v1.3a1.3 1.3 0 0 0 1.3 1.3h1.4v-1.6H7.4"/><path d="M11 10v4M13.5 14v-4h2.2M13.5 12h1.8"/></svg>',
@@ -360,8 +388,8 @@
   /* 系统预设 emoji / 颜文字统一走字卡库 import.* 内置卡（shared/materials.js） */
 
   /* ---------------- 会话状态 ---------------- */
-  let page = 'home', homeTab = 'foryou', meTab = 'posts';
-  let dmId = null, searchQ = '', sheetOpen = false, lightbox = null;
+  let page = 'home', homeTab = 'foryou', meTab = 'posts', notifFilter = 'all';
+  let dmId = null, searchQ = '', sheetOpen = false, lightbox = null, dmQuote = null;
   let settingsFrom = 'home', confirmClear = false;
   /* 联系人主页：userName / userId / 来处（返回时回到这一页） */
   let userName = '', userId = '', userFrom = 'home';
@@ -521,6 +549,73 @@
   function momentsSorted() {
     return H.S.moments.filter(visiblePost).sort((a, b) => (b.at || 0) - (a.at || 0));
   }
+  /* 私信消息的文字预览（引用 / 复制 / 收藏都用它） */
+  function dmMsgText(m){
+    if(!m) return '';
+    const k = m.kind || 'text';
+    if(k === 'image') return (m.text && m.text !== '[图片]') ? String(m.text) : '[图片]';
+    if(k === 'gif') return '[GIF]';
+    if(k === 'sticker') return '[表情] ' + (m.text || '');
+    if(k === 'voice') return '[语音 ' + (m.dur || 4) + '″]';
+    if(k === 'poke') return m.text || '[拍一拍]';
+    return String(m.text || '').trim();
+  }
+  /* 收藏状态：普通视角 m.fav 是我收藏；联系人手机视角按发送人分 taFav / taSelfFav */
+  function dmFavOn(m){
+    if(!m) return false;
+    if(POV){
+      if(m.from === 'me') return !!m.taFav;
+      return !!(m.taSelfFav || m.taFav);
+    }
+    return !!m.fav;
+  }
+  function dmToggleFav(m){
+    if(!m) return false;
+    if(POV){
+      if(m.from === 'me'){
+        if(m.taFav){ delete m.taFav; delete m.taFavBy; }
+        else { m.taFav = Date.now(); m.taFavBy = 'me'; }
+      } else {
+        if(m.taSelfFav || m.taFav){ delete m.taSelfFav; delete m.taSelfFavBy; delete m.taFav; delete m.taFavBy; }
+        else { m.taSelfFav = Date.now(); m.taSelfFavBy = 'me'; }
+      }
+      return dmFavOn(m);
+    }
+    if(m.fav){ delete m.fav; }
+    else { m.fav = Date.now(); }
+    return dmFavOn(m);
+  }
+  function dmFavMark(m){
+    return dmFavOn(m) ? '<span class="x-dm-fav-star" title="已收藏" aria-label="已收藏">★</span>' : '';
+  }
+  function dmQuoteHtml(m, t){
+    if(!m || !m.quote || !m.quote.text) return '';
+    const q = m.quote;
+    const qMine = POV ? q.from === 'them' : q.from === 'me';
+    const who = qMine ? '你' : (POV ? dataUserName() : dmPeerName(t));
+    let via = '';
+    if(q.viaPhone || q.fwdVia){
+      const real = q.viaPhone
+        ? (q.from === 'me' ? dataContactName(t) : dataUserName())
+        : (q.fwdVia === 'contact' ? dataContactName(t) : dataUserName());
+      via = '<i class="via-mark quote-via">由 <b>' + esc(real) + '</b> 发送</i>';
+    }
+    return '<div class="x-dm-quote"><div class="mq-head"><b>' + esc(who) + '</b>' + via + '</div>' +
+      '<span>' + esc(String(q.text).slice(0, 90)) + '</span></div>';
+  }
+  function setDmQuote(m, t){
+    if(!m) return;
+    const txt = dmMsgText(m);
+    if(!txt){ H.toast('这条没有可引用的文字'); return; }
+    dmQuote = {
+      from: m.from, viaPhone: !!m.viaPhone, fwdVia: m.fwdVia || '',
+      text: txt.slice(0, 90), threadId: t ? t.id : dmId
+    };
+    renderKeepScroll();
+    const inp = bodyEl && $('#x-dm-input', bodyEl);
+    if(inp) inp.focus();
+  }
+
   /* 私信自 2026-12-14 起独立：只读 dm-<联系人id>，不再和短信共用一条会话 */
   function dmThreads() {
     const c = typeof H.contact === 'function' ? H.contact('moments') : null;
@@ -590,12 +685,19 @@
   }
 
   function notifList() {
-    /* 通知只来自真实的互动：对方给我动态点的赞 / 评论，以及回我的评论 */
+    /* 通知只来自真实的互动：对方给我动态点的赞 / 评论 / 转推，以及跨手机偷点、偷评论、偷转推 */
     const out = [];
     if (POV) {
       /* 联系人手机视角：通知来自用户在联系人动态下面的点赞 / 评论 / 回复 */
       momentsSorted().forEach((m) => {
         if (!m || !m.by) return;
+        if (m.viaPhone && m.viaSender === 'user') {
+          out.push({
+            id: 'np-' + m.id, kind: 'post', toMe: false, actor: meName(), byId: contactId() || '',
+            at: Number(m.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+            self: 1, viaPhone: 1, viaName: viaRealName(m, 'user')
+          });
+        }
         (Array.isArray(m.likes) ? m.likes : []).forEach((l) => {
           if (!l || !l.by) return;
           const selfSteal = !!(l.viaPhone && (
@@ -614,16 +716,36 @@
             at: Number(l.at) || Date.now(),
             snippet: m.text, quote: '', postId: m.id,
             self: selfSteal ? 1 : 0,
-            viaPhone: l.viaPhone ? 1 : 0
+            viaPhone: l.viaPhone ? 1 : 0,
+            viaName: l.viaPhone ? viaRealName(l, selfSteal ? 'contact' : 'user') : ''
           });
         });
         (Array.isArray(m.comments) ? m.comments : []).forEach((c) => {
-          if (!c || !c.me) return;
+          if (!c || !c.by) return;
+          const selfSteal = !!(c.viaPhone && c.viaSender === 'contact');
+          if (!selfSteal && !c.me) return;
           const toMe = !!c.to && c.to === meName();
           out.push({
             id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(String(c.by || IDENT.peer) + '|' + String(c.text || '')),
-            kind: 'reply', toMe: toMe, actor: IDENT.peer, byId: '', at: Number(c.at) || Date.now(),
-            snippet: m.text, quote: c.text || '', postId: m.id
+            kind: 'reply', toMe: toMe,
+            actor: selfSteal ? meName() : IDENT.peer,
+            byId: selfSteal ? (contactId() || '') : '',
+            at: Number(c.at) || Date.now(),
+            snippet: m.text, quote: c.text || '', postId: m.id,
+            self: selfSteal ? 1 : 0,
+            viaPhone: c.viaPhone ? 1 : 0,
+            viaName: c.viaPhone ? viaRealName(c, 'contact') : ''
+          });
+        });
+        (Array.isArray(m.reposts) ? m.reposts : []).forEach((r) => {
+          if (!r || !r.by) return;
+          if (!r.viaPhone || r.viaSender !== 'contact') return;
+          out.push({
+            id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+            kind: 'repost', toMe: false, actor: meName(), byId: contactId() || '',
+            at: Number(r.at) || Date.now(),
+            snippet: m.text, quote: '', postId: m.id,
+            self: 1, viaPhone: 1, viaName: viaRealName(r, 'contact')
           });
         });
       });
@@ -631,6 +753,13 @@
       return out.slice(0, 60);
     }
     momentsSorted().forEach((m) => {
+      if (m && m.viaPhone && !m.by && m.viaSender === 'contact') {
+        out.push({
+          id: 'np-' + m.id, kind: 'post', toMe: false, actor: dataContactName(), byId: contactId() || '',
+          at: Number(m.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+          self: 0, viaPhone: 1, viaName: viaRealName(m, 'contact')
+        });
+      }
       (Array.isArray(m.likes) ? m.likes : []).forEach((l) => {
         if (!l || !l.by) return;
         if (m.by) {
@@ -639,7 +768,8 @@
           out.push({
             id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(String(l.by)),
             kind: 'like', actor: l.by, byId: l.byId || '', at: Number(l.at) || Date.now(),
-            snippet: m.text, quote: '', postId: m.id, self: 1, viaPhone: 1
+            snippet: m.text, quote: '', postId: m.id, self: 1, viaPhone: 1,
+            viaName: viaRealName(l, 'contact')
           });
           return;
         }
@@ -647,18 +777,65 @@
           id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(l.by),
           kind: 'like', actor: l.by, byId: l.byId || '', at: Number(l.at) || Date.now(),
           snippet: m.text, quote: '', postId: m.id, self: 0,
-          viaPhone: l.viaPhone ? 1 : 0
+          viaPhone: l.viaPhone ? 1 : 0,
+          viaName: l.viaPhone ? viaRealName(l, 'contact') : ''
         });
       });
       (Array.isArray(m.comments) ? m.comments : []).forEach((c) => {
-        if (!c || !c.by || c.me) return;
+        if (!c || !c.by) return;
+        const isVia = !!c.viaPhone;
+        const selfSteal = !!(isVia && c.viaSender === 'contact');
+        if (m.by) {
+          if (selfSteal) {
+            out.push({
+              id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(c.by + '|' + String(c.text || '')),
+              kind: 'reply', toMe: false, actor: c.by, byId: c.byId || '', at: Number(c.at) || Date.now(),
+              snippet: m.text, quote: c.text || '', postId: m.id,
+              self: 1, viaPhone: 1, viaName: viaRealName(c, 'contact')
+            });
+            return;
+          }
+          if (c.me) return;
+          const toMe = c.to === meName();
+          /* TA 自己动态下面只推「回我的评论」 */
+          if (!toMe) return;
+          out.push({
+            id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(c.by + '|' + String(c.text || '')),
+            kind: 'reply', toMe: toMe, actor: c.by, byId: c.byId || '', at: Number(c.at) || Date.now(),
+            snippet: m.text, quote: c.text || '', postId: m.id,
+            self: 0, viaPhone: isVia ? 1 : 0,
+            viaName: isVia ? viaRealName(c, 'contact') : ''
+          });
+          return;
+        }
+        if (c.me) return;
         const toMe = c.to === meName();
-        /* 我发的动态下面都算；TA 自己动态下面只推「回我的评论」 */
-        if (m.by && !toMe) return;
         out.push({
           id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(c.by + '|' + String(c.text || '')),
           kind: 'reply', toMe: toMe, actor: c.by, byId: c.byId || '', at: Number(c.at) || Date.now(),
-          snippet: m.text, quote: c.text || '', postId: m.id
+          snippet: m.text, quote: c.text || '', postId: m.id,
+          self: 0, viaPhone: isVia ? 1 : 0,
+          viaName: isVia ? viaRealName(c, 'contact') : ''
+        });
+      });
+      (Array.isArray(m.reposts) ? m.reposts : []).forEach((r) => {
+        if (!r || !r.by) return;
+        if (m.by) {
+          if (!r.viaPhone || r.viaSender === 'user') return;
+          out.push({
+            id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+            kind: 'repost', actor: r.by, byId: r.byId || '', at: Number(r.at) || Date.now(),
+            snippet: m.text, quote: '', postId: m.id,
+            self: 1, viaPhone: 1, viaName: viaRealName(r, 'contact')
+          });
+          return;
+        }
+        out.push({
+          id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+          kind: 'repost', actor: r.by, byId: r.byId || '', at: Number(r.at) || Date.now(),
+          snippet: m.text, quote: '', postId: m.id,
+          self: 0, viaPhone: r.viaPhone ? 1 : 0,
+          viaName: r.viaPhone ? viaRealName(r, 'user') : ''
         });
       });
     });
@@ -777,6 +954,7 @@
       return '<div class="x-cmt">' +
         '<span class="x-cmt-ava x-userlink" data-xuser="' + esc(who) + '" data-xuid="' + esc(c.byId || '') + '"><img src="' + (mineC ? meAvatar() : avatarFor(who)) + '" alt=""></span>' +
         '<div class="x-cmt-body"><b class="x-userlink" data-xuser="' + esc(who) + '" data-xuid="' + esc(c.byId || '') + '">' + esc(who) + '</b>' +
+          viaTagHtml(c, 'user') +
           (c.to ? '<i class="x-cmt-to">回复 ' + esc(c.to) + '</i>' : '') +
           '<span>' + esc(c.text || '') + '</span>' +
           '<time>' + esc(ago(c.at)) + '</time></div>' +
@@ -980,10 +1158,11 @@
       (mood ? '<span class="x-shot-st-mood">' + esc((look.meMoodEmoji || '') + ' ' + mood) + '</span>' : '') +
     '</span>';
   }
-  function shotHtml(shot) {
+  function shotHtml(shot, fallbackLook) {
     if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return '';
     const how = shot.source === 'sms' ? 'sms' : shot.source === 'dm' ? 'dm' : 'chat';
-    const look = (shot.look && typeof shot.look === 'object') ? shot.look : liveShotLook(how);
+    const look = (shot.look && typeof shot.look === 'object') ? shot.look
+      : (fallbackLook && typeof fallbackLook === 'object' ? fallbackLook : liveShotLook(how));
     const cls = 'xshot-' + (++shotSeq);
     const bgSrc = how === 'chat' ? shotBgSrc(look.bgRef) : '';
     const sv = shotIdentView(how);
@@ -1077,6 +1256,37 @@
       }
     });
   }
+  function postShotsHtml(m) {
+    if (!m) return '';
+    const list = Array.isArray(m.shots) && m.shots.length ? m.shots : (m.shot ? [m.shot] : []);
+    if (!list.length) return '';
+    const firstLook = list[0] && list[0].look && typeof list[0].look === 'object' ? list[0].look : null;
+    if (list.length === 1) return shotHtml(list[0], firstLook);
+    return '<div class="x-shots">' + list.map(function (s) {
+      return shotHtml(s, firstLook);
+    }).join('') + '</div>';
+  }
+  function postPhotosHtml(m) {
+    if (!m || !H.photoSrc) return '';
+    const raw = [];
+    if (Array.isArray(m.photos)) m.photos.forEach(function (s) { if (s) raw.push(String(s)); });
+    if (m.photo) raw.push(String(m.photo));
+    const seen = {}, urls = [];
+    raw.forEach(function (s) {
+      if (seen[s]) return;
+      seen[s] = 1;
+      const u = H.photoSrc({ src: s });
+      if (u && urls.indexOf(u) < 0) urls.push(u);
+    });
+    if (!urls.length) return '';
+    if (urls.length === 1) {
+      return '<div class="x-post-photo"><img src="' + esc(urls[0]) + '" alt="" loading="lazy" decoding="async"></div>';
+    }
+    const cols = urls.length >= 3 ? ' cols3' : '';
+    return '<div class="x-post-photos' + cols + '">' + urls.map(function (u) {
+      return '<img src="' + esc(u) + '" alt="" loading="lazy" decoding="async">';
+    }).join('') + '</div>';
+  }
   function postHtml(m) {
     const st = stats(m);
     const isMe = isMyPost(m);
@@ -1086,6 +1296,7 @@
     const handle = isMe ? meHandle() : handleFor(author, aid);
     const ava = isMe ? meAvatar() : avatarFor(author);
     const onLike = liked.has(m.id), onRep = reposted.has(m.id), onSave = saved.has(m.id);
+    const onFav = POV ? !!m.taFav : !!m.fav;
     const hiddenTag = POV && m.hidden
       ? '<span class="x-vis">' + IC.lock + (m.hiddenMode === 'delete' ? '已删除' : '已隐藏') + '</span>' : '';
     return '<article class="x-item" data-post="' + esc(m.id) + '">' +
@@ -1093,6 +1304,7 @@
       '<div class="x-main">' +
         '<div class="x-head">' +
           '<b class="x-name x-userlink" data-xuser="' + esc(author) + '" data-xuid="' + esc(aid) + '">' + esc(author) + '</b>' +
+          viaTagHtml(m, 'user') +
           (isMe ? '<span class="x-badge">' + IC.verified + '</span>' : '') +
           (priv ? '<span class="x-vis">' + IC.lock + '仅联系人</span>' : '') +
           hiddenTag +
@@ -1100,17 +1312,21 @@
           '<span class="x-more-wrap"><button class="x-more" type="button" data-xmore="' + esc(m.id) + '" aria-label="更多">' + IC.more + '</button></span>' +
         '</div>' +
         '<div class="x-text">' + esc(m.text) + '</div>' +
-        (m.shot ? shotHtml(m.shot) : '') +
-        (m.photo && H.photoSrc ? '<div class="x-post-photo"><img src="' + esc(H.photoSrc({ src: m.photo })) + '" alt="" loading="lazy" decoding="async"></div>' : '') +
+        postShotsHtml(m) +
+        postPhotosHtml(m) +
         '<div class="x-acts">' +
           '<button class="x-act reply" type="button" data-xact="reply" data-id="' + esc(m.id) + '" aria-label="回复">' +
             '<span class="x-act-ic">' + IC.reply + '</span><span class="x-act-n">' + fmt(st.reply) + '</span></button>' +
           '<button class="x-act repost' + (onRep ? ' on' : '') + '" type="button" data-xact="repost" data-id="' + esc(m.id) + '" data-base="' + st.repost + '" aria-label="转推">' +
             '<span class="x-act-ic">' + IC.repost + '</span><span class="x-act-n">' + fmt(st.repost + (onRep ? 1 : 0)) + '</span></button>' +
           '<button class="x-act like' + (onLike ? ' on' : '') + '" type="button" data-xact="like" data-id="' + esc(m.id) + '" data-base="' + st.like + '" aria-label="喜欢">' +
-            '<span class="x-act-ic">' + IC.like + '</span><span class="x-act-n">' + fmt(st.like + (onLike ? 1 : 0)) + '</span></button>' +
+            '<span class="x-act-ic">' + IC.like + '</span><span class="x-act-n">' + fmt(st.like + ((onLike && !viewerLikeRecorded(m)) ? 1 : 0)) + '</span></button>' +
           '<span class="x-act views" aria-label="查看次数">' +
             '<span class="x-act-ic">' + IC.views + '</span><span class="x-act-n">' + fmt(st.view) + '</span></span>' +
+          (!isMe
+            ? '<button class="x-act fav' + (onFav ? ' on' : '') + '" type="button" data-xact="fav" data-id="' + esc(m.id) + '" aria-label="收藏">' +
+                '<span class="x-act-ic">' + IC.star + '</span></button>'
+            : '') +
           '<button class="x-act save' + (onSave ? ' on' : '') + '" type="button" data-xact="save" data-id="' + esc(m.id) + '" aria-label="书签">' +
             '<span class="x-act-ic">' + IC.bookmark + '</span></button>' +
           '<button class="x-act share" type="button" data-xact="share" data-id="' + esc(m.id) + '" aria-label="分享">' +
@@ -1165,17 +1381,38 @@
   }
 
   function notifHtml() {
-    const list = notifList();
-    if (!list.length) return emptyHtml('暂时没有通知', '有新动静会出现在这里。', false);
-    const labels = { like: '喜欢了你的帖子', repost: '转推了你的帖子', reply: '回复了你的帖子', follow: '关注了你' };
-    return list.map(n => {
-      const glyph = n.kind === 'follow' ? IC.personFill : n.kind === 'like' ? IC.like : n.kind === 'reply' ? IC.reply : IC.repost;
-      const label = n.toMe ? '回复了你的评论' : (n.self ? '喜欢了自己的帖子' : labels[n.kind]);
+    const all = notifList();
+    const FILTERS = [
+      ['all', '全部'], ['like', '赞'], ['reply', '评论'], ['repost', '转推'], ['post', '偷发动态']
+    ];
+    const active = FILTERS.some(function (f) { return f[0] === notifFilter; }) ? notifFilter : 'all';
+    const counts = {};
+    all.forEach(function (n) { counts[n.kind] = (counts[n.kind] || 0) + 1; });
+    const chips = '<div class="x-nfilter" role="tablist" aria-label="通知来源筛选">' +
+      FILTERS.map(function (f) {
+        const key = f[0];
+        const cnt = key === 'all' ? all.length : (counts[key] || 0);
+        return '<button class="x-nfchip' + (key === active ? ' on' : '') + '" type="button" role="tab" aria-selected="' +
+          (key === active ? 'true' : 'false') + '" data-xnotif-filter="' + key + '">' + f[1] +
+          '<i>' + cnt + '</i></button>';
+      }).join('') + '</div>';
+    if (!all.length) return chips + emptyHtml('暂时没有通知', '有新动静会出现在这里。', false);
+    const list = active === 'all' ? all : all.filter(function (n) { return n.kind === active; });
+    if (!list.length) return chips + emptyHtml('这个来源还没有通知', '换个来源看看。', false);
+    const labels = { like: '喜欢了你的帖子', repost: '转推了你的帖子', reply: '回复了你的帖子', post: '用手机发了一条动态', follow: '关注了你' };
+    const selfLabels = { like: '喜欢了自己的帖子', reply: '评论了自己的帖子', repost: '转推了自己的帖子' };
+    return chips + list.map(n => {
+      const glyph = n.kind === 'follow' ? IC.personFill
+        : n.kind === 'like' ? IC.like
+        : n.kind === 'reply' ? IC.reply
+        : n.kind === 'post' ? IC.plus : IC.repost;
+      const label = n.toMe ? '回复了你的评论' : (n.self ? (selfLabels[n.kind] || labels[n.kind]) : labels[n.kind]);
       return '<button class="x-notif" type="button" data-xnotif="' + esc(n.id) + '">' +
         '<span class="x-notif-ava x-userlink" data-xuser="' + esc(n.actor) + '" data-xuid="' + esc(n.byId || '') + '"><img src="' + avatarFor(n.actor) + '" alt=""><i class="' + n.kind + '">' + glyph + '</i></span>' +
         '<span class="x-notif-main">' +
           '<span class="x-notif-text"><b class="x-userlink" data-xuser="' + esc(n.actor) + '" data-xuid="' + esc(n.byId || '') + '">' + esc(n.actor) + '</b> ' + label +
-            (n.kind === 'reply' ? '「' + esc(n.quote) + '」' : '') + '</span>' +
+            (n.kind === 'reply' ? '「' + esc(n.quote) + '」' : '') +
+            (n.viaPhone ? '<i class="x-notif-via">由 ' + esc(n.viaName || n.actor) + ' 发送</i>' : '') + '</span>' +
           (n.snippet ? '<span class="x-notif-snip">' + esc(n.snippet) + '</span>' : '') +
           '<span class="x-notif-time">' + esc(ago(n.at)) + '</span>' +
         '</span>' +
@@ -1243,10 +1480,14 @@
     const L = window.Y && window.Y.links;
     /* 小标写真实按键人：from:them 是我用梦角手机发的→标我的昵称；
        from:me 是梦角偷用我手机发的→标梦角昵称 */
-    const viaMark = (m) => m.viaPhone
-      ? '<div class="x-dm-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') + '">由 ' +
-        esc(m.from === 'me' ? dataContactName(t) : dataUserName()) + ' 发送</div>'
-      : '';
+    const viaMark = (m, center) => {
+      if (!m.viaPhone && !m.fwdVia) return '';
+      const realName = m.viaPhone
+        ? (m.from === 'me' ? dataContactName(t) : dataUserName())
+        : (m.fwdVia === 'contact' ? dataContactName(t) : dataUserName());
+      return '<div class="x-dm-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') +
+        (center ? ' center' : '') + '">由 ' + esc(realName) + ' 发送</div>';
+    };
     msgs.forEach((m, idx) => {
       const mi = start + idx;
       const d = dayOnly(m.at);
@@ -1265,7 +1506,7 @@
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
           '<div class="x-dm-bubble media ' + side + (m.kind === 'gif' ? ' gif' : '') + '">' +
             (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : '<span class="x-dm-media-ph">图片</span>') +
-          '</div></div>';
+          '</div>' + dmFavMark(m) + '</div>';
         html += viaMark(m);
         return;
       }
@@ -1280,7 +1521,7 @@
             ? '<img data-dm-sticker="' + esc(ref) + '" alt="' + esc(m.alt || m.text || '表情') + '" class="x-dm-sticker-pending">'
             : '<span>' + esc(m.text || '') + '</span>';
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
-          '<div class="x-dm-bubble sticker ' + side + '">' + body + '</div></div>';
+          '<div class="x-dm-bubble sticker ' + side + '">' + body + '</div>' + dmFavMark(m) + '</div>';
         html += viaMark(m);
         return;
       }
@@ -1290,14 +1531,14 @@
           '<div class="x-dm-bubble voice ' + side + '">' +
             '<span class="x-dm-voice-ic" aria-hidden="true">▶</span>' +
             '<em>0:' + dur + '</em>' +
-          '</div></div>';
+          '</div>' + dmFavMark(m) + '</div>';
         html += viaMark(m);
         return;
       }
       /* 大透明 emoji：不套气泡，整条就是一颗大表情（小气泡 emoji 就是普通文字消息） */
       if (m.kind === 'emoji' && m.big) {
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
-          '<div class="x-dm-bigemoji">' + esc(m.text || '') + '</div></div>';
+          '<div class="x-dm-bigemoji">' + esc(m.text || '') + '</div>' + dmFavMark(m) + '</div>';
         html += viaMark(m);
         return;
       }
@@ -1312,7 +1553,7 @@
           pline = who + (m.text ? (' ' + m.text) : ' 拍了拍你');
         }
         html += '<div class="x-dm-line"><div class="x-dm-poke-line" data-mi="' + mi + '">' + esc(pline) + '</div></div>';
-        html += viaMark(m);
+        html += viaMark(m, true);
         return;
       }
       /* 文字里认出网址：文字照旧，下面补一张可点的链接卡；整条只发了网址就只留卡片 */
@@ -1320,7 +1561,7 @@
       const onlyLink = !!(url && !L.split(m.text || '').rest);
       if (!onlyLink) {
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
-          '<div class="x-dm-bubble ' + side + '">' + esc(m.text || '') + '</div></div>';
+          '<div class="x-dm-bubble ' + side + '">' + dmQuoteHtml(m, t) + esc(m.text || '') + '</div>' + dmFavMark(m) + '</div>';
       }
       if (url) {
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
@@ -1426,18 +1667,40 @@
     closeDmFwd();
     dmFwdMenu = document.createElement('div');
     dmFwdMenu.className = 'x-dm-menu';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = '转发到聊天';
-    btn.addEventListener('click', function () {
-      closeDmFwd();
+    const addBtn = function (label, fn) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        closeDmFwd();
+        fn();
+      });
+      dmFwdMenu.appendChild(btn);
+      return btn;
+    };
+    const bodyText = m ? dmMsgText(m) : text;
+    addBtn('引用', function () {
+      if (m && t) setDmQuote(m, t);
+    });
+    addBtn('复制', function () {
+      if (bodyText) copyText(bodyText);
+      else H.toast('这条没有可复制的文字');
+    });
+    addBtn(dmFavOn(m) ? '取消收藏' : '收藏', function () {
+      if (!m || !t) return;
+      const on = dmToggleFav(m);
+      H.save();
+      H.toast(on ? '已收藏' : '已取消收藏');
+      refreshDmBody(t, true);
+    });
+    addBtn('转发到聊天', function () {
       if (H.forwardToChat) {
         /* 带原始类型整条转发：图片 / GIF / 表情包在聊天里还是原生内容 */
         if (H.forwardToChat(m || { kind: 'text', text: text }, '私信')) H.toast('已转发到聊天');
         else H.toast('这条内容转发不了');
       } else H.toast('转发失败');
     });
-    dmFwdMenu.appendChild(btn);
     bodyEl.appendChild(dmFwdMenu);
     const box = bodyEl.getBoundingClientRect();
     const w = dmFwdMenu.offsetWidth, h = dmFwdMenu.offsetHeight;
@@ -1464,7 +1727,7 @@
     bodyEl.addEventListener('pointerdown', function (e) {
       if (e.button) return;
       if (H.current !== 'moments' || page !== 'dm' || !dmId) return;
-      const bub = e.target.closest('.x-dm-bubble');
+      const bub = e.target.closest('.x-dm-bubble, .x-dm-bigemoji');
       if (!bub || bub.classList.contains('x-dm-typing')) return;
       cancel();
       dmFwdPress = {
@@ -1480,7 +1743,7 @@
     });
     bodyEl.addEventListener('contextmenu', function (e) {
       if (H.current !== 'moments' || page !== 'dm' || !dmId) return;
-      const bub = e.target.closest('.x-dm-bubble');
+      const bub = e.target.closest('.x-dm-bubble, .x-dm-bigemoji');
       if (!bub || bub.classList.contains('x-dm-typing')) return;
       e.preventDefault();
       openDmFwd(bub, e.clientX, e.clientY);
@@ -2508,7 +2771,23 @@
   function dmFormHtml() {
     const t = threadOf(dmId);
     const ph = t ? '发消息给 ' + dmPeerName(t) : '开始一条新消息';
-    return '<form class="x-dm-form" id="x-dm-form" autocomplete="off">' +
+    let qbar = '';
+    if (dmQuote && dmQuote.threadId === dmId) {
+      const qMine = POV ? dmQuote.from === 'them' : dmQuote.from === 'me';
+      let who = qMine ? '你' : (POV ? dataUserName() : dmPeerName(t));
+      let qVia = '';
+      if(dmQuote.viaPhone || dmQuote.fwdVia){
+        const real = dmQuote.viaPhone
+          ? (dmQuote.from === 'me' ? dataContactName(t) : dataUserName())
+          : (dmQuote.fwdVia === 'contact' ? dataContactName(t) : dataUserName());
+        who = real;
+        qVia = '<i class="via-mark quote-via qb-via">由 ' + esc(real) + ' 发送</i>';
+      }
+      qbar = '<div class="x-dm-quote-bar"><span class="x-dm-quote-k">引用 ' + esc(who) + '</span>' + qVia +
+        '<span class="x-dm-quote-t">' + esc(dmQuote.text) + '</span>' +
+        '<button type="button" class="x-dm-quote-x" data-xdm-qclear aria-label="取消引用">' + IC.close + '</button></div>';
+    }
+    return qbar + '<form class="x-dm-form" id="x-dm-form" autocomplete="off">' +
       '<span class="x-dm-tools">' +
         '<button class="x-dm-tool" type="button" data-xdm-image aria-label="发送图片">' + IC.image + '</button>' +
         '<button class="x-dm-tool" type="button" data-xdm-gif aria-label="发送 GIF">' + IC.gif + '</button>' +
@@ -2598,7 +2877,7 @@
         return;
       }
       const cmt = POV
-        ? { by: meName(), byId: contactId(), text: v, at: Date.now() }
+        ? { by: meName(), byId: contactId(), text: v, at: Date.now(), viaPhone: 1, viaSender: 'user' }
         : { by: meName(), me: true, text: v, at: Date.now() };
       if (ctx.toName) cmt.to = ctx.toName;
       post.comments = Array.isArray(post.comments) ? post.comments : [];
@@ -2627,6 +2906,8 @@
     if (POV) {
       post.by = meName();
       post.byId = contactId();
+      post.viaPhone = 1;
+      post.viaSender = 'user';
     } else if (isPrivate() || composeVis === 'contacts' || (!composeVis && defaultVis() === 'contacts')) post.vis = 'contacts';
     H.S.moments.unshift(post);
     H.save();
@@ -2645,6 +2926,12 @@
     /* 联系人稍后点赞 / 评论（概率见 桌面设置 → 动态 / Y.momentsConfig）；联系人视角不触发 */
     if (!POV && H.social && typeof H.social.onMyPost === 'function') {
       try { H.social.onMyPost(post); } catch (e) {}
+    }
+    /* 发完动态后也可能触发偷拿手机（冷却 / 概率见偷拿手机设置） */
+    if (!POV && typeof H.maybeStealPhone === 'function') {
+      setTimeout(function () {
+        try { H.maybeStealPhone(null, 'moments'); } catch (e) {}
+      }, 1500 + Math.random() * 2000);
     }
   }
 
@@ -2665,7 +2952,7 @@
     applyTheme();
     if (page === 'dm' && dmId && !threadOf(dmId)) dmId = null;
     /* 换了一个会话就回到最后一页；同一会话里打字/已读刷新不丢已翻出来的旧消息 */
-    if (dmId !== renderedDmId) { dmShown = DM_PAGE; renderedDmId = dmId; }
+    if (dmId !== renderedDmId) { dmShown = DM_PAGE; renderedDmId = dmId; dmQuote = null; }
     const hideNav = page === 'settings' || page === 'bookmarks' || page === 'user' || page === 'editprofile' || page === 'edituser' || (page === 'dm' && !!dmId);
     const showFab = page !== 'settings' && page !== 'bookmarks' && page !== 'user' && page !== 'editprofile' && page !== 'edituser' && !(page === 'dm' && dmId) && !sheetOpen && !lightbox;
     bodyEl.innerHTML = '<div class="x-shell">' +
@@ -2762,7 +3049,6 @@
       const on = !liked.has(id);
       on ? liked.add(id) : liked.delete(id);
       btn.classList.toggle('on', on);
-      if (nEl) nEl.textContent = fmt(base + (on ? 1 : 0));
       saveUI();
       /* 给对方的动态点赞也落进数据里的 likes：联系人手机 / 用户桌面才能收到「喜欢了你的帖子」通知 */
       if (m && !isMyPost(m)) {
@@ -2770,16 +3056,25 @@
         const myName = meName(), myId = POV ? contactId() : '';
         const same = function (l) {
           if (!l) return false;
-          return POV ? ((myId && String(l.byId || '') === myId) || String(l.by) === myName)
-                     : (!l.byId && String(l.by) === myName);
+          if (POV) {
+            if (l.viaPhone && l.viaSender !== 'user') return false;
+            return (myId && String(l.byId || '') === myId) || String(l.by) === myName;
+          }
+          return !l.byId && String(l.by) === myName;
         };
         if (on) {
-          if (!m.likes.some(same)) m.likes.push({ by: myName, byId: myId, at: Date.now() });
+          if (!m.likes.some(same)) {
+            const rec = { by: myName, byId: myId, at: Date.now() };
+            if (POV) { rec.viaPhone = 1; rec.viaSender = 'user'; }
+            m.likes.push(rec);
+          }
         } else {
           m.likes = m.likes.filter(function (l) { return !same(l); });
         }
         H.save();
       }
+      /* 写完 m.likes 再按真实计数刷新，避免别人动态点一次赞后重画多算 1 */
+      if (nEl && m) nEl.textContent = fmt(likeDisplay(m, on));
       if (page === 'me' && meTab === 'likes') { renderKeepScroll(); return; }
     } else if (kind === 'repost') {
       const on = !reposted.has(id);
@@ -2787,6 +3082,18 @@
       btn.classList.toggle('on', on);
       if (nEl) nEl.textContent = fmt(base + (on ? 1 : 0));
       saveUI();
+    } else if (kind === 'fav') {
+      const on = POV ? !m.taFav : !m.fav;
+      if (POV) {
+        if (on) { m.taFav = Date.now(); m.taFavBy = 'me'; }
+        else { delete m.taFav; delete m.taFavBy; }
+      } else {
+        if (on) m.fav = Date.now();
+        else delete m.fav;
+      }
+      btn.classList.toggle('on', on);
+      H.save();
+      H.toast(on ? '已收藏' : '已取消收藏');
     } else if (kind === 'save') {
       const on = !saved.has(id);
       on ? saved.add(id) : saved.delete(id);
@@ -2945,8 +3252,8 @@
     if (e.target.closest('[data-xbookmarks]')) { page = 'bookmarks'; render(); return; }
     if (e.target.closest('[data-xbm-back]')) { page = 'settings'; render(); return; }
     const dm = e.target.closest('[data-xdm]');
-    if (dm) { dmId = dm.dataset.xdm; readThreads.add(dmId); saveUI(); render(); return; }
-    if (e.target.closest('[data-xdm-back]')) { dmId = null; stkOpen = false; gifOpen = false; render(); return; }
+    if (dm) { dmId = dm.dataset.xdm; dmQuote = null; readThreads.add(dmId); saveUI(); render(); return; }
+    if (e.target.closest('[data-xdm-back]')) { dmId = null; dmQuote = null; stkOpen = false; gifOpen = false; render(); return; }
     if (e.target.closest('[data-xdm-more]')) { loadOlderDm(); return; }
     if (e.target.closest('[data-xpoke]')) {
       if (page === 'dm' && dmId && typeof H.contactPoke === 'function') {
@@ -3017,6 +3324,7 @@
       if (stkAutoClose) closeStk();
       return;
     }
+    if (e.target.closest('[data-xdm-qclear]')) { dmQuote = null; renderKeepScroll(); return; }
     if (e.target.closest('[data-xdm-emoji]')) {
       if (stkOpen) closeStk();
       else openStk();
@@ -3124,6 +3432,12 @@
     }
     const notif = e.target.closest('[data-xnotif]');
     if (notif) { openNotif(notif.dataset.xnotif); return; }
+    const nf = e.target.closest('[data-xnotif-filter]');
+    if (nf) {
+      notifFilter = nf.dataset.xnotifFilter || 'all';
+      renderKeepScroll();
+      return;
+    }
     const copyBtn = e.target.closest('[data-xcopy]');
     if (copyBtn) {
       const m = H.S.moments.filter(x => x.id === copyBtn.dataset.xcopy)[0];
@@ -3167,7 +3481,7 @@
         render();
       });
       const q = $('#x-q', bodyEl);
-      const clr = $('#x-q-clear', bodyEl);
+      const clr = $('[data-xq-clear]', bodyEl);
       if (q && clr) {
         q.addEventListener('input', function () { clr.hidden = !q.value; });
       }
@@ -3182,7 +3496,13 @@
         const t = threadOf(dmId);
         if (!t) return;
         const nm = POV ? { from: 'them', text: v, at: Date.now(), viaPhone: 1 } : { from: 'me', text: v, at: Date.now() };
+        if (dmQuote && dmQuote.threadId === dmId) {
+          nm.quote = { from: dmQuote.from, text: dmQuote.text };
+          if (dmQuote.viaPhone) nm.quote.viaPhone = 1;
+          if (dmQuote.fwdVia) nm.quote.fwdVia = dmQuote.fwdVia;
+        }
         t.msgs.push(nm);
+        dmQuote = null;
         const at = t.msgs[t.msgs.length - 1].at;
         H.save();
         if (!POV && H.social && H.social.onUserMessage) {
@@ -3378,6 +3698,7 @@
     sheetOpen = false;
     lightbox = null;
     replyCtx = null;
+    notifFilter = 'all';
     povDraftsOpen = false;
     composeVis = null;
     composePhoto = '';
@@ -3394,6 +3715,11 @@
       try { H.social.flush(); } catch (e) {}
     }
     render();
+    if (!POV && typeof H.maybeStealPhone === 'function') {
+      setTimeout(function () {
+        try { H.maybeStealPhone(null, 'moments'); } catch (e) {}
+      }, 1200 + Math.random() * 1800);
+    }
   }
 
   /* Esc：先关弹层/看图，再让 back.js 关面板 */

@@ -188,14 +188,9 @@ body[data-app=album][data-view=photo] .phone-close{display:none}
 .phone-screen[data-theme=dark] .lock::before{
   background:radial-gradient(circle,rgba(255,255,255,.07),rgba(255,255,255,0) 62%);
 }
-@keyframes lockRise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 .lock-top,.lock-hero,.lock-notifs,.lock-bottom{
   position:relative;z-index:1;
-  animation:lockRise .48s cubic-bezier(.22,.82,.3,1) both;
 }
-.lock-hero{animation-delay:.04s}
-.lock-notifs{animation-delay:.1s}
-.lock-bottom{animation-delay:.14s}
 
 .lock-top{
   display:flex;align-items:center;justify-content:space-between;
@@ -262,11 +257,7 @@ body[data-app=album][data-view=photo] .phone-close{display:none}
     0 12px 26px -22px rgba(0,0,0,.5),
     inset 0 1px 0 rgba(255,255,255,.6);
   backdrop-filter:blur(20px) saturate(1.05);
-  animation:notifIn .38s cubic-bezier(.22,.8,.3,1);
 }
-.notif:nth-child(2){animation-delay:.05s}
-.notif:nth-child(3){animation-delay:.1s}
-@keyframes notifIn{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:none}}
 .n-ico{
   width:33px;height:33px;flex:none;border-radius:10px;
   display:grid;place-items:center;
@@ -337,9 +328,7 @@ body[data-app=album][data-view=photo] .phone-close{display:none}
 .home-wrap{
   position:relative;flex:1;min-height:0;display:flex;flex-direction:column;
   padding:0 22px calc(28px + var(--safe-b));
-  animation:homeIn .36s cubic-bezier(.22,.8,.3,1) both;
 }
-@keyframes homeIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 .home-clock{
   margin-top:clamp(16px,4vh,34px);
   font-family:var(--font);
@@ -417,9 +406,7 @@ body[data-app=album][data-view=photo] .phone-close{display:none}
   position:absolute;inset:0;z-index:25;
   display:flex;flex-direction:column;
   background:var(--p-paper);
-  animation:appSlide .26s cubic-bezier(.22,.8,.3,1);
 }
-@keyframes appSlide{from{transform:translateX(14px)}to{transform:none}}
 .app-head{
   flex:none;height:56px;
   display:flex;align-items:center;gap:4px;

@@ -1,3 +1,33 @@
+- 2026-12-16 发版 0.3.0 / 构建 20261216ac：公告补收藏、偷发扩展、动态配文、统计重做、雪迹双向、触碰多轮与修复；改 notice/version/三入口；check-site 绿。
+- 2026-12-16 修聊天 6 项：梦角发图记 ta+viaPhone+抓包、引用用 rawFrom、收藏关/概率0不补旧星、清空聊天中止排队回复/偷拿定时器、撤回同步不重出原文且补发走 deliverItem、手机聊天缓存随 storage 失效；改 chat/{core,actions,favorites}、phone/chat-data.js；check-site 绿。
+- 2026-12-16 修聊天/手机 3 项：我撤回改为落库 recalled 占位（清空原文，刷新/同步仍在）、状态三弹层共同支持 Esc 关闭、手机 ×/遮罩/底条/Esc 统一走 phoneUI.closePhone（停应用、关弹层、通知父页）并在重开时回到锁屏；改 chat/{actions,status}、phone/{boot,ui}.js；check-site 绿，Chrome 实测发图/关手机/重开/Esc。
+- 2026-12-16 动态提醒健壮性：无横幅/无通知权限时退回 toast、字卡改动即时检查空池、聊天状态权重回车提交；改 social/cards；check绿。
+- 2026-12-16 偷发动态文案避开已有动态重复；改 home/contacts.js；check-site 绿。
+- 2026-12-16 触碰留言卡改多轮连续回复（多行草稿保留），每轮按概率回/显示未回复、未读角标与设置未回复概率；改 touch.js/css、文档；check-site 绿。
+- 2026-12-16 同类问题排查：屏测 .st-* 收进 .screen-test 防再覆盖；字卡库/相册共用的 add-row·st-del·x-file-off·via-mark 等迁入 settings.css，修 TA 手机相册分类删除/链接导入与短信私信发送标识缺样式；桌面 25 页/手机 8 应用 390 全扫描无横向溢出；check-site 绿。
+- 2026-12-16 动态修：截图配文跨源兜底、试发不占日配额、全关提醒通知跳字卡库、设置补配文 0 张提示；改 social/control/settings；check绿。
+- 2026-12-16 动态 POV 发帖/评论/点赞补 viaPhone 小标；偷拿手机扩到动态评论/转推/发动态并加发布后/打开/定时触发；收藏/引用/转发补 via 小标；同步 AGENTS；改 moments/favorites/contacts/relay/settings 等；check-site 绿，Chrome 实测。
+- 2026-12-16 设置·动态补来源权限与当前可用字卡数量卡；改 settings.js；check-site 绿，Chrome 实测。
+- 2026-12-16 动态配图取聊天表情包/图片，截图动态可追加图；全关提醒；设置加立刻试发；改 social/settings/moments-config；check绿。
+- 2026-12-16 雪迹外发作品不计桌面未读但保留记录；新增仅雪迹显示时提醒查看概率（设置可调）；改 home/xueji.js、AGENTS；check-site 绿，Chrome 实测。
+- 2026-12-16 统计重做：修 st-bars 撞屏幕测试样式塌陷，按言字卡/mochi补概览·时段·字卡·收藏·通话·时光线真实数据；修相册按钮文字错位；改 home/data.js、css/home/{data,settings}.css、FILEMAP；check-site 绿，Chrome 320/390/1440 实测。
+- 2026-12-16 触碰联系人留言卡可回复一次，按设置「回复留言概率」触发联系人回一句；改 touch.js/css、FILEMAP、AGENTS；check-site 绿。
+- 2026-12-16 雪迹双向使用：作品按概率随机发聊天/短信/私信 1~3 框（>1 查岗模式）并可发动态；改 home/xueji.js、FILEMAP、AGENTS；check-site 绿，Chrome 实测。
+- 2026-12-16 修短信面板外点收起监听泄漏：pointerdown 原绑在常驻 #panel-body，每次打开累积；改绑每次重建的 .sms-app；改 home/sms.js；check-site 绿。
+- 2026-12-16 字卡库自行添加·顶部栏：聊天状态支持单卡权重 0–100（添加可填、列表可改，0 不随机）；改 cards.js/css；check-site 绿，Chrome 实测。
+- 2026-12-16 收藏分开 TA 收藏我发的/自己的；聊天/短信/私信/动态可收藏并触发 TA 收藏，概率在设置→查岗可调；短信/私信长按补引用/复制/收藏，动态可收藏；check-site 绿。
+- 2026-12-16 修动态搜索清除按钮：JS 按 #x-q-clear 查找但按钮只有 data-xq-clear，导致清空键永远隐藏；改为按属性查找；改 home/moments.js；check-site 绿。
+- 2026-12-16 修动态喜欢计数：点/取消赞后 m.likes 与 liked 状态重复计数导致重画多 1；改 home/moments.js；check-site 绿。
+- 2026-12-16 设置页「监视」改名「查岗」，同步页内文案与引用；改 home/settings.js、collab-log；check-site 绿。
+- 2026-12-16 发圈/截图配文按概率抽发动态·聊天字卡，发圈可配图，配文可自添；设置补概率与直达入口；改 social/settings/cards 等；check绿。
+- 2026-12-16 修雪迹已读后桌面角标仍显示未读：作品与消息已读状态对齐、删作品连带清消息/孤儿消息不再计未读；改 home/xueji.js；check-site 绿，无头 Chrome 实测。
+- 2026-12-16 触碰补当前查看：最近一次碰我记录即当前，主页大字卡直显动作/留言+回到当前，记录/字卡/设置页顶当前查看条可跳回；无计时无等待；改 touch.js、touch.css、FILEMAP；check-site 绿，Chrome 实测。
+- 2026-12-16 补修同类重播动画：短信每次开会话末条重播、聊天历史系统话/撤回行重播、聊天预览 iframe 与手机锁屏进出场重播；改 home/sms.js、chat/{core.js,messages.css}、chat/shell.css、phone/shell.css；check-site 绿。
+- 2026-12-16 私信拍一拍 via 小标居中；监视页偷拿测试按钮改短标签防小屏溢出；改 home/moments.js、settings.js、css/home/moments.css；check-site 绿。
+- 2026-12-16 去掉面板/卡片/聊天设置/手机应用/问心每次打开或切换重建 DOM 时重播的进场动画（跨线改动：修「内容晃动像重新显示」）；改 core.js、home/{panel,settings,wenxin}.css、chat/settings.css、phone/shell.css；check-site 绿。
+- 2026-12-16 拍一拍三端补 viaPhone 小标；偷拿手机扩到短信/私信偷发+动态偷赞（通知显示联系人自己点赞并带发送小标），监视页补开关/测试；改 chat/{core,poke}、home/{contacts,sms,moments,settings}、reply/css；check-site 绿，Chrome 实测。
+- 2026-12-16 触碰再修 6 处：字卡库/触碰文字上限统一 180、覆盖动作快照保留图标与分组、记录回应不跳顶、申请默认落到有卡来源并校验失效留言、跨页改头像即时重绘；改 touch.js、cards.js；check-site 绿。
+- 2026-12-16 后台保活「已保活」改为实际保活计时：只在检测到保活音频运行时累计，挂起/被杀期间不计并持久化 `keep.ms`；保活与后台通知页补设备限制完整说明；改 home/control.js、css/home/control.css、AGENTS；check-site 绿。
 - 2026-12-16 版号从 0.1.18 升到 0.2.0（今日新增大功能），构建号升 20261216ab，同步 version.json、notice.js 与三入口；check-site 绿。
 - 2026-12-16 触碰修 5 处：弹层焦点归还/跳转清理、共享返回栏 inert 泄漏、主动关闭重开与待回应时补算、时间线点选跳顶、开关无障碍名；改 home/touch.js；check-site 绿。
 - 2026-12-16 补全 v0.1.18 公告：补问心房间大厅、雪迹重做、装修透明度与三张小组件、表情拍一拍皮肤、POV 拍一拍、手机夜间与保活诊断等；同步 version.json notes/history 与 notice.js，改 notice/version/三入口；build 20261216aa；check-site 绿。

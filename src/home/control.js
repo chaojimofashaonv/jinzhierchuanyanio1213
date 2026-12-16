@@ -105,9 +105,10 @@
   }
   const DEF = {
     sound: { on: true, vol: 55, ev: defSoundEv() },
-    /* 保活：on 是意图；at 是这次开启的时刻（用于显示已保活多久）；custom 可换成自己的音频；
+    /* 保活：on 是意图；at 是这次开启的时刻；custom 可换成自己的音频；
+       ms 是实际检测到保活音频在运行、累计下来的保活毫秒数（挂起/被杀期间不计入）；
        mode: mix=混音优先（不抢其他 App 音频，iPhone 后台可能被挂起）/ bg=后台优先（playback，锁屏更稳但会暂停其他 App 音频） */
-    keep: { on: false, at: 0, custom: '', mode: 'mix' },
+    keep: { on: false, at: 0, ms: 0, custom: '', mode: 'mix' },
     /* 通知：banner=桌面前台横幅（默认开），on=后台系统通知（默认开）；
        msg/call/social 是三类事件；migrated/keepAuto/asked 是旧档迁移与手机自动保活/询问标记 */
     notify: {
@@ -211,6 +212,7 @@
 
     out.keep.on = !!o.keep.on;
     out.keep.at = num(o.keep.at, 0, 0, 9e15) || 0;
+    out.keep.ms = num(o.keep.ms, 0, 0, 9e15) || 0;
     out.keep.custom = str(o.keep.custom, '');
     out.keep.mode = o.keep.mode === 'bg' ? 'bg' : 'mix';
 
@@ -399,8 +401,8 @@
   }
   function keepElapsed() {
     if (!S.keep.on) return '';
-    const from = S.keep.at || Date.now();
-    return elapsedText(Date.now() - from);
+    const live = kaBeatAt > 0 ? Math.max(0, Date.now() - kaBeatAt) : 0;
+    return elapsedText(kaMs + live);
   }
   function fmtBytes(n) {
     n = Number(n) || 0;
@@ -743,6 +745,37 @@
   let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false;
   let kaWatchTimer = null, kaWatchDue = 0, kaWatchStep = 0, kaUnlockAt = 0, kaLastOkAt = 0;
   let kaSilentSrc = '';
+  /* 实际保活计时：只在保活音频确认在运行时把相邻两次检查的间隔计入 kaMs。
+     页面被系统挂起/杀掉、音频停止时 kaBeatAt 清零，中断的那段不会算进来；
+     S.keep.ms 定时落盘，整页刷新/重开后接着之前已确认的时间累加。 */
+  let kaMs = Number(S.keep.ms) || 0;
+  let kaBeatAt = 0, kaSaveAt = 0, kaTickTimer = null;
+  function kaBreakAlive() { kaBeatAt = 0; }
+  function kaPersistMs(force) {
+    const ms = Math.max(0, Math.round(kaMs));
+    if (!force && S.keep.ms === ms) return;
+    S.keep.ms = ms;
+    if (force) saveNow(); else save();
+  }
+  function kaAliveTick() {
+    if (!S.keep.on) { kaBreakAlive(); return; }
+    if (!kaAudioAlive()) { kaBreakAlive(); return; }
+    const now = Date.now();
+    if (kaBeatAt > 0) {
+      const d = now - kaBeatAt;
+      if (d > 0) kaMs += d;
+    }
+    kaBeatAt = now;
+    if (now - kaSaveAt >= 5000) { kaSaveAt = now; kaPersistMs(false); }
+  }
+  function kaTickStart() {
+    if (kaTickTimer) return;
+    kaTickTimer = setInterval(kaAliveTick, 1000);
+  }
+  function kaTickStop() {
+    if (kaTickTimer) { clearInterval(kaTickTimer); kaTickTimer = null; }
+    kaBreakAlive();
+  }
   function kaSilentUrl() {
     if (kaSilentSrc) return kaSilentSrc;
     try {
@@ -821,6 +854,7 @@
   }
   function kaDropEl() {
     if (!kaEl) return;
+    if (!kaEl.paused && !kaEl.ended) kaBreakAlive();
     try { kaEl.pause(); } catch (e) {}
     try { kaEl.removeAttribute('src'); kaEl.load(); } catch (e) {}
     kaEl = null;
@@ -849,6 +883,7 @@
   }
   function kaStopTone() {
     if (kaSrc) {
+      kaBreakAlive();
       try { kaSrc.stop(); } catch (e) {}
       try { kaSrc.disconnect(); } catch (e) {}
       kaSrc = null;
@@ -977,7 +1012,10 @@
     kaWatchDue = 0;
     if (!S.keep.on || !document.hidden) { kaWatchStep = 0; return; }
     kaApplyToneVolume();
-    if (kaNeedsPlay()) kaPlay();
+    if (kaNeedsPlay()) {
+      if (!kaAudioAlive()) kaBreakAlive();
+      kaPlay();
+    }
     kaWatchStep = Math.min(kaWatchStep + 1, KA_WATCH_STEPS.length - 1);
     kaWatchSchedule();
   }
@@ -1093,6 +1131,7 @@
   function kaSync() {
     if (!S.keep.on) {
       kaArmed = false;
+      kaTickStop();
       kaWatchStop();
       kaRtcStop();
       kaStop();
@@ -1100,6 +1139,7 @@
     }
     kaArmed = true;
     kaBindUnlock();
+    kaTickStart();
     if (document.hidden) kaWatchStart(); else kaWatchStop();
     kaApplyToneVolume();
     kaPlay();
@@ -1117,6 +1157,7 @@
       audio: !!(elPlaying || (kaSrc && kaCtx && kaCtx.state === 'running')),
       hidden: !!document.hidden,
       since: S.keep.at || 0,
+      ms: Math.max(0, Math.round(kaMs)),
       custom: !!S.keep.custom,
       mode: S.keep.mode === 'bg' ? 'bg' : 'mix',
       ctx: kaCtx ? kaCtx.state : 'none',
@@ -1163,6 +1204,10 @@
   function keepToggle(on) {
     S.keep.on = !!on;
     S.keep.at = on ? Date.now() : 0;
+    /* 每次手动打开都重新计时；关掉后清空，重新打开不会把上一次的时间带过来 */
+    kaMs = 0; kaBeatAt = 0; kaSaveAt = 0;
+    S.keep.ms = 0;
+    if (!on) kaTickStop();
     /* keepAuto 是旧版自动保活标记，留字段兼容旧存档；现在保活只认这里的开关 */
     if (S.notify) S.notify.keepAuto = true;
     saveNow();
@@ -1182,14 +1227,22 @@
     if (!S.keep.on) return;
     /* 切后台 / 回前台都确认保活音频还在；默认 WebAudio 混音，不抢其他 App 声音。 */
     kaApplyToneVolume();
-    kaPlay();
+    if (kaNeedsPlay()) {
+      if (!kaAudioAlive()) kaBreakAlive();
+      kaPlay();
+    }
     if (document.hidden) {
+      kaAliveTick();
+      kaPersistMs(true);
       kaRtcStart();
       kaWatchStart();
       const retry = function () {
         if (!S.keep.on || !document.hidden) return;
         kaApplyToneVolume();
-        if (kaNeedsPlay()) kaPlay();
+        if (kaNeedsPlay()) {
+          if (!kaAudioAlive()) kaBreakAlive();
+          kaPlay();
+        }
       };
       setTimeout(retry, 500);
       setTimeout(retry, 1800);
@@ -1201,9 +1254,17 @@
   window.addEventListener('pageshow', function () {
     if (!S.keep.on) return;
     kaApplyToneVolume();
-    kaPlay();
+    if (kaNeedsPlay()) {
+      if (!kaAudioAlive()) kaBreakAlive();
+      kaPlay();
+    }
     if (document.hidden) { kaRtcStart(); kaWatchStart(); }
     else { kaWatchStop(); kaRtcStop(); }
+  });
+  window.addEventListener('pagehide', function () {
+    if (!S.keep.on) return;
+    kaAliveTick();
+    kaPersistMs(true);
   });
   /* 自定义保活音频存在 IndexedDB 里，异步读完后再起播；没读完前先用默认静音兜底 */
   window.addEventListener('yanio-media-ready', function () {
@@ -1321,9 +1382,9 @@
     if (!('Notification' in window)) return '当前浏览器不支持系统通知：请换 Chrome / Edge / 系统自带浏览器打开。';
     if (Notification.permission === 'denied') return '通知权限被拒绝：去浏览器地址栏左侧图标 → 网站设置 → 通知 → 允许；iPhone 去系统设置 → 通知 → 本站允许。';
     if (Notification.permission !== 'granted') return '还没拿到通知权限：点「申请权限」，或在页面任意处点一下并在弹窗里点允许；没允许之前后台不会弹。';
-    if (isPhoneUA() && !S.keep.on) return '手机锁屏后系统会冻结页面：请打开「后台保活」，否则消息不会在后台生成、通知也弹不出来。';
+    if (isPhoneUA() && !S.keep.on) return '手机锁屏后系统会冻结页面：请打开「后台保活」，否则消息不会在后台生成、通知也弹不出来；即使打开保活，系统省电或内存不足时仍可能截断后台运行，这属于设备限制。';
     if (swErr) return '后台通知通道没就绪（' + swErr + '）：刷新页面后再试一次。';
-    return '页面切到后台 / 锁屏后，TA 的新消息、短信、私信和动态改用系统通知弹出；点通知直接回到对应页面。纯本地站点被系统彻底回收后弹不出，回来自动补看。';
+    return '页面切到后台 / 锁屏后，TA 的新消息、短信、私信和动态改用系统通知弹出；点通知直接回到对应页面。纯本地站点在被系统彻底回收 / 截断后台期间弹不出，回来自动补看。';
   }
   const NOTIFY_ICON = 'assets/icons/png/yanio-256.png';
   const NOTIFY_BADGE = 'assets/icons/png/yanio-96.png';
@@ -1409,6 +1470,10 @@
     if (route === 'dm') {
       if (dmId && typeof H.openMomentsDm === 'function') H.openMomentsDm(dmId);
       else if (H.current !== 'moments' && typeof H.openApp === 'function') H.openApp('moments');
+      return;
+    }
+    if (route === 'cards') {
+      if (H.current !== 'cards' && typeof H.openApp === 'function') H.openApp('cards');
       return;
     }
     if (window.YanioShell) window.YanioShell.open('chat');
@@ -2792,7 +2857,7 @@
     const root = page(el);
     const st = keepState();
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('KEEP', '后台保活', '循环播放一段近乎无声的音频保持音频通道，让 TA 的回复链尽量继续走。默认混音优先，不抢其他 App 的声音；想要 iPhone 锁屏后更稳，可切到后台优先。') +
+      hero('KEEP', '后台保活', '循环播放一段近乎无声的音频保持音频通道，让 TA 的回复链尽量继续走。默认混音优先，不抢其他 App 的声音；想要 iPhone 锁屏后更稳，可切到后台优先。手机和浏览器仍可能为省电截断后台，保活只能提高存活几率，不能保证一直不被中断——这是设备限制。') +
       group('g-keep', '01', '保活',
         card('后台保活', { key: 'keep', text: S.keep.on ? (st.audio ? '保活中' : '待命') : '未开启' }, 'keep.on',
           line('保活音频', '<span data-keep-audio-text>' + (S.keep.custom ? '自定义音频（会占用手机音频通道）'
@@ -2806,12 +2871,19 @@
           '</div>' +
           line('当前状态', S.keep.on ? (st.hidden ? '已切到后台' : '前台（保持音频通道）') : '后台保活未开启',
             '<span class="rp-badge">' + (S.keep.on ? (st.audio ? '播放中' : '待命') : '未开启') + '</span>') +
-          line('已保活', keepElapsed() || '—', '<span class="rp-badge" data-keep-elapsed>' + (keepElapsed() || '—') + '</span>') +
+          line('实际保活', '只统计检测到保活音频仍在运行的时间；页面被系统挂起、冻结或杀掉期间不计入',
+            '<span class="rp-badge" data-keep-elapsed>' + (keepElapsed() || '—') + '</span>') +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="keep-test">立即检查</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="keep-upload">上传保活音频</button>' +
           (S.keep.custom ? '<button class="id-btn ghost" type="button" data-sys-act="keep-clear">用回静音</button>' : '') +
           '</div>' +
-          '<p class="rp-hint">混音优先：默认，不抢其他 App 的音频焦点，可边保活边播视频；iPhone 锁屏后 WebAudio 可能被系统挂起。后台优先：使用 playback 音频会话和媒体卡，锁屏后更稳，但会暂停其他 App 的视频 / 音乐。自定义音频在两种模式下都会占用手机音频通道；保活不保证进程一定活着，系统省电、内存回收仍可能暂停页面。</p>' +
+          '<p class="rp-hint">混音优先：默认，不抢其他 App 的音频焦点，可边保活边播视频；iPhone 锁屏后 WebAudio 可能被系统挂起。后台优先：使用 playback 音频会话和媒体卡，锁屏后更稳，但会暂停其他 App 的视频 / 音乐。自定义音频在两种模式下都会占用手机音频通道。</p>' +
+          '<div class="rp-note">' +
+            '<b>关于保活时间与设备限制</b>' +
+            '<p>「实际保活」只累计检测到保活音频仍在运行的时间。手机或浏览器把页面挂起、冻结、杀掉，或者音频通道被系统收回时，那段时间不会计入；重新打开页面后会接着之前已确认的时间继续累计，关闭保活再打开则重新计时。</p>' +
+            '<p>手机系统（iOS / Android）和浏览器为了省电，会在锁屏、切到后台、开启省电模式或内存不足时限制网页后台运行，甚至直接回收页面进程。这是设备和浏览器的限制，网页无法绕过。</p>' +
+            '<p>即使开了后台保活，也<b>不保证一直不被中断</b>：保活只是尽量提高页面在后台存活的概率，开启省电模式、内存不足、长时间锁屏时仍可能被系统截断。被截断期间音频会停止，「实际保活」不再增长，TA 也不会在后台继续生成新消息，直到重新打开页面才恢复。</p>' +
+          '</div>' +
           '<input type="file" accept="audio/*" data-keep-file class="x-file-off" tabindex="-1" aria-hidden="true">')) +
     '</div>';
     const file = root.querySelector('[data-keep-file]');
@@ -2875,7 +2947,7 @@
     const root = page(el);
     const keepRow = isPhoneUA()
       ? line('后台保活',
-          S.keep.on ? '已开启（锁屏后保持页面活跃）' : '未开启（手机锁屏后需要它才能继续收消息）',
+          S.keep.on ? '已开启（尽量保持页面活跃；系统省电或内存不足时仍可能被截断，这是设备限制）' : '未开启（手机锁屏后通常需要它才能继续收消息）',
           S.keep.on ? '<span class="rp-badge">已开启</span>'
             : '<button class="id-btn" type="button" data-sys-act="notify-keep">开启保活</button>', true)
       : '';
@@ -2892,7 +2964,13 @@
           line('通知权限', permText(), '<button class="id-btn ghost" type="button" data-sys-act="perm">申请权限</button>', true) +
           line('后台通道', swChannelText(), '<span class="rp-badge">Service Worker</span>', true) +
           keepRow +
-          '<p class="rp-hint" data-notify-hint>' + esc(notifyHintText()) + '</p>')) +
+          '<p class="rp-hint" data-notify-hint>' + esc(notifyHintText()) + '</p>' +
+          '<div class="rp-note">' +
+            '<b>关于后台通知与设备限制</b>' +
+            '<p>后台通知依赖页面在后台仍能运行：TA 的新消息由页面在本地生成，再通过系统通知弹出来；这是纯本地站点，没有服务器推送，所以页面被彻底回收后就不会弹出。</p>' +
+            '<p>手机和浏览器为了省电，会在锁屏、切后台、开启省电模式或内存不足时挂起、冻结或杀掉网页。这是设备和浏览器的限制，网页无法绕过。</p>' +
+            '<p>即使开了「后台保活」，也<b>不保证一直不被中断</b>。一旦后台保活被系统截断，页面就无法在后台生成消息并调用系统通知弹窗——<b>这不是网站开关或权限失效，而是设备与浏览器的限制</b>。重新打开页面后页面会恢复运行，但被截断期间错过的后台通知无法补弹。</p>' +
+          '</div>')) +
       group('g-notify-ev', '03', '哪些事件',
         card('事件', null, null,
           line('聊天消息', 'TA 发来的新消息', sysSw('notify.msg', S.notify.msg)) +
@@ -3447,6 +3525,7 @@
     try {
       const ks = keepState();
       add('后台保活', (ks.on ? '开' : '关') + ' · 策略' + (ks.mode === 'bg' ? '后台优先' : '混音优先') +
+        ' · 实际保活=' + elapsedText(ks.ms || 0) +
         ' · 播放' + (ks.audio ? '是' : '否') + ' · ctx=' + ks.ctx +
         ' · audio=' + (ks.el ? (ks.el.state + '@' + ks.el.volume) : '无') +
         ' · session=' + (ks.session || '不支持') + ' · rtc=' + ks.rtc +

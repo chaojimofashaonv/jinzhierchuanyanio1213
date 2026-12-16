@@ -33,6 +33,13 @@
   font-size:8.5px;letter-spacing:.1em;color:var(--ink-3);
 }
 .favc-foot > span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.favc-via{
+  flex:none;display:inline-flex;align-items:center;
+  padding:1px 6px;border-radius:999px;
+  background:rgba(128,128,128,.14);color:var(--ink-2);
+  font-size:8px;font-style:normal;font-weight:500;letter-spacing:.02em;
+  white-space:nowrap;
+}
 .favc-seal{
   flex:none;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;
   font-family:var(--serif);font-size:11px;line-height:1;color:#fbf4e9;

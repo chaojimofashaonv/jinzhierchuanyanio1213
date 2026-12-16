@@ -435,7 +435,7 @@
   }
 
   function closePhone() {
-    if (callBlock()) return;
+    if (callBlock()) return false;
     stopApp();
     UIX.open = false;
     UIX.app = '';
@@ -443,6 +443,10 @@
     if (layer) layer.hidden = true;
     document.body.style.overflow = '';
     stopClock();
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage('yanio:home', '*');
+    } catch (e) {}
+    return true;
   }
 
   function startClock() {
@@ -495,6 +499,12 @@
     });
 
     window.addEventListener('resize', U.debounce(fit, 120));
+    /* 父页面重新掀开手机视图（隐藏期间可能已 closePhone）时重新打开锁屏 */
+    window.addEventListener('message', (e) => {
+      if (e && e.data === 'yanio:shown' && UIX.open === false) {
+        try { openPhone(); } catch (err) {}
+      }
+    });
   }
 
   const API = {

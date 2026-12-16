@@ -127,7 +127,7 @@ body.no-receipts .chat .meta > .receipt{display:none}
   box-shadow:inset 0 1px 1px rgba(255,255,255,.16), inset 0 -1px 1px rgba(0,0,0,.2);
 }
 .cs-pane{display:none}
-.cs-pane.on{display:block;animation:csIn .38s cubic-bezier(.22,.82,.3,1) both}
+.cs-pane.on{display:block}
 
 /* 折叠行：低频项默认收起，点开箭头转向 */
 .cs-fold .cs-fold-arrow{transition:transform .18s ease}
@@ -176,9 +176,7 @@ body.no-receipts .chat .meta > .receipt{display:none}
     0 2px 6px -5px rgba(20,24,30,.16),
     inset 0 1px 0 rgba(255,255,255,.98),
     inset 0 0 0 1px rgba(255,255,255,.5);
-  animation:csIn .38s cubic-bezier(.22,.82,.3,1) both;
 }
-@keyframes csIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 .cs-group > * + *{border-top:1px solid rgba(38,36,31,.055)}
 
 /* 一行：图标 + 主文案(+小字) + 右侧值 / 开关 */
@@ -749,6 +747,5 @@ body.layout-stack .cs-pv-col{max-width:82%}
 }
 
 @media (prefers-reduced-motion:reduce){
-  .cs-group{animation:none}
   .cs-sheet,.cs-sheet.show{transition:opacity .16s ease}
 }

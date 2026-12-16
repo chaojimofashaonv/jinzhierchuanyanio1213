@@ -120,6 +120,7 @@
     m.at = old && old.at ? old.at : parseAt(chip, timeOf(node), Date.now() - (40 - idx) * 60000);
     m.fav = !!(old && old.fav);
     m.taFav = old && old.taFav ? old.taFav : 0;
+    if(old && old.taSelfFav) m.taSelfFav = old.taSelfFav;
     if(m.kind === 'voice' && !m.dur){
       var dEl = node.querySelector('.bubble.voice .dur');
       m.dur = (dEl && Number((dEl.textContent.split(':')[1] || '').trim())) || 4;
@@ -187,6 +188,7 @@
       if(!cur){ now.messages.push(m); return; }
       cur.fav = !!m.fav;
       if(m.taFav) cur.taFav = m.taFav;
+      if(m.taSelfFav) cur.taSelfFav = m.taSelfFav;
       if(!cur.at && m.at) cur.at = m.at;
       if(!cur.card && m.card) cur.card = m.card;
       if(!cur.dur && m.dur) cur.dur = m.dur;
@@ -223,10 +225,10 @@
       mine.textContent = '☆';
       meta.appendChild(mine);
     }
-    if(!m.taFav) return;
+    if(!m.taFav && !m.taSelfFav) return;
     var s = document.createElement('span');
     s.className = 'yf-ta' + (hadTa ? '' : ' is-new');
-    s.setAttribute('title', '联系人收藏');
+    s.setAttribute('title', m.taSelfFav && !m.taFav ? '联系人收藏了自己的话' : '联系人收藏');
     s.setAttribute('aria-label', '联系人收藏');
     s.textContent = '★';
     meta.appendChild(s);
@@ -263,24 +265,47 @@
     return !!m && (m.kind === 'text' || m.kind === 'card') && !!(m.text && String(m.text).trim());
   }
   /* 0 = 这条不会被收藏；否则是计划收藏的时间戳 */
+  function favCfg(){
+    try {
+      if(window.Y && Y.fav && Y.fav.cfg) return Y.fav.cfg();
+      if(window.Y && Y.reply && Y.reply.load){
+        var f = (Y.reply.load() || {}).fav || {};
+        return {
+          on: f.on !== false,
+          msgMinePct: isFinite(Number(f.msgMinePct)) ? Number(f.msgMinePct) : 55,
+          msgSelfPct: isFinite(Number(f.msgSelfPct)) ? Number(f.msgSelfPct) : 12
+        };
+      }
+    } catch(e) {}
+    return { on: true, msgMinePct: 55, msgSelfPct: 12 };
+  }
+  function favFieldOf(m){ return m && m.from === 'me' ? 'taFav' : 'taSelfFav'; }
+  /* 这条消息按配置与概率是否会被联系人收藏（不看时间窗口，供旧消息回翻复用） */
+  function favRoll(m, c){
+    if(!c || !c.on) return false;
+    if(!favable(m) || m.taFav || m.taSelfFav) return false;
+    var seed = hash32(String(m.id || '') + '|fav');
+    var pct = m.from === 'me' ? c.msgMinePct : c.msgSelfPct;
+    return (seed % 100) < pct;
+  }
   function planAt(m){
-    if(!favable(m) || m.taFav) return 0;
+    var c = favCfg();
+    if(!c.on) return 0;
+    if(!favable(m) || m.taFav || m.taSelfFav) return 0;
     var at = Number(m.at) || 0;
     if(!at || Date.now() - at > FAV_WINDOW) return 0;
-    var seed = hash32(String(m.id || '') + '|fav');
-    /* 千分比：和以前一样，主要收藏我说的，偶尔给自己的话标星 */
-    if(seed % 1000 >= (m.from === 'me' ? 240 : 70)) return 0;
+    if(!favRoll(m, c)) return 0;
     var jitter = hash32(String(m.id || '') + '|when') % 1000;
     return at + FAV_MIN + Math.floor(jitter / 1000 * (FAV_MAX - FAV_MIN));
   }
-  /* 到点：写 taFav 并只给这一条补星 */
+  /* 到点：按发送人写 taFav / taSelfFav 并只给这一条补星 */
   function starNow(id, when){
     var doc = read();
     if(!doc || !Array.isArray(doc.messages)) return;
     var hit = null;
-    doc.messages.forEach(function(m){ if(m && m.id === id && !m.taFav) hit = m; });
+    doc.messages.forEach(function(m){ if(m && m.id === id && !m.taFav && !m.taSelfFav) hit = m; });
     if(!hit) return;
-    hit.taFav = Number(when) || Date.now();
+    hit[favFieldOf(hit)] = Number(when) || Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(doc)); } catch(e){}
     data = doc;
     var el = chat.querySelector('article.msg[data-mid="' + id + '"]');
@@ -292,7 +317,9 @@
     favTimers[id] = setTimeout(function(){
       delete favTimers[id];
       var m = byId(id);
-      if(!m || m.taFav) return;
+      if(!m || m.taFav || m.taSelfFav) return;
+      var c = favCfg();
+      if(!c.on || !favRoll(m, c)) return;
       var at = planAt(m);
       if(at && at > Date.now()){ armFav(id, at - Date.now()); return; }
       starNow(id, at || Date.now());
@@ -305,16 +332,19 @@
     var changed = false;
     var list = (data && Array.isArray(data.messages)) ? data.messages : [];
     list.forEach(function(m){
-      if(!m || m.taFav) return;
+      if(!m || m.taFav || m.taSelfFav) return;
       var at = planAt(m);
       if(!at) return;
-      if(at <= now){ due[m.id] = at; changed = true; return; }
+      if(at <= now){ due[m.id] = { at: at, field: favFieldOf(m) }; changed = true; return; }
       armFav(m.id, at - now);
     });
     if(!changed) return;
     var doc = read();
     if(doc && Array.isArray(doc.messages)){
-      doc.messages.forEach(function(m){ if(m && due[m.id] && !m.taFav) m.taFav = due[m.id]; });
+      doc.messages.forEach(function(m){
+        var d = m && due[m.id];
+        if(d && !m.taFav && !m.taSelfFav) m[d.field] = d.at;
+      });
       try { localStorage.setItem(KEY, JSON.stringify(doc)); } catch(e){}
       data = doc;
     }
@@ -323,12 +353,15 @@
   scheduleFavs();
   setInterval(scheduleFavs, 30000);
 
-  /* 事后翻聊天记录：开着聊天时偶尔翻回旧消息，隔一会儿补一颗星 */
+  /* 事后翻聊天记录：开着聊天时偶尔翻回旧消息，隔一会儿补一颗星；
+     同样遵守收藏总开关与概率设置，关掉 / 概率 0 时绝不补星 */
   function reviewOld(){
     if(Math.random() > 0.35) return;
+    var c = favCfg();
+    if(!c.on) return;
     var now = Date.now();
     var pool = (data.messages || []).filter(function(m){
-      if(!favable(m) || m.taFav || planAt(m)) return false;
+      if(!favRoll(m, c)) return false;
       return m.at && now - m.at > 90 * 1000;
     });
     if(!pool.length) return;
@@ -406,7 +439,7 @@
     });
     data.messages.forEach(function(m){
       var n = map[m.id];
-      if(n){ m.fav = !!n.fav; m.taFav = n.taFav || 0; }
+      if(n){ m.fav = !!n.fav; m.taFav = n.taFav || 0; m.taSelfFav = n.taSelfFav || 0; }
     });
     paintAll();
     scheduleFavs();

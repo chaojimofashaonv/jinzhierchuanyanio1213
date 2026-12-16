@@ -534,6 +534,7 @@
 }
 .sms-via.them{text-align:left;padding-left:2px}
 .sms-via.me{text-align:right;padding-right:2px}
+.sms-via.center{text-align:center;padding-left:6px;padding-right:6px}
 .sms-via b{font-weight:600;color:rgba(60,60,67,.68)}
 
 /* ============================================================
@@ -656,3 +657,32 @@
 .se-grow.on{color:#007aff;font-weight:600}
 .se-grow-ct{color:#8e8e93;font-size:11px}
 .se-gempty{color:#8e8e93}
+
+
+/* ---- 收藏 / 引用（长按菜单附带） ---- */
+.sms-quote-bar{
+  flex:none;display:flex;align-items:center;gap:8px;
+  padding:7px 14px;background:#f7f7f8;
+  border-top:1px solid rgba(60,60,67,.12);
+  font-size:12px;color:rgba(60,60,67,.72);
+}
+.sms-quote-bar[hidden]{display:none}
+.sms-quote-label{flex:none;display:inline-flex;align-items:center;gap:4px;font-weight:600;color:#007aff}
+.sms-quote-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sms-quote-x{
+  flex:none;width:22px;height:22px;border-radius:50%;
+  display:grid;place-items:center;font-size:15px;line-height:1;
+  color:#8e8e93;background:#e9e9eb;
+}
+.sms-quote{display:flex;flex-direction:column;gap:2px;margin-bottom:4px;padding-left:7px;border-left:2px solid currentColor;opacity:.72;font-size:12px;line-height:1.35}
+.sms-quote b{font-size:10px;font-weight:600;opacity:.85}
+.sms-quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.sms-quote .mq-head{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.sms-quote .quote-via,.sms-quote-label .qb-via{margin:0;padding:0 5px;font-size:8px;letter-spacing:.01em}
+.sms-fav-star{flex:none;align-self:flex-end;margin:0 4px 6px;font-size:11px;line-height:1;color:#e0a63a}
+.sms-act-menu button + button{color:#000;border-radius:9px;border-top:0}
+.sms-act-menu button:last-child{border-top:1px solid rgba(60,60,67,.1);border-radius:0 0 9px 9px;color:#000}
+html.night .sms-act-menu button + button{color:#f1f1ee}
+
+html.night .sms-quote-bar{background:#151618;border-top-color:rgba(255,255,255,.1);color:rgba(235,235,245,.62)}
+html.night .sms-quote-x{background:#2c2d30;color:#a8a8a3}

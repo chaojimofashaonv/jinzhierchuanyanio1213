@@ -36,8 +36,15 @@ window.Y = window.Y || {};
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
     recall: { on: true, pct: 25, refixPct: 35 },
-    /* TA 偷偷拿我的手机发消息 / 给动态点赞：字卡 / 我说过的话 / 转发现成消息 / 动态点赞 */
-    steal: { on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true, like: true }
+    /* TA 偷偷拿我的手机：发消息来源 / 动态四类动作 / 独立定时 */
+    steal: {
+      on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true,
+      like: true, comment: true, repost: true, post: true,
+      timerOn: true, timerMin: 6, timerPct: 18
+    },
+    /* 收藏（设置 → 查岗 → 收藏）：联系人按概率给消息 / 动态标星；
+       消息按发出人分开记：taFav＝收藏我发的，taSelfFav＝收藏自己发的 */
+    fav: { on: true, msgMinePct: 55, msgSelfPct: 12, postMinePct: 40, postSelfPct: 10 }
   };
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -144,7 +151,24 @@ window.Y = window.Y || {};
       cards: bool(o.cards, def.cards),
       mine: bool(o.mine, def.mine),
       fwd: bool(o.fwd, def.fwd),
-      like: bool(o.like, def.like)
+      like: bool(o.like, def.like),
+      comment: bool(o.comment, def.comment),
+      repost: bool(o.repost, def.repost),
+      post: bool(o.post, def.post),
+      timerOn: bool(o.timerOn, def.timerOn),
+      timerMin: num(o.timerMin, def.timerMin, 1, 720),
+      timerPct: num(o.timerPct, def.timerPct, 0, 100)
+    };
+  }
+  function normFav(src, def) {
+    const o = obj(src);
+    const d = obj(def);
+    return {
+      on: bool(o.on, d.on),
+      msgMinePct: num(o.msgMinePct, d.msgMinePct, 0, 100),
+      msgSelfPct: num(o.msgSelfPct, d.msgSelfPct, 0, 100),
+      postMinePct: num(o.postMinePct, d.postMinePct, 0, 100),
+      postSelfPct: num(o.postSelfPct, d.postSelfPct, 0, 100)
     };
   }
 
@@ -184,6 +208,7 @@ window.Y = window.Y || {};
     });
 
     out.steal = normSteal(o.steal, d.steal);
+    out.fav = normFav(o.fav, d.fav);
     return out;
   }
 

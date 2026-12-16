@@ -24,6 +24,61 @@
     return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
   }
 
+  /* 短信消息的文字预览（引用 / 复制 / 收藏都用它） */
+  function smsMsgText(m){
+    if(!m) return '';
+    const k = m.kind || 'text';
+    if(k === 'image' || k === 'gif') return (m.text && m.text !== '[图片]' && m.text !== '[GIF]') ? String(m.text) : (k === 'gif' ? '[GIF]' : '[图片]');
+    if(k === 'sticker') return '[表情] ' + (m.text || '');
+    if(k === 'voice') return '[语音 ' + (m.dur || 4) + '″]';
+    if(k === 'poke') return m.text || '[拍一拍]';
+    return String(m.text || '').trim();
+  }
+  function copyText(text){
+    text = String(text == null ? '' : text);
+    if(!text){ if(H.toast) H.toast('这条没有可复制的文字'); return; }
+    const done = function(){ if(H.toast) H.toast('已复制'); };
+    const fallback = function(){
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch(e) {}
+      ta.remove();
+      if(H.toast) H.toast(ok ? '已复制' : '复制失败');
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else fallback();
+  }
+  /* 收藏状态：普通视角 m.fav 是我收藏；联系人手机视角按发送人分 taFav / taSelfFav */
+  function favOn(m, pov){
+    if(!m) return false;
+    if(pov){
+      if(m.from === 'me') return !!m.taFav;
+      return !!(m.taSelfFav || m.taFav);
+    }
+    return !!m.fav;
+  }
+  function toggleFav(m, pov){
+    if(!m) return false;
+    if(pov){
+      if(m.from === 'me'){
+        if(m.taFav){ delete m.taFav; delete m.taFavBy; }
+        else { m.taFav = Date.now(); m.taFavBy = 'me'; }
+      } else {
+        if(m.taSelfFav || m.taFav){ delete m.taSelfFav; delete m.taSelfFavBy; delete m.taFav; delete m.taFavBy; }
+        else { m.taSelfFav = Date.now(); m.taSelfFavBy = 'me'; }
+      }
+      return favOn(m, pov);
+    }
+    if(m.fav){ delete m.fav; }
+    else { m.fav = Date.now(); }
+    return favOn(m, pov);
+  }
+
   /* ---------------- 表情：和聊天页同一套来源与分类 ----------------
      左侧只放 颜文字 / emoji / 表情包 / 图片 四类，字卡库的分组在右侧做小标题 */
   const EMOJI_CATS = [
@@ -208,7 +263,8 @@
     const toBottom = !keepScroll && (near || a.forceBottom);
     const lastMsg = msgs[msgs.length - 1];
     const lastKey = lastMsg ? String(lastMsg.at || '') + '|' + String(lastMsg.text || '') : '';
-    const fresh = a.lastKey !== lastKey;
+    /* 首次打开会话不算「新消息」：只有同一条会话里 lastKey 变了才播入场动画 */
+    const fresh = a.lastKey != null && a.lastKey !== lastKey;
     a.lastKey = lastKey;
     a.msgs = msgs;
 
@@ -217,6 +273,24 @@
     const start = Math.max(0, Math.min(a.from, msgs.length));
     a.from = start;
     const part = msgs.slice(start);
+    const quoteHtml = function(m){
+      if(!m || !m.quote || !m.quote.text) return '';
+      const q = m.quote;
+      const qMine = POV ? q.from === 'them' : q.from === 'me';
+      const who = qMine ? '你' : (POV ? (a.c.me || '用户') : (a.c.name || '联系人'));
+      let via = '';
+      if(q.viaPhone || q.fwdVia){
+        const real = q.viaPhone
+          ? (q.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户'))
+          : (q.fwdVia === 'contact' ? (a.c.name || '联系人') : (a.c.me || '用户'));
+        via = '<i class="via-mark quote-via">由 <b>' + esc(real) + '</b> 发送</i>';
+      }
+      return '<div class="sms-quote"><div class="mq-head"><b>' + esc(who) + '</b>' + via + '</div>' +
+        '<span>' + esc(String(q.text).slice(0, 90)) + '</span></div>';
+    };
+    const favStar = function(m){
+      return favOn(m, POV) ? '<span class="sms-fav-star" title="已收藏" aria-label="已收藏">★</span>' : '';
+    };
 
     let html = '';
     if (start > 0) {
@@ -242,11 +316,14 @@
       const isNew = fresh && i === part.length - 1 ? ' new' : '';
       /* 小标写真实按键人：from:them 是我用梦角手机发的→标我的昵称；
          from:me 是梦角偷用我手机发的→标梦角昵称（同一个被用账号的另一方） */
-      const viaMark = (m, center) => m.viaPhone
-        ? '<div class="sms-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') +
-          (center ? ' center' : '') + '">由 ' +
-          esc(m.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户')) + ' 发送</div>'
-        : '';
+      const viaMark = (m, center) => {
+        if (!m.viaPhone && !m.fwdVia) return '';
+        const realName = m.viaPhone
+          ? (m.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户'))
+          : (m.fwdVia === 'contact' ? (a.c.name || '联系人') : (a.c.me || '用户'));
+        return '<div class="sms-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') +
+          (center ? ' center' : '') + '">由 ' + esc(realName) + ' 发送</div>';
+      };
       /* 已加载区间的第一行带一个时间，翻到顶部也知道这些是哪会儿的 */
       if (r.showTime || i === 0) {
         html += '<div class="sms-time">' +
@@ -280,7 +357,7 @@
           (r.firstInGroup ? ' first' : '') + isNew + '" data-i="' + ai + '">' +
           '<div class="sms-bubble sms-media ' + (r.mine ? 'me' : 'them') + '">' +
             (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : '<span class="sms-media-ph">图片</span>') +
-          '</div></div>';
+          '</div>' + favStar(r.m) + '</div>';
         html += viaMark(r.m);
         return;
       }
@@ -293,7 +370,7 @@
             (r.tail ? ' tail' : '') + '">' +
             '<span class="sms-voice-ic" aria-hidden="true">▶</span>' +
             '<span class="sms-voice-dur">0:' + dur + '</span>' +
-          '</div></div>';
+          '</div>' + favStar(r.m) + '</div>';
         html += viaMark(r.m);
         return;
       }
@@ -301,7 +378,7 @@
       if (r.m.kind === 'emoji' && r.m.big) {
         html += '<div class="sms-row ' + (r.mine ? 'me' : 'them') +
           (r.firstInGroup ? ' first' : '') + isNew + '" data-i="' + ai + '">' +
-          '<div class="sms-bigemoji">' + esc(r.m.text) + '</div>' +
+          '<div class="sms-bigemoji">' + esc(r.m.text) + '</div>' + favStar(r.m) +
         '</div>';
         html += viaMark(r.m);
         return;
@@ -314,7 +391,7 @@
         html += '<div class="sms-row ' + (r.mine ? 'me' : 'them') +
           (r.firstInGroup ? ' first' : '') + isNew + '" data-i="' + ai + '">' +
           '<div class="sms-bubble ' + (r.mine ? 'me' : 'them') +
-            (r.tail ? ' tail' : '') + '">' + esc(r.m.text) + '</div>' +
+            (r.tail ? ' tail' : '') + '">' + quoteHtml(r.m) + esc(r.m.text) + '</div>' + favStar(r.m) +
         '</div>';
       }
       if (url) {
@@ -564,6 +641,11 @@
           '</div>' +
           '<p class="se-foot">点一下直接发送</p>' +
         '</div>' +
+        '<div class="sms-quote-bar" id="sms-quote-bar" hidden>' +
+          '<span class="sms-quote-label" id="sms-quote-label">引用</span>' +
+          '<span class="sms-quote-text" id="sms-quote-text"></span>' +
+          '<button class="sms-quote-x" id="sms-quote-x" type="button" aria-label="取消引用">×</button>' +
+        '</div>' +
         '<form class="sms-compose" id="sms-form" autocomplete="off">' +
           '<button class="sms-plus" id="sms-plus" type="button" aria-label="表情" aria-expanded="false">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>' +
@@ -575,6 +657,8 @@
           '</button>' +
         '</form>' +
       '</div>';
+    /* 绑在每次重建的 .sms-app 上，不绑在常驻的 #panel-body，避免反复打开短信页累积 pointerdown 监听 */
+    const smsRoot = el.querySelector('.sms-app');
 
     const log = $('#sms-log', el);
     const typing = $('#sms-typing', el);
@@ -594,6 +678,48 @@
     const seStyle = $('#se-style', el);
     const seBooks = $('#se-books', el);
     const plus = $('#sms-plus', el);
+    const quoteBar = $('#sms-quote-bar', el);
+    const quoteLabel = $('#sms-quote-label', el);
+    const quoteText = $('#sms-quote-text', el);
+    const quoteX = $('#sms-quote-x', el);
+    let pendingQuote = null;
+    function setQuote(m){
+      if(!m) return;
+      const txt = smsMsgText(m);
+      if(!txt){ if(H.toast) H.toast('这条没有可引用的文字'); return; }
+      pendingQuote = { from: m.from, viaPhone: !!m.viaPhone, fwdVia: m.fwdVia || '', text: txt.slice(0, 90) };
+      let who;
+      if(pendingQuote.viaPhone || pendingQuote.fwdVia){
+        const real = pendingQuote.viaPhone
+          ? (pendingQuote.from === 'me' ? (c.name || '联系人') : (c.me || '用户'))
+          : (pendingQuote.fwdVia === 'contact' ? (c.name || '联系人') : (c.me || '用户'));
+        who = real;
+        if(quoteLabel){
+          quoteLabel.textContent = '引用 ' + real;
+          const badge = document.createElement('i');
+          badge.className = 'via-mark qb-via';
+          badge.appendChild(document.createTextNode('由 '));
+          const b = document.createElement('b');
+          b.textContent = real;
+          badge.appendChild(b);
+          badge.appendChild(document.createTextNode(' 发送'));
+          quoteLabel.appendChild(badge);
+        }
+      } else {
+        const mine = POV ? m.from === 'them' : m.from === 'me';
+        who = mine ? '你' : (POV ? (c.me || '用户') : (c.name || '联系人'));
+        if(quoteLabel) quoteLabel.textContent = '引用 ' + who;
+      }
+      if(quoteText) quoteText.textContent = pendingQuote.text;
+      if(quoteBar) quoteBar.hidden = false;
+      if(input) input.focus();
+    }
+    function clearQuote(){
+      pendingQuote = null;
+      if(quoteBar) quoteBar.hidden = true;
+      if(quoteText) quoteText.textContent = '';
+    }
+    if(quoteX) quoteX.addEventListener('click', clearQuote);
     let emojiCats = [];
     let emojiFlat = [];
     let emojiActive = 0;
@@ -970,20 +1096,35 @@
       closeFwdMenu();
       closeStkMenu();
       fwdMenu = document.createElement('div');
-      fwdMenu.className = 'stk-menu';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = '转发到聊天';
-      btn.style.color = '#26241f';
-      btn.addEventListener('click', function () {
-        closeFwdMenu();
+      fwdMenu.className = 'stk-menu sms-act-menu';
+      const addBtn = function (label, fn) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          closeFwdMenu();
+          fn();
+        });
+        fwdMenu.appendChild(btn);
+        return btn;
+      };
+      const bodyText = smsMsgText(m);
+      addBtn('引用', function () { setQuote(m); });
+      addBtn('复制', function () { copyText(bodyText); });
+      addBtn(favOn(m, POV) ? '取消收藏' : '收藏', function () {
+        const on = toggleFav(m, POV);
+        H.save();
+        if (H.toast) H.toast(on ? '已收藏' : '已取消收藏');
+        if (active && active.thread) paintActive(true);
+      });
+      addBtn('转发到聊天', function () {
         if (H.forwardToChat) {
           /* 带原始类型的整条消息：图片 / GIF / 表情包到聊天里还是原生内容 */
           if (H.forwardToChat(m, '短信')) H.toast('已转发到聊天');
           else H.toast('这条内容转发不了');
         } else H.toast('转发失败');
       });
-      fwdMenu.appendChild(btn);
       el.appendChild(fwdMenu);
       const box = el.getBoundingClientRect();
       const w = fwdMenu.offsetWidth, h = fwdMenu.offsetHeight;
@@ -1008,7 +1149,7 @@
     }
     log.addEventListener('pointerdown', function (e) {
       if (e.button) return;
-      const bub = e.target.closest('.sms-bubble, .sms-sticker, .sms-sticker-img');
+      const bub = e.target.closest('.sms-bubble, .sms-bigemoji, .sms-sticker, .sms-sticker-img');
       if (!bub || e.target.closest('.sms-bubstk')) return;
       fwdCancel();
       fwdPress = {
@@ -1023,7 +1164,7 @@
       window.addEventListener('pointerup', fwdCancel, { once: true });
     });
     log.addEventListener('contextmenu', function (e) {
-      const bub = e.target.closest('.sms-bubble, .sms-sticker, .sms-sticker-img');
+      const bub = e.target.closest('.sms-bubble, .sms-bigemoji, .sms-sticker, .sms-sticker-img');
       if (!bub) return;
       e.preventDefault();
       openFwdMenu(bub, e.clientX, e.clientY);
@@ -1133,7 +1274,7 @@
       paintEmojiGpick(seGpickQ.value);
     });
     /* 点到表情面板外面（消息区、输入框、空白）就收起；不抢输入焦点 */
-    el.addEventListener('pointerdown', function (e) {
+    smsRoot.addEventListener('pointerdown', function (e) {
       if (sheet.hidden) return;
       if (sheet.contains(e.target) || plus.contains(e.target)) return;
       hideEmoji();
@@ -1148,7 +1289,13 @@
       syncSend();
       const msg = { from: POV ? 'them' : 'me', text: v, at: Date.now() };
       if (POV) msg.viaPhone = 1;
+      if (pendingQuote) {
+        msg.quote = { from: pendingQuote.from, text: pendingQuote.text };
+        if (pendingQuote.viaPhone) msg.quote.viaPhone = 1;
+        if (pendingQuote.fwdVia) msg.quote.fwdVia = pendingQuote.fwdVia;
+      }
       t.msgs.push(msg);
+      clearQuote();
       H.save();
       if (!POV && H.social && H.social.onUserMessage) {
         try { H.social.onUserMessage('sms', t.msgs[t.msgs.length - 1], t.msgs); } catch (e) {}

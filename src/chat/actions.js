@@ -125,11 +125,16 @@
     else if(emoji){ kind = 'emoji'; text = clean(emoji); }
     else if(txt){ text = clean(txt); }
     else { text = clean(article.querySelector('.bubble')); }
+    var sid = article.dataset.mid || '';
+    var stored = sid ? findMsg(sid) : null;
+    var visualFrom = article.classList.contains('right') ? 'me' : 'ta';
     return {
       el: article,
-      id: article.dataset.mid || '',
-      from: article.classList.contains('right') ? 'me' : 'ta',
-      viaPhone: article.dataset.viaPhone === '1',
+      id: sid,
+      from: visualFrom,
+      rawFrom: stored && stored.from ? stored.from : visualFrom,
+      viaPhone: stored ? !!stored.viaPhone : (article.dataset.viaPhone === '1'),
+      fwdVia: stored && stored.fwdVia ? stored.fwdVia : '',
       kind: kind,
       text: text
     };
@@ -163,19 +168,25 @@
     var jump = document.getElementById('jump');
     if(jump) jump.classList.remove('show');
   }
-  /* ---------- 撤回：从会话里移除，原地留一行系统话 ---------- */
+  /* ---------- 撤回：原地留一行系统话，并落库 recalled 标记（刷新 / 同步后仍在） ---------- */
   function recallMsg(item){
     var d = readDoc();
-    if(!d) return false;
-    var before = d.messages.length;
-    d.messages = d.messages.filter(function(m){ return !m || m.id !== item.id; });
-    if(d.messages.length === before) return false;
+    if(!d || !item || !item.id) return false;
+    var hit = null;
+    d.messages.forEach(function(m){ if(m && m.id === item.id) hit = m; });
+    if(!hit || hit.recalled) return false;
+    hit.recalled = 1;
+    hit.recalledAt = Date.now();
+    /* 我的撤回不需要留原文：只留一条占位记录，刷新后仍能画出「你撤回了一条消息」 */
+    ['text', 'img', 'src', 'audio', 'card', 'quote', 'kao', 'url', 'big', 'sticker', 'dur'].forEach(function(k){ delete hit[k]; });
     writeDoc(d);
     document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
     var art = item.el;
     var sys = document.createElement('div');
     sys.className = 'sys-line recall';
     sys.innerHTML = '<span>你撤回了一条消息</span>';
+    sys.dataset.mid = item.id;
+    sys.dataset.at = String(Number(hit.at) || Date.now());
     if(art && art.parentNode){
       art.parentNode.insertBefore(sys, art);
       art.parentNode.removeChild(art);
@@ -193,9 +204,15 @@
     d.messages.forEach(function(m){
       if(!m || !ids[m.id]) return;
       if(POV){
-        /* 在梦角手机里收藏：存进联系人的手机收藏，并记下是用户收藏的 */
-        if(on){ m.taFav = Date.now(); m.taFavBy = 'me'; }
-        else { delete m.taFav; delete m.taFavBy; }
+        /* 在梦角手机里收藏：存进联系人的手机收藏，记下是谁收藏的；
+           联系人收藏自己发的 / 我发的分开记（taSelfFav / taFav） */
+        if(m.from === 'me'){
+          if(on){ m.taFav = Date.now(); m.taFavBy = 'me'; }
+          else { delete m.taFav; delete m.taFavBy; }
+        } else {
+          if(on){ m.taSelfFav = Date.now(); m.taSelfFavBy = 'me'; }
+          else { delete m.taSelfFav; delete m.taSelfFavBy; }
+        }
       } else {
         m.fav = on ? Date.now() : false;
       }
@@ -226,11 +243,33 @@
     quoteBar.querySelector('.qb-x').addEventListener('click', function(){ clearQuote(); });
     if(composerWrap && form) composerWrap.insertBefore(quoteBar, form);
   }
+  function quoteViaReal(q){
+    var d = readDoc() || {};
+    var p = d.profile || {};
+    var me = String(p.me || '').trim();
+    if(!me || me === '我' || me === '序') me = '用户';
+    var ta = String(p.name || '').trim() || '联系人';
+    return q && q.from === 'me' ? ta : me;
+  }
   function setQuote(q){
     buildQuoteBar();
     if(!quoteBar) return;
     pendingQuote = q;
-    quoteLabel.textContent = '引用 ' + ((q.from === 'me' && !q.viaPhone) ? '你' : peerName());
+    if(q.viaPhone){
+      var real = quoteViaReal(q);
+      quoteLabel.textContent = '引用 ' + real;
+      var badge = document.createElement('i');
+      badge.className = 'via-mark qb-via';
+      badge.appendChild(document.createTextNode('由 '));
+      var b = document.createElement('b');
+      b.className = 'via-name';
+      b.textContent = real;
+      badge.appendChild(b);
+      badge.appendChild(document.createTextNode(' 发送'));
+      quoteLabel.appendChild(badge);
+    } else {
+      quoteLabel.textContent = '引用 ' + (q.from === 'me' ? '你' : peerName());
+    }
     quoteText.textContent = q.text || '（空消息）';
     quoteBar.hidden = false;
     app.classList.add('quoting');
@@ -249,6 +288,25 @@
     },
     clearQuote: clearQuote
   };
+
+  function copyText(text){
+    text = String(text == null ? '' : text);
+    if(!text){ fwdToast('这条没有可复制的文字'); return; }
+    var fallback = function(){
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(e) {}
+      ta.remove();
+      fwdToast(ok ? '已复制' : '复制失败');
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ fwdToast('已复制'); }, fallback);
+    } else fallback();
+  }
 
   /* ---------- 操作菜单：贴着被按的消息上方弹出（不是整页面板） ---------- */
   var menuPop = null;
@@ -300,6 +358,8 @@
     host.innerHTML =
       '<div class="ma-card" role="dialog" aria-label="消息操作">' +
         '<button type="button" data-ma="quote"><i>❝</i><span>引用</span></button>' +
+        (item.kind === 'text' || item.kind === 'card' || item.kind === 'emoji'
+          ? '<button type="button" data-ma="copy"><i>⧉</i><span>复制</span></button>' : '') +
         (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak()
           ? '<button type="button" data-ma="speak"><i>♪</i><span>朗读</span></button>' : '') +
         '<button type="button" data-ma="fwd" title="转发到短信 / 私信"><i>↗</i><span>转发</span></button>' +
@@ -322,7 +382,16 @@
       var act = btn.dataset.ma;
       if(act === 'quote'){
         closeMenu();
-        setQuote({ from: item.from, viaPhone: item.viaPhone, text: item.text });
+        setQuote({
+          from: item.rawFrom || item.from,
+          viaPhone: item.viaPhone,
+          text: item.text
+        });
+        return;
+      }
+      if(act === 'copy'){
+        closeMenu();
+        copyText(item.text);
         return;
       }
       if(act === 'speak'){

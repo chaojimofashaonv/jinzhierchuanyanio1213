@@ -8,6 +8,46 @@
   let settingsTab = 'reply';
   function R() { return Y.reply.load(); }
   function M() { return Y.momentsConfig.load(); }
+  /* 给动态设置页提示：当前是否有可用的发圈文字 / 配图字卡（只做提示，不改配置） */
+  function mCardState() {
+    const Mat = Y && Y.materials;
+    if (!Mat || typeof Mat.pool !== 'function') return null;
+    let id = 'ta';
+    try { const c = typeof H.contact === 'function' ? H.contact('moments') : null; if (c && c.id) id = c.id; } catch (e) {}
+    function countText(paths) {
+      let n = 0;
+      paths.forEach(function (p) {
+        try {
+          (Mat.pool(id, p) || []).forEach(function (x) { if (x && (x.text || x.title)) n++; });
+        } catch (e) {}
+      });
+      return n;
+    }
+    const momentPaths = ['moments.日常', 'moments.外出', 'moments.工作', 'moments.兴趣', 'moments.休息', 'moments.特别'];
+    const chatPaths = ['import.主字卡'];
+    try {
+      (Mat.categories('chat') || []).forEach(function (c) {
+        if (c && c.path && chatPaths.indexOf(c.path) < 0) chatPaths.push(c.path);
+      });
+    } catch (e) {}
+    let images = 0;
+    ['import.表情包', 'import.图片'].forEach(function (p) {
+      try {
+        (Mat.pool(id, p) || []).forEach(function (x) { if (x && x.src) images++; });
+      } catch (e) {}
+    });
+    const momentN = countText(momentPaths);
+    const chatN = countText(chatPaths);
+    const captionN = countText(['moments.截图配文']);
+    return {
+      moment: momentN,
+      chat: chatN,
+      caption: captionN,
+      normalText: momentN + chatN,
+      shotCaption: momentN + chatN + captionN,
+      images: images
+    };
+  }
   function get(o, path) {
     return path.split('.').reduce(function (a, k) { return a == null ? a : a[k]; }, o);
   }
@@ -73,7 +113,10 @@
       kao: o.kao.on ? o.kao.pct + '%' : '关',
       quote: o.quote.on ? ('你的 ' + o.quote.pct + '% · 自己 ' + o.quote.selfPct + '%') : '关',
       recall: o.recall.on ? (o.recall.pct + '% · 补发 ' + o.recall.refixPct + '%') : '关',
-      steal: o.steal.on ? (o.steal.pct + '% · 冷却 ' + o.steal.cool + ' 分') : '关'
+      steal: o.steal.on ? (o.steal.pct + '% · 冷却 ' + o.steal.cool + ' 分') : '关',
+      fav: (o.fav && o.fav.on)
+        ? ('我发 ' + o.fav.msgMinePct + '% · 自己 ' + o.fav.msgSelfPct + '% · 动态 ' + o.fav.postMinePct + '%')
+        : '关'
     };
   }
 
@@ -113,8 +156,8 @@
             tile('概率', rnum('fwd.pct', f.pct, 0, 100) + '<em>%</em>') +
             tile('冷却', rnum('fwd.cool', f.cool, 1, 720) + '<em>分钟</em>') +
           '</div>' +
-          line('监视聊天', '你说的话转到短信 / 私信', rsw('fwd.chat', f.chat, true)) +
-          line('监视短信 / 私信', '你在两边说的话转到聊天', rsw('fwd.sms', f.sms, true)) +
+          line('查岗聊天', '你说的话转到短信 / 私信', rsw('fwd.chat', f.chat, true)) +
+          line('查岗短信 / 私信', '你在两边说的话转到聊天', rsw('fwd.sms', f.sms, true)) +
           '<p class="rp-hint">长按消息可以手动转发，不受概率和冷却影响。</p>' +
         '</div>' +
       '</div>' +
@@ -126,11 +169,28 @@
           tile('概率', num('steal.pct', r.steal.pct, 0, 100) + '<em>%</em>') +
           tile('冷却', num('steal.cool', r.steal.cool, 1, 720) + '<em>分钟</em>') +
         '</div>' +
+        '<div class="rp-grid">' +
+          tile('定时间隔', num('steal.timerMin', r.steal.timerMin, 1, 720) + '<em>分钟</em>') +
+          tile('定时概率', num('steal.timerPct', r.steal.timerPct, 0, 100) + '<em>%</em>') +
+        '</div>' +
+        line('定时偷拿', '按上面间隔单独掷概率', sw('steal.timerOn', r.steal.timerOn !== false, true)) +
         line('用字卡发', '从字卡库「主字卡」抽一张', sw('steal.cards', r.steal.cards, true)) +
         line('用我说过的话', '随机截一句我以前发过的', sw('steal.mine', r.steal.mine, true)) +
         line('直接转发', '复制一条现成的消息', sw('steal.fwd', r.steal.fwd, true)) +
-        '<div class="add-row"><span class="rp-hint add-note">TA 偶尔会偷偷拿你的手机发一条，落在右边并标「由 TA 发送」。</span>' +
-        '<button class="id-btn" type="button" id="steal-now">让 TA 偷发一条</button></div>') +
+        line('偷点赞', '偷用我手机给 TA 的动态点赞', sw('steal.like', r.steal.like !== false, true)) +
+        line('偷评论', '偷用我手机在动态评论', sw('steal.comment', r.steal.comment !== false, true)) +
+        line('偷转推', '偷用我手机转推动态', sw('steal.repost', r.steal.repost !== false, true)) +
+        line('偷发动态', '偷用我手机发一条新动态', sw('steal.post', r.steal.post !== false, true)) +
+        '<div class="add-row"><span class="rp-hint add-note">TA 偶尔会偷偷拿你的手机发一条（聊天 / 短信 / 私信）或点赞，落在右边并标「由 TA 发送」。</span>' +
+        '<button class="id-btn" type="button" id="steal-now">让 TA 偷发一条</button></div>' +
+        '<div class="add-row"><span class="rp-hint add-note">指定测试：</span>' +
+        '<button class="id-btn" type="button" id="steal-sms-now" aria-label="偷发短信">短信</button>' +
+        '<button class="id-btn" type="button" id="steal-dm-now" aria-label="偷发私信">私信</button></div>' +
+        '<div class="add-row"><span class="rp-hint add-note">动态：</span>' +
+        '<button class="id-btn" type="button" id="steal-like-now" aria-label="动态偷赞">点赞</button>' +
+        '<button class="id-btn" type="button" id="steal-comment-now" aria-label="动态偷评论">评论</button>' +
+        '<button class="id-btn" type="button" id="steal-repost-now" aria-label="动态偷转推">转推</button>' +
+        '<button class="id-btn" type="button" id="steal-post-now" aria-label="动态偷发">发动态</button></div>') +
       '<button class="rp-reset" type="button" id="steal-reset">恢复偷拿手机设置默认值</button>'
     ) +
     group('g-status', '03', '换我的状态',
@@ -152,14 +212,27 @@
         '</div>' +
       '</div>' +
       '<button class="rp-reset" type="button" id="status-reset">恢复状态设置默认值</button>'
+    ) +
+    group('g-fav', '04', '收藏',
+      card('fav', '联系人自动收藏', rs.fav, r.fav && r.fav.on,
+        '<div class="rp-grid">' +
+          tile('收藏我发的消息', num('fav.msgMinePct', r.fav.msgMinePct, 0, 100) + '<em>%</em>') +
+          tile('收藏自己发的消息', num('fav.msgSelfPct', r.fav.msgSelfPct, 0, 100) + '<em>%</em>') +
+        '</div>' +
+        '<div class="rp-grid">' +
+          tile('收藏我发的动态', num('fav.postMinePct', r.fav.postMinePct, 0, 100) + '<em>%</em>') +
+          tile('收藏自己发的动态', num('fav.postSelfPct', r.fav.postSelfPct, 0, 100) + '<em>%</em>') +
+        '</div>' +
+        '<p class="rp-hint">聊天 / 短信 / 私信 / 动态都可以收藏并触发 TA 收藏：大概率收藏你发的，小概率收藏 TA 自己发的；查手机 → 收藏里两类分开显示。你在短信 / 私信长按消息也能直接收藏，动态右下角可以收藏 TA 的动态。</p>') +
+      '<button class="rp-reset" type="button" id="fav-reset">恢复收藏设置默认值</button>'
     );
   }
 
   function relayPageHtml() {
     return '<div class="rp-sec">' +
       '<div class="rp-hero">' +
-        '<span class="rp-hero-k">WATCH</span>' +
-        '<h3 class="rp-hero-t">TA 的监视</h3>' +
+        '<span class="rp-hero-k">CHECK</span>' +
+        '<h3 class="rp-hero-t">TA 的查岗</h3>' +
         '<p class="rp-hero-p">TA 在两边的对话里悄悄看，也会偷用你的手机、悄悄换你的状态。概率和冷却都在这里；主动消息在「主动」页。</p>' +
       '</div>' +
       relayHtml() +
@@ -1343,7 +1416,9 @@
       reply: o.taReplyToMyCommentProbability + '% · ' + o.replyMinSec + '~' + o.replyMaxSec + ' 秒',
       hide: o.hideProbability + '% · ' + o.hideAfterMin + '~' + o.hideAfterMax + ' 分钟后隐藏/删除',
       content: '发圈 ' + o.useEmojiProb + '/' + o.useKaomojiProb + ' · 评论 ' + o.useEmojiInComment + '/' + o.useKaomojiInComment,
+      postText: '发动态 ' + o.postMomentCardProb + '% · 聊天 ' + o.postChatCardProb + '% · 配图 ' + o.postImageProb + '%',
       shot: (o.shotEnabled ? '开' : '关') + ' · 聊天 ' + o.shotChatProb + '% · 短信 ' + o.shotSmsProb + '% · 私信 ' + o.shotDmProb + '%',
+      shotText: '发动态 ' + o.shotMomentCardProb + '% · 聊天 ' + o.shotChatCardProb + '% · 配图 ' + o.shotImageProb + '%',
       album: (o.shotAlbumEnabled ? '开' : '关') + ' · ' + o.shotAlbumProb + '%'
     };
   }
@@ -1359,14 +1434,28 @@
   }
   function momentsHtml(o) {
     const s = msum(o);
+    const pool = mCardState();
+    const warnNormal = pool && pool.normalText === 0
+      ? '<p class="rp-hint" style="color:#a5524c">⚠ 现在没有任何启用的发圈文字字卡（发动态字卡 / 聊天字卡，包括兜底系统卡都被关闭了），TA 会暂时发不出动态。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。</p>'
+      : '';
+    const warnShot = pool && pool.shotCaption === 0
+      ? '<p class="rp-hint" style="color:#a5524c">⚠ 现在没有任何可用的截图配文（发动态 / 聊天 / 截图配文相关字卡都关闭了），截图动态会发不出来并提醒你。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。</p>'
+      : '';
+    const imgNote = pool && pool.images === 0
+      ? '<p class="rp-hint">提示：字卡库 → 聊天 → 表情包 / 图片 里还没有启用的图片字卡，「带图片 / 追加图片」概率暂时不会生效。</p>'
+      : '';
+    const capNote = pool && pool.caption === 0 && pool.shotCaption > 0
+      ? '<p class="rp-hint">提示：截图配文当前 0 张；抽到截图配文时会改用已启用的发动态 / 聊天字卡兜底，不会卡住截图动态。</p>'
+      : '';
     return '<div class="rp-sec mm-sec">' +
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">MOMENTS</span>' +
         '<h3 class="rp-hero-t">TA 怎么发动态</h3>' +
-        '<p class="rp-hero-p">TA 主动发圈，以及你发动态后 TA 的点赞与评论。只列动态页真的会用到的格子（贴纸 / 图片 / 多卡暂未做）。改完立即生效。</p>' +
+        '<p class="rp-hero-p">TA 主动发圈，以及你发动态后 TA 的点赞与评论。文字来源分「发动态字卡」与「聊天字卡」，按概率抽取；配图从字卡库「聊天 → 表情包 / 图片」里取。改完立即生效。</p>' +
       '</div>' +
       '<div class="rp-jump">' +
         '<button type="button" data-mm-jump="mm-g-post">发圈节奏</button>' +
+        '<button type="button" data-mm-jump="mm-g-text">发圈文字</button>' +
         '<button type="button" data-mm-jump="mm-g-hide">隐藏/删除</button>' +
         '<button type="button" data-mm-jump="mm-g-react">TA 回应你</button>' +
         '<button type="button" data-mm-jump="mm-g-content">内容</button>' +
@@ -1387,7 +1476,28 @@
           '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。</p>')
       ) +
 
-      group('mm-g-hide', '00', '发完会消失',
+      group('mm-g-text', '02', '发圈文字与配图',
+        mcard('postText', '正常发圈的文字来源', s.postText, '',
+          '<div class="rp-grid">' +
+            tile('发动态字卡', mnum('postMomentCardProb', o.postMomentCardProb, 0, 100) + '<em>%</em>') +
+            tile('聊天字卡', mnum('postChatCardProb', o.postChatCardProb, 0, 100) + '<em>%</em>') +
+            tile('带图片', mnum('postImageProb', o.postImageProb, 0, 100) + '<em>%</em>') +
+            tile('最多几张图', mnum('postImageMax', o.postImageMax, 1, 9) + '<em>张</em>') +
+          '</div>' +
+          '<p class="rp-hint">按两项概率依次占位抽文字：前「发动态字卡」% 抽发动态字卡，接着「聊天字卡」% 抽聊天字卡，剩余部分用发动态字卡里的默认句（两项相加超过 100% 时只算到 100%，靠前的先占）。例：想几乎只用聊天字卡＝发动态字卡填 0、聊天字卡填 100；两项都填 0＝只用默认句。发动态字卡＝字卡库 → 查手机 → 动态 里的日常 / 外出 / 工作 / 兴趣 / 休息 / 特别（不含截图配文）；聊天字卡＝字卡库 → 聊天 里启用的文字字卡（系统回复预设 + 自行添加的主字卡）。所有相关字卡（包括默认句系统卡）都被关闭时不会硬发，会提醒你添加字卡或检查字卡开关。「带图片」按概率从字卡库 → 聊天 → 表情包 / 图片 里启用的图片字卡随机取 1~「最多几张图」张（同一帖内不重复，数量不超过可用图片卡数；没有图片字卡就不会带图）。新加的字卡记得保持启用。</p>' +
+          warnNormal + imgNote +
+          '<div class="add-row"><span class="rp-hint add-note">用当前概率立刻生成一条正常动态，不等发圈节奏。</span>' +
+          '<button class="id-btn" type="button" id="mm-test-post">立刻试发一条</button></div>') +
+        mcard('postPerm', '正常发圈：字卡权限与可用数量', '', '',
+          '<p class="rp-hint">只抽字卡库中「已启用」的字卡：<br>' +
+          '· 发动态字卡：字卡库 → 查手机 → 动态 → 日常 / 外出 / 工作 / 兴趣 / 休息 / 特别（不含截图配文）。<br>' +
+          '· 聊天字卡：字卡库 → 聊天 → 系统回复预设 + 自行添加的主字卡（不含颜文字 / emoji / 表情包 / 图片 / 语音）。<br>' +
+          '· 配图权限：字卡库 → 聊天 → 表情包 / 图片 里已启用的图片字卡，每次按「最多几张图」随机取 1~N 张（同一帖内不重复，最多 9 张，不超过可用图片卡数量）；关闭或删除的字卡不会被抽到，没有可用图片卡时不会带图。<br>' +
+          '· 兜底与提醒：两项都没抽中时用发动态字卡里的默认句；如果所有相关字卡（包括默认句系统卡）都被关闭 / 停用，TA 不会硬发动态，会提醒你添加字卡或检查字卡开关。<br>' +
+          '· 当前可用：' + (pool ? ('发动态字卡 ' + pool.moment + ' 张 · 聊天字卡 ' + pool.chat + ' 张 · 图片/表情包 ' + pool.images + ' 张。') : '字卡模块未加载。') + '</p>')
+      ) +
+
+      group('mm-g-hide', '03', '发完会消失',
         mcard('hide', '动态过一阵隐藏 / 删除', s.hide, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('hideProbability', o.hideProbability, 0, 100) + '<em>%</em>') +
@@ -1397,7 +1507,7 @@
           '<p class="rp-hint">只作用于 TA 自己发的动态：命中后先在你这边隐藏或删除（随机一种），内容仍留在 TA 手机里，查 TA 手机才能看到。填 0% 就不消失。</p>')
       ) +
 
-      group('mm-g-react', '02', 'TA 回应你',
+      group('mm-g-react', '04', 'TA 回应你',
         mcard('like', '来点赞', s.like, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('likeProbability', o.likeProbability, 0, 100) + '<em>%</em>') +
@@ -1420,7 +1530,7 @@
           '<p class="rp-hint">你在动态下面评论或回复 TA 之后，TA 会在这个间隔内回你一句；填 0 就只在聊天里回。评论下面的小箭头可以直接回复某一条。</p>')
       ) +
 
-      group('mm-g-content', '03', '内容',
+      group('mm-g-content', '05', '内容',
         mcard('content', '字卡后带点什么', s.content, '',
           '<div class="rp-grid">' +
             tile('发圈 emoji', mnum('useEmojiProb', o.useEmojiProb, 0, 100) + '<em>%</em>') +
@@ -1431,20 +1541,42 @@
           '<p class="rp-hint">按概率在一句字卡后面补一个 emoji 或颜文字；都不想要就填 0。</p>')
       ) +
 
-      group('mm-g-shot', '04', 'TA 会截图',
+      group('mm-g-shot', '06', 'TA 会截图',
         mcard('shot', '截图发到动态', s.shot, msw('shotEnabled', o.shotEnabled),
           '<div class="rp-grid">' +
             tile('聊天截图', mnum('shotChatProb', o.shotChatProb, 0, 100) + '<em>%</em>') +
             tile('短信截图', mnum('shotSmsProb', o.shotSmsProb, 0, 100) + '<em>%</em>') +
             tile('私信截图', mnum('shotDmProb', o.shotDmProb, 0, 100) + '<em>%</em>') +
             tile('每天最多', mnum('shotDailyMax', o.shotDailyMax, 0, 99) + '<em>条</em>') +
+            tile('每次最多截图', mnum('shotShotsMax', o.shotShotsMax, 1, 6) + '<em>张</em>') +
           '</div>' +
           '<div class="rp-line"><span class="rp-k">截图冷却<small>两次之间至少隔多久</small></span>' +
             '<div class="rp-num">' + mnum('shotCooldownMin', o.shotCooldownMin, 0, 1440) + '<em>分钟</em></div></div>' +
           '<div class="rp-line"><span class="rp-k">多久后发出来</span>' +
             '<div class="rp-num">' + mnum('shotMinSec', o.shotMinSec, 1, 3600) + '<em>–</em>' +
               mnum('shotMaxSec', o.shotMaxSec, 1, 3600) + '<em>秒</em></div></div>' +
-          '<p class="rp-hint">你在聊天 / 短信 / 私信里发的话，TA 会按上面的概率截图，过一会儿把截图发到动态。只截文字，图片和语音不截。</p>') +
+          '<p class="rp-hint">你在聊天 / 短信 / 私信里发的话，TA 会按上面的概率截图，过一会儿把截图发到动态。每次命中后会取最近最多 12 条对话内容，拆成 1~「每次最多截图」张截图卡（每张最多 6 条；内容不够自动少）。只把文字消息当作触发点，截图里图片和语音只显示占位。</p>') +
+        mcard('shotText', '截图配文的文字来源', s.shotText, '',
+          '<div class="rp-grid">' +
+            tile('发动态字卡', mnum('shotMomentCardProb', o.shotMomentCardProb, 0, 100) + '<em>%</em>') +
+            tile('聊天字卡', mnum('shotChatCardProb', o.shotChatCardProb, 0, 100) + '<em>%</em>') +
+            tile('追加图片', mnum('shotImageProb', o.shotImageProb, 0, 100) + '<em>%</em>') +
+            tile('最多追加', mnum('shotImageMax', o.shotImageMax, 1, 9) + '<em>张</em>') +
+          '</div>' +
+          '<p class="rp-hint">截图发动态时的配文也按顺序占位抽：前「发动态字卡」% 用发动态字卡，接着「聊天字卡」% 用聊天字卡，剩下全用「截图配文」（两项都填 0＝只用截图配文）。「追加图片」按概率从字卡库 → 聊天 → 表情包 / 图片 里启用的图片字卡随机取 1~「最多追加」张（同一帖内不重复，最多 9 张，不超过可用图片卡数量），附在截图动态后面（没有图片字卡就不会带图）。截图配文＝系统预设 + 你自己添加的文案；点下方按钮可直接打开添加页，或在 字卡库 → 自行添加字卡 → 查手机 → 动态 → 截图配文 里添加，在 系统预设字卡 → 查手机 → 动态 → 截图配文 里单独开关系统预设。截图配文只用于截图发动态，不参与正常发圈；相关字卡含兜底全被关闭时会提醒你添加或启用字卡。</p>' +
+          warnShot + capNote + imgNote +
+          '<div class="add-row"><span class="rp-hint add-note">想自己写几句截图配文？</span>' +
+          '<button class="id-btn" type="button" id="mm-open-captions">打开截图配文管理</button></div>' +
+          '<div class="add-row"><span class="rp-hint add-note">用当前概率立刻生成一条截图动态（测试用）。</span>' +
+          '<button class="id-btn" type="button" id="mm-test-shot">立刻试发一条</button></div>') +
+        mcard('shotPerm', '截图动态：字卡权限与可用数量', '', '',
+          '<p class="rp-hint">只在对应来源中取「已启用」的字卡：<br>' +
+          '· 触发权限：只截你在聊天 / 短信 / 私信里发出的文字，受上方截图开关、概率、冷却与每日上限限制；图片 / 语音不截。<br>' +
+          '· 配文权限：发动态字卡（查手机 → 动态 → 六类）+ 聊天字卡（聊天 → 回复预设 + 主字卡）+ 截图配文（查手机 → 动态 → 截图配文；系统预设 + 自行添加）中已启用的字卡；系统预设可在字卡库单张 / 整组关闭，自行添加的文案可删除。<br>' +
+          '· 截图数量：每次最多按「每次最多截图」拆成 1~N 张截图卡（1~6 张），最近最多 12 条对话内容按张分块、每张最多 6 条；对话内容不够会自动少。<br>' +
+          '· 配图权限：字卡库 → 聊天 → 表情包 / 图片 里已启用的图片字卡，每次按「最多追加」随机取 1~N 张附在截图动态后面（同一帖内不重复，最多 9 张）；关闭 / 删除的字卡不会抽到，没有可用图片卡时不会附图。<br>' +
+          '· 兜底与提醒：配文相关字卡（含截图配文兜底）全被关闭时，截图动态不会发出，并提醒你添加字卡或检查字卡开关。<br>' +
+          '· 当前可用：' + (pool ? ('截图配文 ' + pool.caption + ' 张 · 图片/表情包 ' + pool.images + ' 张。') : '字卡模块未加载。') + '</p>') +
         mcard('album', '同时存进 TA 相册', s.album, msw('shotAlbumEnabled', o.shotAlbumEnabled),
           '<div class="rp-grid one">' +
             tile('概率', mnum('shotAlbumProb', o.shotAlbumProb, 0, 100) + '<em>%</em>') +
@@ -1476,6 +1608,7 @@
       const k = row.dataset.mmRow;
       if (k === 'post') row.classList.toggle('off', !o.postEnabled);
       if (k === 'shot') row.classList.toggle('off', !o.shotEnabled);
+      if (k === 'shotText') row.classList.toggle('off', !o.shotEnabled);
       if (k === 'album') row.classList.toggle('off', !o.shotAlbumEnabled);
     });
   }
@@ -1500,6 +1633,21 @@
         Y.momentsConfig.save(o);
         syncMoments(el);
         if (key === 'postEnabled' && o.postEnabled && H.social && H.social.kick) H.social.kick();
+        return;
+      }
+      if (e.target.closest('#mm-test-post') || e.target.closest('#mm-test-shot')) {
+        const kind = e.target.closest('#mm-test-shot') ? 'shot' : 'post';
+        if (!H.social || typeof H.social.testPost !== 'function') { H.toast('动态模块还没准备好'); return; }
+        const res = H.social.testPost(kind);
+        if (res && res.msg) H.toast(res.msg, res.ok ? 2600 : 4500);
+        return;
+      }
+      if (e.target.closest('#mm-open-captions')) {
+        H.cardsInit = {
+          src: 'added', grp: 'phone', app: 'moments',
+          catFilter: 'moments.截图配文', addOpen: true
+        };
+        if (typeof H.openApp === 'function') H.openApp('cards');
         return;
       }
       if (e.target.closest('#mm-reset')) {
@@ -1609,7 +1757,7 @@
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">REPLY</span>' +
         '<h3 class="rp-hero-t">TA 怎么回你</h3>' +
-        '<p class="rp-hero-p">回复设置。改完立即生效；主动消息在「主动」页，跨页转发在「监视」页。</p>' +
+        '<p class="rp-hero-p">回复设置。改完立即生效；主动消息在「主动」页，跨页转发在「查岗」页。</p>' +
       '</div>' +
       (split ? '' :
         '<div class="rp-jump">' +
@@ -1767,13 +1915,63 @@
         return;
       }
 
-      if (e.target.closest('#rp-reset')) {
-        H.confirm('恢复默认', '把回复设置恢复成默认值？偷拿手机在「监视」页，不受影响；也不会动个人资料和聊天记录。', '恢复').then(function (ok) {
+      if(e.target.closest('#steal-sms-now') || e.target.closest('#steal-dm-now')){
+        const o = R();
+        if(!o.steal.on){ H.toast('先打开「TA 偷用我的手机发消息」'); return; }
+        const ch = e.target.closest('#steal-sms-now') ? 'sms' : 'dm';
+        if(typeof H.stealMessageNow !== 'function'){ H.toast('还没准备好'); return; }
+        const res = H.stealMessageNow(ch);
+        if(res && res.ok) H.toast(ch === 'sms' ? 'TA 偷偷用你的手机发了条短信' : 'TA 偷偷用你的手机发了条私信');
+        else H.toast('字卡库和会话里都没有可用的内容');
+        return;
+      }
+
+      if(e.target.closest('#steal-like-now') || e.target.closest('#steal-comment-now') ||
+         e.target.closest('#steal-repost-now') || e.target.closest('#steal-post-now')){
+        const o = R();
+        if(!o.steal.on){ H.toast('先打开「TA 偷用我的手机发消息」'); return; }
+        const act = e.target.closest('#steal-like-now') ? 'like'
+          : e.target.closest('#steal-comment-now') ? 'comment'
+          : e.target.closest('#steal-repost-now') ? 'repost' : 'post';
+        const actKey = { like: 'like', comment: 'comment', repost: 'repost', post: 'post' }[act];
+        if(actKey && o.steal[actKey] === false){
+          const names = { like: '偷点赞', comment: '偷评论', repost: '偷转推', post: '偷发动态' };
+          H.toast('先打开「' + names[actKey] + '」');
+          return;
+        }
+        if(typeof H.stealMomentReady !== 'function' || !H.stealMomentReady()){ H.toast('动态里还没有可操作的内容'); return; }
+        const done = typeof H.stealMomentFromPhone === 'function'
+          ? H.stealMomentFromPhone({ action: act, force: true }) : '';
+        const msg = done === 'like' ? 'TA 偷偷用你的手机点了个赞'
+          : done === 'comment' ? 'TA 偷偷用你的手机评了一句'
+          : done === 'repost' ? 'TA 偷偷用你的手机转推了'
+          : done === 'post' ? 'TA 偷偷用你的手机发了条动态'
+          : '';
+        H.toast(msg || '这次没做成，请稍后再试');
+        return;
+      }
+
+      if (e.target.closest('#fav-reset')) {
+        H.confirm('恢复默认', '把收藏概率恢复成默认值？不会动已有的收藏记录。', '恢复').then(function (ok) {
           if (!ok) return;
-          const keep = R().steal;
+          const o = R();
+          o.fav = JSON.parse(JSON.stringify(Y.reply.DEFAULTS.fav));
+          Y.reply.save(o);
+          sync(el);
+          H.toast('收藏设置已恢复默认');
+        });
+        return;
+      }
+      if (e.target.closest('#rp-reset')) {
+        H.confirm('恢复默认', '把回复设置恢复成默认值？偷拿手机在「查岗」页，不受影响；也不会动个人资料和聊天记录。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const prev = R();
+          const keep = prev.steal;
+          const keepFav = prev.fav;
           Y.reply.reset();
           const next = Y.reply.load();
           next.steal = keep;
+          if (keepFav) next.fav = keepFav;
           Y.reply.save(next);
           paintSettings(el);
           H.toast('回复设置已恢复默认');
@@ -1871,7 +2069,7 @@
       '<button type="button" data-set-tab="reply"' + (settingsTab === 'reply' ? ' class="on"' : '') + '>回复</button>' +
       '<button type="button" data-set-tab="proactive"' + (settingsTab === 'proactive' ? ' class="on"' : '') + '>主动</button>' +
       '<button type="button" data-set-tab="moments"' + (settingsTab === 'moments' ? ' class="on"' : '') + '>动态</button>' +
-      '<button type="button" data-set-tab="relay"' + (settingsTab === 'relay' ? ' class="on"' : '') + '>监视</button>' +
+      '<button type="button" data-set-tab="relay"' + (settingsTab === 'relay' ? ' class="on"' : '') + '>查岗</button>' +
     '</div>';
   }
 

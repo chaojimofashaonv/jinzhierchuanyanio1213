@@ -584,6 +584,8 @@
   let silentRun = 0;
   let silentCount = 0;
   let turnSeq = 0;
+  /* 清空聊天后代次 +1：等待中的回复 / 偷拿手机定时器发现代次变了就中止，不把消息写回已清空的会话 */
+  let chatEpoch = 0;
 
   function quoteName(quote){
     var from = typeof quote === 'string' ? quote : (quote && quote.from);
@@ -678,6 +680,24 @@
     mark.classList.add('sys-via');
     el.appendChild(mark);
   }
+  /* 转发来的消息：原消息是跨手机发的，补一个「由 用户 / 联系人 发送」小标 */
+  function addFwdVia(el, role){
+    if(!el) return;
+    var meta = el.querySelector('.meta');
+    if(!meta) return;
+    var old = el.querySelector('.fwd-via');
+    if(old) old.remove();
+    var n = chatNames();
+    var mark = document.createElement('i');
+    mark.className = 'via-mark fwd-via';
+    var who = document.createElement('b');
+    who.className = 'via-name';
+    who.textContent = role === 'contact' ? n.peer : n.me;
+    mark.appendChild(document.createTextNode('由 '));
+    mark.appendChild(who);
+    mark.appendChild(document.createTextNode(' 发送'));
+    meta.insertBefore(mark, meta.firstChild);
+  }
 
   function makeMine(text, at, quote){
     const now = timeText(at);
@@ -758,10 +778,17 @@
     '</div>';
   }
 
+  function quoteHead(quote){
+    var name = quoteName(quote);
+    var badge = (quote && typeof quote === 'object' && quote.viaPhone)
+      ? '<i class="via-mark quote-via">由 <b class="via-name">' + escHtml(name) + '</b> 发送</i>'
+      : '';
+    return '<div class="mq-head"><b>' + escHtml(name) + '</b>' + badge + '</div>';
+  }
   function textInner(item){
     var quote = '';
     if(item.quote){
-      quote = '<div class="msg-quote"><b>' + escHtml(quoteName(item.quote)) + '</b>' +
+      quote = '<div class="msg-quote">' + quoteHead(item.quote) +
         '<span>' + escHtml(item.quote.text) + '</span></div>';
     }
     /* 整条只有表情：和表情面板发出的走同一档字号；带引用 / 带颜文字时保持普通气泡 */
@@ -859,6 +886,10 @@
     if(item.viaPhone){
       article.dataset.viaPhone = '1';
       addViaMark(article, side);
+    }
+    if(item.fwdVia){
+      article.dataset.fwdVia = item.fwdVia;
+      addFwdVia(article, item.fwdVia);
     }
     if(side === 'ta') attachHr(article, Date.now());
     return article;
@@ -992,13 +1023,17 @@
     const sys = sysEl('对方撤回了一条消息', 'recall');
     const hr = readHr(target);
     const payload = item || target.__yanioItem || null;
+    const mid = target.dataset.mid || (item && item.id) || '';
+    const at = target.dataset.at || String(msgAt(item) || Date.now());
+    if(mid) sys.dataset.mid = mid;
+    sys.dataset.at = at;
     sys.__yanioItem = hr ? Object.assign({}, payload || {}, { hr: hr }) : payload;
     sys.classList.add('can-open');
     sys.setAttribute('role', 'button');
     sys.setAttribute('tabindex', '0');
     sys.setAttribute('title', '点击查看撤回的消息');
     sys.setAttribute('aria-label', '对方撤回了一条消息，点击查看');
-    markRecalled(target.dataset.mid, hr);
+    markRecalled(mid, hr);
     target.parentNode.replaceChild(sys, target);
     if(!again) return;
     setTimeout(function(){
@@ -1006,14 +1041,7 @@
       const now = replyCfg();
       const one = composeOne(now, bankFor(lastMineText), null);
       if(!one) return;
-      const stick = nearBottom();
-      const el = makeReply(one);
-      chat.insertBefore(el, typing);
-      if(one.kind === 'text' || one.kind === 'emoji'){
-        lastTaText = one.text;
-        lastTaQuote = one.text;
-      }
-      if(stick) scrollBottom(true);
+      deliverItem(one);
     }, 600 + Math.random() * 1200);
   }
 
@@ -1066,6 +1094,7 @@
 
   function maybeSteal(cfg){
     if(POV) return;
+    const epoch = chatEpoch;
     const s = stealCfg(cfg);
     if(!s.on || dndOn()) return;
     const doc = readChatDoc();
@@ -1077,25 +1106,29 @@
     try {
       parentHome = (window.parent && window.parent !== window) ? window.parent.Home : null;
     } catch(e) { parentHome = null; }
-    const canLike = !!(s.like !== false && parentHome &&
-      typeof parentHome.stealLikeReady === 'function' && parentHome.stealLikeReady());
+    const canMoment = !!(parentHome && (
+      (typeof parentHome.stealMomentReady === 'function' && parentHome.stealMomentReady()) ||
+      (s.like !== false && typeof parentHome.stealLikeReady === 'function' && parentHome.stealLikeReady())
+    ));
     let picked = null;
     try {
       picked = window.Y && window.Y.reply && window.Y.reply.pickSteal
         ? window.Y.reply.pickSteal(doc, cfg) : null;
     } catch(e) { picked = null; }
     const canMsg = !!(picked && picked.item);
-    if(canLike && (!canMsg || Math.random() < 0.5)){
+    if(canMoment && (!canMsg || Math.random() < 0.5)){
       setTimeout(function(){
+        if(epoch !== chatEpoch) return;
         try {
           const ph = (window.parent && window.parent !== window) ? window.parent.Home : null;
-          if(ph && typeof ph.stealLikeFromPhone === 'function') ph.stealLikeFromPhone();
+          if(ph && typeof ph.stealMomentFromPhone === 'function') ph.stealMomentFromPhone();
+          else if(ph && typeof ph.stealLikeFromPhone === 'function') ph.stealLikeFromPhone();
         } catch(e) {}
       }, 1200 + Math.random() * 2400);
       return;
     }
     if(!canMsg) return;
-    setTimeout(function(){ deliverSteal(picked.item); }, 1200 + Math.random() * 2400);
+    setTimeout(function(){ if(epoch !== chatEpoch) return; deliverSteal(picked.item); }, 1200 + Math.random() * 2400);
   }
 
   /* ---------- 撤回的消息：点系统话看原文 ---------- */
@@ -1133,7 +1166,7 @@
     }
     var quote = '';
     if(item.quote){
-      quote = '<div class="rc-quote"><b>' + escHtml(quoteName(item.quote)) + '</b>' +
+      quote = '<div class="rc-quote">' + quoteHead(item.quote) +
         '<span>' + escHtml(item.quote.text) + '</span></div>';
     }
     return '<div class="rc-bubble">' + quote +
@@ -1229,6 +1262,7 @@
   }
 
   async function respond(job){
+    const epoch = chatEpoch;
     const cfg = replyCfg();
     const isName = job.type === 'name';
     if(isName && !cfg.name.on) return;
@@ -1242,6 +1276,7 @@
     /* 先去「正在输入…」，第一条也带输入动画（已读不回不显示输入） */
     if(!silent) showTyping();
     await wait(Math.max(220, waitMs));
+    if(epoch !== chatEpoch){ hideTyping(); setStatus('', false); return; }
     /* 昵称回复在等待中被关掉：收掉气泡，同时把顶栏的 typing 态一起撤销，
        否则 .typing 会一直挂在 #status 上，状态模块的 render() 永远早退 */
     if(isName && !replyCfg().name.on){ hideTyping(); setStatus('', false); return; }
@@ -1250,6 +1285,7 @@
       /* 已读不回：不出现「正在输入…」，回执转未读后直接落一行静默提示 */
       markLastUnread();
       await wait(760 + Math.random() * 620);
+      if(epoch !== chatEpoch) return;
       const line = (cfg.rn.tipOn && silentCount > 0 && roll(cfg.rn.tipPct))
         ? pickOne(QUIET_LINES) : QUIET_LINES[0];
       const stick = nearBottom();
@@ -1264,6 +1300,7 @@
     if(poke){
       markLastRead();
       await typingFor(420, 420);
+      if(epoch !== chatEpoch) return;
       const pk = pickPokeCard();
       const pcfg = pk.cfg || pokeFmtOf(cfg);
       pushPokeMessage('ta', pk.action, pcfg.fmt, pcfg.tpl);
@@ -1285,10 +1322,12 @@
     for(let i = 0; i < items.length; i++){
       if(i > 0) showTyping();
       await wait(i === 0 ? 480 + Math.random() * 620 : 420 + Math.random() * 620);
+      if(epoch !== chatEpoch){ hideTyping(); return; }
       hideTyping();
       batch.push(deliverItem(items[i]));
     }
     setStatus('yanio · 在线', false);
+    if(epoch !== chatEpoch) return;
     if(!fast) maybeRecall(cfg, batch, job.seq);
     if(!fast) maybeSteal(cfg);
   }
@@ -1740,11 +1779,18 @@
       const ref = await putMedia(src);
       const at = Date.now();
       const show = mediaSrcSync(ref) || src;
-      const el = makeMineImage(show, at);
+      const viewItem = { kind: 'image', src: show, at: at };
+      const stored = { kind: 'pic', img: ref, text: '', at: at };
+      if(POV){ viewItem.viaPhone = 1; stored.viaPhone = 1; }
+      const el = POV ? makePovSent(viewItem) : makeMineImage(show, at);
       dropEmpty();
       chat.insertBefore(el, typing);
-      recordMessage('me', { kind: 'pic', img: ref, text: '' }, el, at);
+      recordMessage(POV ? 'ta' : 'me', stored, el, at);
       scrollBottom(true);
+      if(POV){
+        setTimeout(povCaught, 1200);
+        return;
+      }
       lastMineText = '图片';
       turnSeq++;
       enqueue({ type: 'image', text: '图片', seq: turnSeq });
@@ -1853,6 +1899,13 @@
     chat.scrollTop = 0;
   }
   function clearChat(){
+    chatEpoch++;
+    turnSeq++;
+    queue.length = 0;
+    silentRun = 0;
+    silentCount = 0;
+    hideTyping();
+    setStatus('', false);
     showChatEmpty();
     localStorage.setItem('yanio.chat.cleared.v1', '1');
     /* 会话本身清空（含相机照片） */
@@ -2044,7 +2097,7 @@
     const fast = mediaSrcSync(m.img || m.src);
     const sticker = isStickerImage(m);
     /* 表情包不懒加载：图还没加载时容器是 0×0，懒加载会一直不触发 */
-    const el = makeMsg(side, { kind: 'image', src: fast, at: ts, lazy: lazy && !sticker, viaPhone: m.viaPhone, sticker: sticker });
+    const el = makeMsg(side, { kind: 'image', src: fast, at: ts, lazy: lazy && !sticker, viaPhone: m.viaPhone, fwdVia: m.fwdVia, sticker: sticker });
     if(!fast){
       /* 大图在 IndexedDB：先留一条消息占位，取到地址再补；取不到也保留消息，不整条删掉 */
       camSrc(m).then(function(src){
@@ -2074,7 +2127,7 @@
         /* 只有素材编号的示例图（TA 手机里那些）；拿不到素材就不渲染空图 */
         const art = artPhoto(m.art);
         if(!art) return null;
-        const el = makeMsg(side, { kind: 'image', src: '', at: ts, viaPhone: m.viaPhone });
+        const el = makeMsg(side, { kind: 'image', src: '', at: ts, viaPhone: m.viaPhone, fwdVia: m.fwdVia });
         const fig = el.querySelector('.msg-pic');
         if(fig) fig.innerHTML = art;
         return el;
@@ -2083,7 +2136,8 @@
     }
     return makeMsg(side, {
       kind: m.kind || 'text', text: m.text || '', dur: m.dur, audio: m.audio,
-      quote: m.quote, kao: m.kao, card: m.card, url: m.url, big: m.big, at: ts, viaPhone: m.viaPhone
+      quote: m.quote, kao: m.kao, card: m.card, url: m.url, big: m.big, at: ts,
+      viaPhone: m.viaPhone, fwdVia: m.fwdVia
     });
   }
 
@@ -2111,6 +2165,7 @@
     el.dataset.at = String(ts);
     el.dataset.yfReady = '1';
     if(m.viaPhone){ el.dataset.viaPhone = '1'; addViaMark(el, m.from); }
+    if(m.fwdVia){ el.dataset.fwdVia = m.fwdVia; addFwdVia(el, m.fwdVia); }
     el.classList.remove('enter');
     return el;
   }
@@ -2224,10 +2279,10 @@
       if((topChip && i === from) || !prev || dayStamp(ts) !== dayStamp(msgAt(prev) || 0)){
         chat.insertBefore(dayChip(ts), refNode);
       }
+      /* 历史消息 / 系统话直接落定，不再逐条播放入场动画 */
+      el.classList.add('no-anim');
       if(!m.recalled){
         stampEl(el, m);
-        /* 历史消息直接落定，不再逐条播放入场动画 */
-        el.classList.add('no-anim');
         if(m.from === 'me' && lastTaAt && ts < lastTaAt){
           const r = el.querySelector('.receipt');
           if(r) r.textContent = '已读';
@@ -2368,7 +2423,7 @@
   }
   function isDrawn(mid){
     if(!mid) return true;
-    var items = chat.querySelectorAll('article.msg, .sys-line.poke[data-mid]');
+    var items = chat.querySelectorAll('article.msg[data-mid], .sys-line.poke[data-mid], .sys-line.recall[data-mid]');
     for(var i = 0; i < items.length; i++){
       if(items[i].dataset.mid === mid) return true;
     }
@@ -2398,10 +2453,11 @@
       if(isDrawn(m.id)) return;
       var t = msgAt(m);
       if(loadFrom > 0 && anchorAt && t < anchorAt) return;
-      var el = msgEl(m);
+      var el = m.recalled ? recallLineEl(m) : msgEl(m);
       if(!el) return;
       dropEmpty();
-      stampEl(el, m);
+      if(m.recalled) el.classList.add('no-anim');
+      else stampEl(el, m);
       insertByTime(el, t);
       added = true;
     });
