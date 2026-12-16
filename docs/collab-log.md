@@ -1,5 +1,6 @@
 # yanio 协作日志
 
+- 2026-12-16 版本记录去掉其他站点名：拍一拍条目不再提「序字卡」，`notice.js` 与 `version.json` 同步；改 `home/notice.js`、`version.json`；check-site 全绿。
 - 2026-12-16 存档便签补细节：稍后再说真延期 3 天（`yanio.backup.v1.snoozeUntil`）、导入备份也刷新时间、便签焦点与 Tab 焦点锁定、计数排除默认种子；改 `home/storage.js`、`css/home/data.css`、`AGENTS.md`；check-site 全绿。
 - 2026-12-16 重做备份提醒为 yanio 自己的底部「存档便签」：装订线纸签+印章、列出本机现有内容、主按钮当场导出（不再是居中弹窗/跳转高亮）；改 `home/storage.js`、`css/home/data.css`；check-site 全绿。
 - 2026-12-15 聊天设置「功能」页补直接更换联系人和我的头像（上传/恢复默认，与美化头像页同步）；头像昵称库默认改为共用池；改 `views/chat/index.html`、`chat/settings.js`、`shared/store.js`、`home/settings.js`、`AGENTS.md`；check-site 全绿。
