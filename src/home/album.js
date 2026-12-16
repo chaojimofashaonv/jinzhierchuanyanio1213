@@ -13,7 +13,7 @@
   function cats(){ return PA ? PA.cats() : (Array.isArray(H.S.photoCats) ? H.S.photoCats : []); }
   function setCats(arr){ if (PA) PA.setCats(arr); else H.S.photoCats = arr; }
   function catOf(p){ return p && typeof p.cat === 'string' ? p.cat : ''; }
-  function save(){ if (PA) PA.save(); else H.save(); }
+  function save(){ if (PA) { PA.save(); return true; } return H.save() !== false; }
 
   /* 手机分享过来的大图是 mref：桌面启动后又写进 IndexedDB 的，异步补一下 */
   function photoImg(p, extra){
@@ -276,25 +276,66 @@
       });
 
       const go = $('#a-doimport', el);
-      if(go) go.addEventListener('click', function(){
-        const ta = $('#a-urls', el);
-        const sel = $('#a-linkcat', el);
-        const urls = parseLinks(ta ? ta.value : '');
-        if(!urls.length){ H.toast('没有识别到图片链接'); return; }
-        const cat = sel ? (sel.dataset.v || '') : '';
-        const seen = {};
-        photos().forEach(function(p){ if(p && p.src) seen[p.src] = 1; });
-        let added = 0;
-        urls.forEach(function(u, i){
-          if(seen[u]) return;
-          seen[u] = 1;
-          photos().unshift({ id: uid('p'), src: u, cap: urlName(u), cat: cat, at: Date.now() - i });
-          added++;
-        });
-        save();
-        mode = '';
-        draw();
-        H.toast(added ? '已导入 ' + added + ' 张照片' : '这些链接已经在相册里了');
+      if(go) go.addEventListener('click', async function(){
+        if(go.disabled) return;
+        go.disabled = true;
+        try {
+          const ta = $('#a-urls', el);
+          const sel = $('#a-linkcat', el);
+          const urls = parseLinks(ta ? ta.value : '');
+          if(!urls.length){ H.toast('没有识别到图片链接'); return; }
+          const cat = sel ? (sel.dataset.v || '') : '';
+          const seen = {};
+          photos().forEach(function(p){ if(p && p.src) seen[p.src] = 1; });
+          const before = photos().slice();
+          const addedRefs = [];
+          let added = 0, failed = 0;
+          for(let i = 0; i < urls.length; i++){
+            const u = urls[i];
+            if(seen[u]) continue;
+            seen[u] = 1;
+            const id = uid('p');
+            let src = u;
+            /* data:image 整段 base64 不能塞进 localStorage：强制存进 IndexedDB，只留 mref；
+               存不进去（IDB 不可用 / 写入失败）就跳过并计数，不能退回把超长 base64 塞进相册 */
+            if(/^data:image\//i.test(u)){
+              let ok = false;
+              try {
+                const M = window.Y && window.Y.store && window.Y.store.media;
+                if(M && M.put && M.isRef){
+                  const ref = await M.put('photo-' + id, u, true);
+                  if(ref && M.isRef(ref)){ src = ref; addedRefs.push(ref); ok = true; }
+                }
+              } catch(err){}
+              if(!ok){ failed++; continue; }
+            }
+            photos().unshift({ id: id, src: src, cap: urlName(u), cat: cat, at: Date.now() - i });
+            added++;
+          }
+          const saved = added ? save() : true;
+          if(!saved){
+            /* 保存失败：整批回滚并清掉这次刚写进 IndexedDB 的图，别让照片看着进来了刷新却没了 */
+            setPhotos(before);
+            try {
+              const M = window.Y && window.Y.store && window.Y.store.media;
+              if(M && M.remove) addedRefs.forEach(function(ref){
+                M.remove(M.nameFrom ? M.nameFrom(ref) : String(ref).replace(/^mref:/, ''));
+              });
+            } catch(err){}
+            mode = '';
+            draw();
+            H.toast('相册没有保存成功，可能是本地存储空间不足；这次导入没有生效');
+            return;
+          }
+          mode = '';
+          draw();
+          if(added && failed) H.toast('已导入 ' + added + ' 张照片，' + failed + ' 张本地图片没存进相册');
+          else if(added) H.toast('已导入 ' + added + ' 张照片');
+          else if(failed) H.toast(failed + ' 张本地图片没存进相册，可能是本地存储空间不足或不可用');
+          else H.toast('这些链接已经在相册里了');
+        } finally {
+          if(go.isConnected) go.disabled = false;
+        }
       });
     }
 

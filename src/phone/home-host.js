@@ -801,6 +801,11 @@
       Home.panel = null;
       Home.panelBody = null;
       albumState = null;
+      try {
+        var par = window.parent && window.parent !== window ? window.parent : null;
+        if (par && par.YanioSystem && typeof par.YanioSystem.stopSpeak === 'function') par.YanioSystem.stopSpeak();
+      } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('yanio:panel-close')); } catch (e) {}
       try { if (Home.closePoke) Home.closePoke(); } catch (e) {}
       try { if (Home.closeCallLog) Home.closeCallLog(); } catch (e) {}
     }

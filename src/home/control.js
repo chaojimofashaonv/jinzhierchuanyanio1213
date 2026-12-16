@@ -85,8 +85,11 @@
     'speech-02-hd', 'speech-02-turbo', 'speech-01-hd', 'speech-01-turbo'];
   /* 省流档：只走 turbo + 32kHz/128k，快、省额度，细节少一些 */
   const MM_LITE = ['speech-2.8-turbo', 'speech-2.6-turbo', 'speech-02-turbo', 'speech-01-turbo'];
-  /* 情绪方式：auto 按句子猜，其余固定；neutral 最稳、最接近原声 */
-  const MM_EMOS = [['auto', '自动'], ['neutral', '中性'], ['happy', '开心'], ['sad', '难过']];
+  /* 情绪方式：auto 按句子粗判，其余固定；neutral 最稳、最接近原声 */
+  const MM_EMOS = [
+    ['auto', '自动'], ['neutral', '中性'], ['happy', '开心'], ['sad', '难过'],
+    ['angry', '生气'], ['fearful', '不安'], ['surprised', '惊讶'], ['calm', '平静']
+  ];
 
   /* ---------------- 默认设置 ---------------- */
   function defSoundEv() {
@@ -120,8 +123,10 @@
     voice: {
       on: false, key: '', group: '', host: '', model: '',
       /* emotion 默认关：情绪会改写语气/顿挫，开得越猛越偏离 voice_id 原声；
-         emo 是开着时的偏好（auto/neutral/happy/sad），q 是音质档（hd/lite） */
-      voice: '', speed: 1, pitch: 0, emotion: false, emo: 'auto', q: 'hd', voices: []
+         emo 是开着时的偏好（auto/neutral/happy/sad/angry/fearful/surprised/calm），
+         q 是音质档（hd/lite）；btn＝TA 文字 / 表情消息旁常驻矢量播放键（默认开，关了仍可长按消息朗读）；
+         models＝手动拉取到的语音模型名（可选，内置候选仍会铺底） */
+      voice: '', speed: 1, pitch: 0, emotion: false, emo: 'auto', q: 'hd', btn: true, voices: [], models: []
     },
     /* 夜间模式：level 是额外压暗的百分比（10~70） */
     night: { on: false, level: 34 },
@@ -244,9 +249,13 @@
     out.voice.emotion = o.voice.emotion == null ? DEF.voice.emotion : !!o.voice.emotion;
     out.voice.emo = MM_EMOS.some(function (x) { return x[0] === o.voice.emo; }) ? o.voice.emo : DEF.voice.emo;
     out.voice.q = o.voice.q === 'lite' ? 'lite' : 'hd';
+    out.voice.btn = o.voice.btn == null ? true : !!o.voice.btn;
     out.voice.voices = Array.isArray(o.voice.voices) ? o.voice.voices.slice(0, 30).filter(function (v) {
       return v && typeof v.id === 'string' && v.id.trim();
     }).map(function (v) { return { id: v.id.trim(), name: String(v.name || v.id).slice(0, 60) }; }) : [];
+    out.voice.models = Array.isArray(o.voice.models) ? o.voice.models.filter(function (m) {
+      return typeof m === 'string' && m.trim();
+    }).map(function (m) { return m.trim().slice(0, 60); }).filter(function (m, i, arr) { return arr.indexOf(m) === i; }).slice(0, 40) : [];
 
     out.night.on = !!o.night.on;
     out.night.level = num(o.night.level, DEF.night.level, 10, 70);
@@ -309,9 +318,21 @@
   function saveNow() {
     clearTimeout(saveTimer);
     try {
-      if (Y.store && Y.store.saveRaw) { Y.store.saveRaw(KEY, S); return; }
-      localStorage.setItem(KEY, JSON.stringify(S));
+      if (Y.store && Y.store.saveRaw) Y.store.saveRaw(KEY, S);
+      else localStorage.setItem(KEY, JSON.stringify(S));
     } catch (e) { if (Y.util && Y.util.saveFail) Y.util.saveFail(); }
+    /* 同源聊天 / 手机 iframe 里挂着的常驻播放键随开关即时重扫（storage 事件之外再补一发） */
+    try {
+      (function walk(doc, depth) {
+        if (!doc || depth > 2) return;
+        Array.prototype.forEach.call(doc.querySelectorAll('iframe'), function (f) {
+          try {
+            if (f.contentWindow) f.contentWindow.postMessage({ type: 'yanio:system' }, '*');
+            if (f.contentDocument) walk(f.contentDocument, depth + 1);
+          } catch (e) {}
+        });
+      })(document, 0);
+    } catch (e) {}
   }
 
   function media() { return Y.store && Y.store.media; }
@@ -341,7 +362,7 @@
     if (still) return;
     try {
       const M = media();
-      if (M && M.remove) M.remove(ref);
+      if (M && M.remove) M.remove(M.nameFrom ? M.nameFrom(ref) : ref);
     } catch (e) {}
   }
   function dropEvCustom(key) {
@@ -1911,43 +1932,166 @@
   });
 
   /* ================= MiniMax TTS ================= */
-  let mmAudio = null, mmUrl = null, mmCache = new Map();
+  /* 参考言字卡口径：合成按「上次成功的地址 / 模型」优先，少撞无效候选；
+     文本先清洗（去表情 / 颜文字 / 纯符号）再送接口；播放被系统拦下时挂到下一次触摸，
+     停止时把在飞的请求也真的断掉，不让旧任务回包后接着念。 */
+  let mmAudio = null, mmAudioBusy = false, mmPending = null, mmHintAt = 0;
+  let mmHoldBound = false, mmHoldBindings = [];
+  let mmGen = 0, mmReq = null, mmRoute = null, mmEndCb = null;
+  let mmCache = new Map();
+
+  /* 25ms 静音 wav：在用户手势里先起播一次，把隐藏 <audio> 解锁 */
+  const MM_SILENT_ID = (function () {
+    try {
+      const sr = 8000, n = 200, len = 44 + n * 2;
+      const ab = new ArrayBuffer(len), v = new DataView(ab);
+      const w = function (o, str) { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, len - 8, true); w(8, 'WAVE'); w(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      w(36, 'data'); v.setUint32(40, n * 2, true);
+      let bin = '';
+      for (let i = 0; i < len; i++) bin += String.fromCharCode(v.getUint8(i));
+      return 'data:audio/wav;base64,' + btoa(bin);
+    } catch (e) { return ''; }
+  })();
+
+  function mmHoldUnbind() {
+    if (!mmHoldBound) return;
+    mmHoldBound = false;
+    mmHoldBindings.forEach(function (b) {
+      try { b.doc.removeEventListener(b.ev, b.fn, true); } catch (e) {}
+    });
+    mmHoldBindings = [];
+  }
+  function mmHoldArm() {
+    if (mmHoldBound || !document.addEventListener) return;
+    mmHoldBound = true;
+    const h = function () {
+      if (!mmPending) { mmHoldUnbind(); return; }
+      const p = mmPending;
+      mmPending = null;
+      mmHoldUnbind();
+      if (!p || p.gen !== mmGen) return;
+      mmPlayURL(p.url, p.gen, p.onEnd).catch(function (e) {
+        if (e && e.cancelled) return;
+        toast((e && e.message) || '朗读失败');
+      });
+    };
+    /* 聊天 / 手机是 iframe：下一次触摸可能落在子文档里，同源子文档一起挂上 */
+    const docs = [];
+    (function walk(doc, depth) {
+      if (!doc || depth > 2) return;
+      docs.push(doc);
+      try {
+        Array.prototype.forEach.call(doc.querySelectorAll('iframe'), function (f) {
+          try { if (f.contentDocument) walk(f.contentDocument, depth + 1); } catch (e) {}
+        });
+      } catch (e) {}
+    })(document, 0);
+    ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (ev) {
+      docs.forEach(function (doc) {
+        try {
+          doc.addEventListener(ev, h, true);
+          mmHoldBindings.push({ doc: doc, ev: ev, fn: h });
+        } catch (e) {}
+      });
+    });
+  }
+  function mmHint() {
+    const now = Date.now();
+    if (now - mmHintAt < 20000) return;
+    mmHintAt = now;
+    toast('这一声被系统拦住了（切出去 / 锁屏之后常见）：点一下屏幕就接着放');
+  }
+  function mmAudioEl() {
+    if (mmAudio) return mmAudio;
+    try {
+      const el = document.createElement('audio');
+      el.preload = 'auto';
+      el.setAttribute('playsinline', '');
+      el.setAttribute('webkit-playsinline', '');
+      el.style.display = 'none';
+      if (document.body) document.body.appendChild(el);
+      mmAudio = el;
+    } catch (e) { mmAudio = null; }
+    return mmAudio;
+  }
+  function mmWarm() {
+    const el = mmAudioEl();
+    if (!el || mmAudioBusy || !MM_SILENT_ID) return;
+    try {
+      el.onended = null; el.onerror = null;
+      el.src = MM_SILENT_ID;
+      const p = el.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
   function mmStop() {
-    if (mmAudio) {
-      try { mmAudio.pause(); } catch (e) {}
-      mmAudio = null;
-    }
-    if (mmUrl) {
-      try { URL.revokeObjectURL(mmUrl); } catch (e) {}
-      mmUrl = null;
-    }
+    mmGen++;
+    const p = mmPending; mmPending = null;
+    if (p && p.onEnd) { try { p.onEnd(); } catch (e) {} }
+    mmHoldUnbind();
+    if (mmReq) { try { mmReq.abort(); } catch (e) {} mmReq = null; }
+    if (mmAudio) { try { mmAudio.pause(); } catch (e) {} }
+    mmAudioBusy = false;
+    const cb = mmEndCb; mmEndCb = null;
+    if (cb) { try { cb(); } catch (e) {} }
   }
   function mmHosts() {
     const v = S.voice;
     const group = (v.group || '').trim();
+    const custom = String(v.host || '').trim().replace(/\/+$/, '');
     const list = MM_HOSTS.filter(function (h) { return !h.legacy || group; });
-    if (v.host && !list.some(function (h) { return h.host === v.host; })) {
-      list.unshift({ host: v.host.replace(/\/+$/, ''), legacy: /minimax(i)?\.chat/i.test(v.host) });
+    if (custom) {
+      const i = list.findIndex(function (h) { return h.host === custom; });
+      const item = i >= 0 ? list.splice(i, 1)[0] : { host: custom, legacy: /minimax(i)?\.chat/i.test(custom) };
+      list.unshift(item);
+    }
+    if (mmRoute && mmRoute.host) {
+      list.sort(function (a, b) { return (b.host === mmRoute.host ? 1 : 0) - (a.host === mmRoute.host ? 1 : 0); });
     }
     return list;
   }
+  function mmAuthErr(e) {
+    return !!(e && (e.auth || /auth|token|key|permission|un-author|invalid api/i.test(String(e.message || ''))));
+  }
+  function mmNetErr(e) {
+    return !!(e && (e.timeout || e.net || e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(e.message || ''))));
+  }
   function mmWhy(e) {
+    if (e && e.cancelled) return '已停止';
     const msg = String((e && e.message) || e || '');
-    if (e && e.name === 'AbortError') return '等 MiniMax 回话超时了，换个网络或稍后再试';
-    if (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg)) return '这台设备连不上 MiniMax（CORS / 网络），检查 Key 与网络';
+    if ((e && (e.timeout || e.name === 'AbortError'))) return '等 MiniMax 回话超时了，换个网络或稍后再试';
+    if (mmNetErr(e)) return '这台设备连不上 MiniMax（CORS / 网络），检查 Key 与网络';
     const low = msg.toLowerCase();
     if (/token not match group|group\s*id/i.test(low)) return msg + '（Key 和 GroupId 不在同一个账户组：老控制台 Key 去 api.minimax.chat 核对 GroupId；新版平台 Key 把 GroupId 留空）';
-    if (/auth|token|key|permission|un-author/i.test(low)) return msg + '（Key 失效或填错：旧控制台 Key 与新版平台 Key 不通用）';
+    if (mmAuthErr(e)) return msg + '（Key 失效或填错：旧控制台 Key 与新版平台 Key 不通用）';
     if (/insufficient|balance|quota|limit/i.test(low)) return msg + '（账户额度不够或被限流，去 MiniMax 控制台看余额）';
     if (/sensitive|risk/i.test(low)) return msg + '（这句话被内容风控拦下了，换一句试试）';
     return msg || '未知错误';
   }
-  async function mmFetchJSON(cand, path, body, ms) {
+  async function mmFetchJSON(cand, path, body, ms, track) {
     const v = S.voice;
     const group = (v.group || '').trim();
     const q = cand.legacy && group ? '?GroupId=' + encodeURIComponent(group) : '';
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = setTimeout(function () { if (ac) { try { ac.abort(); } catch (e) {} } }, ms || 20000);
+    const ms2 = Math.max(1200, Number(ms) || 20000);
+    if (track) mmReq = ac;
+    const timeoutErr = function () {
+      const e = new Error('等 MiniMax 回话超时了，换个网络或稍后再试');
+      e.timeout = true;
+      return e;
+    };
+    let timer = 0;
+    /* guard 兜底：有些老内核 AbortController 不生效，fetch 会一直挂着 */
+    const guard = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        if (ac) { try { ac.abort(); } catch (e) {} }
+        reject(timeoutErr());
+      }, ms2);
+    });
     try {
       const opt = {
         method: body ? 'POST' : 'GET',
@@ -1955,21 +2099,86 @@
       };
       if (body) opt.body = JSON.stringify(body);
       if (ac) opt.signal = ac.signal;
-      const res = await fetch(cand.host + path + q, opt);
-      const j = await res.json().catch(function () { return null; });
-      if (!j) throw new Error('HTTP ' + res.status + '：没拿到返回内容');
+      const req = fetch(cand.host + path + q, opt);
+      req.catch(function () {});
+      const res = await Promise.race([req, guard]);
+      const bodyP = res.json().catch(function () { return null; });
+      const j = await Promise.race([bodyP, guard]);
+      if (!j) {
+        const e = new Error('HTTP ' + res.status + '：没拿到返回内容');
+        e.auth = res.status === 401 || res.status === 403;
+        throw e;
+      }
       const st = j.base_resp;
-      if (st && st.status_code !== 0) throw new Error(st.status_msg || ('错误码 ' + st.status_code));
-      if (!st && res.status >= 400) {
-        const m = (j.error && (j.error.message || j.error.code)) || j.message || ('HTTP ' + res.status);
-        throw new Error(m);
+      if (st && st.status_code !== 0) {
+        const m = st.status_msg || ('错误码 ' + st.status_code);
+        const e = new Error(m);
+        e.auth = /auth|token|key|permission|un-author|invalid api/i.test(m);
+        throw e;
+      }
+      if (!st && (res.status >= 400 || j.type === 'error' || (j.error && typeof j.error === 'object'))) {
+        const eo = (j.error && typeof j.error === 'object') ? j.error : j;
+        const m = String((eo && (eo.message || eo.code || eo.type)) || ('HTTP ' + res.status));
+        const e = new Error(m);
+        e.auth = res.status === 401 || res.status === 403 || /author|login fail|api secret|invalid|token/i.test(m);
+        throw e;
       }
       return j;
-    } finally { clearTimeout(timer); }
+    } catch (e) {
+      if (track && ac && mmReq !== ac) { const ce = new Error('已停止'); ce.cancelled = true; throw ce; }
+      if (e && e.name === 'AbortError') throw timeoutErr();
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      if (track && mmReq === ac) mmReq = null;
+    }
+  }
+  /* 送进 MiniMax 前的一句清洗：去掉表情 / 颜文字 / 标记符号，只留能念出来的字；
+     emoji、括号颜文字、T_T / QAQ / OwO / orz / :D / =w= / 0_0 / 2333 都不念；
+     支持中文 / 英文数字 / 日文假名 / 韩文音节，上限 500 字（按字符数切，不切坏 emoji）。 */
+  const MM_EMOJI_RE = (function () {
+    try {
+      return new RegExp('[\\p{Extended_Pictographic}\\u{FE00}-\\u{FE0F}\\u{200D}\\u{20E3}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{E0020}-\\u{E007F}]+', 'gu');
+    } catch (e) {
+      return /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D\u20E3]/g;
+    }
+  })();
+  const MM_WORD_RANGES = 'A-Za-z0-9\\u4e00-\\u9fff\\u3400-\\u4dbf\\u3040-\\u30ff\\uac00-\\ud7af';
+  const MM_HAS_WORD = new RegExp('[A-Za-z0-9\\u4e00-\\u9fff\\u3040-\\u30ff\\uac00-\\ud7af]');
+  const MM_KEEP = new RegExp('[^' + MM_WORD_RANGES + ' ，。！？、；：…—·《》「」『』（）()./%℃°,!?\'"\\-]', 'g');
+  /* ASCII 颜文字 / 表情符号（T_T、QAQ、OwO、orz、:D、=w= 等）不算可念文字 */
+  const MM_ASCII_KAO = /(^|[^A-Za-z0-9])(?:([A-Za-z0-9])[._\-~^=]\2|[QqOoUu][uUwWvVaAoO][QqOoUuVv]|qwq|T[AaTtVv]T|TwT|orz|Orz|ORZ|OTZ|oTZ|[Xx]D|o\.O|O\.o|:D|:P|:p|;P|;p|:3|:O|:o|8\)|8-\)|D:|=\w=|o7|[><^][A-Za-z][><^]|[0-9][vVwWoO][0-9])(?![A-Za-z0-9])/g;
+  const MM_KAO_HINT = /[~^_=<>•´`｀▽∀ω・°□ヽノ๑و✧♡♥●ツシД◡ᴥ]/;
+  function mmSpeakable(text) {
+    let s = String(text || '').replace(/\s+/g, ' ');
+    s = s.replace(/<\/?[A-Za-z][^<>\n]{0,24}>/g, ' ');
+    s = s.replace(/[\[【(（](?:图片|语音|表情包?|表情|视频|卡片)[\]】)）]/g, ' ');
+    s = s.replace(MM_EMOJI_RE, '');
+    s = s.replace(/([#*0-9])\uFE0F?\u20E3/g, '');
+    /* 括号里的颜文字整段丢掉（保留含中文 / 假名 / 韩文的正常括号内容） */
+    s = s.replace(/[（(《【\[［][^（）()《》【】\[\]［］\n]{0,28}[）)》】\]］]/g, function (seg) {
+      const inner = seg.slice(1, -1);
+      if (!inner.trim()) return '';
+      if (MM_KAO_HINT.test(inner)) return '';
+      const realWord = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(inner);
+      if (!realWord && inner.replace(/[^A-Za-z0-9]/g, '').length <= 4) return '';
+      return (realWord || MM_HAS_WORD.test(inner)) ? seg : '';
+    });
+    /* 颜文字常见的括号外装饰假名（ヽノヾ / ヾo），普通日文里的ノ不会被单字剥掉 */
+    s = s.replace(/[ヾゞヽノ][A-Za-z](?![A-Za-z])|[ヾゞヽ]/g, ' ');
+    s = s.replace(/(^|[^\u3040-\u30ff])ノ(?=$|[^\u3040-\u30ff])/g, '$1 ');
+    s = s.replace(MM_ASCII_KAO, function (m, lead) { return lead; });
+    /* 2333 / 666 这类笑声数字串不念 */
+    s = s.replace(/(^|[^0-9])([2-9])(?:\2{2,}|3{2,})(?![0-9])/g, function (m, lead) { return lead; });
+    s = s.replace(MM_KEEP, '');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (!MM_HAS_WORD.test(s)) return '';
+    const arr = Array.from(s);
+    return (arr.length > 500 ? arr.slice(0, 500).join('') : s).trim();
   }
   function mmHexToUrl(hex) {
     const clean = String(hex || '').replace(/[^0-9a-fA-F]/g, '');
-    if (!clean) return '';
+    if (clean.length < 2) return '';
     const bytes = new Uint8Array(Math.floor(clean.length / 2));
     for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
     let bin = '';
@@ -1978,40 +2187,190 @@
     }
     return 'data:audio/mpeg;base64,' + btoa(bin);
   }
+  function mmMoodHas(t, words) {
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      let at = t.indexOf(w);
+      while (at >= 0) {
+        const pre = t.slice(Math.max(0, at - 2), at);
+        if (!/[不没未别无莫甭]/.test(pre)) return true;
+        at = t.indexOf(w, at + w.length);
+      }
+    }
+    return false;
+  }
   function mmEmotion(text) {
     if (!S.voice.emotion) return '';
-    /* 用户指定了就照办；自动档才按句子猜 */
+    /* 用户指定了就照办；自动档带简单否定识别，其余不传 emotion 交给官方自判 */
     const fixed = S.voice.emo;
     if (fixed && fixed !== 'auto') return fixed;
-    if (/[?？]|吗|呢|吧/.test(text)) return 'happy';
-    if (/[!！]|太|好棒|喜欢/.test(text)) return 'happy';
-    if (/难过|累|哭|抱歉|对不起/.test(text)) return 'sad';
+    const t = String(text || '');
+    if (mmMoodHas(t, ['难过', '伤心', '失落', '委屈', '孤单', '寂寞', '哭', '累', '疲惫', '抱歉', '对不起', '舍不得', '失望', '心酸', '沮丧', '郁闷', '难受', '低落', '遗憾'])) return 'sad';
+    if (mmMoodHas(t, ['生气', '愤怒', '恼火', '烦死', '气死', '讨厌', '可恶', '受不了'])) return 'angry';
+    if (mmMoodHas(t, ['害怕', '恐惧', '担心', '焦虑', '紧张', '不安', '慌张', '忐忑'])) return 'fearful';
+    if (mmMoodHas(t, ['惊讶', '震惊', '没想到', '居然', '竟然', '天哪'])) return 'surprised';
+    if (mmMoodHas(t, ['开心', '高兴', '好棒', '喜欢', '爱你', '太好了', '哈哈', '嘻嘻', '期待', '惊喜', '快乐', '幸福', '满足', '棒'])) return 'happy';
+    if (mmMoodHas(t, ['平静', '冷静', '淡定', '放松', '安心', '没事', '还好'])) return 'calm';
     return '';
   }
-  async function mmSynth(text) {
-    text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
-    if (!text) throw new Error('没有要朗读的文字');
+  /* ---------------- 持久语音缓存（IndexedDB yanio-voice） ----------------
+     同句同音色同参数第二次不再花钱，刷新 / 断网后也能重播；最多 80 条 / 18MB，超了先丢最旧。 */
+  const MM_CACHE_DB = 'yanio-voice', MM_CACHE_STORE = 'cache';
+  let mmCacheDbP = null;
+  function mmCacheId(key) {
+    const s = String(key || '');
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return 'v' + (h >>> 0).toString(36) + '-' + s.length.toString(36);
+  }
+  function mmCacheDb() {
+    if (!window.indexedDB) return Promise.resolve(null);
+    if (!mmCacheDbP) {
+      mmCacheDbP = new Promise(function (resolve) {
+        let req;
+        try { req = indexedDB.open(MM_CACHE_DB, 1); } catch (e) { resolve(null); return; }
+        let done = false;
+        const fin = function (v) { if (!done) { done = true; resolve(v); } };
+        req.onupgradeneeded = function () {
+          try {
+            const d = req.result;
+            if (!d.objectStoreNames.contains(MM_CACHE_STORE)) d.createObjectStore(MM_CACHE_STORE);
+          } catch (e) {}
+        };
+        req.onsuccess = function () { fin(req.result); };
+        req.onerror = function () { fin(null); };
+        req.onblocked = function () { fin(null); };
+      });
+    }
+    return mmCacheDbP;
+  }
+  function mmCacheGet(key) {
+    return mmCacheDb().then(function (db) {
+      if (!db) return '';
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MM_CACHE_STORE, 'readonly');
+          const rq = tx.objectStore(MM_CACHE_STORE).get(mmCacheId(key));
+          rq.onsuccess = function () {
+            const v = rq.result;
+            resolve(v && v.k === key && typeof v.data === 'string' ? v.data : '');
+          };
+          rq.onerror = function () { resolve(''); };
+        } catch (e) { resolve(''); }
+      });
+    });
+  }
+  function mmCachePut(key, url) {
+    return mmCacheDb().then(function (db) {
+      if (!db || !url) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MM_CACHE_STORE, 'readwrite');
+          const st = tx.objectStore(MM_CACHE_STORE);
+          const id = mmCacheId(key);
+          st.put({ k: key, data: url, at: Date.now() }, id);
+          const rq = st.get('__index');
+          rq.onsuccess = function () {
+            let idx = Array.isArray(rq.result) ? rq.result.filter(function (x) { return x && x.k; }) : [];
+            idx = idx.filter(function (x) { return x.k !== id; });
+            idx.push({ k: id, n: url.length, t: Date.now() });
+            let total = idx.reduce(function (a, x) { return a + (Number(x.n) || 0); }, 0);
+            while (idx.length > 80 || total > 18 * 1024 * 1024) {
+              if (idx.length <= 1) break;
+              idx.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+              const old = idx.shift();
+              total -= Number(old.n) || 0;
+              try { st.delete(old.k); } catch (e) {}
+            }
+            st.put(idx, '__index');
+          };
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+  function mmCacheClearPersist() {
+    mmCache.clear();
+    return mmCacheDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MM_CACHE_STORE, 'readwrite');
+          tx.objectStore(MM_CACHE_STORE).clear();
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+  function mmCacheInfo() {
+    return mmCacheDb().then(function (db) {
+      if (!db) return { n: 0, bytes: 0 };
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(MM_CACHE_STORE, 'readonly');
+          const rq = tx.objectStore(MM_CACHE_STORE).get('__index');
+          rq.onsuccess = function () {
+            const idx = Array.isArray(rq.result) ? rq.result : [];
+            const bytes = idx.reduce(function (a, x) { return a + (Number(x && x.n) || 0); }, 0);
+            resolve({ n: idx.length, bytes: bytes });
+          };
+          rq.onerror = function () { resolve({ n: 0, bytes: 0 }); };
+        } catch (e) { resolve({ n: 0, bytes: 0 }); }
+      });
+    });
+  }
+  async function mmSynth(rawText, gen) {
+    const text = mmSpeakable(rawText);
+    if (!text) throw new Error('这条消息里只有表情，没有可念的文字');
     const v = S.voice;
     if (!v.on) throw new Error('MiniMax 语音还没启用');
     if (!v.key.trim()) throw new Error('先填 MiniMax API Key');
     /* 音色留空＝官方默认，不需要用户先挑一枚预设 */
     const voiceId = v.voice.trim() || MM_DEF_VOICE;
     const lite = v.q === 'lite';
-    const cacheKey = [text, voiceId, lite ? 'lite' : 'hd', v.speed,
-      v.pitch || 0, v.emotion ? (v.emo || 'auto') : '0'].join('|');
-    if (mmCache.has(cacheKey)) return mmCache.get(cacheKey);
-    const hosts = mmHosts();
-    /* 旧存档里的 model 字段保留但不再参与：一律按音质档轮官方模型，
-       免得老用户被当年默认的 speech-02-turbo 钉死在低清档 */
-    const models = lite ? MM_LITE : MM_TRY;
     const emo = mmEmotion(text);
-    let lastErr = null, authFail = false;
-    /* 整次合成最多等 25 秒：单发 8 秒，剩下的地址没预算就不再试（和序字卡同一个口径） */
+    const cacheKey = [text, voiceId, lite ? 'lite' : 'hd', v.speed,
+      v.pitch || 0, emo || '0', String(v.model || '').trim()].join('|');
+    if (mmCache.has(cacheKey)) return mmCache.get(cacheKey);
+    try {
+      const saved = await mmCacheGet(cacheKey);
+      if (saved) {
+        if (gen !== undefined && gen !== mmGen) { const ce = new Error('已停止'); ce.cancelled = true; throw ce; }
+        if (mmCache.size > 16) mmCache.delete(mmCache.keys().next().value);
+        mmCache.set(cacheKey, saved);
+        return saved;
+      }
+    } catch (e) {
+      if (e && e.cancelled) throw e;
+    }
+    const hosts = mmHosts();
+    const base = lite ? MM_LITE : MM_TRY;
+    const models = [];
+    const pushModel = function (m) {
+      const x = String(m || '').trim();
+      if (x && models.indexOf(x) < 0) models.push(x);
+    };
+    /* 填了模型就先试填的那枚；上次成功的模型 / 地址排在最前，失败再按官方清单回退 */
+    if (String(v.model || '').trim()) pushModel(v.model);
+    if (mmRoute && mmRoute.q === (lite ? 'lite' : 'hd')) pushModel(mmRoute.model);
+    base.forEach(pushModel);
+    let lastErr = null;
+    const badModels = Object.create(null);
     const deadline = Date.now() + 25000;
-    for (let i = 0; i < hosts.length && !authFail; i++) {
+    outer: for (let i = 0; i < hosts.length; i++) {
+      const host = hosts[i];
       for (let j = 0; j < models.length; j++) {
+        if (badModels[models[j]]) continue;
+        if (gen !== undefined && gen !== mmGen) { const ce = new Error('已停止'); ce.cancelled = true; throw ce; }
         const left = deadline - Date.now();
-        if (left < 1200) { lastErr = lastErr || new Error('等 MiniMax 回话超时了，换个网络或稍后再试'); authFail = true; break; }
+        if (left < 1200) {
+          lastErr = lastErr || Object.assign(new Error('等 MiniMax 回话超时了，换个网络或稍后再试'), { timeout: true });
+          break outer;
+        }
         try {
           const body = {
             model: models[j],
@@ -2025,36 +2384,118 @@
             language_boost: 'auto'
           };
           if (emo && /speech-2\.8/.test(models[j])) body.voice_setting.emotion = emo;
-          const jr = await mmFetchJSON(hosts[i], '/v1/t2a_v2', body, Math.min(8000, left));
+          const jr = await mmFetchJSON(host, '/v1/t2a_v2', body, Math.min(8000, left), true);
+          if (gen !== undefined && gen !== mmGen) { const ce = new Error('已停止'); ce.cancelled = true; throw ce; }
           const url = mmHexToUrl(jr && jr.data && jr.data.audio);
-          if (!url) throw new Error('接口没回音频数据');
+          if (!url) throw Object.assign(new Error('MiniMax 连上了，但这次没传回来声音'), { noAudio: true });
+          mmRoute = { host: host.host, model: models[j], q: lite ? 'lite' : 'hd' };
           if (mmCache.size > 16) mmCache.delete(mmCache.keys().next().value);
           mmCache.set(cacheKey, url);
+          try { mmCachePut(cacheKey, url); } catch (e) {}
           return url;
         } catch (e) {
+          if (e && e.cancelled) throw e;
           lastErr = e;
-          /* Key 不被承认时轮询其它地址也没意义，直接停 */
-          if (/auth|token|key|permission|un-author/i.test(String(e && e.message || ''))) { authFail = true; break; }
+          const msg = String((e && e.message) || '');
+          if (e && e.noAudio) break outer;
+          /* 地址不通 / 超时：换下一个地址，别在同一地址上把每个模型都撞一遍 */
+          if (mmNetErr(e)) break;
+          /* 鉴权失败：换地址试（同组 / 区域问题），同一地址上不再轮模型 */
+          if (mmAuthErr(e)) break;
+          /* 音色 / 参数错：换模型也没用，直接停 */
+          if (/voice|音色/i.test(msg) && !/model|模型/i.test(msg)) break outer;
+          if (/model|模型|not\s*found|unsupported|不存在|invalid/i.test(msg)) badModels[models[j]] = 1;
         }
       }
     }
     throw new Error(mmWhy(lastErr));
   }
-  async function mmPlay(text) {
+  function mmPlayURL(url, gen, onEnd) {
+    return new Promise(function (resolve, reject) {
+      if (gen !== undefined && gen !== mmGen) { const e = new Error('已停止'); e.cancelled = true; reject(e); return; }
+      const el = mmAudioEl();
+      if (!el) { reject(new Error('这个浏览器不支持音频播放')); return; }
+      let settled = false, ended = false;
+      const cleanup = function () { try { el.onended = null; el.onerror = null; } catch (e) {} };
+      const fireEnd = function () {
+        if (ended) return; ended = true;
+        cleanup();
+        if (gen === mmGen) mmAudioBusy = false;
+        if (mmEndCb === fireEnd) mmEndCb = null;
+        if (onEnd) { try { onEnd(); } catch (e) {} }
+      };
+      const failStart = function (e) {
+        if (settled) return; settled = true;
+        cleanup();
+        mmAudioBusy = false;
+        if (gen !== undefined && gen !== mmGen) { reject(Object.assign(new Error('已停止'), { cancelled: true })); return; }
+        const blocked = !!(e && e.name === 'NotAllowedError');
+        const err = new Error(blocked
+          ? '这一声被系统拦住了（切出去 / 锁屏之后常见）：点一下屏幕就接着放'
+          : '这段语音播放不了（音频数据或格式不支持）');
+        err.blocked = blocked; err.cause = e;
+        reject(err);
+      };
+      el.onended = fireEnd;
+      el.onerror = function () {
+        if (!settled) { failStart(new Error('decode')); return; }
+        fireEnd();
+      };
+      try { el.pause(); el.src = url; } catch (e) { failStart(e); return; }
+      let p = null;
+      try { p = el.play(); } catch (e) { failStart(e); return; }
+      if (p && p.then) {
+        p.then(function () {
+          if (settled) return;
+          if (gen !== undefined && gen !== mmGen) {
+            settled = true; cleanup();
+            try { el.pause(); } catch (e) {}
+            reject(Object.assign(new Error('已停止'), { cancelled: true }));
+            return;
+          }
+          settled = true;
+          mmAudioBusy = true;
+          mmEndCb = fireEnd;
+          resolve();
+        }, failStart);
+      } else {
+        settled = true;
+        mmAudioBusy = true;
+        mmEndCb = fireEnd;
+        resolve();
+      }
+    });
+  }
+  async function mmPlay(text, opts) {
     mmStop();
-    const url = await mmSynth(text);
-    mmAudio = new Audio(url);
-    mmAudio.volume = 1;
-    await mmAudio.play().catch(function () { throw new Error('浏览器拦住了播放，再点一次'); });
+    const gen = mmGen;
+    const onEnd = opts && typeof opts.onEnd === 'function' ? opts.onEnd : null;
+    /* 仍在用户手势里：先预热一次隐藏 audio，随后网络回来才更容易被放行 */
+    mmWarm();
+    const url = await mmSynth(text, gen);
+    if (gen !== mmGen) { const ce = new Error('已停止'); ce.cancelled = true; throw ce; }
+    try {
+      await mmPlayURL(url, gen, onEnd);
+    } catch (e) {
+      if (e && e.blocked && gen === mmGen) {
+        mmPending = { url: url, gen: gen, onEnd: onEnd };
+        mmEndCb = null;
+        mmHoldArm();
+        mmHint();
+      }
+      throw e;
+    }
     return url;
   }
-  async function mmSpeak(text) {
+  async function mmSpeak(text, opts) {
     try {
-      await mmPlay(text);
+      await mmPlay(text, opts);
       return { ok: true };
     } catch (e) {
-      toast(e && e.message ? e.message : '朗读失败');
-      return { ok: false, msg: e && e.message ? e.message : '朗读失败' };
+      if (e && e.cancelled) return { ok: false, cancelled: true };
+      const msg = e && e.message ? e.message : '朗读失败';
+      toast(msg);
+      return { ok: false, msg: msg };
     }
   }
   function mmEntryList(j) {
@@ -2071,6 +2512,48 @@
     })(j);
     return out;
   }
+  async function mmPullModels() {
+    if (!S.voice.key.trim()) throw new Error('先填 MiniMax API Key');
+    const hosts = mmHosts();
+    const pulled = [];
+    let lastErr = null, answered = false;
+    const deadline = Date.now() + 20000;
+    const pushId = function (x) {
+      const id = String(x || '').trim();
+      if (!id || pulled.indexOf(id) >= 0) return;
+      if (!/^(minimax[-/\s]?)?(speech|t2a|audio|voice)/i.test(id)) return;
+      pulled.push(id);
+    };
+    for (let i = 0; i < hosts.length && !pulled.length; i++) {
+      const paths = ['/v1/models', '/v1/model/list'];
+      for (let p = 0; p < paths.length && !pulled.length; p++) {
+        const left = deadline - Date.now();
+        if (left < 1200) break;
+        try {
+          const j = await mmFetchJSON(hosts[i], paths[p], null, Math.min(8000, left), false);
+          answered = true;
+          const arr = (j && (j.data || j.models || j.model_list || j.modelList)) || [];
+          if (Array.isArray(arr)) {
+            arr.forEach(function (x) {
+              pushId(typeof x === 'string' ? x : (x && (x.id || x.model || x.model_id || x.name)));
+            });
+          }
+        } catch (e) {
+          lastErr = e;
+          if (mmNetErr(e) || mmAuthErr(e)) break;
+        }
+      }
+      if (lastErr && (mmNetErr(lastErr) || mmAuthErr(lastErr))) break;
+      if (answered && !pulled.length) break;
+    }
+    const out = [];
+    const add = function (m) { const x = String(m || '').trim(); if (x && out.indexOf(x) < 0) out.push(x); };
+    pulled.forEach(add);
+    MM_TRY.forEach(add);
+    (S.voice.models || []).forEach(add);
+    if (S.voice.model && String(S.voice.model).trim()) add(S.voice.model);
+    return { models: out, pulled: pulled.length, answered: answered, why: lastErr ? mmWhy(lastErr) : '' };
+  }
   async function mmVoices() {
     if (!S.voice.key.trim()) throw new Error('先填 MiniMax API Key');
     const hosts = mmHosts();
@@ -2078,16 +2561,16 @@
     const deadline = Date.now() + 20000;
     for (let i = 0; i < hosts.length; i++) {
       const got = [];
-      const types = ['system', 'voice_cloning'];
+      const types = ['voice_cloning', 'system'];
       for (let t = 0; t < types.length; t++) {
         const left = deadline - Date.now();
         if (left < 1200) break;
         try {
-          const j = await mmFetchJSON(hosts[i], '/v1/get_voice', { voice_type: types[t] }, Math.min(8000, left));
+          const j = await mmFetchJSON(hosts[i], '/v1/get_voice', { voice_type: types[t] }, Math.min(8000, left), false);
           mmEntryList(j).forEach(function (x) {
             if (!got.some(function (y) { return y.id === x.id; })) got.push(x);
           });
-        } catch (e) { lastErr = e; }
+        } catch (e) { lastErr = e; if (mmNetErr(e)) break; }
       }
       if (got.length) return got;
     }
@@ -2478,9 +2961,13 @@
   };
   Y.system.speak = mmSpeak;
   Y.system.stopSpeak = mmStop;
+  Y.system.speakable = mmSpeakable;
   Y.system.mmTest = async function (text) {
     try { await mmPlay(text || '我在。今天也想和你说一会儿话。'); return { ok: true }; }
-    catch (e) { return { ok: false, msg: mmWhy(e) }; }
+    catch (e) {
+      if (e && e.cancelled) return { ok: false, msg: '已停止' };
+      return { ok: false, msg: mmWhy(e) };
+    }
   };
   Y.system.mmVoices = mmVoices;
   Y.system.update = function (key, val) {
@@ -2925,7 +3412,7 @@
         S.keep.custom = '';
         kaDropAudio();
         saveNow();
-        if (old) { try { const M = media(); if (M && M.remove) M.remove(old); } catch (e) {} }
+        if (old) { try { const M = media(); if (M && M.remove) M.remove(M.nameFrom ? M.nameFrom(old) : old); } catch (e) {} }
         if (S.keep.on) kaSync();
         buildKeep(el);
         paintGrid();
@@ -3044,6 +3531,7 @@
   /* ---------------- 05 MiniMax 语音 ----------------
      只留「填 Key」这条主路：音色、模型都不再摆一排预设按钮。
      音色留空走官方默认；要用自己克隆的音色才填 voice_id / 点「读取我的音色」。 */
+  let mmVoiceNote = '', mmModelNote = '';
   function buildVoice(el) {
     const root = page(el);
     const speeds = [['0.8', '慢'], ['1', '常速'], ['1.2', '稍快'], ['1.5', '快']].map(function (x) {
@@ -3054,6 +3542,18 @@
           return '<button type="button" data-sys-act="pickvoice:' + esc(v.id) + '">' + esc(v.name || v.id) + '</button>';
         }).join('') + '</div>'
       : '';
+    const modelList = [];
+    const addModel = function (m) {
+      const x = String(m || '').trim();
+      if (x && modelList.indexOf(x) < 0) modelList.push(x);
+    };
+    (S.voice.models || []).forEach(addModel);
+    MM_TRY.forEach(addModel);
+    if (String(S.voice.model || '').trim()) addModel(S.voice.model);
+    const modelChips = '<div class="rp-syms" data-mm-models style="margin-top:8px">' + modelList.map(function (m) {
+      const on = String(S.voice.model || '').trim() === m;
+      return '<button type="button"' + (on ? ' class="on"' : '') + ' data-sys-act="pickmodel:' + esc(m) + '">' + esc(m) + '</button>';
+    }).join('') + '</div>';
     const qSeg = [['hd', '高清'], ['lite', '省流']].map(function (x) {
       return '<button type="button" data-v="' + x[0] + '"' + (S.voice.q === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>';
     }).join('');
@@ -3062,14 +3562,18 @@
     }).join('');
     const pitch = Number(S.voice.pitch) || 0;
     const pitchTxt = (pitch > 0 ? '+' : '') + pitch;
+    const noteText = mmVoiceNote || 'Key 只在本机；合成失败时会显示官方返回的原因。';
+    const modelNote = mmModelNote || '内置官方在售的语音模型已铺在下面；点一枚优先使用，留空则自动轮询。官方名单接口若返回对话模型，会自动筛掉。';
     root.innerHTML = '<div class="rp-sec yg-sec">' +
-      hero('VOICE', 'MiniMax 语音', '填一个 Key 就能用：浏览器直连 MiniMax 官方 t2a_v2，音色走官方默认，想换再填 voice_id。Key 只存在本机；聊天里长按 TA 的消息就能朗读。') +
+      hero('VOICE', 'MiniMax 语音', '填一个 Key 就能用：浏览器直连 MiniMax 官方 t2a_v2，音色走官方默认，想换再填 voice_id。Key 只存在本机；点读一句会把这句话的文字发给 MiniMax 合成。') +
       group('g-voice', '01', '账号',
         card('MiniMax 语音', { key: 'mm', text: badgeText('mm') }, 'voice.on',
-          '<label class="id-field"><span>API Key<small>只存在本机 localStorage，不上传</small></span>' +
+          '<label class="id-field"><span>API Key<small>只存在本机，不上传</small></span>' +
           '<input class="id-input" type="search" data-mask autocomplete="off" data-sys-text="voice.key" value="' +
           esc(S.voice.key) + '" placeholder="粘贴 Key"></label>' +
           '<p class="rp-hint">只填 Key 就能朗读，音色不用挑。</p>' +
+          '<div class="id-field" style="margin-top:12px"><span>消息旁常驻播放键<small>TA 的文字消息气泡右下角常驻一枚矢量播放 / 停止键；关掉后仍可长按消息 → 朗读</small></span>' +
+          '<div style="display:flex;justify-content:flex-end">' + sysSw('voice.btn', S.voice.btn !== false) + '</div></div>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="voice-play">念一句听听</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="voice-clear">清空 Key</button></div>')) +
       group('g-voice-model', '02', '音色与微调',
@@ -3088,8 +3592,8 @@
           '<button type="button" data-sys-act="mmpitch:+1" aria-label="升半音">+</button></div></div>' +
           '<div class="id-field" style="margin-top:12px"><span>情绪<small>关掉最贴原音色；开着会改写语气</small></span>' +
           '<div style="display:flex;justify-content:flex-end">' + sysSw('voice.emotion', S.voice.emotion) + '</div></div>' +
-          '<div class="id-field" style="margin-top:12px"><span>情绪方式<small>开关打开、且模型是 2.8 才生效</small></span>' +
-          '<div class="rp-seg" data-sys-seg="voice.emo">' + emoSeg + '</div></div>' +
+          '<div class="id-field" style="margin-top:12px"><span>情绪方式<small>开关打开、且模型是 2.8 才生效；自动档会认否定句</small></span>' +
+          '<div class="rp-syms" data-sys-seg="voice.emo">' + emoSeg + '</div></div>' +
           '<p class="rp-hint">想更像 voice_id：音质高清、音高 0、语速 1、情绪关掉。</p>')) +
       group('g-voice-test', '03', '试听',
         card('念一句', null, null,
@@ -3097,8 +3601,15 @@
           '我在。今天也想和你说一会儿话。</textarea>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="voice-play">朗读这句</button>' +
           '<button class="id-btn ghost" type="button" data-sys-act="voice-stop">停止</button></div>' +
-          '<p class="rp-hint" data-mm-note>Key 只在本机；合成失败时会显示官方返回的原因。</p>')) +
+          '<p class="rp-hint" data-mm-note>' + esc(noteText) + '</p>')) +
       group('g-voice-adv', '04', '高级',
+        card('模型', null, null,
+          '<label class="id-field"><span>模型<small>留空＝自动轮询官方模型；填了就优先用这一枚（失败自动回退）</small></span>' +
+          '<input class="id-input" type="search" autocomplete="off" data-sys-text="voice.model" value="' +
+          esc(S.voice.model) + '" placeholder="留空即可"></label>' +
+          modelChips +
+          '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="mm-models">拉取可用模型</button></div>' +
+          '<p class="rp-hint" data-mm-model-note>' + esc(modelNote) + '</p>') +
         card('老控制台 / 自建地址', null, null,
           '<label class="id-field"><span>GroupId<small>只有老控制台 Key 才要，新版平台留空</small></span>' +
           '<input class="id-input" type="search" autocomplete="off" data-sys-text="voice.group" value="' +
@@ -3106,7 +3617,11 @@
           '<label class="id-field" style="margin-top:11px"><span>接口地址<small>留空＝自动轮询官方地址</small></span>' +
           '<input class="id-input" type="search" autocomplete="off" data-sys-text="voice.host" value="' +
           esc(S.voice.host) + '" placeholder="https://api.minimaxi.com"></label>' +
-          '<p class="rp-hint">这几项留空就是最省事的用法；填错反而会连不上。</p>')) +
+          '<p class="rp-hint">这几项留空就是最省事的用法；填错反而会连不上。</p>') +
+        card('语音缓存', null, null,
+          '<p class="rp-hint" data-mm-cache>读取中…</p>' +
+          '<div class="id-acts"><button class="id-btn ghost" type="button" data-sys-act="mm-cache-clear">清空语音缓存</button></div>' +
+          '<p class="rp-hint">同句同音色同参数第二次直接播缓存、不扣额度；最多 80 条 / 约 18MB，超出先丢最旧。</p>')) +
     '</div>';
 
     root.querySelectorAll('[data-sys-text]').forEach(function (inp) {
@@ -3121,9 +3636,21 @@
     });
 
     function note(msg) {
+      mmVoiceNote = String(msg || '');
       const n = root.querySelector('[data-mm-note]');
       if (n) n.textContent = msg;
     }
+    const paintCache = function () {
+      const elc = root.querySelector('[data-mm-cache]');
+      if (!elc) return;
+      mmCacheInfo().then(function (info) {
+        if (!elc.isConnected) return;
+        elc.textContent = info.n
+          ? ('已缓存 ' + info.n + ' 句 · ' + (info.bytes > 1048576 ? (info.bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(info.bytes / 1024)) + ' KB'))
+          : '还没有缓存；朗读过的句子会自动存在这里。';
+      });
+    };
+    paintCache();
 
     mount(root, function (act) {
       if (act.indexOf('mmpitch:') === 0) {
@@ -3142,7 +3669,18 @@
         buildVoice(el);
         return;
       }
+      if (act.indexOf('pickmodel:') === 0) {
+        S.voice.model = act.slice(10);
+        saveNow();
+        mmVoiceNote = S.voice.model ? ('已优先使用 ' + S.voice.model + '；换模型只影响之后新合成的句子。') : '';
+        buildVoice(el);
+        return;
+      }
       if (act === 'voice-clear') {
+        mmStop();
+        mmCacheClearPersist();
+        mmRoute = null;
+        mmVoiceNote = '';
         S.voice.key = '';
         saveNow();
         paintGrid();
@@ -3164,12 +3702,37 @@
         note('正在读取音色名单…');
         mmVoices().then(function (list) {
           S.voice.voices = list.slice(0, 30);
-          if (list.length && !S.voice.voice) S.voice.voice = list[0].id;
+          mmVoiceNote = '读到 ' + list.length + ' 个音色，点一枚就能填进 voice_id；不点就保持当前音色。';
           saveNow();
           buildVoice(el);
-          note('读到 ' + list.length + ' 个音色，点一枚就能填进 voice_id。');
         }, function (e) {
           note('读取失败：' + (e && e.message ? e.message : e));
+        });
+        return;
+      }
+      if (act === 'mm-models') {
+        mmModelNote = '正在向 MiniMax 读取模型名单…';
+        const mn = root.querySelector('[data-mm-model-note]');
+        if (mn) mn.textContent = mmModelNote;
+        mmPullModels().then(function (res) {
+          if (res.models && res.models.length) S.voice.models = res.models.slice(0, 40);
+          saveNow();
+          mmModelNote = res.pulled
+            ? ('从官方名单拉到 ' + res.pulled + ' 个语音模型，内置候选仍保留。')
+            : ('官方名单接口没有返回语音模型' + (res.why ? '（' + res.why + '）' : '') + '，已铺上内置官方候选。');
+          buildVoice(el);
+        }, function (e) {
+          mmModelNote = '读取模型失败：' + (e && e.message ? e.message : e);
+          const m = root.querySelector('[data-mm-model-note]');
+          if (m) m.textContent = mmModelNote;
+        });
+        return;
+      }
+      if (act === 'mm-cache-clear') {
+        mmCacheClearPersist().then(function (ok) {
+          mmVoiceNote = ok ? '语音缓存已清空。' : '语音缓存清空失败。';
+          buildVoice(el);
+          toast(ok ? '语音缓存已清空' : '语音缓存清空失败');
         });
       }
     });

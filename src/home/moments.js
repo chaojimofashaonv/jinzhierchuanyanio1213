@@ -281,6 +281,20 @@
     const st = stats(m);
     return st.like + ((onLike && !viewerLikeRecorded(m)) ? 1 : 0);
   }
+  function viewerRepostRecorded(m) {
+    const arr = Array.isArray(m && m.reposts) ? m.reposts : [];
+    const myName = meName();
+    return arr.some(function (r) {
+      if (!r) return false;
+      if (r.viaPhone && r.viaSender !== 'user') return false;
+      if (POV) return (contactId() && String(r.byId || '') === contactId()) || String(r.by || '') === myName;
+      return !r.byId && String(r.by || '') === myName;
+    });
+  }
+  function repostDisplay(m, onRep) {
+    const st = stats(m);
+    return st.repost + ((onRep && !viewerRepostRecorded(m)) ? 1 : 0);
+  }
   function topicOf(text) {
     const seg = String(text || '').split(/[，。！？、,.!?…\s]+/).filter(Boolean);
     seg.sort((a, b) => b.length - a.length);
@@ -443,6 +457,7 @@
       const all = JSON.parse(localStorage.getItem(UI_KEY) || '{}') || {};
       const ui = POV ? ((all.pov && typeof all.pov === 'object') ? all.pov : {}) : all;
       if (all.theme === 'dark') theme = 'dark';
+      if (typeof ui.notifFilter === 'string') notifFilter = ui.notifFilter;
       const add = (set, arr) => {
         if (!Array.isArray(arr)) return;
         arr.forEach(id => { if (typeof id === 'string') set.add(id); });
@@ -499,7 +514,8 @@
           readThreads: Array.from(readThreads).slice(-100),
           following: Array.from(following).slice(-100),
           dmRead: dmRead,
-          postsReadAt: postsReadAt || Date.now()
+          postsReadAt: postsReadAt || Date.now(),
+          notifFilter: notifFilter || 'all'
         };
       } else {
         out.liked = Array.from(liked).slice(-300);
@@ -510,6 +526,7 @@
         out.following = Array.from(following).slice(-100);
         out.dmRead = dmRead;
         out.postsReadAt = postsReadAt || Date.now();
+        out.notifFilter = notifFilter || 'all';
       }
       localStorage.setItem(UI_KEY, JSON.stringify(out));
       try { window.dispatchEvent(new CustomEvent('yanio:badges')); } catch (e) {}
@@ -739,14 +756,31 @@
         });
         (Array.isArray(m.reposts) ? m.reposts : []).forEach((r) => {
           if (!r || !r.by) return;
-          if (!r.viaPhone || r.viaSender !== 'contact') return;
-          out.push({
-            id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
-            kind: 'repost', toMe: false, actor: meName(), byId: contactId() || '',
-            at: Number(r.at) || Date.now(),
-            snippet: m.text, quote: '', postId: m.id,
-            self: 1, viaPhone: 1, viaName: viaRealName(r, 'contact')
-          });
+          const via = !!r.viaPhone;
+          const senderUser = r.viaSender === 'user';
+          const byContact = !!((contactId() && String(r.byId || '') === contactId()) || String(r.by || '') === meName());
+          if (via && senderUser) {
+            out.push({
+              id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+              kind: 'repost', toMe: false, actor: meName(), byId: contactId() || '',
+              at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+              self: 1, viaPhone: 1, viaName: viaRealName(r, 'user')
+            });
+          } else if (via && r.viaSender === 'contact' && byContact) {
+            out.push({
+              id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+              kind: 'repost', toMe: false, actor: meName(), byId: contactId() || '',
+              at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+              self: 1, viaPhone: 1, viaName: viaRealName(r, 'contact')
+            });
+          } else if (!via && !byContact) {
+            out.push({
+              id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+              kind: 'repost', toMe: false, actor: IDENT.peer, byId: r.byId || '',
+              at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+              self: 0, viaPhone: 0, viaName: ''
+            });
+          }
         });
       });
       out.sort((a, b) => b.at - a.at);
@@ -821,7 +855,7 @@
       (Array.isArray(m.reposts) ? m.reposts : []).forEach((r) => {
         if (!r || !r.by) return;
         if (m.by) {
-          if (!r.viaPhone || r.viaSender === 'user') return;
+          if (!r.viaPhone) return;
           out.push({
             id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
             kind: 'repost', actor: r.by, byId: r.byId || '', at: Number(r.at) || Date.now(),
@@ -830,6 +864,7 @@
           });
           return;
         }
+        if (!r.viaPhone && String(r.by || '') === meName()) return;
         out.push({
           id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
           kind: 'repost', actor: r.by, byId: r.byId || '', at: Number(r.at) || Date.now(),
@@ -1318,7 +1353,7 @@
           '<button class="x-act reply" type="button" data-xact="reply" data-id="' + esc(m.id) + '" aria-label="回复">' +
             '<span class="x-act-ic">' + IC.reply + '</span><span class="x-act-n">' + fmt(st.reply) + '</span></button>' +
           '<button class="x-act repost' + (onRep ? ' on' : '') + '" type="button" data-xact="repost" data-id="' + esc(m.id) + '" data-base="' + st.repost + '" aria-label="转推">' +
-            '<span class="x-act-ic">' + IC.repost + '</span><span class="x-act-n">' + fmt(st.repost + (onRep ? 1 : 0)) + '</span></button>' +
+            '<span class="x-act-ic">' + IC.repost + '</span><span class="x-act-n">' + fmt(st.repost + ((onRep && !viewerRepostRecorded(m)) ? 1 : 0)) + '</span></button>' +
           '<button class="x-act like' + (onLike ? ' on' : '') + '" type="button" data-xact="like" data-id="' + esc(m.id) + '" data-base="' + st.like + '" aria-label="喜欢">' +
             '<span class="x-act-ic">' + IC.like + '</span><span class="x-act-n">' + fmt(st.like + ((onLike && !viewerLikeRecorded(m)) ? 1 : 0)) + '</span></button>' +
           '<span class="x-act views" aria-label="查看次数">' +
@@ -1560,8 +1595,10 @@
       const url = L ? L.first(m.text || '') : '';
       const onlyLink = !!(url && !L.split(m.text || '').rest);
       if (!onlyLink) {
+        const speak = (side === 'them' && window.YanioVoiceUI && typeof YanioVoiceUI.btnHTML === 'function')
+          ? YanioVoiceUI.btnHTML(m.text || '') : '';
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
-          '<div class="x-dm-bubble ' + side + '">' + dmQuoteHtml(m, t) + esc(m.text || '') + '</div>' + dmFavMark(m) + '</div>';
+          '<div class="x-dm-bubble ' + side + '">' + dmQuoteHtml(m, t) + esc(m.text || '') + speak + '</div>' + dmFavMark(m) + '</div>';
       }
       if (url) {
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
@@ -1680,6 +1717,10 @@
       return btn;
     };
     const bodyText = m ? dmMsgText(m) : text;
+    if (bub.classList.contains('them') && window.YanioVoiceUI && YanioVoiceUI.enabled() &&
+        YanioVoiceUI.speakable((m && m.text) || '')) {
+      addBtn('朗读', function () { YanioVoiceUI.speak((m && m.text) || ''); });
+    }
     addBtn('引用', function () {
       if (m && t) setDmQuote(m, t);
     });
@@ -3080,8 +3121,30 @@
       const on = !reposted.has(id);
       on ? reposted.add(id) : reposted.delete(id);
       btn.classList.toggle('on', on);
-      if (nEl) nEl.textContent = fmt(base + (on ? 1 : 0));
       saveUI();
+      if (m) {
+        m.reposts = Array.isArray(m.reposts) ? m.reposts : [];
+        const myName = meName(), myId = POV ? contactId() : '';
+        const same = function (r) {
+          if (!r) return false;
+          if (POV) {
+            if (r.viaPhone && r.viaSender !== 'user') return false;
+            return (myId && String(r.byId || '') === myId) || String(r.by || '') === myName;
+          }
+          return !r.byId && String(r.by || '') === myName;
+        };
+        if (on) {
+          if (!m.reposts.some(same)) {
+            const rec = { by: myName, byId: myId, at: Date.now() };
+            if (POV) { rec.viaPhone = 1; rec.viaSender = 'user'; }
+            m.reposts.push(rec);
+          }
+        } else {
+          m.reposts = m.reposts.filter(function (r) { return !same(r); });
+        }
+        H.save();
+      }
+      if (nEl && m) nEl.textContent = fmt(repostDisplay(m, on));
     } else if (kind === 'fav') {
       const on = POV ? !m.taFav : !m.fav;
       if (POV) {
@@ -3435,6 +3498,7 @@
     const nf = e.target.closest('[data-xnotif-filter]');
     if (nf) {
       notifFilter = nf.dataset.xnotifFilter || 'all';
+      saveUI();
       renderKeepScroll();
       return;
     }
@@ -3698,7 +3762,6 @@
     sheetOpen = false;
     lightbox = null;
     replyCtx = null;
-    notifFilter = 'all';
     povDraftsOpen = false;
     composeVis = null;
     composePhoto = '';

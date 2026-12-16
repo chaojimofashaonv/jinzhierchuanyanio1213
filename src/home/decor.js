@@ -1392,6 +1392,12 @@
       }
     }
     if (e.key !== 'Escape') return;
+    if (document.querySelector('.dc-color-sheet')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeColorSheet();
+      return;
+    }
     if (mini) { closeMini(); return; }
     if (sheet) { closeSheet(); return; }
     exitDecor();

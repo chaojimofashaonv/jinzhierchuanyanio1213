@@ -310,6 +310,7 @@
       try {
         await S.importAll(payload);
         stampBackup();
+        if (window.YanioStorage && typeof window.YanioStorage.flush === 'function') { try { await window.YanioStorage.flush(); } catch (e) {} }
         H.toast('已导入，正在刷新…');
         setTimeout(function () { location.reload(); }, 600);
       } catch (err) {

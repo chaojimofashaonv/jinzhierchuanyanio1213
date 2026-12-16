@@ -114,6 +114,8 @@
 }
 .tc-waiting span{font-size:10px;font-weight:600;color:var(--tc-accent-2);line-height:1.45}
 .tc-waiting em{font-style:normal;font-size:9px;color:var(--ink-3)}
+.tc-waiting-btns{display:flex;gap:6px;margin-top:4px}
+.tc-waiting-btns button{font-size:9px;line-height:1.2;color:var(--ink-2);padding:4px 10px;border-radius:999px;background:rgba(38,36,31,.05)}
 .tc-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 2px 8px}
 .tc-sec-head h4{margin:0;font-family:var(--serif);font-size:13px;font-weight:600;letter-spacing:.1em}
 .tc-sec-head button{flex:none;font-size:9px;color:var(--ink-3);padding:4px 8px;border-radius:999px;background:rgba(38,36,31,.04)}
@@ -614,6 +616,7 @@ body.night .pg-touch .tc-apply{background:linear-gradient(135deg,#7c5e55,#a27d70
 body.night .pg-touch .tc-btn.pri{background:#ece9e1;border-color:#ece9e1;color:#17181d}
 body.night .pg-touch .tc-btn.ghost{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.08);color:var(--ink-2)}
 body.night .pg-touch .tc-now-foot button,
+body.night .pg-touch .tc-waiting-btns button,
 body.night .pg-touch .tc-sec-head button,
 body.night .pg-touch .tc-tag{background:#262932;color:var(--ink-2)}
 body.night .pg-touch .tc-tag.touch{color:#a9c0cd;background:rgba(130,160,178,.16)}

@@ -306,7 +306,7 @@
           recent: { pats: [], fams: [], cards: [] }
         },
         /* 雪迹发送：联系人留下作品时按概率再发到聊天框 / 发动态；一次发 2~3 个框进入查岗模式 */
-        ext: { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true }
+        ext: { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45 }
       },
       customCards: [],
       canvases: [{ id: 'c1', createdAt: Date.now() }],
@@ -378,7 +378,9 @@
       threePct: Math.round(clampNum(extRaw.threePct, 5, 0, 100)),
       momentPct: Math.round(clampNum(extRaw.momentPct, 20, 0, 100)),
       remindPct: Math.round(clampNum(extRaw.remindPct, 60, 0, 100)),
-      syncReply: extRaw.syncReply !== false
+      syncReply: extRaw.syncReply !== false,
+      nudgeCool: Math.round(clampNum(extRaw.nudgeCool, 15, 1, 720)),
+      stealMomentPct: Math.round(clampNum(extRaw.stealMomentPct, 45, 0, 100))
     };
     if (Array.isArray(d.customCards)) {
       const seen = {};
@@ -1945,13 +1947,8 @@
   function processCheckNudge(work, ci) {
     if (ci.nudged || ci.state !== 'pending') return false;
     if (dndOnSnow()) return false;
-    let cool = 15;
-    try {
-      if (H.relay && typeof H.relay.load === 'function') {
-        const f = H.relay.load().fwd || {};
-        cool = Math.max(1, Number(f.cool) || 15);
-      }
-    } catch (e) {}
+    const ext = DATA.settings.ext || defaults().settings.ext;
+    const cool = Math.max(1, Math.min(720, Number(ext.nudgeCool) || 15));
     const due = (Number(ci.at) || 0) + cool * 60e3;
     if (Date.now() < due) return false;
     const text = pick(['在吗？', '看到雪迹了吗？', '怎么还没回我。', '有空看一下雪迹。']);
@@ -2031,7 +2028,9 @@
       if (!(Math.random() * 100 < (Number(s.pct) || 0))) return;
       const canMoment = typeof H.stealMomentReady === 'function' && H.stealMomentReady();
       let done = '';
-      if (canMoment && Math.random() < 0.45) {
+      const ext = DATA.settings.ext || defaults().settings.ext;
+      const momentPct = Math.max(0, Math.min(100, Number(ext.stealMomentPct)));
+      if (canMoment && Math.random() * 100 < (isFinite(momentPct) ? momentPct : 45)) {
         done = typeof H.stealMomentFromPhone === 'function' ? H.stealMomentFromPhone() : '';
       }
       if (!done) {
@@ -2380,7 +2379,7 @@
     const curCanvasIdx = Math.max(0, DATA.canvases.findIndex(function (c) { return c.id === DATA.currentCanvasId; }));
     const curWorks = DATA.works.filter(function (w) { return w.canvasId === DATA.currentCanvasId; }).length;
     const art = artCfg();
-    const ext = st.ext || { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true };
+    const ext = st.ext || { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45 };
     const catCounts = {};
     PATTERNS.forEach(function (p) { const k = CAT_KEY[p.cat]; if (k) catCounts[k] = (catCounts[k] || 0) + 1; });
     return '<div class="xj-settings">' +
@@ -2422,10 +2421,12 @@
             '<label class="xj-field"><span>只在雪迹显示时提醒查看概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="remindPct" value="' + ext.remindPct + '"></label>' +
             '<label class="xj-field"><span>发送时一次发 2 个框概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="twoPct" value="' + ext.twoPct + '"></label>' +
             '<label class="xj-field"><span>3 个框都发概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="threePct" value="' + ext.threePct + '"></label>' +
+            '<label class="xj-field"><span>未回追问冷却（分钟，1–720）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="nudgeCool" value="' + ext.nudgeCool + '"></label>' +
+            '<label class="xj-field"><span>偷拿手机时优先动动态概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="stealMomentPct" value="' + ext.stealMomentPct + '"></label>' +
           '</div>' +
           '<div class="xj-set-row"><span><b>查岗时同步我的回复</b><em>首次回复后把这条回复以「查岗」副本同步到其他查岗框</em></span>' + swHtml('ext.syncReply', ext.syncReply !== false) + '</div>' +
           '<p class="xj-note">发送时从聊天 / 短信 / 动态私信里随机挑 1 个框；命中 2 个或 3 个框时自动进入查岗模式（只第一个框正常通知，其余框标为查岗转发）。发送的是雪迹作品图片。</p>' +
-          '<p class="xj-note">查岗模式会追踪你首次在哪个框回复并触发一次收网反馈；未回会按桌面「设置 → 查岗 → 跨页转发」的冷却追问一次；查岗触发时按「设置 → 查岗」的概率各掷一次偷拿手机 / 换我的状态；雪迹记录里保留完整查岗轨迹。</p>' +
+          '<p class="xj-note">查岗模式会追踪你首次在哪个框回复并触发一次收网反馈；未回按这里的冷却追问一次；查岗触发时按桌面「设置 → 查岗」的概率各掷一次偷拿手机 / 换我的状态；雪迹记录里保留完整查岗轨迹。</p>' +
           '<p class="xj-note">作品如果发到了聊天 / 短信 / 私信 / 动态，就不再计入桌面「雪迹」未读数字，也不重复弹雪迹通知，但雪迹记录照常保留；只留在雪迹里的作品按上面的提醒概率决定亮未读并提醒查看。</p>' +
         '</div>' +
       '</div>' +
@@ -3426,9 +3427,12 @@
       if (extEl) {
         if (!DATA.settings.ext) DATA.settings.ext = defaults().settings.ext;
         const key = extEl.dataset.xjext;
-        let ev = Number(String(extEl.value || '').trim());
-        if (!isFinite(ev)) ev = defaults().settings.ext[key] || 0;
-        ev = Math.round(clamp(ev, 0, 100));
+        const rawExt = String(extEl.value == null ? '' : extEl.value).trim();
+        const defExt = defaults().settings.ext;
+        let ev = rawExt === '' ? defExt[key] : Number(rawExt);
+        if (!isFinite(ev)) ev = defExt[key];
+        if (key === 'nudgeCool') ev = Math.round(clamp(ev, 1, 720));
+        else ev = Math.round(clamp(ev, 0, 100));
         DATA.settings.ext[key] = ev;
         extEl.value = String(ev);
         save();
@@ -3493,8 +3497,7 @@
     openCanvas: function (id, opts) { H.openApp('xueji'); if (id) openCanvas(id, opts || {}); },
     data: function () { return DATA; },
     pool: function () { return poolCards(); },
-    checkActive: activeTick,
-    scan: scanChecks
+    checkActive: activeTick
   };
 
   /* 启动：恢复未完成事件、检查主动创作、刷新角标 */

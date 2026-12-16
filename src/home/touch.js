@@ -23,8 +23,11 @@
   const MAX_RECORDS = 300;
   const CARD_MAX = 180;
   const MAX_ACTIONS = 5;
+  const MAX_PENDING_IN = 8;
+
   const TOUCH_ACT_PATH = 'import.触碰动作';
   const TOUCH_MSG_PATH = 'import.触碰留言';
+  const REPLY_CHAT_PATHS = ['import.主字卡', 'import.颜文字', 'import.emoji'];
 
   /* 内置动作：都是公开场合也自然的亲近动作，不含越界内容。
      对应字卡库系统预设「触碰动作」分类（import.触碰动作），可单独开关。 */
@@ -69,7 +72,6 @@
   ];
   const ACCEPT_REPLIES = ['好呀。', '嗯，可以。', '来吧。', '就一下哦。', '可以。'];
   const REJECT_REPLIES = ['这次先不要啦。', '等会儿再说吧。', '现在不太方便。', '下次吧。', '先不了。'];
-  const CARD_REPLIES = ['嗯，听到了。', '好呀。', '我在呢。', '知道啦。', '嗯嗯，会的。', '你也是哦。', '那就好。', '嗯，再碰一下。'];
   /* 三类动作的轻动效图标：拍抚 / 牵手拥抱 / 照顾递物 */
   const ACTION_GLYPHS = {
     pat: '<path d="M4.8 14.2c1.8-2.9 4.4-4.4 7.2-4.4s5.4 1.5 7.2 4.4"/><path d="M8.4 11V7.4a1.3 1.3 0 0 1 2.6 0V11"/><path d="M11 10.4V5.8a1.3 1.3 0 0 1 2.6 0v4.4"/><path d="M13.6 9.8V7.2a1.3 1.3 0 0 1 2.6 0v4.8"/>',
@@ -106,6 +108,10 @@
         manualCool: 1,
         manualPct: 80,
         replyPct: 80,
+        reqMin: 1,
+        reqMax: 3,
+        touchMin: 1,
+        touchMax: 3,
         cards: { preset: true, custom: true }
       },
       records: [],
@@ -387,11 +393,17 @@
     if (list.length === 1 && list[0].ask) return list[0].ask;
     return '可以' + list.map(stripAskCore).join('、') + '吗？';
   }
-  function pickActionSet(list) {
+  function pickActionSet(list, minN, maxN) {
     const pool = shuffle((list || []).slice());
     if (!pool.length) return [];
-    const r = Math.random();
-    const n = r < 0.55 ? 1 : (r < 0.9 ? 2 : 3);
+    if (minN == null && maxN == null) {
+      const r = Math.random();
+      const n = r < 0.55 ? 1 : (r < 0.9 ? 2 : 3);
+      return pool.slice(0, Math.max(1, Math.min(pool.length, n)));
+    }
+    const lo = Math.max(1, Math.min(MAX_ACTIONS, Math.round(Number(minN) || 1)));
+    const hi = Math.max(lo, Math.min(MAX_ACTIONS, Math.round(Number(maxN) || lo)));
+    const n = rint(lo, hi);
     return pool.slice(0, Math.max(1, Math.min(pool.length, n)));
   }
   function pick(arr) {
@@ -421,6 +433,12 @@
     out.settings.manualCool = Math.round(clampNum(s.manualCool, 1, 0, 1440));
     out.settings.manualPct = Math.round(clampNum(s.manualPct, 80, 0, 100));
     out.settings.replyPct = Math.round(clampNum(s.replyPct, 80, 0, 100));
+    out.settings.reqMin = Math.round(clampNum(s.reqMin, 1, 1, MAX_ACTIONS));
+    out.settings.reqMax = Math.round(clampNum(s.reqMax, 3, 1, MAX_ACTIONS));
+    if (out.settings.reqMax < out.settings.reqMin) out.settings.reqMax = out.settings.reqMin;
+    out.settings.touchMin = Math.round(clampNum(s.touchMin, 1, 1, MAX_ACTIONS));
+    out.settings.touchMax = Math.round(clampNum(s.touchMax, 3, 1, MAX_ACTIONS));
+    if (out.settings.touchMax < out.settings.touchMin) out.settings.touchMax = out.settings.touchMin;
     const cs = s.cards && typeof s.cards === 'object' ? s.cards : {};
     out.settings.cards = { preset: cs.preset !== false, custom: cs.custom !== false };
     if (Array.isArray(d.records)) {
@@ -539,6 +557,7 @@
     identityCache = null;
     actionCache = null;
     actionMapCache = null;
+    libCache = { preset: null, custom: null };
   }
   function invalidateLibCache() {
     libCache = { preset: null, custom: null };
@@ -683,6 +702,32 @@
     if ((!source || source === 'all' || source === 'preset') && cs.preset !== false) add(libraryPresetCards());
     if ((!source || source === 'all' || source === 'custom') && cs.custom !== false) add(libraryCustomCards());
     return out;
+  }
+  /* TA 对留言卡的回复：触碰留言字卡 + 字卡库「聊天」里的主字卡 / 颜文字 / emoji，
+     全部走当前开启的字卡并遵守各分类 / 单卡开关 */
+  function replyPoolCards() {
+    const out = [];
+    const seen = {};
+    const addText = function (t) {
+      const s = validCardText(t);
+      if (!s || seen[s]) return;
+      seen[s] = 1;
+      out.push(s);
+    };
+    poolCards('all').forEach(function (c) { addText(c && c.text); });
+    const M = Y.materials;
+    if (M && typeof M.pool === 'function') {
+      const id = materialId();
+      REPLY_CHAT_PATHS.forEach(function (path) {
+        let list = [];
+        try { list = M.pool(id, path) || []; } catch (e) { list = []; }
+        list.forEach(function (item) { addText(cardTextOf(item)); });
+      });
+    }
+    return out;
+  }
+  function pickCardReplyText(pool) {
+    return pick(pool) || '';
   }
   function sourceEnabled(source) {
     const cs = DATA.settings.cards || { preset: true, custom: true };
@@ -845,7 +890,9 @@
     const actions = actPool || enabledActions();
     if (!actions.length) return null;
     const cards = poolCards('all');
-    const chosen = pickActionSet(actions);
+    const chosen = isReq
+      ? pickActionSet(actions, DATA.settings.reqMin, DATA.settings.reqMax)
+      : pickActionSet(actions, DATA.settings.touchMin, DATA.settings.touchMax);
     if (!chosen.length) return null;
     const card = cards.length ? pick(cards) : null;
     const snaps = actionSnapshots(chosen);
@@ -942,12 +989,10 @@
       if (liveTick) DATA.state.lastActiveAt = now;
       return;
     }
-    const hasPending = DATA.records.some(function (r) {
+    const pendingInN = DATA.records.filter(function (r) {
       return r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
-    });
-    /* 页面一直开着、又有申请等你回应时：主动真正暂停，不累计这期间的冷却；
-       只有重开页面后才按离线补算规则把断掉的区间补回来 */
-    if (hasPending && liveTick) {
+    }).length;
+    if (pendingInN >= MAX_PENDING_IN) {
       DATA.state.lastActiveAt = now;
       return;
     }
@@ -956,7 +1001,7 @@
       const missed = Math.floor((now - last) / cool);
       if (missed > 1) {
         /* 补算离线期间错过的主动触碰：最多 8 次；历史补算标为已读，仅最新一条未读；
-           最新一次可按「先申请再碰」概率成为待回应申请，已有待回应申请时只补直接触碰 */
+           最新一次可按「先申请再碰」概率成为待回应申请；可同时存在多份待回应申请 */
         const cap = 8;
         const count = Math.min(missed, cap);
         const base = missed > cap ? now - (count - 1) * cool : last;
@@ -965,7 +1010,7 @@
         for (let i = 0; i < count; i++) {
           const ts = missed > cap ? base + i * cool : base + (i + 1) * cool;
           const isLast = i === count - 1;
-          const makeReq = isLast && !hasPending && Math.random() * 100 < pct;
+          const makeReq = isLast && Math.random() * 100 < pct;
           const rec = createContactRecord(makeReq, Math.min(ts, now), actions);
           if (rec) {
             rec.backfill = true;
@@ -981,7 +1026,6 @@
         return;
       }
     }
-    if (hasPending) return;
     if (now - last < cool) return;
     DATA.state.lastActiveAt = now;
     const isReq = Math.random() * 100 < clampNum(DATA.settings.requestPct, 45, 0, 100);
@@ -1055,30 +1099,53 @@
         if (!m || m.from !== 'user' || !(Number(m.replyDue) > 0)) continue;
         if (now < Number(m.replyDue)) continue;
         m.replyDue = 0;
-        const ok = pct >= 100 ? true : (pct <= 0 ? false : Math.random() * 100 < pct);
+        const pool = replyPoolCards();
+        let outcome = 'none';
+        let text = 'TA 这次没回复';
+        if (!pool.length) {
+          outcome = 'empty';
+          text = '没有可用的回复字卡，请到字卡库添加或检查字卡开关';
+        } else {
+          const ok = pct >= 100 ? true : (pct <= 0 ? false : Math.random() * 100 < pct);
+          if (ok) {
+            outcome = 'contact';
+            text = pickCardReplyText(pool);
+          }
+        }
+        if (outcome === 'contact' && !text) {
+          outcome = 'empty';
+          text = '没有可用的回复字卡，请到字卡库添加或检查字卡开关';
+        }
         const item = {
           id: uid('tm'),
-          from: ok ? 'contact' : 'note',
-          text: ok ? (pick(CARD_REPLIES) || '嗯，听到了。') : 'TA 这次没回复',
+          from: outcome === 'contact' ? 'contact' : 'note',
+          text: text,
           at: now,
           unread: !visible
         };
         r.cardThread.push(item);
         changed = true;
-        notifyList.push({ rec: r, item: item, ok: ok });
+        notifyList.push({ rec: r, item: item, outcome: outcome });
       }
     });
     if (!changed) return false;
     save();
     updateBadge();
     notifyList.forEach(function (ev) {
-      if (ev.ok) {
+      if (ev.outcome === 'contact') {
         if (visible) {
           if (H.toast) H.toast('TA 回复：“' + ev.item.text + '”');
         } else {
           const idn = identity();
           const who = idn.peer || '联系人';
           notifyUser(ev.rec, who + ' 回复了你的留言：“' + ev.item.text + '”', who + ' 回复了你的留言');
+        }
+      } else if (ev.outcome === 'empty') {
+        const msg = '没有可用的回复字卡，请到字卡库添加或检查字卡开关';
+        if (visible) {
+          if (H.toast) H.toast(msg);
+        } else {
+          notifyUser(ev.rec, msg, msg);
         }
       } else if (visible) {
         if (H.toast) H.toast('TA 这次没回复');
@@ -1106,12 +1173,6 @@
   }
   function submitRequest() {
     if (!ui || !ui.sheetOpen) return;
-    if (DATA.records.some(function (r) {
-      return r.kind === 'request' && r.from === 'user' && r.status === 'pending';
-    })) {
-      if (H.toast) H.toast('上一次申请还在等联系人回应');
-      return;
-    }
     const anyCards = poolCards('all').length > 0;
     if (anyCards && !sourceEnabled(ui.sheetSource)) {
       if (H.toast) H.toast('这个字卡来源已在设置里关闭');
@@ -1137,6 +1198,43 @@
     }
     const now = Date.now();
     const snaps = actionSnapshots(chosen);
+    const editId = ui.sheetEditId || '';
+    const editRec = editId ? DATA.records.filter(function (r) {
+      return r.id === editId && r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    })[0] : null;
+    if (editId && !editRec) {
+      if (H.toast) H.toast('这份申请已经回应过了');
+      ui.sheetOpen = false;
+      ui.sheetEditId = '';
+      updateBadge();
+      renderApp({ keepScroll: true });
+      restoreOverlayFocus();
+      return;
+    }
+    if (editRec) {
+      editRec.action = chosen[0].id;
+      editRec.actions = chosen.map(function (a) { return a.id; });
+      if (snaps) editRec.actionSnaps = snaps; else delete editRec.actionSnaps;
+      editRec.card = card.slice(0, 180);
+      editRec.cardSource = ui.sheetSource === 'custom' ? 'custom' : 'preset';
+      editRec.at = now;
+      editRec.status = 'pending';
+      editRec.decidedAt = 0;
+      editRec.due = now + rint(4000, 9000);
+      editRec.read = true;
+      editRec.reply = '';
+      DATA.records.sort(function (a, b) { return b.at - a.at; });
+      save();
+      ui.sheetOpen = false;
+      ui.sheetEditId = '';
+      if (H.toast) H.toast('已更新申请');
+      updateBadge();
+      renderApp({ keepScroll: true });
+      restoreOverlayFocus();
+      const ewait = Math.max(200, editRec.due - Date.now() + 120);
+      setTimeout(function () { processDecisions(); }, Math.min(30000, ewait));
+      return;
+    }
     const rec = {
       id: uid('tc'), kind: 'request', from: 'user',
       action: chosen[0].id, actions: chosen.map(function (a) { return a.id; }),
@@ -1156,6 +1254,17 @@
     const wait = Math.max(200, rec.due - Date.now() + 120);
     setTimeout(function () { processDecisions(); }, Math.min(30000, wait));
   }
+  function withdrawRequest(id) {
+    const rec = DATA.records.filter(function (r) { return r.id === String(id); })[0];
+    if (!rec || rec.kind !== 'request' || rec.from !== 'user' || rec.status !== 'pending') return;
+    DATA.records = DATA.records.filter(function (r) { return r.id !== rec.id; });
+    save();
+    if (H.toast) H.toast('已撤回这份申请');
+    if (ui && ui.sheetEditId === rec.id) { ui.sheetOpen = false; ui.sheetEditId = ''; }
+    updateBadge();
+    renderApp({ keepScroll: true });
+    restoreOverlayFocus();
+  }
 
   /* ---------------- 界面 ---------------- */
   let appRoot = null;
@@ -1167,7 +1276,7 @@
   function freshUI() {
     return {
       screen: 'home', filter: 'all',
-      sheetOpen: false, sheetActions: [], sheetSource: 'preset',
+      sheetOpen: false, sheetEditId: '', sheetActions: [], sheetSource: 'preset',
       sheetCard: '', sheetBatch: [], sheetAll: false,
       viewer: null, newId: '', stageId: '', cardFilter: 'all',
       cardGroup: 'all', sheetActGroup: '常用',
@@ -1198,6 +1307,7 @@
     const attrs = ['data-tcreq', 'data-tc-touchnow', 'data-tc-actview', 'data-tc-stage-pick', 'data-tc-stage', 'data-tc-goto', 'data-tcnav', 'data-tc-card-filter', 'data-tc-card-group'];
     const tag = el.tagName.toLowerCase();
     const firstClass = (el.classList && el.classList.length) ? '.' + el.classList[0] : '';
+    if (el.hasAttribute('data-tc-editreq')) attrs.unshift('data-tc-editreq');
     for (let i = 0; i < attrs.length; i++) {
       if (!el.hasAttribute(attrs[i])) continue;
       const v = el.getAttribute(attrs[i]);
@@ -1232,11 +1342,15 @@
       try { (first || modal).focus(); } catch (e) {}
     }, 0);
   }
-  function openSheet() {
+  function openSheet(editId) {
     rememberOverlayFocus();
     ui.sheetOpen = true;
     ui.viewer = null;
+    ui.sheetEditId = '';
     const actions = enabledActions();
+    const editRec = editId ? DATA.records.filter(function (r) {
+      return r.id === String(editId) && r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    })[0] : null;
     const common = actions.filter(function (a) { return (a.group || '常用') === '常用'; });
     const first = pick(common.length ? common : actions);
     ui.sheetActGroup = common.length ? '常用' : (first ? (first.group || 'all') : '常用');
@@ -1245,15 +1359,34 @@
     let source = cs.preset !== false ? 'preset' : 'custom';
     if (source === 'preset' && !libraryPresetCards().length && cs.custom !== false && libraryCustomCards().length) source = 'custom';
     else if (source === 'custom' && !libraryCustomCards().length && cs.preset !== false && libraryPresetCards().length) source = 'preset';
-    ui.sheetSource = source;
-    ui.sheetCard = '';
-    resetBatch(ui.sheetSource, true);
+    if (editRec) {
+      ui.sheetEditId = editRec.id;
+      const chosenIds = actionsOf(editRec).filter(function (id) {
+        return actions.some(function (a) { return a.id === id; });
+      });
+      ui.sheetActions = chosenIds.length ? chosenIds : (first ? [first.id] : []);
+      const chosenActs = ui.sheetActions.map(actionOf);
+      const g0 = chosenActs[0] ? (chosenActs[0].group || '常用') : '常用';
+      const groupList = actionGroupOrder(actions);
+      ui.sheetActGroup = groupList.indexOf(g0) >= 0 ? g0 : (groupList.indexOf('常用') >= 0 ? '常用' : (groupList[0] || '常用'));
+      let es = editRec.cardSource === 'custom' ? 'custom' : 'preset';
+      if (es === 'preset' && (cs.preset === false || !libraryPresetCards().length) && cs.custom !== false && libraryCustomCards().length) es = 'custom';
+      else if (es === 'custom' && (cs.custom === false || !libraryCustomCards().length) && cs.preset !== false && libraryPresetCards().length) es = 'preset';
+      ui.sheetSource = es;
+      ui.sheetCard = editRec.card || '';
+      resetBatch(ui.sheetSource, false, editRec.card || '');
+    } else {
+      ui.sheetSource = source;
+      ui.sheetCard = '';
+      resetBatch(ui.sheetSource, true);
+    }
     renderOverlay();
     focusModal('.tc-sheet');
   }
   function closeSheet() {
     if (!ui) return;
     ui.sheetOpen = false;
+    ui.sheetEditId = '';
     renderApp({ keepScroll: true });
     restoreOverlayFocus();
   }
@@ -1505,7 +1638,10 @@
     const acts = pendingIn
       ? '<div class="tc-rec-acts"><button type="button" class="tc-btn pri" data-tc-accept="' + esc(r.id) + '">同意</button>' +
         '<button type="button" class="tc-btn ghost" data-tc-reject="' + esc(r.id) + '">婉拒</button></div>'
-      : '';
+      : (pendingOut
+        ? '<div class="tc-rec-acts"><button type="button" class="tc-btn ghost" data-tc-editreq="' + esc(r.id) + '">修改</button>' +
+          '<button type="button" class="tc-btn ghost" data-tc-withdraw="' + esc(r.id) + '">撤回</button></div>'
+        : '');
     return '<article class="tc-rec' + (unread ? ' unread' : '') + (pendingIn ? ' is-pending' : '') +
       (ui && ui.newId === r.id ? ' is-new' : '') + '" data-rec-id="' + esc(r.id) + '">' +
       '<div class="tc-rec-top">' + avaHtml(idn, r.from === 'contact') +
@@ -1694,12 +1830,12 @@
   }
   function homeHtml() {
     const idn = identity();
-    const incoming = DATA.records.filter(function (r) {
+    const incomingList = DATA.records.filter(function (r) {
       return r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
-    })[0];
-    const outgoing = DATA.records.filter(function (r) {
+    });
+    const outgoingList = DATA.records.filter(function (r) {
       return r.kind === 'request' && r.from === 'user' && r.status === 'pending';
-    })[0];
+    });
     const touches = contactTouchList();
     let current = null;
     if (ui.stageId) current = touches.filter(function (r) { return r.id === ui.stageId; })[0];
@@ -1711,23 +1847,42 @@
     const actCatalog = actionCatalog();
     const enabledN = actCatalog.filter(function (a) { return a.enabled !== false; }).length;
     let pendingHtml = '';
-    if (incoming) {
-      const v = viewRecord(incoming, idn);
-      const incActs = recActions(incoming);
-      pendingHtml = '<div class="tc-now pending' + (ui.newId === incoming.id ? ' is-new' : '') + '">' +
-        '<div class="tc-now-k"><span>想碰碰你</span><em>' + esc(dayLabel(incoming.at)) + '</em></div>' +
-        '<div class="tc-now-body">' + avaHtml(idn, true) +
-          '<div class="tc-now-txt"><b>' + esc(v.title) + '</b>' +
-            '<div class="tc-now-actions">' + incActs.map(function (a) { return '<span>' + esc(a.label) + '</span>'; }).join('') + '</div>' +
-            (incoming.card ? '<div class="tc-now-card"><span>TA 选的留言卡</span><p>' + esc(incoming.card) + '</p></div>' : '') +
-            cardReplyHtml(incoming) +
-          '</div>' +
-        '</div>' +
-        '<div class="tc-now-acts"><button type="button" class="tc-btn pri" data-tc-accept="' + esc(incoming.id) + '">同意</button>' +
-          '<button type="button" class="tc-btn ghost" data-tc-reject="' + esc(incoming.id) + '">婉拒</button></div>' +
-        '<div class="tc-now-foot"><span>' + incActs.length + ' 张动作字卡 · TA 在等你回应</span>' +
-          '<span class="tc-now-links"><button type="button" data-tc-actview="' + esc(incoming.id) + '">动作字卡 →</button></span></div>' +
-      '</div>';
+    if (incomingList.length) {
+      pendingHtml = (incomingList.length > 1
+        ? '<div class="tc-sec-head"><h4>等你回应的申请</h4><span class="tc-sec-note">共 ' + incomingList.length + ' 份</span></div>'
+        : '') + incomingList.map(function (incoming) {
+          const v = viewRecord(incoming, idn);
+          const incActs = recActions(incoming);
+          return '<div class="tc-now pending' + (ui.newId === incoming.id ? ' is-new' : '') + '" data-tc-pending="' + esc(incoming.id) + '">' +
+            '<div class="tc-now-k"><span>想碰碰你</span><em>' + esc(dayLabel(incoming.at)) + '</em></div>' +
+            '<div class="tc-now-body">' + avaHtml(idn, true) +
+              '<div class="tc-now-txt"><b>' + esc(v.title) + '</b>' +
+                '<div class="tc-now-actions">' + incActs.map(function (a) { return '<span>' + esc(a.label) + '</span>'; }).join('') + '</div>' +
+                (incoming.card ? '<div class="tc-now-card"><span>TA 选的留言卡</span><p>' + esc(incoming.card) + '</p></div>' : '') +
+                cardReplyHtml(incoming) +
+              '</div>' +
+            '</div>' +
+            '<div class="tc-now-acts"><button type="button" class="tc-btn pri" data-tc-accept="' + esc(incoming.id) + '">同意</button>' +
+              '<button type="button" class="tc-btn ghost" data-tc-reject="' + esc(incoming.id) + '">婉拒</button></div>' +
+            '<div class="tc-now-foot"><span>' + incActs.length + ' 张动作字卡 · TA 在等你回应</span>' +
+              '<span class="tc-now-links"><button type="button" data-tc-actview="' + esc(incoming.id) + '">动作字卡 →</button></span></div>' +
+          '</div>';
+        }).join('');
+    }
+    let waitingHtml = '';
+    if (outgoingList.length) {
+      waitingHtml = (outgoingList.length > 1
+        ? '<div class="tc-sec-head"><h4>我的申请</h4><span class="tc-sec-note">共 ' + outgoingList.length + ' 份待回应</span></div>'
+        : '') + outgoingList.map(function (outgoing) {
+          return '<div class="tc-waiting" data-tc-waiting="' + esc(outgoing.id) + '">' +
+            '<span>已申请 · ' + esc(askLine(recActions(outgoing))) + '</span>' +
+            '<em>' + esc(dayLabel(outgoing.at)) + ' · 等联系人回应</em>' +
+            '<div class="tc-waiting-btns">' +
+              '<button type="button" data-tc-editreq="' + esc(outgoing.id) + '">修改</button>' +
+              '<button type="button" data-tc-withdraw="' + esc(outgoing.id) + '">撤回</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
     }
     const stage = current
       ? stageHtml(current, idn, touches, idx)
@@ -1744,10 +1899,7 @@
         '<span><b>让 TA 碰碰我</b><em>' + esc(manualHintText()) + '</em></span><i>→</i>' +
       '</button>' +
       (touches.length ? timelineHtml(touches, current) : '') +
-      (outgoing
-        ? '<div class="tc-waiting"><span>已申请 · ' + esc(askLine(recActions(outgoing))) + '</span>' +
-          '<em>' + esc(dayLabel(outgoing.at)) + ' · 等联系人回应</em></div>'
-        : '') +
+      waitingHtml +
       '<div class="tc-quick">' +
         '<button type="button" class="tc-libb pri" data-tcreq>' +
           '<span><b>向 TA 申请触碰</b><em>挑动作和一张留言字卡</em></span><i>→</i>' +
@@ -2007,8 +2159,12 @@
             '<label class="tc-field"><span>按钮间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualCool" value="' + st.manualCool + '"></label>' +
             '<label class="tc-field"><span>按钮成功概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualPct" value="' + st.manualPct + '"></label>' +
             '<label class="tc-field"><span>回复留言概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="replyPct" value="' + st.replyPct + '"></label>' +
+            '<label class="tc-field"><span>申请动作最少（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="reqMin" value="' + st.reqMin + '"></label>' +
+            '<label class="tc-field"><span>申请动作最多（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="reqMax" value="' + st.reqMax + '"></label>' +
+            '<label class="tc-field"><span>触碰动作最少（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="touchMin" value="' + st.touchMin + '"></label>' +
+            '<label class="tc-field"><span>触碰动作最多（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="touchMax" value="' + st.touchMax + '"></label>' +
           '</div>' +
-          '<p class="tc-note">联系人主动时，有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你；你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。有申请等你回应时，联系人的新主动会先暂停，回应后继续。回复联系人的留言卡可连续回复多次，每条回复约 ' + st.replyPct + '% 会得到联系人回应，其余时候会显示未回复提示。</p>' +
+          '<p class="tc-note">联系人主动时，有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你。直接触碰会从开启的动作字卡里随机抽 ' + st.touchMin + '～' + st.touchMax + ' 个动作混合，向你申请会随机抽 ' + st.reqMin + '～' + st.reqMax + ' 个动作混合（范围均为 1～' + MAX_ACTIONS + '，最少 / 最多都设为 1 即只 1 个动作）。你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。联系人的待回应申请最多同时保留 ' + MAX_PENDING_IN + ' 份，达到上限后联系人的新主动会暂停，回应后恢复；你提交的申请可以同时有多份等回应，也能在主页或记录里随时修改 / 撤回，双方的多份申请都会列出并逐条回应。回复联系人的留言卡可连续回复多次，每条回复约 ' + st.replyPct + '% 会得到联系人回应，其余时候会显示未回复提示；联系人回复从「触碰留言」和字卡库「聊天」的主字卡 / 颜文字 / emoji 里随机抽取当前开启的字卡。</p>' +
           '<p class="tc-note tc-prob-note">联系人回复留言概率 ' + st.replyPct + '% · 联系人未回复留言概率 ' + (100 - st.replyPct) + '%（概率未命中时明确显示「TA 这次没回复」）</p>' +
         '</div></div>' +
       '<div class="tc-group"><h4 class="rp-gt"><span>02</span>字卡来源</h4>' +
@@ -2048,9 +2204,13 @@
     const chosenActs = chosenIds.map(actionOf);
     const batch = ui.sheetBatch || [];
     const shownCards = ui.sheetAll ? cards : batch;
-    const hasPendingOut = DATA.records.some(function (r) {
+    const editRec = ui.sheetEditId ? DATA.records.filter(function (r) {
+      return r.id === ui.sheetEditId && r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    })[0] : null;
+    const pendingOutN = DATA.records.filter(function (r) {
       return r.kind === 'request' && r.from === 'user' && r.status === 'pending';
-    });
+    }).length;
+    const otherPendingOutN = Math.max(0, pendingOutN - (editRec ? 1 : 0));
     const actionChips = !actions.length
       ? '<div class="tc-sheet-empty">没有可用的动作字卡：到字卡库 → 系统预设字卡 → 触碰动作 里开启。</div>'
       : (!groupActions.length
@@ -2087,7 +2247,7 @@
         '<div class="tc-card-opts' + (ui.sheetAll ? ' all' : '') + '">' + cardList + '</div>';
     }
     const ask = chosenActs.length ? askLine(chosenActs) : '先选一个触碰动作';
-    return '<div class="tc-sheet-top"><div><span>TOUCH REQUEST</span><h3>申请一次触碰</h3></div>' +
+    return '<div class="tc-sheet-top"><div><span>' + (editRec ? 'EDIT REQUEST' : 'TOUCH REQUEST') + '</span><h3>' + (editRec ? '修改申请' : '申请一次触碰') + '</h3></div>' +
         '<button type="button" class="tc-sheet-x" data-tc-sheet-close aria-label="关闭">×</button></div>' +
       '<div class="tc-sheet-preview">' +
         '<span class="tc-prev-k">想问问联系人</span>' +
@@ -2107,10 +2267,10 @@
         '</div>' + cardArea +
       '</div>' +
       '<div class="tc-sheet-foot">' +
-        '<span>' + (hasPendingOut ? '上一次申请还在等回应' : '联系人收到后会决定同意或婉拒') + '</span>' +
+        '<span>' + (editRec ? '保存后会按新内容重新等联系人回应' + (otherPendingOutN ? '（另有 ' + otherPendingOutN + ' 份在等回应）' : '') : (otherPendingOutN ? '已有 ' + otherPendingOutN + ' 份申请在等回应，仍可继续提交' : '联系人收到后会决定同意或婉拒，可同时提交多份')) + '</span>' +
         '<div class="tc-sheet-btns">' +
           '<button type="button" class="tc-btn ghost" data-tc-sheet-close>取消</button>' +
-          '<button type="button" class="tc-btn pri" data-tc-submit>提交申请</button>' +
+          '<button type="button" class="tc-btn pri" data-tc-submit>' + (editRec ? '保存修改' : '提交申请') + '</button>' +
         '</div>' +
       '</div>';
   }
@@ -2252,6 +2412,7 @@
       if ((el = t.closest('[data-tcnav]'))) {
         forgetOverlayFocus();
         ui.sheetOpen = false;
+        ui.sheetEditId = '';
         ui.viewer = null;
         ui.screen = el.dataset.tcnav;
         renderApp();
@@ -2263,6 +2424,8 @@
         openActionViewer(el.dataset.tcActview);
         return;
       }
+      if ((el = t.closest('[data-tc-editreq]'))) { openSheet(el.dataset.tcEditreq); return; }
+      if ((el = t.closest('[data-tc-withdraw]'))) { withdrawRequest(el.dataset.tcWithdraw); return; }
       if ((el = t.closest('[data-tcreq]'))) { openSheet(); return; }
       if ((el = t.closest('[data-tc-current-go]'))) {
         const cur = latestContactTouch();
@@ -2283,6 +2446,7 @@
       if ((el = t.closest('[data-tc-goto]'))) {
         forgetOverlayFocus();
         ui.sheetOpen = false;
+        ui.sheetEditId = '';
         ui.viewer = null;
         ui.screen = el.dataset.tcGoto;
         renderApp();
@@ -2447,8 +2611,13 @@
       if (!isFinite(v)) v = def;
       if (key === 'activeCool') v = Math.round(clampNum(v, 30, 1, 1440));
       else if (key === 'manualCool') v = Math.round(clampNum(v, 1, 0, 1440));
+      else if (key === 'reqMin' || key === 'reqMax' || key === 'touchMin' || key === 'touchMax') v = Math.round(clampNum(v, def || 1, 1, MAX_ACTIONS));
       else v = Math.round(clampNum(v, def == null ? 75 : def, 0, 100));
       DATA.settings[key] = v;
+      if (key === 'reqMin' && DATA.settings.reqMax < v) DATA.settings.reqMax = v;
+      if (key === 'reqMax' && DATA.settings.reqMin > v) DATA.settings.reqMin = v;
+      if (key === 'touchMin' && DATA.settings.touchMax < v) DATA.settings.touchMax = v;
+      if (key === 'touchMax' && DATA.settings.touchMin > v) DATA.settings.touchMin = v;
       el.value = String(v);
       save();
       if (H.toast) H.toast('已保存');
@@ -2512,6 +2681,16 @@
     if (rec && rec.kind === 'request' && rec.from === 'contact' && rec.status === 'pending') {
       ui.screen = 'home';
       renderApp();
+      setTimeout(function () {
+        if (!appRoot) return;
+        const cards = appRoot.querySelectorAll('[data-tc-pending]');
+        for (let i = 0; i < cards.length; i++) {
+          if (cards[i].dataset.tcPending === String(id)) {
+            try { cards[i].scrollIntoView({ block: 'center' }); } catch (e) {}
+            break;
+          }
+        }
+      }, 80);
       return;
     }
     ui.screen = 'records';

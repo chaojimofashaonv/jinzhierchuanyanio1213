@@ -22,6 +22,18 @@
     }
   };
 
+  function flushStateStorage() {
+    return new Promise(function (resolve) {
+      try {
+        if (window.YanioStorage && typeof window.YanioStorage.flush === 'function') {
+          Promise.resolve(window.YanioStorage.flush()).then(resolve, resolve);
+          return;
+        }
+      } catch (e) {}
+      resolve();
+    });
+  }
+
   S.saveRaw = function (key, val) {
     let raw;
     try { raw = typeof val === 'string' ? val : JSON.stringify(val); }
@@ -1265,6 +1277,7 @@
         matMem.delete(id);
         try { await idbDelete(id); } catch (e) {}
       }
+      await flushStateStorage();
       matPing('');
       return null;
     }
@@ -1275,6 +1288,7 @@
     if (payload.phone) S.savePhone(id, payload.phone);
     if (payload.materials) await S.saveMaterialsAsync(id, payload.materials);
     if (payload.prefs) S.savePrefs(payload.prefs);
+    await flushStateStorage();
     return id;
   };
 
@@ -1322,6 +1336,34 @@
     } catch (e) {}
     memUrl.clear();
     memRaw.clear();
+    /* MiniMax 语音持久缓存（IndexedDB yanio-voice）：清空全部数据时一起抹掉 */
+    try {
+      await new Promise((resolve) => {
+        try {
+          const rq = indexedDB.open('yanio-voice', 1);
+          rq.onupgradeneeded = () => {
+            try {
+              const d = rq.result;
+              if (!d.objectStoreNames.contains('cache')) d.createObjectStore('cache');
+            } catch (e) {}
+          };
+          rq.onsuccess = () => {
+            try {
+              const db = rq.result;
+              if (!db.objectStoreNames.contains('cache')) { db.close(); resolve(); return; }
+              const tx = db.transaction('cache', 'readwrite');
+              tx.objectStore('cache').clear();
+              tx.oncomplete = () => { try { db.close(); } catch (e) {} resolve(); };
+              tx.onerror = () => { try { db.close(); } catch (e) {} resolve(); };
+              tx.onabort = () => { try { db.close(); } catch (e) {} resolve(); };
+            } catch (e) { resolve(); }
+          };
+          rq.onerror = () => resolve();
+          rq.onblocked = () => resolve();
+        } catch (e) { resolve(); }
+      });
+    } catch (e) {}
+    await flushStateStorage();
     matPing('');
     return keys.length;
   };

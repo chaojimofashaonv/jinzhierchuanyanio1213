@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="../../src/shared/idb-storage.js?v=20261216ae"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f0f0f0">
 <meta name="description" content="yanio · 蓝黑夜里的极光与字卡。">
@@ -11,7 +12,7 @@
 <link rel="icon" type="image/svg+xml" href="../../assets/icons/yanio-favicon.svg">
 <link rel="apple-touch-icon" href="../../assets/icons/png/yanio-square-180.png">
 
-<script>
+<script type="text/plain" data-idb-defer>
 /* 真实预览容器：同一个聊天页以 ?preview=1 打开，只读呈现真实消息与外观。
    必须在所有脚本前挂标记，各模块据此跳过回复、定时写入与交互。 */
 try {
@@ -29,21 +30,22 @@ window.addEventListener('error', function(e){
   if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
 }, true);
 </script>
-<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261216ac">
-<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261216ac">
-<script>
+<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/voice.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261216ae">
+<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261216ae">
+<script type="text/plain" data-idb-defer>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
   function apply(on){
@@ -279,9 +281,16 @@ window.addEventListener('error', function(e){
           <div class="cs-seg pad" id="csTlStyle">
             <button type="button" data-tl="pill">胶囊</button><button type="button" data-tl="plain">极简</button><button type="button" data-tl="line">细线</button>
           </div>
+          <div class="cs-row static">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></i>
+            <span class="cs-txt">时间精度<em>时间轴分隔与消息下方时间：时分或精确到秒</em></span>
+          </div>
+          <div class="cs-seg pad" id="csTimeFmt">
+            <button type="button" data-tf="hm">时分</button><button type="button" data-tf="hms">精确到秒</button>
+          </div>
           <button class="cs-row cs-fold" type="button" id="csLayoutMore" aria-expanded="false" aria-controls="csLayoutMoreBox">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M4 12h9M4 17h9" opacity=".55"/><path d="M16 6l3 3-3 3M16 13l3 3-3 3"/></svg></i>
-            <span class="cs-txt">更多布局选项<em>同段合并与消息时间格式，低频项收在这里</em></span>
+            <span class="cs-txt">更多布局选项<em>同段合并等低频项收在这里</em></span>
             <b class="cs-fold-arrow" aria-hidden="true">›</b>
           </button>
           <div class="cs-folds" id="csLayoutMoreBox" hidden>
@@ -291,13 +300,6 @@ window.addEventListener('error', function(e){
             </div>
             <div class="cs-seg pad" id="csGroup">
               <button type="button" data-group="0">关闭</button><button type="button" data-group="3">3 分</button><button type="button" data-group="5">5 分</button><button type="button" data-group="10">10 分</button><button type="button" data-group="30">30 分</button>
-            </div>
-            <div class="cs-row static">
-              <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></i>
-              <span class="cs-txt">时间显示<em>消息下方的时间标签</em></span>
-            </div>
-            <div class="cs-seg pad" id="csTimeFmt">
-              <button type="button" data-tf="hm">时分</button><button type="button" data-tf="hms">时分秒</button>
             </div>
           </div>
         </div>
@@ -546,26 +548,27 @@ window.addEventListener('error', function(e){
 
 <div id="toast-root" aria-live="polite"></div>
 
-<script src="../../src/shared/config.js?v=20261216ac"></script>
-<script src="../../src/shared/util.js?v=20261216ac"></script>
-<script src="../../src/shared/heart.js?v=20261216ac"></script>
-<script src="../../src/shared/linkcard.js?v=20261216ac"></script>
-<script src="../../src/shared/store.js?v=20261216ac"></script>
-<script src="../../src/shared/reply.js?v=20261216ac"></script>
-<script src="../../src/shared/fav.js?v=20261216ac"></script>
-<script src="../../src/shared/status-config.js?v=20261216ac"></script>
-<script src="../../src/shared/materials.js?v=20261216ac"></script>
-<script src="../../src/chat/core.js?v=20261216ac"></script>
-<script src="../../src/chat/status.js?v=20261216ac"></script>
-<script src="../../src/chat/poke.js?v=20261216ac"></script>
-<script src="../../src/chat/favorites.js?v=20261216ac"></script>
-<script src="../../src/chat/actions.js?v=20261216ac"></script>
-<script src="../../src/chat/settings.js?v=20261216ac"></script>
-<script src="../../src/chat/stickers.js?v=20261216ac"></script>
-<script src="../../src/chat/pov.js?v=20261216ac"></script>
-<script src="../../src/shared/mobile.js?v=20261216ac"></script>
-<script src="../../src/shared/img-source.js?v=20261216ac"></script>
-<script>
+<script type="text/plain" data-idb-defer src="../../src/shared/config.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/util.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/heart.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/linkcard.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/store.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/reply.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/fav.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/status-config.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/materials.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/core.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/status.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/poke.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/favorites.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/actions.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/voice.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/settings.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/stickers.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/pov.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/mobile.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/img-source.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer>
 /* 视图中：返回桌面 */
 (function(){
   var pov = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
@@ -580,7 +583,7 @@ window.addEventListener('error', function(e){
   }, true);
 })();
 </script>
-<script>
+<script type="text/plain" data-idb-defer>
 /* 关键脚本没加载完（弱网 / 文件失败）：给一张能重试的提示，不放一块空白聊天页 */
 (function(){
   function ready(){ return !!(window.YanioChat && window.Y && window.Y.store); }
@@ -612,6 +615,65 @@ window.addEventListener('error', function(e){
     }
   }
   if(!ready() || fails().length) show();
+})();
+</script>
+
+<script>
+/* IndexedDB 存储层引导：等数据读回内存后，按原顺序恢复执行上面被延迟的脚本。
+   加载器本身不阻塞解析；脚本分组并行下载，组内 async=false 保证执行顺序与原来一致。 */
+(function () {
+  function run() {
+    var list = Array.prototype.slice.call(document.querySelectorAll('script[data-idb-defer]'));
+    var i = 0;
+    function makeScript(old) {
+      var s = document.createElement('script');
+      for (var j = 0; j < old.attributes.length; j++) {
+        var a = old.attributes[j];
+        if (a.name === 'type' || a.name === 'data-idb-defer') continue;
+        try { s.setAttribute(a.name, a.value); } catch (e) {}
+      }
+      if (!old.getAttribute('src')) s.textContent = old.textContent;
+      return s;
+    }
+    function next() {
+      if (i >= list.length) return;
+      if (list[i].getAttribute('src')) {
+        var batch = [];
+        while (i < list.length && list[i].getAttribute('src')) {
+          batch.push(list[i]);
+          i++;
+        }
+        var wait = [];
+        batch.forEach(function (el) {
+          var s = makeScript(el);
+          try { s.async = false; } catch (e) {}
+          wait.push(new Promise(function (resolve) {
+            var done = false;
+            function fin() { if (done) return; done = true; resolve(); }
+            s.addEventListener('load', fin, { once: true });
+            s.addEventListener('error', fin, { once: true });
+            try { el.parentNode.replaceChild(s, el); } catch (e) { fin(); }
+          }));
+        });
+        Promise.all(wait).then(next);
+        return;
+      }
+      var old = list[i++];
+      var inline = makeScript(old);
+      try { old.parentNode.replaceChild(inline, old); } catch (e) {}
+      next();
+    }
+    next();
+  }
+  var ready = window.YanioStorage && window.YanioStorage.ready;
+  if (ready && typeof ready.then === 'function') {
+    var started = false;
+    function start() { if (started) return; started = true; run(); }
+    ready.then(start, start);
+    setTimeout(start, 9000);
+  } else {
+    run();
+  }
 })();
 </script>
 </body>

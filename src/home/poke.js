@@ -200,8 +200,11 @@
       if (tpl) saveTpl(tpl.value);
     });
     document.addEventListener('keydown', function(e){
-      if (e.key === 'Escape' && sheet && !sheet.hidden) closeSheet();
-    });
+      if(e.key !== 'Escape' || !sheet || sheet.hidden) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeSheet();
+    }, true);
   }
 
   function saveTpl(value){

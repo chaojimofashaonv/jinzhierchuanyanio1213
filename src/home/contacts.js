@@ -213,16 +213,20 @@
     } catch (e) {}
   }
   function stealCoolMs(s) { return Math.max(1, Number(s && s.cool) || 20) * 60e3; }
+  let stealTimerLast = null;
   function lastStealTimerAt() {
+    if (stealTimerLast != null) return stealTimerLast;
     const d = chatData();
-    return Number(d && d.meta && d.meta.lastStealTimerAt) || 0;
+    stealTimerLast = Number(d && d.meta && d.meta.lastStealTimerAt) || 0;
+    return stealTimerLast;
   }
   function markStealTimerAt(ts) {
+    stealTimerLast = Number(ts) || Date.now();
     try {
       const d = chatData();
       if (!d) return;
       d.meta = d.meta || {};
-      d.meta.lastStealTimerAt = Number(ts) || Date.now();
+      d.meta.lastStealTimerAt = stealTimerLast;
       const st = window.Y && window.Y.store;
       if (st && st.saveChat) st.saveChat(d);
       else localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
@@ -254,33 +258,33 @@
     return { info: info, list: own.concat(other) };
   }
   /* 找一条能偷点的动态：优先联系人自己的动态，没有再退回我的动态 */
-  function findStealLikePost(snap) {
+  function findStealLikePost(snap, allowDone) {
     snap = snap || stealMomentPosts();
     if (!snap.info) return null;
     for (let i = 0; i < snap.list.length; i++) {
       const m = snap.list[i];
       const likes = Array.isArray(m.likes) ? m.likes : [];
-      if (!likes.some(function (l) { return byContact(l, snap.info); })) return m;
+      if (allowDone || !likes.some(function (l) { return byContact(l, snap.info); })) return m;
     }
     return null;
   }
-  function findStealCommentPost(snap) {
+  function findStealCommentPost(snap, allowDone) {
     snap = snap || stealMomentPosts();
     if (!snap.info) return null;
     for (let i = 0; i < snap.list.length; i++) {
       const m = snap.list[i];
       const cs = Array.isArray(m.comments) ? m.comments : [];
-      if (!cs.some(function (c) { return c && c.viaPhone && c.viaSender !== 'user' && byContact(c, snap.info); })) return m;
+      if (allowDone || !cs.some(function (c) { return c && c.viaPhone && c.viaSender !== 'user' && byContact(c, snap.info); })) return m;
     }
     return null;
   }
-  function findStealRepostPost(snap) {
+  function findStealRepostPost(snap, allowDone) {
     snap = snap || stealMomentPosts();
     if (!snap.info) return null;
     for (let i = 0; i < snap.list.length; i++) {
       const m = snap.list[i];
       const rs = Array.isArray(m.reposts) ? m.reposts : [];
-      if (!rs.some(function (r) { return byContact(r, snap.info); })) return m;
+      if (allowDone || !rs.some(function (r) { return byContact(r, snap.info); })) return m;
     }
     return null;
   }
@@ -296,7 +300,7 @@
   function pickStealComment() {
     return STEAL_COMMENTS[Math.floor(Math.random() * STEAL_COMMENTS.length)];
   }
-  function stealPostText() {
+  function stealPostText(allowDup) {
     const info = stealContactInfo();
     if (!info) return '';
     const out = [];
@@ -326,8 +330,12 @@
     const clean = out.filter(function (t) {
       return t && t.length <= 160 && !existing[String(t).trim()];
     });
-    if (!clean.length) return '';
-    return clean[Math.floor(Math.random() * clean.length)].slice(0, 160);
+    let pool = clean;
+    if (!pool.length && allowDup) {
+      pool = out.filter(function (t) { return t && t.length <= 160; });
+    }
+    if (!pool.length) return '';
+    return pool[Math.floor(Math.random() * pool.length)].slice(0, 160);
   }
   function stealMomentActions(snap, s) {
     snap = snap || stealMomentPosts();
@@ -338,7 +346,11 @@
     if (s.post !== false && stealPostText()) acts.push('post');
     return acts;
   }
-  H.stealLikeReady = function () { return !!findStealLikePost(); };
+  H.stealLikeReady = function () {
+    const cfg = stealRootCfg();
+    const s = (cfg && cfg.steal) || {};
+    return s.like !== false && !!findStealLikePost();
+  };
   H.stealMomentReady = function () {
     const cfg = stealRootCfg();
     const s = (cfg && cfg.steal) || {};
@@ -358,29 +370,56 @@
       }
       const snap = stealMomentPosts();
       if (!snap.info) return '';
-      const acts = stealMomentActions(snap, s);
-      if (!acts.length) return '';
-      const action = acts.indexOf(opts.action) >= 0 ? opts.action : acts[Math.floor(Math.random() * acts.length)];
+      const isForced = !!(opts.force && opts.action);
+      let action;
+      if (isForced) {
+        const key = opts.action;
+        if (key !== 'like' && key !== 'comment' && key !== 'repost' && key !== 'post') return '';
+        if (s[key] === false) return '';
+        if (key === 'post') {
+          if (!stealPostText(true)) return '';
+        } else {
+          const target = key === 'like' ? findStealLikePost(snap, true)
+            : key === 'comment' ? findStealCommentPost(snap, true)
+            : findStealRepostPost(snap, true);
+          if (!target) return '';
+        }
+        action = key;
+      } else {
+        const acts = stealMomentActions(snap, s);
+        if (!acts.length) return '';
+        action = acts.indexOf(opts.action) >= 0 ? opts.action : acts[Math.floor(Math.random() * acts.length)];
+      }
       const info = snap.info;
       const at = Date.now();
       let post = null;
       if (action === 'like') {
-        post = findStealLikePost(snap);
+        post = findStealLikePost(snap, isForced);
         if (!post) return '';
         post.likes = Array.isArray(post.likes) ? post.likes : [];
-        post.likes.push({ by: info.cname, byId: info.cid, at: at, viaPhone: 1, viaSender: 'contact' });
+        const ex = isForced ? post.likes.filter(function (l) { return byContact(l, info); })[0] : null;
+        if (ex) {
+          ex.by = info.cname; ex.byId = info.cid; ex.at = at; ex.viaPhone = 1; ex.viaSender = 'contact';
+        } else {
+          post.likes.push({ by: info.cname, byId: info.cid, at: at, viaPhone: 1, viaSender: 'contact' });
+        }
       } else if (action === 'comment') {
-        post = findStealCommentPost(snap);
+        post = findStealCommentPost(snap, isForced);
         if (!post) return '';
         post.comments = Array.isArray(post.comments) ? post.comments : [];
         post.comments.push({ by: info.cname, byId: info.cid, text: pickStealComment(), at: at, viaPhone: 1, viaSender: 'contact' });
       } else if (action === 'repost') {
-        post = findStealRepostPost(snap);
+        post = findStealRepostPost(snap, isForced);
         if (!post) return '';
         post.reposts = Array.isArray(post.reposts) ? post.reposts : [];
-        post.reposts.push({ by: info.cname, byId: info.cid, at: at, viaPhone: 1, viaSender: 'contact' });
+        const ex = isForced ? post.reposts.filter(function (r) { return byContact(r, info); })[0] : null;
+        if (ex) {
+          ex.by = info.cname; ex.byId = info.cid; ex.at = at; ex.viaPhone = 1; ex.viaSender = 'contact';
+        } else {
+          post.reposts.push({ by: info.cname, byId: info.cid, at: at, viaPhone: 1, viaSender: 'contact' });
+        }
       } else if (action === 'post') {
-        const text = stealPostText();
+        const text = stealPostText(isForced);
         if (!text) return '';
         const id = H.uid ? H.uid('m') : ('m' + at);
         post = { id: id, text: text, at: at, viaPhone: 1, viaSender: 'contact' };
@@ -620,6 +659,6 @@
     } catch (e) { return false; }
   }
   H.stealTimerTick = stealTimerTick;
-  /* 每 30 秒检查一次：到定时设置的间隔后单独掷定时概率，和偷拿手机总概率分开 */
-  setInterval(stealTimerTick, 30 * 1000);
+  /* 每秒检查一次：到间隔就触发，设置改动 1 秒内生效（不重复解析聊天大存档） */
+  setInterval(stealTimerTick, 1000);
 })();

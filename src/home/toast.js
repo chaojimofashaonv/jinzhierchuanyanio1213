@@ -40,20 +40,26 @@
       const finish = (v) => {
         if (done) return;
         done = true;
-        document.removeEventListener('keydown', onKey);
+        document.removeEventListener('keydown', onKey, true);
         root.remove();
         resolve(v);
       };
       const ok = () => finish(input.value.trim());
       const onKey = (e) => {
-        if (e.key === 'Escape') finish(null);
-        else if (e.key === 'Enter') { e.preventDefault(); ok(); }
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finish(null);
+      };
+      const onEnter = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); ok(); }
       };
       root.addEventListener('click', (e) => {
         if (e.target.closest('.ask-ok')) ok();
         else if (e.target.closest('.ask-no') || e.target === root) finish(null);
       });
-      input.addEventListener('keydown', onKey);
+      input.addEventListener('keydown', onEnter);
+      document.addEventListener('keydown', onKey, true);
       document.body.appendChild(root);
       input.focus();
       input.select();

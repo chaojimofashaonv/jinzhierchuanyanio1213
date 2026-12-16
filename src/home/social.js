@@ -260,7 +260,11 @@
         byId: ev.byId,
         shot: shots[0]
       };
-      if (shots.length > 1) shotPost.shots = shots;
+      if (shots.length > 1) {
+        shotPost.shots = shots;
+        /* 旧字段保留第一张给旧读取方；look 快照只在 shots[0] 里存一份，避免壁纸 dataURL 重复膨胀 */
+        shotPost.shot = Object.assign({}, shots[0], { look: null });
+      }
       const photos = eventPhotos(ev);
       if (photos.length) {
         shotPost.photo = photos[0];
@@ -1233,8 +1237,84 @@
   }
 
   /* ---------------- 启动 ---------------- */
+  /* 旧的图片字卡如果还是超长 data:image 内嵌图，分批转进 IndexedDB（mref），
+     避免之后带图动态把整串 dataURL 再写进动态记录、把 localStorage 顶满 */
+  const migratedImageOwners = {};
+  const migratingImageOwners = {};
+  let imageMigrateRetryAt = 0;
+  let imageMigrateRetryDelay = 30000;
+  let imageMigrateRetryTimer = 0;
+  function scheduleImageMigrateRetry(delay) {
+    if (imageMigrateRetryTimer) return;
+    imageMigrateRetryTimer = setTimeout(function () {
+      imageMigrateRetryTimer = 0;
+      try { migrateLargeCardImages(); } catch (e) {}
+    }, delay || 30000);
+  }
+  async function migrateLargeCardImages() {
+    const M = window.Y && window.Y.materials;
+    const store = window.Y && window.Y.store;
+    const media = store && store.media;
+    if (!M || !media || !media.put || !media.isRef) return;
+    const p = contact();
+    if (!p) return;
+    const owner = p.id;
+    const pid = String(owner || '');
+    if (!pid || migratingImageOwners[pid] || migratedImageOwners[pid]) return;
+    if (Date.now() < imageMigrateRetryAt) return;
+    migratingImageOwners[pid] = 1;
+    let failed = 0;
+    try {
+      const paths = ['import.表情包', 'import.图片'];
+      for (let pi = 0; pi < paths.length; pi++) {
+        const path = paths[pi];
+        let list = [];
+        try { list = (M.imported(owner, path) || []).slice(); } catch (e) { list = []; }
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i];
+          const src = it && it.src ? String(it.src) : '';
+          if (!/^data:image\//i.test(src) || src.length <= 16000) continue;
+          try {
+            const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+            const ref = await media.put(name, src, true);
+            if (!ref || !media.isRef(ref)) throw new Error('media put failed');
+            const ok = M.updateText(owner, path, it.id || '', (it.text || it.title || it.name || ''), { src: ref });
+            if (!ok) {
+              /* 字卡没写回成功：删掉刚建的图，避免留孤儿，下次重试重新生成 */
+              try {
+                if (media.remove) media.remove(media.nameFrom ? media.nameFrom(ref) : String(ref).replace(/^mref:/, ''));
+              } catch (e) {}
+              failed++;
+            }
+          } catch (e) { failed++; }
+        }
+      }
+    } finally {
+      delete migratingImageOwners[pid];
+    }
+    if (!failed) {
+      migratedImageOwners[pid] = 1;
+      imageMigrateRetryAt = 0;
+      imageMigrateRetryDelay = 30000;
+    } else {
+      /* 单次失败不标已迁移：稍后自动重试（30s 起，指数退避最多 5 分钟），不用刷新页面 */
+      const wait = imageMigrateRetryDelay;
+      imageMigrateRetryAt = Date.now() + wait;
+      imageMigrateRetryDelay = Math.min(300000, wait * 2);
+      scheduleImageMigrateRetry(wait);
+    }
+  }
   window.addEventListener('yanio:contacts-changed', function () {
-    setTimeout(function () { try { ensureFeed(); } catch (e) {} }, 120);
+    setTimeout(function () {
+      try { ensureFeed(); } catch (e) {}
+      try { migrateLargeCardImages(); } catch (e) {}
+    }, 120);
+  });
+  /* 大字卡库从 IndexedDB 读完后再补一次迁移：避免启动 900ms 时还没加载完就被标记已迁移 */
+  window.addEventListener('yanio-material-ready', function () {
+    Object.keys(migratedImageOwners).forEach(function (k) { delete migratedImageOwners[k]; });
+    imageMigrateRetryAt = 0;
+    setTimeout(function () { try { migrateLargeCardImages(); } catch (e) {} }, 150);
   });
   /* 字卡库里改了字卡（尤其是把文字字卡全关掉）时立刻检查，别等到下一个发圈排期才提醒 */
   let cardCheckTimer = 0;
@@ -1257,6 +1337,7 @@
       flush();
       ensureFeed();
     } catch (e) {}
+    try { migrateLargeCardImages(); } catch (e) {}
   }, 900);
 
   /* 页面一直开着也要到点发圈：一分钟一拍 */

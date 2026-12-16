@@ -30,7 +30,7 @@
     radius: 18, fontSize: 15,
     bubbleAlpha: 100, bubblePad: 18, metaInk: '',
     fontFamily: '', fontCss: '', bubbleCss: '',
-    layout: 'inline', groupMin: 5, timeline: true, tlStyle: 'pill', timeFmt: 'hm', msgGap: 19
+    layout: 'inline', groupMin: 5, timeline: true, tlStyle: 'pill', timeFmt: 'hms', msgGap: 19
   };
   var fontCache = {};
   /* 上传字体是十几 MB 的 base64。整串塞进 @font-face 的 url("data:…")，
@@ -126,11 +126,13 @@
     return Math.max(min, Math.min(max, Math.round(n)));
   }
   function load(){
-    var o = {};
+    var o = {}, raw = null;
     try {
-      var raw = localStorage.getItem(KEY);
+      raw = localStorage.getItem(KEY);
       o = raw ? JSON.parse(raw) : {};
-    } catch(e) { o = {}; }
+    } catch(e) { o = {}; raw = null; }
+    if(!o || typeof o !== 'object' || Array.isArray(o)){ o = {}; raw = null; }
+    var hasRecord = !!(raw && Object.keys(o).length);
     var out = {}, k;
     for(k in D) out[k] = D[k];
     /* 只认本页认识的字段：头像库 / 昵称库 / 自动轮换等桌面字段不能被这里写丢 */
@@ -177,7 +179,20 @@
     out.groupMin = num(out.groupMin, 5, 0, 60);
     out.timeline = out.timeline !== false;
     out.tlStyle = ['pill', 'plain', 'line'].indexOf(out.tlStyle) >= 0 ? out.tlStyle : 'pill';
-    out.timeFmt = out.timeFmt === 'hms' ? 'hms' : 'hm';
+    /* 时间精度：新用户默认精确到秒（hms）；老存档没有这个字段时保持原来的时分，不替用户改。
+       这里的判断结果顺手写回存档，和 core.js 读到的口径保持一致。 */
+    if(o.timeFmt === 'hm' || o.timeFmt === 'hms'){
+      out.timeFmt = o.timeFmt;
+    }else{
+      out.timeFmt = hasRecord ? 'hm' : 'hms';
+    }
+    if(o.timeFmt !== out.timeFmt){
+      try {
+        var fmtRaw = hasRecord ? o : {};
+        fmtRaw.timeFmt = out.timeFmt;
+        localStorage.setItem(KEY, JSON.stringify(fmtRaw));
+      } catch(e) {}
+    }
     out.msgGap = num(out.msgGap, 19, 8, 34);
     /* 头像只收本机生成的小图 dataURL；别的手写值一律当没设置，避免把页面撑坏 */
     ['peerAvatar', 'meAvatar'].forEach(function(k){
@@ -656,7 +671,7 @@
   function resetLook(){
     var apply = function(){
       st.layout = 'inline'; st.groupMin = 5; st.timeline = true;
-      st.tlStyle = 'pill'; st.timeFmt = 'hm'; st.msgGap = 19;
+      st.tlStyle = 'pill'; st.timeFmt = 'hms'; st.msgGap = 19;
       st.bubbleOn = false; st.radius = 18; st.fontSize = 15;
       st.bubbleAlpha = 100; st.bubblePad = 18; st.metaInk = '';
       st.avatarShape = 'rounded'; st.avaGlow = true; st.avaSize = 40;

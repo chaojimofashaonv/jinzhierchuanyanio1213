@@ -73,7 +73,14 @@
      设置页改完派发 yanio-chat-style，本页立即重排，不需要刷新。 */
   const STYLE_KEY = 'yanio.chat.style.v1';
   function readStyleCfg(){
-    try { return JSON.parse(localStorage.getItem(STYLE_KEY) || '{}') || {}; } catch(e) { return {}; }
+    try {
+      var raw = localStorage.getItem(STYLE_KEY);
+      var o = raw ? JSON.parse(raw) : null;
+      if(!o || typeof o !== 'object' || Array.isArray(o)) return { timeFmt: 'hms' };
+      /* 新用户没有外观存档 → 精确到秒；旧存档没写 timeFmt → 沿用旧默认的时分 */
+      if(o.timeFmt !== 'hm' && o.timeFmt !== 'hms') o.timeFmt = Object.keys(o).length ? 'hm' : 'hms';
+      return o;
+    } catch(e) { return { timeFmt: 'hms' }; }
   }
   let chatStyle = readStyleCfg();
   function cfgNum(v, def, min, max){
@@ -85,7 +92,7 @@
   function timeText(ts){
     const d = ts ? new Date(ts) : new Date();
     const hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-    return chatStyle.timeFmt === 'hms' ? hm + ':' + pad2(d.getSeconds()) : hm;
+    return chatStyle.timeFmt === 'hm' ? hm : hm + ':' + pad2(d.getSeconds());
   }
 
   function scrollBottom(smooth){
@@ -2046,11 +2053,10 @@
     return (d.getMonth() + 1) + '月' + d.getDate() + '日';
   }
   function dayChip(ts){
-    const d = new Date(ts);
     const el = document.createElement('div');
     el.className = 'date-chip';
-    el.textContent = dayLabel(ts) + ' ' +
-      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    el.dataset.at = String(ts);
+    el.textContent = dayLabel(ts) + ' ' + timeText(ts);
     return el;
   }
   function artPhoto(art){
@@ -2227,6 +2233,10 @@
     chat.querySelectorAll('article.msg .meta .mtime').forEach(function(el){
       const ts = Number(el.closest('article') && el.closest('article').dataset.at);
       if(ts) el.textContent = timeText(ts);
+    });
+    chat.querySelectorAll('.date-chip[data-at]').forEach(function(el){
+      const ts = Number(el.dataset.at);
+      if(ts) el.textContent = dayLabel(ts) + ' ' + timeText(ts);
     });
     applyGrouping();
   }

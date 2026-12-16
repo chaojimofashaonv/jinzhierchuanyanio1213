@@ -1,3 +1,32 @@
+- 2026-12-16 发版 0.3.2 / 构建 20261216ae：公告拆出 12-16 更新（MiniMax 清洗含日韩文、情绪否定与 8 档、模型拉取胶囊）；改 notice.js、version.json、三入口；check-site 绿。
+- 2026-12-16 MiniMax 语音优化：解析 emoji/颜文字（含 ASCII/括号/装饰假名/2333）不念、放开日文假名与韩文；自动情绪加否定识别并扩 8 档；新增 IndexedDB yanio-voice 持久缓存（80 条/18MB，MiniMax 页可看/清）、模型拉取 chips、短信/私信/手机短信朗读键与长按朗读（voice-ui.js）、切回桌面/关面板/离开应用停播；改 control.js、shared/{voice-ui,store}.js、home/{sms,moments,core}.js、phone/home-host.js、css/home/sms.css、两入口、AGENTS、FILEMAP；check-site 绿，无头 Edge 实测缓存/模型/菜单/停播。
+- 2026-12-16 补全 0.3.1 公告：补短信/私信朗读、语音持久缓存与清空、面板关闭停播、转推计数通知、导入清空落盘；改 notice.js、version.json；check-site 绿。
+- 2026-12-16 补全 0.3.1 更新公告：补触碰上限 8 份/动作区间/修改撤回；1215·1216 更新日期统一归入 2026-12-15；改 notice.js、version.json；check-site 绿。
+- 2026-12-16 触碰优化：待回应联系申请上限 8 份、达上限暂停联系人新主动；直接触碰动作数新增 touchMin/touchMax 区间设置；我的待回应申请支持修改（原内容预填）与撤回；改 home/touch.js、touch.css、FILEMAP、AGENTS；check-site 绿。
+- 2026-12-16 问心改固定互动室：默认联系人在座免邀请，主页直出自动保存的记录，可再抽/删除；旧多房间合并迁入；改 wenxin.js/css、FILEMAP、AGENTS；check 绿，Chrome 实测。
+- 2026-12-16 发版 0.3.1（构建 20261216ad）：全站数据迁 IndexedDB yanio-state，自动迁移旧 localStorage；check-site 绿。
+- 2026-12-16 全站迁 IndexedDB yanio-state：入口脚本延后、旧数据迁入清理、跨标签同步；改 idb-storage/三入口/store/storage；check绿。
+- 2026-12-16 触碰修通知定位：点待回应联系人来申请的通知时，主页有多份申请会自动滚到对应那张卡片；改 home/touch.js；check-site 绿。
+- 2026-12-16 补手动转推落库/viaPhone 小标与通知、计数防重复；偷拿测试按钮可重复执行指定动作；定时检查改 1 秒；动态通知筛选记忆存 UI；改 moments.js、contacts.js；check-site 绿，Chrome 实测。
+- 2026-12-16 MiniMax 语音补漏：颜文字/ASCII 表情（T_T、QAQ、OwO、orz、:D、=w=、括号颜文字、2333）不送朗读，纯 emoji/颜文字不显示朗读入口；长按菜单与常驻键共用 speakable；设置变更广播到嵌套 iframe；改 control.js、chat/{actions,voice}.js；check-site 绿。
+- 2026-12-16 触碰设置新增「申请动作最少 / 最多」（reqMin/reqMax，1～5，默认 1/3），联系人向你申请的动作数可按区间随机，都设 1 即只申请 1 个；改 home/touch.js、FILEMAP、AGENTS；check-site 绿，无头 Chrome 实测。
+- 2026-12-16 修相册链接导入：data:image 强制落 IDB，失败跳过计数并提示，保存失败整批回滚并清刚建图；旧图字卡迁移失败不标已完成，清孤儿图并 30s 起退避重试；改 album/core/social；check-site 绿，无头 Chrome 实测。
+- 2026-12-16 触碰改为可同时有多份待回应申请：主页全部列出联系人来申请与我的申请（逐条同意/婉拒），提交申请不再被待回应拦截，联系人主动不再因待回应暂停，离线补算最新也可成申请；改 home/touch.js、FILEMAP；check-site 绿。
+- 2026-12-16 聊天时间精度默认区分：新用户精确到秒；老存档无 timeFmt 保持旧默认时分并写回，已有设置不动；改 chat/settings.js、chat/core.js；check-site 绿，无头 Chrome 实测四种情况。
+- 2026-12-16 参考言字卡重修 MiniMax 语音：文本清洗/500 字按字符切、记住成功地址与模型少撞无效候选、超时与鉴权/无音频分型、停止中止在飞请求、手势预热+拦下挂下次触摸、播放状态回调；新增 TA 文字消息气泡常驻矢量播放/停止键（设置可用 voice.btn 开关，默认开）；改 control.js、chat/{voice.js,index.html}、css/chat/voice.css、AGENTS、FILEMAP；check-site 绿。
+- 2026-12-16 设置·动态逐卡补全数值区间说明并加「数值范围一览」卡（含顶部栏权重 0–100）；改 settings.js；check-site 绿。
+- 2026-12-16 设置→查岗新增「05 雪迹查岗」：雪迹外发/动态/提醒/2~3框概率、追问冷却、偷拿手机优先动动态概率与回复同步开关都可调并同步 0–100%/1–720 范围；改 home/settings.js、xueji.js、AGENTS；check-site 绿，Chrome 实测。
+- 2026-12-16 聊天默认时间精度改为精确到秒（时间轴与消息时间），恢复默认外观同步；改 chat/{core,settings}.js；check-site 绿，Chrome 实测。
+- 2026-12-16 顶部栏状态/心情（预设+自添）均可调权重；截图配文可编辑；设置可用数实时刷新；大图卡转 IDB；改 cards/status/settings/social；check绿。
+- 2026-12-16 聊天时间轴胶囊支持精确到秒并即时刷新；美化·布局时间轴组直出显示开关、样式与时间精度（时分/精确到秒）；改 chat/core.js、views/chat、FILEMAP；check-site 绿，Chrome 实测。
+- 2026-12-16 雪迹多框查岗补全：记录主框/查岗框、追踪首响、同步回复、收网反馈、冷却追问、联动设置→查岗偷拿手机/换状态并在记录留轨迹；改 home/xueji.js、FILEMAP、AGENTS；check-site 绿，Chrome 实测。
+- 2026-12-16 明确涨号口径（同序字卡：小更新末位 +1，中间位只留给整站级大改；保持 0.3.0 不回退），新增 tools/release.py 自动抬版号/构建号并同步公告与 version；改 AGENTS.md、tools/release.py；check-site 绿。
+- 2026-12-16 触碰TA回复纯随机抽触碰留言+聊天主字卡/颜文字/emoji，无卡提醒查字卡；改 touch.js、FILEMAP；check绿，无头Chrome实测。
+- 2026-12-16 修主页 10 项：相机保存/发送/发动态防重拍竞态与重复发、发动态重置按钮并走 social.onMyPost；天气防串请求；心跳只算联系人会话并排除 viaPhone；清理选中音频/保活用 media.nameFrom；桌面头像复制相册图防删图变空；相册 data URL 导入走 IndexedDB；page2 兼容旧布尔收藏时间；改 home/{camera,widgets,heartbeat,control,album,page2}.js；check-site 绿，Chrome 实测。
+- 2026-12-16 修主页弹层 Esc 误关底层面板（confirm/ask/拍一拍/浏览器分享/装修取色）、浏览器 B 站迟到回调覆盖页面、强制拉取按钮卡住；改 shared/util、home/{toast,poke,browser,decor,notice}.js；check-site 绿，Chrome 实测。
+- 2026-12-16 修偷点赞开关关闭后 stealLikeReady 仍返回 true；改 home/contacts.js；check-site 绿。
+- 2026-12-16 动态多图：发圈/截图按上限取表情包/图片多张，截图可拆多张卡；兼容旧 photo/shot；改 social/moments/settings；check绿。
+- 2026-12-16 偷拿手机配置细化：动态偷赞/评论/转推/发动态独立开关，定时偷拿独立间隔+概率（meta.lastStealTimerAt），动态通知加赞/评论/转推/偷发动态来源筛选 + 偷发动态通知；改 reply/contacts/settings/moments/css/AGENTS；check-site 绿，Chrome 实测。
 - 2026-12-16 发版 0.3.0 / 构建 20261216ac：公告补收藏、偷发扩展、动态配文、统计重做、雪迹双向、触碰多轮与修复；改 notice/version/三入口；check-site 绿。
 - 2026-12-16 修聊天 6 项：梦角发图记 ta+viaPhone+抓包、引用用 rawFrom、收藏关/概率0不补旧星、清空聊天中止排队回复/偷拿定时器、撤回同步不重出原文且补发走 deliverItem、手机聊天缓存随 storage 失效；改 chat/{core,actions,favorites}、phone/chat-data.js；check-site 绿。
 - 2026-12-16 修聊天/手机 3 项：我撤回改为落库 recalled 占位（清空原文，刷新/同步仍在）、状态三弹层共同支持 Esc 关闭、手机 ×/遮罩/底条/Esc 统一走 phoneUI.closePhone（停应用、关弹层、通知父页）并在重开时回到锁屏；改 chat/{actions,status}、phone/{boot,ui}.js；check-site 绿，Chrome 实测发图/关手机/重开/Esc。

@@ -568,16 +568,21 @@
         '<button type="button" class="u-cf-ok" data-yes>' + U.esc(okLabel || '确定') + '</button></div>' +
         '</div>';
       const done = (v) => {
-        document.removeEventListener('keydown', onKey);
+        document.removeEventListener('keydown', onKey, true);
         root.remove();
         resolve(v);
       };
-      const onKey = (e) => { if (e.key === 'Escape') done(false); };
+      const onKey = (e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        done(false);
+      };
       root.addEventListener('click', (e) => {
         if (e.target.closest('[data-yes]')) done(true);
         else if (e.target.closest('[data-no]') || e.target === root) done(false);
       });
-      document.addEventListener('keydown', onKey);
+      document.addEventListener('keydown', onKey, true);
       document.body.appendChild(root);
       const ok = root.querySelector('[data-yes]');
       if (ok) ok.focus();

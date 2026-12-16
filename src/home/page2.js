@@ -102,6 +102,14 @@
     return m.text || '[消息]';
   }
 
+  /* 旧版收藏可能把 taFav / taSelfFav 存成布尔 true：按消息时间算，
+     别让 Number(true)=1 变成 1970 年 */
+  function favAtOf(m) {
+    if (!m) return 0;
+    const norm = function (v) { return v === true ? (Number(m.at) || 0) : (Number(v) || 0); };
+    return norm(m.taFav) || norm(m.taSelfFav) || 0;
+  }
+
   /* 所有联系人里各取「最新一条收藏」，按时间倒序；当前只有一位联系人所以就是一条。
      来源覆盖聊天 / 短信 / 私信 / 动态（taFav 收藏我发的、taSelfFav 收藏自己发的，旧数据 taFav 兼容）。 */
   function latestFavorites() {
@@ -121,7 +129,7 @@
     const msgs = Array.isArray(d.messages) ? d.messages : [];
     msgs.forEach(function (m) {
       if (!m) return;
-      const at = Number(m.taFav) || Number(m.taSelfFav) || 0;
+      const at = favAtOf(m);
       if (!at) return;
       take(m, preview(m), at);
     });
@@ -130,14 +138,14 @@
       if (!t || !Array.isArray(t.msgs)) return;
       t.msgs.forEach(function (m) {
         if (!m) return;
-        const at = Number(m.taFav) || Number(m.taSelfFav) || 0;
+        const at = favAtOf(m);
         if (!at) return;
         take(m, preview(m), at);
       });
     });
     (Array.isArray(home.moments) ? home.moments : []).forEach(function (m) {
       if (!m) return;
-      const at = Number(m.taFav) || Number(m.taSelfFav) || 0;
+      const at = favAtOf(m);
       if (!at) return;
       take(m, '[动态] ' + String(m.text || (m.shot ? '截图' : '动态')).slice(0, 80), at);
     });

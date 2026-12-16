@@ -26,16 +26,31 @@
 
   /* 朗读只在「MiniMax 已启用 + 填了 Key + 嵌在桌面里」时出现。
      voice_id 可以留空（走官方默认音色），不再要求先挑一枚预设。 */
+  function findSys(){
+    try {
+      var w = window;
+      if(w.YanioSystem && typeof w.YanioSystem.speak === 'function') return w.YanioSystem;
+      for(var i = 0; i < 5 && w.parent && w.parent !== w; i++){
+        w = w.parent;
+        if(w.YanioSystem && typeof w.YanioSystem.speak === 'function') return w.YanioSystem;
+      }
+    } catch(e) {}
+    return null;
+  }
   function canSpeak(){
     try {
       var s = JSON.parse(localStorage.getItem(SYSTEM_KEY) || 'null');
       var v = s && s.voice;
       if(!v || !v.on || !String(v.key || '').trim()) return false;
     } catch(e) { return false; }
-    try {
-      return !!(window.parent && window.parent !== window &&
-        window.parent.YanioSystem && typeof window.parent.YanioSystem.speak === 'function');
-    } catch(e) { return false; }
+    return !!findSys();
+  }
+  function speakableText(text){
+    var sys = findSys();
+    if(sys && typeof sys.speakable === 'function'){
+      try { return !!sys.speakable(text); } catch(e) {}
+    }
+    return /[A-Za-z0-9\u4e00-\u9fff]/.test(String(text || ''));
   }
 
   function peerName(){
@@ -360,7 +375,7 @@
         '<button type="button" data-ma="quote"><i>❝</i><span>引用</span></button>' +
         (item.kind === 'text' || item.kind === 'card' || item.kind === 'emoji'
           ? '<button type="button" data-ma="copy"><i>⧉</i><span>复制</span></button>' : '') +
-        (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak()
+        (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak() && speakableText(item.text)
           ? '<button type="button" data-ma="speak"><i>♪</i><span>朗读</span></button>' : '') +
         '<button type="button" data-ma="fwd" title="转发到短信 / 私信"><i>↗</i><span>转发</span></button>' +
         '<button type="button" data-ma="fav"><i>★</i><span>收藏</span></button>' +
@@ -396,9 +411,7 @@
       }
       if(act === 'speak'){
         closeMenu();
-        var par = null;
-        try { par = (window.parent && window.parent !== window) ? window.parent : null; } catch(e) {}
-        var sys = par && par.YanioSystem;
+        var sys = findSys();
         if(!sys || typeof sys.speak !== 'function'){
           fwdToast('从桌面打开聊天后才能朗读');
           return;

@@ -83,6 +83,7 @@
     return m + ':' + String(s).padStart(2, '0');
   }
   let biliSeq = 0;
+  let biliReq = 0;
   function biliFetch(idObj, cb) {
     const name = '__ybili' + (++biliSeq);
     const q = idObj.bvid ? 'bvid=' + encodeURIComponent(idObj.bvid) : 'aid=' + encodeURIComponent(idObj.aid);
@@ -216,9 +217,14 @@
     const input = layer.querySelector('#share-note');
     const send = layer.querySelector('[data-share-send]');
 
-    function onKey(e) { if (e.key === 'Escape') close(); }
+    function onKey(e) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    }
     function close() {
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       closeShare();
     }
     function doSend() {
@@ -228,7 +234,7 @@
     layer.querySelectorAll('[data-share-cancel]').forEach(b => b.addEventListener('click', close));
     send.addEventListener('click', doSend);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } });
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
   }
 
   /* ---------------- 浏览器 ---------------- */
@@ -367,6 +373,7 @@
     }
 
     function openBili(idObj) {
+      const req = ++biliReq;
       showHero(false);
       out.innerHTML =
         '<div class="web-top">' +
@@ -375,7 +382,11 @@
         '</div>' +
         '<div class="bili"><p class="bili-wait">正在读取视频信息…</p></div>';
       $('#b-back', out).addEventListener('click', history);
-      biliFetch(idObj, function (info) { paintBili(info, idObj); });
+      biliFetch(idObj, function (info) {
+        /* 用户已经离开这个等待页 / 开了另一个视频：迟到的回调不能盖回当前页面 */
+        if (req !== biliReq || !out.isConnected || !out.querySelector('.bili-wait')) return;
+        paintBili(info, idObj);
+      });
     }
 
     function paintBili(info, idObj) {

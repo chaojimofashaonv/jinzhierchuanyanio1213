@@ -686,3 +686,30 @@ html.night .sms-act-menu button + button{color:#f1f1ee}
 
 html.night .sms-quote-bar{background:#151618;border-top-color:rgba(255,255,255,.1);color:rgba(235,235,245,.62)}
 html.night .sms-quote-x{background:#2c2d30;color:#a8a8a3}
+
+/* ===== MiniMax 朗读键：短信 / 动态私信（与聊天页同款） ===== */
+.sms-voice-guard{display:inline-block;width:24px;height:0;vertical-align:bottom}
+.sms-voice-btn{
+  position:absolute;right:6px;bottom:4px;z-index:2;
+  display:inline-flex;align-items:center;justify-content:center;
+  width:22px;height:22px;padding:0;border:none;background:transparent;
+  color:inherit;opacity:.52;cursor:pointer;border-radius:50%;
+  transition:opacity .15s ease,transform .1s ease,color .15s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+.sms-voice-btn::after{
+  content:"";position:absolute;inset:-3px;border-radius:50%;
+  transition:background-color .15s ease;
+}
+.sms-voice-btn svg{width:15px;height:15px;display:block}
+.sms-voice-btn:active{transform:scale(.88)}
+.sms-voice-btn.playing{opacity:1;color:#0a84ff}
+html.night .sms-voice-btn.playing{color:#7cc0ff}
+.sms-voice-btn.busy{opacity:.28;pointer-events:none}
+.x-dm-bubble{position:relative}
+.x-dm-bubble.them .sms-voice-btn.playing{color:#1d9bf0}
+@media (hover:hover) and (pointer:fine){
+  .sms-voice-btn:hover{opacity:.86}
+  .sms-voice-btn:hover::after{background:rgba(0,0,0,.07)}
+  html.night .sms-voice-btn:hover::after{background:rgba(255,255,255,.1)}
+}

@@ -442,7 +442,9 @@
     }
   }
 
+  let wxSeq = 0;
   async function fetchWeather(lat, lon, name) {
+    const seq = ++wxSeq;
     wx.loading = true;
     wx.live = false;
     wx.name = name || DEFAULT_CITY.name;
@@ -452,8 +454,10 @@
         '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m' +
         '&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1';
       const res = await fetch(url, { cache: 'no-store' });
+      if (seq !== wxSeq) return;
       if (!res.ok) throw new Error('http ' + res.status);
       const d = await res.json();
+      if (seq !== wxSeq) return;
       const c = d.current || {};
       const info = codeInfo(Number(c.weather_code));
       wx.loading = false;
@@ -468,8 +472,10 @@
       wx.windDir = windDir(c.wind_direction_10m);
       wx.at = Date.now();
     } catch (e) {
+      if (seq !== wxSeq) return;
       const f = fallbackWx(name);
       Object.keys(f).forEach(function (k) { wx[k] = f[k]; });
+      wx.loading = false;
     }
     paintWeather();
   }
@@ -682,10 +688,24 @@
     });
 
     el.querySelectorAll('[data-wpick]').forEach(function (b) {
-      b.addEventListener('click', function () {
+      b.addEventListener('click', async function () {
         const p = H.S.photos.filter(function (x) { return x.id === b.dataset.wpick; })[0];
         if (!p) return;
-        setWall(side, p.src);
+        let src = p.src;
+        /* 相册照片的 mref 属于相册：复制到桌面自己的 wall- 引用，
+           否则以后从相册删掉这张照片时会把桌面头像一起删成空白 */
+        try {
+          const M = media();
+          if (M && M.isRef && M.isRef(src)) {
+            let raw = M.src ? (M.src(src) || '') : '';
+            if (!raw && M.getRaw) raw = await M.getRaw(M.nameFrom(src));
+            if (raw) {
+              const ref = await M.put('wall-' + side + '-' + Date.now(), raw);
+              if (ref) src = ref;
+            }
+          }
+        } catch (e) {}
+        setWall(side, src);
         H.toast('照片已更换');
       });
     });

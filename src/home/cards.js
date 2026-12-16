@@ -66,11 +66,36 @@
   function statusUid(){
     return 'cus-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
   }
-  /* 自定义聊天状态字卡权重：0–100，越大越常被抽到；0 不参与随机 */
-  function weightNum(v){
+  /* 顶部栏字卡权重：0–100，越大越常被抽到；0 不参与随机。聊天状态默认 5，心情默认 1。 */
+  function weightNum(v, def){
     const n = Number(v);
-    if(!isFinite(n)) return 5;
+    const fallback = def == null ? 5 : def;
+    if(!isFinite(n)) return fallback;
     return Math.max(0, Math.min(100, Math.round(n)));
+  }
+  function topCardWeight(SD, kind, c, added){
+    const id = String(c.id);
+    if(kind === 'chat'){
+      if(!added){
+        const map = (SD && SD.chatWeights) || {};
+        if(Object.prototype.hasOwnProperty.call(map, id)) return weightNum(map[id], weightNum(c.weight, 5));
+        return weightNum(c.weight, 5);
+      }
+      return weightNum(c.weight, 5);
+    }
+    if(!added){
+      const map = (SD && SD.moodWeights) || {};
+      if(Object.prototype.hasOwnProperty.call(map, id)) return weightNum(map[id], 1);
+      return 1;
+    }
+    return c.weight == null ? 1 : weightNum(c.weight, 1);
+  }
+  function presetCardWeight(kind, id){
+    if(kind === 'chat'){
+      const hit = STATUS_CHAT_PRESETS.find(function(c){ return String(c.id) === String(id); });
+      return hit ? weightNum(hit.weight, 5) : 5;
+    }
+    return 1;
   }
   function statusChatCards(){
     const out = STATUS_CHAT_PRESETS.slice();
@@ -80,7 +105,7 @@
       const text = String(c.text).trim().slice(0, 12);
       if(!text || seen[text]) return;
       seen[text] = 1;
-      out.push({ id: c.id || ('cus-chat-' + i), text: text, tone: c.tone || 'online', weight: weightNum(c.weight), custom: true });
+      out.push({ id: c.id || ('cus-chat-' + i), text: text, tone: c.tone || 'online', weight: weightNum(c.weight, 5), custom: true });
     });
     return out;
   }
@@ -93,7 +118,7 @@
       const emoji = String(c.emoji || '💬').trim().slice(0, 4) || '💬';
       if(!text || seen[emoji + '|' + text]) return;
       seen[emoji + '|' + text] = 1;
-      out.push({ id: c.id || ('cus-mood-' + i), text: text, emoji: emoji, group: c.group || '自定义', custom: true });
+      out.push({ id: c.id || ('cus-mood-' + i), text: text, emoji: emoji, group: c.group || '自定义', weight: weightNum(c.weight, 1), custom: true });
     });
     return out;
   }
@@ -108,6 +133,8 @@
     d.moodCards = d.moodCards && typeof d.moodCards === 'object' ? d.moodCards : {};
     d.chatOn = d.chatOn && typeof d.chatOn === 'object' ? d.chatOn : {};
     d.moodOn = d.moodOn && typeof d.moodOn === 'object' ? d.moodOn : {};
+    d.chatWeights = d.chatWeights && typeof d.chatWeights === 'object' ? d.chatWeights : {};
+    d.moodWeights = d.moodWeights && typeof d.moodWeights === 'object' ? d.moodWeights : {};
     d.chatGroup = !!d.chatGroup;
     d.moodGroup = !!d.moodGroup;
     return d;
@@ -268,7 +295,7 @@
         box.hidden = !(pick && isChatImageCat(pick.path));
       });
     }
-    function importLinks(scope){
+    async function importLinks(scope){
       if(!MAT) return;
       const sel = $('#' + (scope === 'cards' ? 'add-card-cat' : 'add-phone-cat'), wrap);
       const box = wrap.querySelector('[data-link-box][data-link-scope="' + scope + '"]');
@@ -283,11 +310,24 @@
       if(!urls.length){ H.toast('没有识别到图片链接'); ta.focus(); return; }
       const seen = {};
       MAT.imported(mid, path).forEach(function(x){ if(x && x.src) seen[x.src] = 1; });
+      const store = window.Y && window.Y.store;
       const batch = [];
-      urls.forEach(function(u){
-        if(seen[u]) return;
+      const rawSeen = {};
+      for(let ui = 0; ui < urls.length; ui++){
+        const raw = urls[ui];
+        if(rawSeen[raw]) continue;
+        rawSeen[raw] = 1;
+        let u = raw;
+        const name = urlName(raw);
+        /* 粘贴的 data:image 内嵌图先放进 IndexedDB，字卡里只留 mref，避免以后发动态把大串数据写进动态记录 */
+        if(/^data:image\//i.test(raw) && store && store.media && store.media.put){
+          try{
+            const ref = await store.media.put('card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6), raw, true);
+            if(ref) u = ref;
+          }catch(e){}
+        }
+        if(seen[u] || seen[raw]) continue;
         seen[u] = 1;
-        const name = urlName(u);
         let item;
         if(scope === 'cards'){
           item = { text: name, src: u, media: path.split('.')[1] || '图片' };
@@ -296,7 +336,7 @@
           item = { name: name, note: '', src: u };
         }
         batch.push({ path: path, item: item });
-      });
+      }
       const added = batch.length;
       let saved = true;
       if(added){
@@ -391,20 +431,15 @@
     /* ---------------- 顶部栏 ---------------- */
     function statusRow(kind, c, added){
       const off = statusOff(kind, c);
-      const badge = added
-        ? (kind === 'mood' ? (c.group || '自定义') : '自定义')
-        : (kind === 'chat'
-          ? (c.weight > 0 ? c.weight + '%' : '过渡')
-          : (c.group || '自定义'));
       const lead = kind === 'chat'
         ? '<i class="st-dot tone-' + esc(c.tone || 'online') + '"></i>'
         : '<span class="st-emoji">' + esc(c.emoji || '💬') + '</span>';
-      const weightUi = added && kind === 'chat'
-        ? '<label class="st-weight" title="权重 0–100，越大越常被抽到；0 不参与随机">' +
-            '<input type="number" inputmode="numeric" min="0" max="100" value="' + weightNum(c.weight) +
-            '" data-stweight="' + esc(c.id) + '" aria-label="状态字卡权重">' +
-            '<span>权重</span></label>'
-        : '<span class="st-badge">' + esc(badge) + '</span>';
+      const w = topCardWeight(SD, kind, c, added);
+      const weightUi = '<label class="st-weight" title="权重 0–100，越大越常被抽到；0 不参与随机">' +
+        '<input type="number" inputmode="numeric" min="0" max="100" value="' + w +
+        '" data-stweight="' + esc(c.id) + '" data-stkind="' + kind + '" data-stadded="' + (added ? '1' : '0') +
+        '" aria-label="' + (kind === 'chat' ? '聊天状态' : '心情') + '字卡权重">' +
+        '<span>权重</span></label>';
       const action = switchHtml(!off, 'data-libsc="' + esc(c.id) + '" data-kind="' + kind + '"', off ? '启用这张字卡' : '关闭这张字卡') +
         (added ? '<button class="st-del" type="button" data-delstatus="' + esc(c.id) + '" data-kind="' + kind + '" aria-label="删除这张字卡">×</button>' : '');
       return '<div class="rp-card lib-card st-card' + (off ? ' off' : '') + '">' + lead +
@@ -431,7 +466,9 @@
       renderTotal += items.length;
       return '<section class="rp-group lib-cat' + (gOff ? ' off' : '') + (folded[key] ? ' folded' : '') + '" data-fold="' + key + '">' +
         secHead(label, count, list.length ? switchHtml(!gOff, 'data-libsg="' + kind + '"', gOff ? '启用整组' : '关闭整组') : '') +
-        (added && kind === 'chat' ? '<p class="rp-hint st-weight-tip">自行添加的聊天状态可以单独调权重（0–100）：数字越大越常被抽到，填 0 不会随机出现。系统预设权重固定；心情卡目前等概率。</p>' : '') +
+        (list.length ? '<p class="rp-hint st-weight-tip">' + (kind === 'chat'
+          ? '聊天状态权重（0–100，默认 5）：系统预设与自行添加都可单独调，数字越大越常被抽到，填 0 不随机出现；按相对比例计算。'
+          : '心情权重（0–100，默认 1）：系统预设与自行添加都可单独调，数字越大越常被抽到，填 0 不随机出现；按相对比例计算。') + '</p>' : '') +
         (kind === 'mood' ? groupChips(key, buckets, list.length, gf) : '') +
         '<div class="lib-cat-list">' + (rows || '<div class="lib-empty">还没有字卡。</div>') + '</div>' +
         '</section>';
@@ -466,6 +503,8 @@
           '<div class="add-row"><input type="search" class="id-input st-emoji-input" id="add-emoji" maxlength="4" placeholder="😊">' +
           '<input type="search" class="id-input" id="add-mood" maxlength="8" placeholder="例如：放空">' +
           '<button class="id-btn" type="button" data-add="mood">添加</button></div>' +
+          '<div class="rp-line"><span class="rp-k">心情权重<small>0–100，默认 1；越大越常被抽到，0 不参与随机</small></span>' +
+            '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-mood-weight" min="0" max="100" value="1"></div></div>' +
           '<div class="add-picker">' +
             '<div class="add-picker-lab"><span>心情图标</span><em>点选预设 emoji，也可直接输入</em></div>' +
             '<div class="add-emoji-grid" role="group" aria-label="选择心情图标">' + emojiBtns + '</div>' +
@@ -576,8 +615,8 @@
       const chk = (batchOn && added)
         ? '<input type="checkbox" class="lib-check" data-bkey="' + esc(bkey) + '"' + (batchSel[bkey] ? ' checked' : '') + ' aria-label="选中这张字卡">'
         : '';
-      const editBtn = (added && (path === 'import.触碰动作' || path === 'import.触碰留言'))
-        ? '<button class="st-edit" type="button" data-editcard="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="' + (path === 'import.触碰留言' ? '编辑留言' : '编辑动作模板') + '">✎</button>'
+      const editBtn = (added && (path === 'import.触碰动作' || path === 'import.触碰留言' || path === 'moments.截图配文'))
+        ? '<button class="st-edit" type="button" data-editcard="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="' + (path === 'moments.截图配文' ? '编辑配文' : path === 'import.触碰留言' ? '编辑留言' : '编辑动作模板') + '">✎</button>'
         : '';
       const action = switchHtml(!off, 'data-libpc="1" data-path="' + esc(path) + '" data-paths="' + esc(paths.join('|')) + '" data-text="' + esc(text) + '"', off ? '启用这张字卡' : '关闭这张字卡') +
         editBtn +
@@ -932,7 +971,7 @@
       if(statusChatCards().some(function(c){ return c.text === text; })){ H.toast('已经有这张字卡了'); return; }
       const weightInput = $('#add-chat-weight', wrap);
       const list = statusRead(STATUS_CHAT_KEY);
-      list.push({ id: statusUid(), text: text, tone: addTone || 'online', weight: weightNum(weightInput && weightInput.value), system: false });
+      list.push({ id: statusUid(), text: text, tone: addTone || 'online', weight: weightNum(weightInput && weightInput.value, 5), system: false });
       statusWrite(STATUS_CHAT_KEY, list);
       notifyStatus();
       draw();
@@ -946,8 +985,9 @@
       const emojiInput = $('#add-emoji', wrap);
       const emoji = ((emojiInput && emojiInput.value.trim()) || addMoodPick || '💬').slice(0, 4) || '💬';
       if(statusMoodCards().some(function(c){ return c.text === text && c.emoji === emoji; })){ H.toast('已经有这张字卡了'); return; }
+      const weightInput = $('#add-mood-weight', wrap);
       const list = statusRead(STATUS_MOOD_KEY);
-      list.push({ id: statusUid(), text: text, emoji: emoji, system: false });
+      list.push({ id: statusUid(), text: text, emoji: emoji, weight: weightNum(weightInput && weightInput.value, 1), system: false });
       statusWrite(STATUS_MOOD_KEY, list);
       notifyStatus();
       draw();
@@ -1310,16 +1350,19 @@
       const list = MAT.imported(mid, path);
       const it = list.find(function(x){ return (id && x.id === id) || (!id && cardText(x) === text); });
       if(!it) return;
+      const isCaption = path === 'moments.截图配文';
       prepareCardEditModal();
       editingMsg = { path: path, id: it.id || id || '', text: cardText(it) };
       const ov = document.createElement('div');
       ov.className = 'lib-modal';
       ov.innerHTML = '<div class="pv-card act-edit-card msg-edit-card">' +
-        '<header><b>编辑留言字卡</b><span>「触碰留言」分类 · 只影响之后抽取</span></header>' +
+        '<header><b>' + (isCaption ? '编辑截图配文' : '编辑留言字卡') + '</b><span>' +
+          (isCaption ? '「动态 · 截图配文」分类 · 保存后用于之后的截图动态' : '「触碰留言」分类 · 只影响之后抽取') + '</span></header>' +
         '<div class="pv-list act-edit-list">' +
-          '<label class="act-edit-field"><span>留言内容</span><input class="id-input" id="edit-msg-text" maxlength="180" value="' + esc(cardText(it)) + '"></label>' +
+          '<label class="act-edit-field"><span>' + (isCaption ? '配文内容' : '留言内容') + '</span><input class="id-input" id="edit-msg-text" maxlength="180" value="' + esc(cardText(it)) + '"></label>' +
         '</div>' +
-        '<footer><span class="rp-hint">旧记录里已保存的留言文字不会跟着变</span>' +
+        '<footer><span class="rp-hint">' +
+          (isCaption ? '只改这条自行添加的配文；系统预设请到「系统预设字卡」里开关' : '旧记录里已保存的留言文字不会跟着变') + '</span>' +
         '<button class="id-btn" type="button" data-msg-edit-cancel>取消</button>' +
         '<button class="id-btn pv-ok" type="button" data-msg-edit-save>保存</button></footer>' +
         '</div>';
@@ -1330,19 +1373,21 @@
     }
     function saveMsgEdit(){
       if(!MAT || !editingMsg) return;
+      const isCaption = editingMsg.path === 'moments.截图配文';
+      const noun = isCaption ? '截图配文' : '留言字卡';
       const list = MAT.imported(mid, editingMsg.path);
       const current = list.find(function(x){ return (editingMsg.id && x.id === editingMsg.id) || cardText(x) === editingMsg.text; });
       if(!current){ H.toast('这张字卡已经不在了'); hideMsgEdit(); return; }
       const el = $('#edit-msg-text', wrap);
       const text = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 180) : '';
-      if(!text){ H.toast('留言内容不能为空'); return; }
+      if(!text){ H.toast((isCaption ? '配文内容' : '留言内容') + '不能为空'); return; }
       const dup = list.some(function(x){ return x !== current && cardText(x) === text; });
-      if(dup){ H.toast('「' + text + '」已经有一张一样的留言字卡了'); return; }
+      if(dup){ H.toast('「' + text + '」已经有一张一样的' + noun + '了'); return; }
       const ok = MAT.updateText ? MAT.updateText(mid, editingMsg.path, current.id || editingMsg.id, editingMsg.text, { text: text }) : false;
       if(!ok){ H.toast('保存失败，请稍后再试'); return; }
       removeActEditModal();
       draw();
-      H.toast('已保存留言字卡');
+      H.toast('已保存' + noun);
     }
 
     /* ---------------- 清空自行添加 ---------------- */
@@ -1390,11 +1435,11 @@
       const list = statusRead(key);
       if(kind === 'chat'){
         if(statusChatCards().some(function(c){ return c.text === text; })) return false;
-        list.push({ id: statusUid(), text: text, tone: item.tone || 'online', weight: weightNum(item.weight), system: false });
+        list.push({ id: statusUid(), text: text, tone: item.tone || 'online', weight: weightNum(item.weight, 5), system: false });
       } else {
         const emoji = String(item.emoji || '💬').slice(0, 4) || '💬';
         if(statusMoodCards().some(function(c){ return c.text === text && c.emoji === emoji; })) return false;
-        list.push({ id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', system: false });
+        list.push({ id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', weight: weightNum(item.weight, 1), system: false });
       }
       statusWrite(key, list);
       return true;
@@ -1628,8 +1673,8 @@
         if(statusSeen[kind].has(k)) return 'dup';
         statusSeen[kind].add(k);
         pendingStatus[kind].push(kind === 'chat'
-          ? { id: statusUid(), text: text, tone: item.tone || 'online', weight: weightNum(item.weight), system: false }
-          : { id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', system: false });
+          ? { id: statusUid(), text: text, tone: item.tone || 'online', weight: weightNum(item.weight, 5), system: false }
+          : { id: statusUid(), text: text, emoji: emoji, group: String(item.group || '').trim().slice(0, 20) || '导入', weight: weightNum(item.weight, 1), system: false });
         return 'added';
       }
       let lastYieldAt = { done: 0, ts: 0 };
@@ -2006,7 +2051,7 @@
       if(dp){ removePhone(dp.dataset.path, dp.dataset.id, dp.dataset.text); return; }
       const ec = e.target.closest('[data-editcard]');
       if(ec){
-        if(ec.dataset.path === 'import.触碰留言') openMsgEdit(ec.dataset.path, ec.dataset.id, ec.dataset.text);
+        if(ec.dataset.path === 'import.触碰留言' || ec.dataset.path === 'moments.截图配文') openMsgEdit(ec.dataset.path, ec.dataset.id, ec.dataset.text);
         else openActEdit(ec.dataset.path, ec.dataset.id, ec.dataset.text);
         return;
       }
@@ -2106,17 +2151,29 @@
       }
       if(e.target.dataset && e.target.dataset.stweight){
         const id = e.target.dataset.stweight;
-        const list = statusRead(STATUS_CHAT_KEY);
-        const card = list.find(function(c){ return c.id === id; });
-        if(!card) return;
+        const kind = e.target.dataset.stkind === 'mood' ? 'mood' : 'chat';
+        const isAdded = e.target.dataset.stadded === '1';
+        const def = kind === 'chat' ? 5 : 1;
         const raw = String(e.target.value || '').trim();
         if(raw === ''){
-          e.target.value = weightNum(card.weight);
+          e.target.value = e.target.defaultValue || presetCardWeight(kind, id) || def;
           return;
         }
-        const w = weightNum(raw);
-        card.weight = w;
-        statusWrite(STATUS_CHAT_KEY, list);
+        const w = weightNum(raw, def);
+        if(isAdded){
+          const key = kind === 'chat' ? STATUS_CHAT_KEY : STATUS_MOOD_KEY;
+          const list = statusRead(key);
+          const card = list.find(function(c){ return String(c.id) === String(id); });
+          if(!card) return;
+          card.weight = w;
+          statusWrite(key, list);
+        } else {
+          SD = statusDisabledState();
+          const mapKey = kind === 'chat' ? 'chatWeights' : 'moodWeights';
+          if(!SD[mapKey] || typeof SD[mapKey] !== 'object') SD[mapKey] = {};
+          SD[mapKey][id] = w;
+          saveStatusDisabled(SD);
+        }
         e.target.value = w;
         notifyStatus();
         return;

@@ -82,6 +82,14 @@ def check_refs():
         base = os.path.dirname(entry)
         text = read(entry)
 
+        for m in re.finditer(r'<script([^>]*)>([\s\S]*?)</script\s*>', text, flags=re.I):
+            attrs, body = m.group(1), m.group(2)
+            if 'data-idb-defer' in attrs or 'idb-storage.js' in attrs:
+                continue
+            if 'script[data-idb-defer]' in body:
+                continue
+            problems.append('%s: 入口脚本需延迟到 IndexedDB 就绪后执行（type="text/plain" data-idb-defer）' % entry)
+
         for m in re.finditer(r'(?:src|href)\s*=\s*"([^"]*)"', text):
             url = m.group(1).strip()
             if not url or url.startswith(('#',) + EXTERNAL):

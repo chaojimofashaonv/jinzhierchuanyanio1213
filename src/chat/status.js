@@ -81,6 +81,12 @@
       return false;
     }
   }
+  function weightNum(v, def){
+    var n = Number(v);
+    var fallback = def == null ? 1 : def;
+    if(!isFinite(n)) return fallback;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
   function customList(key){
     var list = readJSON(key, []);
     return Array.isArray(list) ? list.filter(function(c){
@@ -101,7 +107,11 @@
 
   function allChatCards(){
     var dis = statusDisabled();
-    var out = CHAT_PRESETS.filter(function(c){ return !cardOff(dis, 'chatGroup', 'chatCards', 'chatOn', c); });
+    var out = CHAT_PRESETS.filter(function(c){ return !cardOff(dis, 'chatGroup', 'chatCards', 'chatOn', c); }).map(function(c){
+      var map = (dis.chatWeights && typeof dis.chatWeights === 'object') ? dis.chatWeights : {};
+      var w = Object.prototype.hasOwnProperty.call(map, String(c.id)) ? weightNum(map[String(c.id)], weightNum(c.weight, 5)) : weightNum(c.weight, 5);
+      return Object.assign({}, c, { weight: w });
+    });
     var seen = {};
     out.forEach(function(c){ seen[c.text] = 1; });
     customList(CHAT_KEY).forEach(function(c, i){
@@ -111,7 +121,7 @@
         id: String(c.id || ('cus-chat-' + i)),
         text: text,
         tone: c.tone || 'online',
-        weight: typeof c.weight === 'number' ? c.weight : 5,
+        weight: weightNum(c.weight, 5),
         custom: true
       };
       if(cardOff(dis, 'chatGroup', 'chatCards', 'chatOn', card)) return;
@@ -122,7 +132,11 @@
   }
   function allMoodCards(){
     var dis = statusDisabled();
-    var out = MOOD_PRESETS.filter(function(c){ return !cardOff(dis, 'moodGroup', 'moodCards', 'moodOn', c); });
+    var out = MOOD_PRESETS.filter(function(c){ return !cardOff(dis, 'moodGroup', 'moodCards', 'moodOn', c); }).map(function(c){
+      var map = (dis.moodWeights && typeof dis.moodWeights === 'object') ? dis.moodWeights : {};
+      var w = Object.prototype.hasOwnProperty.call(map, String(c.id)) ? weightNum(map[String(c.id)], 1) : 1;
+      return Object.assign({}, c, { weight: w });
+    });
     var seen = {};
     out.forEach(function(c){ seen[c.emoji + '|' + c.text] = 1; });
     customList(MOOD_KEY).forEach(function(c, i){
@@ -134,6 +148,7 @@
         text: text,
         emoji: emoji,
         group: c.group || '自定义',
+        weight: weightNum(c.weight, 1),
         custom: true
       };
       if(cardOff(dis, 'moodGroup', 'moodCards', 'moodOn', card)) return;
@@ -150,19 +165,27 @@
     return null;
   }
   function pickChat(list){
-    var pool = list.filter(function(c){ return c.weight > 0; });
+    var pool = list.filter(function(c){ return Number(c.weight) > 0; });
     if(!pool.length) return { id: 'fallback-chat', text: '在线', tone: 'online', weight: 1 };
-    var total = pool.reduce(function(n, c){ return n + c.weight; }, 0);
+    var total = pool.reduce(function(n, c){ return n + Number(c.weight); }, 0);
     var r = Math.random() * total;
     for(var i = 0; i < pool.length; i++){
-      r -= pool[i].weight;
+      r -= Number(pool[i].weight);
       if(r < 0) return pool[i];
     }
     return pool[pool.length - 1];
   }
   function pickMood(list){
     if(!list.length) return { id: 'fallback-mood', text: '平静', emoji: '😌', group: '', system: true };
-    return list[Math.floor(Math.random() * list.length)];
+    var pool = list.filter(function(c){ return Number(c.weight == null ? 1 : c.weight) > 0; });
+    if(!pool.length) return { id: 'fallback-mood', text: '平静', emoji: '😌', group: '', system: true };
+    var total = pool.reduce(function(n, c){ return n + Number(c.weight == null ? 1 : c.weight); }, 0);
+    var r = Math.random() * total;
+    for(var i = 0; i < pool.length; i++){
+      r -= Number(pool[i].weight == null ? 1 : pool[i].weight);
+      if(r < 0) return pool[i];
+    }
+    return pool[pool.length - 1];
   }
   function randInt(min, max){
     return min + Math.floor(Math.random() * (max - min + 1));

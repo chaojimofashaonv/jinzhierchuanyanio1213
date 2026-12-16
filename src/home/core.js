@@ -108,9 +108,10 @@
 
   function save(){
     try {
-      if (window.Y && window.Y.store && window.Y.store.saveRaw) { window.Y.store.saveRaw(KEY, S); return; }
+      if (window.Y && window.Y.store && window.Y.store.saveRaw) return window.Y.store.saveRaw(KEY, S) !== false;
       localStorage.setItem(KEY, JSON.stringify(S));
-    } catch(e) {}
+      return true;
+    } catch(e) { return false; }
   }
 
   /* ---------------- 照片引用 ----------------
@@ -153,7 +154,12 @@
   const panel = $('#panel'), panelTitle = $('#panel-title'), panelBody = $('#panel-body');
   let current = null;
 
+  function stopVoice(){
+    try { if (window.YanioSystem && typeof window.YanioSystem.stopSpeak === 'function') window.YanioSystem.stopSpeak(); } catch(e) {}
+    try { if (window.YanioVoiceUI && typeof window.YanioVoiceUI.stop === 'function') window.YanioVoiceUI.stop(); } catch(e) {}
+  }
   function closePanel(){
+    stopVoice();
     panel.hidden = true;
     panel.classList.remove('panel-x', 'x-dark', 'x-light');
     current = null;
@@ -164,10 +170,11 @@
   const apps = {};
 
   function openApp(id){
-    if(id === 'chat'){ if(window.YanioShell) window.YanioShell.open('chat'); return; }
-    if(id === 'phone'){ if(window.YanioShell) window.YanioShell.open('phone'); return; }
+    if(id === 'chat'){ stopVoice(); if(window.YanioShell) window.YanioShell.open('chat'); return; }
+    if(id === 'phone'){ stopVoice(); if(window.YanioShell) window.YanioShell.open('phone'); return; }
     const def = apps[id];
     if(!def) return;
+    stopVoice();
     current = id;
     panel.hidden = false;
     panel.classList.toggle('panel-x', def.theme === 'x');

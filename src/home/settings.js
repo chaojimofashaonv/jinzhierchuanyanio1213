@@ -8,6 +8,92 @@
   let settingsTab = 'reply';
   function R() { return Y.reply.load(); }
   function M() { return Y.momentsConfig.load(); }
+
+  /* 雪迹查岗配置（与雪迹应用共用 yanio.snow.v1 的 settings.ext） */
+  const SNOW_KEY = 'yanio.snow.v1';
+  const SNOW_EXT_DEFAULT = {
+    sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20,
+    remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45
+  };
+  function snowClampNum(v, def, min, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return def;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  }
+  function normSnowExt(raw) {
+    const x = raw && typeof raw === 'object' ? raw : {};
+    return {
+      sendPct: snowClampNum(x.sendPct, SNOW_EXT_DEFAULT.sendPct, 0, 100),
+      twoPct: snowClampNum(x.twoPct, SNOW_EXT_DEFAULT.twoPct, 0, 100),
+      threePct: snowClampNum(x.threePct, SNOW_EXT_DEFAULT.threePct, 0, 100),
+      momentPct: snowClampNum(x.momentPct, SNOW_EXT_DEFAULT.momentPct, 0, 100),
+      remindPct: snowClampNum(x.remindPct, SNOW_EXT_DEFAULT.remindPct, 0, 100),
+      syncReply: x.syncReply !== false,
+      nudgeCool: snowClampNum(x.nudgeCool, SNOW_EXT_DEFAULT.nudgeCool, 1, 720),
+      stealMomentPct: snowClampNum(x.stealMomentPct, SNOW_EXT_DEFAULT.stealMomentPct, 0, 100)
+    };
+  }
+  function snowExt() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(SNOW_KEY) || 'null'); } catch (e) { raw = null; }
+    return normSnowExt(raw && raw.settings && raw.settings.ext);
+  }
+  function saveSnowExt(next) {
+    const out = normSnowExt(next);
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(SNOW_KEY) || 'null'); } catch (e) { raw = null; }
+    if (!raw || typeof raw !== 'object') raw = { v: 1, settings: {} };
+    if (!raw.settings || typeof raw.settings !== 'object') raw.settings = {};
+    raw.settings.ext = out;
+    let text = '';
+    try {
+      text = JSON.stringify(raw);
+      localStorage.setItem(SNOW_KEY, text);
+    } catch (e) {
+      if (H.toast) H.toast('保存失败，请稍后再试');
+      return out;
+    }
+    /* 通知同页的雪迹模块重新载入 DATA */
+    try {
+      let ev = null;
+      try {
+        ev = new StorageEvent('storage', { key: SNOW_KEY, newValue: text, oldValue: null, storageArea: localStorage, url: location.href });
+      } catch (e2) { ev = null; }
+      if (!ev) {
+        ev = document.createEvent('Event');
+        ev.initEvent('storage', false, false);
+        ev.key = SNOW_KEY;
+        ev.newValue = text;
+      }
+      window.dispatchEvent(ev);
+    } catch (e) {}
+    return out;
+  }
+  function snowSwitch(key, on, small) {
+    return '<button type="button" class="rp-switch' + (on ? ' on' : '') + (small ? ' small' : '') +
+      '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-snow-switch="' + key + '"><i></i></button>';
+  }
+  function snowNum(key, val, min, max) {
+    return '<input class="rp-input" type="number" inputmode="numeric" min="' + min + '" max="' + max +
+      '" value="' + val + '" data-snow-num="' + key + '">';
+  }
+  function syncSnow(el) {
+    if (!el) return;
+    const sx = snowExt();
+    el.querySelectorAll('[data-snow-num]').forEach(function (input) {
+      if (document.activeElement === input) return;
+      const v = sx[input.dataset.snowNum];
+      if (v != null && String(input.value) !== String(v)) input.value = v;
+    });
+    el.querySelectorAll('[data-snow-switch]').forEach(function (btn) {
+      const on = !!sx[btn.dataset.snowSwitch];
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    el.querySelectorAll('[data-snow-sum]').forEach(function (node) {
+      node.textContent = '外发 ' + sx.sendPct + '% · 提醒 ' + sx.remindPct + '% · 追问 ' + sx.nudgeCool + ' 分';
+    });
+  }
   /* 给动态设置页提示：当前是否有可用的发圈文字 / 配图字卡（只做提示，不改配置） */
   function mCardState() {
     const Mat = Y && Y.materials;
@@ -18,7 +104,11 @@
       let n = 0;
       paths.forEach(function (p) {
         try {
-          (Mat.pool(id, p) || []).forEach(function (x) { if (x && (x.text || x.title)) n++; });
+          (Mat.pool(id, p) || []).forEach(function (x) {
+            if (!x) return;
+            const t = String(x.text || x.title || '').replace(/\s+/g, ' ').trim();
+            if (t && t.length <= 180) n++;
+          });
         } catch (e) {}
       });
       return n;
@@ -47,6 +137,38 @@
       shotCaption: momentN + chatN + captionN,
       images: images
     };
+  }
+  function mCardNotes(pool) {
+    const warnNormal = pool && pool.normalText === 0
+      ? '<p class="rp-hint" style="color:#a5524c">⚠ 现在没有任何启用的发圈文字字卡（发动态字卡 / 聊天字卡，包括兜底系统卡都被关闭了），TA 会暂时发不出动态。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。</p>'
+      : '';
+    const warnShot = pool && pool.shotCaption === 0
+      ? '<p class="rp-hint" style="color:#a5524c">⚠ 现在没有任何可用的截图配文（发动态 / 聊天 / 截图配文相关字卡都关闭了），截图动态会发不出来并提醒你。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。</p>'
+      : '';
+    const imgNote = pool && pool.images === 0
+      ? '<p class="rp-hint">提示：字卡库 → 聊天 → 表情包 / 图片 里还没有启用的图片字卡，「带图片 / 追加图片」概率暂时不会生效。</p>'
+      : '';
+    const capNote = pool && pool.caption === 0 && pool.shotCaption > 0
+      ? '<p class="rp-hint">提示：截图配文当前 0 张；抽到截图配文时会改用已启用的发动态 / 聊天字卡兜底，不会卡住截图动态。</p>'
+      : '';
+    return { normal: warnNormal + imgNote, shot: warnShot + capNote + imgNote };
+  }
+  function mPoolCountText(pool, which) {
+    if (!pool) return '字卡模块未加载。';
+    if (which === 'shot') return '截图配文 ' + pool.caption + ' 张 · 图片/表情包 ' + pool.images + ' 张。';
+    return '发动态字卡 ' + pool.moment + ' 张 · 聊天字卡 ' + pool.chat + ' 张 · 图片/表情包 ' + pool.images + ' 张。';
+  }
+  function syncMomentsPool(el) {
+    if (!el) return;
+    const pool = mCardState();
+    const notes = mCardNotes(pool);
+    el.querySelectorAll('[data-mm-poolnotes]').forEach(function (node) {
+      const key = node.dataset.mmPoolnotes;
+      if (notes[key] != null) node.innerHTML = notes[key];
+    });
+    el.querySelectorAll('[data-mm-poolcount]').forEach(function (node) {
+      node.textContent = mPoolCountText(pool, node.dataset.mmPoolcount);
+    });
   }
   function get(o, path) {
     return path.split('.').reduce(function (a, k) { return a == null ? a : a[k]; }, o);
@@ -144,6 +266,7 @@
     const r = R();
     const rs = summaries(r);
     const c = SC();
+    const sx = snowExt();
     return group('g-relay', '01', '跨页转发',
       '<div class="rp-card" data-relay-card="fwd">' +
         '<div class="rp-top">' +
@@ -225,6 +348,35 @@
         '</div>' +
         '<p class="rp-hint">聊天 / 短信 / 私信 / 动态都可以收藏并触发 TA 收藏：大概率收藏你发的，小概率收藏 TA 自己发的；查手机 → 收藏里两类分开显示。你在短信 / 私信长按消息也能直接收藏，动态右下角可以收藏 TA 的动态。</p>') +
       '<button class="rp-reset" type="button" id="fav-reset">恢复收藏设置默认值</button>'
+    ) +
+    group('g-snow', '05', '雪迹查岗',
+      '<div class="rp-card" data-snow-card="check">' +
+        '<div class="rp-top">' +
+          '<span class="rp-name">雪迹多框查岗</span>' +
+          '<span class="rp-badge" data-snow-sum>' + '外发 ' + sx.sendPct + '% · 提醒 ' + sx.remindPct + '% · 追问 ' + sx.nudgeCool + ' 分' + '</span>' +
+        '</div>' +
+        '<div class="rp-fields">' +
+          '<div class="rp-grid">' +
+            tile('联系人作品发到聊天框', snowNum('sendPct', sx.sendPct, 0, 100) + '<em>%</em>') +
+            tile('作品发动态', snowNum('momentPct', sx.momentPct, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          '<div class="rp-grid">' +
+            tile('只在雪迹时提醒查看', snowNum('remindPct', sx.remindPct, 0, 100) + '<em>%</em>') +
+            tile('一次发 2 个框', snowNum('twoPct', sx.twoPct, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          '<div class="rp-grid">' +
+            tile('3 个框都发', snowNum('threePct', sx.threePct, 0, 100) + '<em>%</em>') +
+            tile('未回追问冷却', snowNum('nudgeCool', sx.nudgeCool, 1, 720) + '<em>分钟</em>') +
+          '</div>' +
+          '<div class="rp-grid">' +
+            tile('偷拿手机优先动动态', snowNum('stealMomentPct', sx.stealMomentPct, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          line('查岗时同步我的回复', '首次回复后以「查岗」副本同步到其他查岗框', snowSwitch('syncReply', sx.syncReply !== false, true)) +
+          '<p class="rp-hint">区间：概率 0–100%，冷却 1–720 分钟。作品先按「发到聊天框」概率决定外发；外发时按「3 个框 / 2 个框」概率决定一次发 2~3 个框，否则发 1 个框；发到 2 个以上框即进入查岗模式，其余框标 fwd 查岗转发。「发动态」独立生效。外发作品不计入桌面「雪迹」未读但保留记录；只留在雪迹里的作品按「只在雪迹时提醒查看」概率决定亮未读 / 弹通知。</p>' +
+          '<p class="rp-hint">查岗触发时按「02 偷拿手机」的概率 / 冷却与「03 换我的状态」的直接 / 申请概率 / 冷却各掷一次；未回超过上面「未回追问冷却」后追问一次。雪迹记录保留完整查岗轨迹。</p>' +
+        '</div>' +
+      '</div>' +
+      '<button class="rp-reset" type="button" id="snow-check-reset">恢复雪迹查岗设置默认值</button>'
     );
   }
 
@@ -292,6 +444,7 @@
   }
 
   function syncRelay(el) {
+    syncSnow(el);
     if (!H.relay) return;
     const o = H.relay.load();
     const s = relaySum(o);
@@ -376,6 +529,26 @@
         if (typeof H.contactPoke !== 'function') { H.toast('主动消息还没准备好'); return; }
         H.contactPoke();
         H.toast('TA 正在来找你');
+        return;
+      }
+      const snowSw = e.target.closest('[data-snow-switch]');
+      if (snowSw) {
+        e.preventDefault();
+        const sx = snowExt();
+        const key = snowSw.dataset.snowSwitch;
+        sx[key] = !sx[key];
+        saveSnowExt(sx);
+        syncSnow(el);
+        return;
+      }
+      if (e.target.closest('#snow-check-reset')) {
+        H.confirm('恢复默认', '把雪迹查岗设置恢复默认值？不会动雪迹作品、聊天记录和提醒未读。', '恢复').then(function (ok) {
+          if (!ok) return;
+          saveSnowExt(JSON.parse(JSON.stringify(SNOW_EXT_DEFAULT)));
+          paintSettings(el);
+          H.toast('雪迹查岗设置已恢复默认');
+        });
+        return;
       }
     });
     el.addEventListener('input', function (e) {
@@ -395,6 +568,29 @@
       syncRelay(el);
       const v = get(out, input.dataset.relayNum);
       input.value = v;
+    });
+    function saveSnowNum(input, commit) {
+      if (!input) return;
+      const key = input.dataset.snowNum;
+      const sx = snowExt();
+      const def = SNOW_EXT_DEFAULT[key];
+      const rawVal = String(input.value == null ? '' : input.value).trim();
+      let v = rawVal === '' ? def : Number(rawVal);
+      if (!isFinite(v)) v = def;
+      if (key === 'nudgeCool') v = Math.max(1, Math.min(720, Math.round(v)));
+      else v = Math.max(0, Math.min(100, Math.round(v)));
+      sx[key] = v;
+      saveSnowExt(sx);
+      syncSnow(el);
+      if (commit) input.value = String(v);
+    }
+    el.addEventListener('input', function (e) {
+      const input = e.target.closest('[data-snow-num]');
+      if (input) saveSnowNum(input, false);
+    });
+    el.addEventListener('change', function (e) {
+      const input = e.target.closest('[data-snow-num]');
+      if (input) saveSnowNum(input, true);
     });
   }
 
@@ -1435,18 +1631,7 @@
   function momentsHtml(o) {
     const s = msum(o);
     const pool = mCardState();
-    const warnNormal = pool && pool.normalText === 0
-      ? '<p class="rp-hint" style="color:#a5524c">⚠ 现在没有任何启用的发圈文字字卡（发动态字卡 / 聊天字卡，包括兜底系统卡都被关闭了），TA 会暂时发不出动态。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。</p>'
-      : '';
-    const warnShot = pool && pool.shotCaption === 0
-      ? '<p class="rp-hint" style="color:#a5524c">⚠ 现在没有任何可用的截图配文（发动态 / 聊天 / 截图配文相关字卡都关闭了），截图动态会发不出来并提醒你。请到「字卡库」添加字卡，或检查字卡开关 / 启用状态。</p>'
-      : '';
-    const imgNote = pool && pool.images === 0
-      ? '<p class="rp-hint">提示：字卡库 → 聊天 → 表情包 / 图片 里还没有启用的图片字卡，「带图片 / 追加图片」概率暂时不会生效。</p>'
-      : '';
-    const capNote = pool && pool.caption === 0 && pool.shotCaption > 0
-      ? '<p class="rp-hint">提示：截图配文当前 0 张；抽到截图配文时会改用已启用的发动态 / 聊天字卡兜底，不会卡住截图动态。</p>'
-      : '';
+    const notes = mCardNotes(pool);
     return '<div class="rp-sec mm-sec">' +
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">MOMENTS</span>' +
@@ -1460,6 +1645,7 @@
         '<button type="button" data-mm-jump="mm-g-react">TA 回应你</button>' +
         '<button type="button" data-mm-jump="mm-g-content">内容</button>' +
         '<button type="button" data-mm-jump="mm-g-shot">TA 会截图</button>' +
+        '<button type="button" data-mm-jump="mm-g-ranges">数值范围</button>' +
       '</div>' +
 
       group('mm-g-post', '01', 'TA 发圈',
@@ -1473,7 +1659,7 @@
             mnum('maxPublishIntervalMin', o.maxPublishIntervalMin, 1, 1440) + '<em>分钟</em></div></div>' +
           '<div class="rp-line"><span class="rp-k">发完一条歇一歇</span>' +
             '<div class="rp-num">' + mnum('publishCooldownMin', o.publishCooldownMin, 0, 1440) + '<em>分钟</em></div></div>' +
-          '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。</p>')
+          '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。可设区间：到点就发的概率 0–100%，每天最多 0–99 条，发圈间隔 1–1440 分钟，发完歇一歇 0–1440 分钟。</p>')
       ) +
 
       group('mm-g-text', '02', '发圈文字与配图',
@@ -1484,8 +1670,8 @@
             tile('带图片', mnum('postImageProb', o.postImageProb, 0, 100) + '<em>%</em>') +
             tile('最多几张图', mnum('postImageMax', o.postImageMax, 1, 9) + '<em>张</em>') +
           '</div>' +
-          '<p class="rp-hint">按两项概率依次占位抽文字：前「发动态字卡」% 抽发动态字卡，接着「聊天字卡」% 抽聊天字卡，剩余部分用发动态字卡里的默认句（两项相加超过 100% 时只算到 100%，靠前的先占）。例：想几乎只用聊天字卡＝发动态字卡填 0、聊天字卡填 100；两项都填 0＝只用默认句。发动态字卡＝字卡库 → 查手机 → 动态 里的日常 / 外出 / 工作 / 兴趣 / 休息 / 特别（不含截图配文）；聊天字卡＝字卡库 → 聊天 里启用的文字字卡（系统回复预设 + 自行添加的主字卡）。所有相关字卡（包括默认句系统卡）都被关闭时不会硬发，会提醒你添加字卡或检查字卡开关。「带图片」按概率从字卡库 → 聊天 → 表情包 / 图片 里启用的图片字卡随机取 1~「最多几张图」张（同一帖内不重复，数量不超过可用图片卡数；没有图片字卡就不会带图）。新加的字卡记得保持启用。</p>' +
-          warnNormal + imgNote +
+          '<p class="rp-hint">按两项概率依次占位抽文字（概率 0–100%）：前「发动态字卡」% 抽发动态字卡，接着「聊天字卡」% 抽聊天字卡，剩余部分用发动态字卡里的默认句（两项相加超过 100% 时只算到 100%，靠前的先占）。例：想几乎只用聊天字卡＝发动态字卡填 0、聊天字卡填 100；两项都填 0＝只用默认句。发动态字卡＝字卡库 → 查手机 → 动态 里的日常 / 外出 / 工作 / 兴趣 / 休息 / 特别（不含截图配文）；聊天字卡＝字卡库 → 聊天 里启用的文字字卡（系统回复预设 + 自行添加的主字卡）。所有相关字卡（包括默认句系统卡）都被关闭时不会硬发，会提醒你添加字卡或检查字卡开关。「带图片」（概率 0–100%）按概率从字卡库 → 聊天 → 表情包 / 图片 里启用的图片字卡随机取 1~「最多几张图」张（「最多几张图」1–9 张；同一帖内不重复，数量不超过可用图片卡数；没有图片字卡就不会带图）。新加的字卡记得保持启用。</p>' +
+          '<div data-mm-poolnotes="normal">' + notes.normal + '</div>' +
           '<div class="add-row"><span class="rp-hint add-note">用当前概率立刻生成一条正常动态，不等发圈节奏。</span>' +
           '<button class="id-btn" type="button" id="mm-test-post">立刻试发一条</button></div>') +
         mcard('postPerm', '正常发圈：字卡权限与可用数量', '', '',
@@ -1494,7 +1680,7 @@
           '· 聊天字卡：字卡库 → 聊天 → 系统回复预设 + 自行添加的主字卡（不含颜文字 / emoji / 表情包 / 图片 / 语音）。<br>' +
           '· 配图权限：字卡库 → 聊天 → 表情包 / 图片 里已启用的图片字卡，每次按「最多几张图」随机取 1~N 张（同一帖内不重复，最多 9 张，不超过可用图片卡数量）；关闭或删除的字卡不会被抽到，没有可用图片卡时不会带图。<br>' +
           '· 兜底与提醒：两项都没抽中时用发动态字卡里的默认句；如果所有相关字卡（包括默认句系统卡）都被关闭 / 停用，TA 不会硬发动态，会提醒你添加字卡或检查字卡开关。<br>' +
-          '· 当前可用：' + (pool ? ('发动态字卡 ' + pool.moment + ' 张 · 聊天字卡 ' + pool.chat + ' 张 · 图片/表情包 ' + pool.images + ' 张。') : '字卡模块未加载。') + '</p>')
+          '· 当前可用：<span data-mm-poolcount="normal">' + mPoolCountText(pool, 'normal') + '</span></p>')
       ) +
 
       group('mm-g-hide', '03', '发完会消失',
@@ -1504,7 +1690,7 @@
             tile('多久后生效', mnum('hideAfterMin', o.hideAfterMin, 1, 1440) + '<em>–</em>' +
               mnum('hideAfterMax', o.hideAfterMax, 1, 1440) + '<em>分钟</em>') +
           '</div>' +
-          '<p class="rp-hint">只作用于 TA 自己发的动态：命中后先在你这边隐藏或删除（随机一种），内容仍留在 TA 手机里，查 TA 手机才能看到。填 0% 就不消失。</p>')
+          '<p class="rp-hint">只作用于 TA 自己发的动态：命中后先在你这边隐藏或删除（随机一种），内容仍留在 TA 手机里，查 TA 手机才能看到。填 0% 就不消失。可设区间：概率 0–100%，多久后生效 1–1440 分钟。</p>')
       ) +
 
       group('mm-g-react', '04', 'TA 回应你',
@@ -1513,21 +1699,22 @@
             tile('概率', mnum('likeProbability', o.likeProbability, 0, 100) + '<em>%</em>') +
             tile('间隔', mnum('likeMinSec', o.likeMinSec, 1, 3600) + '<em>–</em>' +
               mnum('likeMaxSec', o.likeMaxSec, 1, 3600) + '<em>秒</em>') +
-          '</div>') +
+          '</div>' +
+          '<p class="rp-hint">可设区间：概率 0–100%，间隔 1–3600 秒。</p>') +
         mcard('comment', '来评论', s.comment, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('taCommentOnMyPostProbability', o.taCommentOnMyPostProbability, 0, 100) + '<em>%</em>') +
             tile('间隔', mnum('commentMinSec', o.commentMinSec, 1, 3600) + '<em>–</em>' +
               mnum('commentMaxSec', o.commentMaxSec, 1, 3600) + '<em>秒</em>') +
           '</div>' +
-          '<p class="rp-hint">「来评论」默认 70，让 TA 会回你的动态。改回 0 就安静。</p>') +
+          '<p class="rp-hint">「来评论」默认 70，让 TA 会回你的动态。改回 0 就安静。可设区间：概率 0–100%，间隔 1–3600 秒。</p>') +
         mcard('reply', '回你的评论', s.reply, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('taReplyToMyCommentProbability', o.taReplyToMyCommentProbability, 0, 100) + '<em>%</em>') +
             tile('间隔', mnum('replyMinSec', o.replyMinSec, 1, 3600) + '<em>–</em>' +
               mnum('replyMaxSec', o.replyMaxSec, 1, 3600) + '<em>秒</em>') +
           '</div>' +
-          '<p class="rp-hint">你在动态下面评论或回复 TA 之后，TA 会在这个间隔内回你一句；填 0 就只在聊天里回。评论下面的小箭头可以直接回复某一条。</p>')
+          '<p class="rp-hint">你在动态下面评论或回复 TA 之后，TA 会在这个间隔内回你一句；填 0 就只在聊天里回。评论下面的小箭头可以直接回复某一条。可设区间：概率 0–100%，间隔 1–3600 秒。</p>')
       ) +
 
       group('mm-g-content', '05', '内容',
@@ -1538,7 +1725,7 @@
             tile('评论 emoji', mnum('useEmojiInComment', o.useEmojiInComment, 0, 100) + '<em>%</em>') +
             tile('评论颜文字', mnum('useKaomojiInComment', o.useKaomojiInComment, 0, 100) + '<em>%</em>') +
           '</div>' +
-          '<p class="rp-hint">按概率在一句字卡后面补一个 emoji 或颜文字；都不想要就填 0。</p>')
+          '<p class="rp-hint">按概率在一句字卡后面补一个 emoji 或颜文字；都不想要就填 0。可设区间：四项均为 0–100%。</p>')
       ) +
 
       group('mm-g-shot', '06', 'TA 会截图',
@@ -1555,7 +1742,7 @@
           '<div class="rp-line"><span class="rp-k">多久后发出来</span>' +
             '<div class="rp-num">' + mnum('shotMinSec', o.shotMinSec, 1, 3600) + '<em>–</em>' +
               mnum('shotMaxSec', o.shotMaxSec, 1, 3600) + '<em>秒</em></div></div>' +
-          '<p class="rp-hint">你在聊天 / 短信 / 私信里发的话，TA 会按上面的概率截图，过一会儿把截图发到动态。每次命中后会取最近最多 12 条对话内容，拆成 1~「每次最多截图」张截图卡（每张最多 6 条；内容不够自动少）。只把文字消息当作触发点，截图里图片和语音只显示占位。</p>') +
+          '<p class="rp-hint">你在聊天 / 短信 / 私信里发的话，TA 会按上面的概率截图，过一会儿把截图发到动态。每次命中后会取最近最多 12 条对话内容，拆成 1~「每次最多截图」张截图卡（每张最多 6 条；内容不够自动少）。只把文字消息当作触发点，截图里图片和语音只显示占位。可设区间：触发概率 0–100%，每天最多 0–99 条，每次最多截图 1–6 张，截图冷却 0–1440 分钟，多久后发出来 1–3600 秒。</p>') +
         mcard('shotText', '截图配文的文字来源', s.shotText, '',
           '<div class="rp-grid">' +
             tile('发动态字卡', mnum('shotMomentCardProb', o.shotMomentCardProb, 0, 100) + '<em>%</em>') +
@@ -1563,8 +1750,8 @@
             tile('追加图片', mnum('shotImageProb', o.shotImageProb, 0, 100) + '<em>%</em>') +
             tile('最多追加', mnum('shotImageMax', o.shotImageMax, 1, 9) + '<em>张</em>') +
           '</div>' +
-          '<p class="rp-hint">截图发动态时的配文也按顺序占位抽：前「发动态字卡」% 用发动态字卡，接着「聊天字卡」% 用聊天字卡，剩下全用「截图配文」（两项都填 0＝只用截图配文）。「追加图片」按概率从字卡库 → 聊天 → 表情包 / 图片 里启用的图片字卡随机取 1~「最多追加」张（同一帖内不重复，最多 9 张，不超过可用图片卡数量），附在截图动态后面（没有图片字卡就不会带图）。截图配文＝系统预设 + 你自己添加的文案；点下方按钮可直接打开添加页，或在 字卡库 → 自行添加字卡 → 查手机 → 动态 → 截图配文 里添加，在 系统预设字卡 → 查手机 → 动态 → 截图配文 里单独开关系统预设。截图配文只用于截图发动态，不参与正常发圈；相关字卡含兜底全被关闭时会提醒你添加或启用字卡。</p>' +
-          warnShot + capNote + imgNote +
+          '<p class="rp-hint">截图发动态时的配文也按顺序占位抽（概率 0–100%）：前「发动态字卡」% 用发动态字卡，接着「聊天字卡」% 用聊天字卡，剩下全用「截图配文」（两项都填 0＝只用截图配文）。「追加图片」（概率 0–100%）按概率从字卡库 → 聊天 → 表情包 / 图片 里启用的图片字卡随机取 1~「最多追加」张（「最多追加」1–9 张；同一帖内不重复，最多 9 张，不超过可用图片卡数量），附在截图动态后面（没有图片字卡就不会带图）。截图配文＝系统预设 + 你自己添加的文案；点下方按钮可直接打开添加页，或在 字卡库 → 自行添加字卡 → 查手机 → 动态 → 截图配文 里添加，在 系统预设字卡 → 查手机 → 动态 → 截图配文 里单独开关系统预设。截图配文只用于截图发动态，不参与正常发圈；相关字卡含兜底全被关闭时会提醒你添加或启用字卡。</p>' +
+          '<div data-mm-poolnotes="shot">' + notes.shot + '</div>' +
           '<div class="add-row"><span class="rp-hint add-note">想自己写几句截图配文？</span>' +
           '<button class="id-btn" type="button" id="mm-open-captions">打开截图配文管理</button></div>' +
           '<div class="add-row"><span class="rp-hint add-note">用当前概率立刻生成一条截图动态（测试用）。</span>' +
@@ -1576,12 +1763,21 @@
           '· 截图数量：每次最多按「每次最多截图」拆成 1~N 张截图卡（1~6 张），最近最多 12 条对话内容按张分块、每张最多 6 条；对话内容不够会自动少。<br>' +
           '· 配图权限：字卡库 → 聊天 → 表情包 / 图片 里已启用的图片字卡，每次按「最多追加」随机取 1~N 张附在截图动态后面（同一帖内不重复，最多 9 张）；关闭 / 删除的字卡不会抽到，没有可用图片卡时不会附图。<br>' +
           '· 兜底与提醒：配文相关字卡（含截图配文兜底）全被关闭时，截图动态不会发出，并提醒你添加字卡或检查字卡开关。<br>' +
-          '· 当前可用：' + (pool ? ('截图配文 ' + pool.caption + ' 张 · 图片/表情包 ' + pool.images + ' 张。') : '字卡模块未加载。') + '</p>') +
+          '· 当前可用：<span data-mm-poolcount="shot">' + mPoolCountText(pool, 'shot') + '</span></p>') +
         mcard('album', '同时存进 TA 相册', s.album, msw('shotAlbumEnabled', o.shotAlbumEnabled),
           '<div class="rp-grid one">' +
             tile('概率', mnum('shotAlbumProb', o.shotAlbumProb, 0, 100) + '<em>%</em>') +
           '</div>' +
-          '<p class="rp-hint">截图发动态的同时，有概率把同一张截图再存进 TA 手机的「截图」相册；填 0 就只发动态。</p>')
+          '<p class="rp-hint">截图发动态的同时，有概率把同一张截图再存进 TA 手机的「截图」相册；填 0 就只发动态。可设区间：概率 0–100%。</p>')
+      ) +
+      group('mm-g-ranges', '07', '数值范围一览',
+        mcard('ranges', '可调数值范围一览', '', '',
+          '<p class="rp-hint">所有输入框都可以直接修改，超出区间会自动收回到边界内：<br>' +
+          '· 概率类：0–100%（发圈概率、发动态 / 聊天字卡、带图片、截图触发、截图配文来源、追加图片、隐藏 / 删除、点赞、评论、回复、emoji / 颜文字、截图存相册）。<br>' +
+          '· 每天最多：发圈 0–99 条；截图 0–99 条。<br>' +
+          '· 时间间隔：发圈间隔 1–1440 分钟；发完歇一歇 0–1440 分钟；隐藏 / 删除生效 1–1440 分钟；截图冷却 0–1440 分钟；点赞 / 评论 / 回复间隔 1–3600 秒；截图多久后发出来 1–3600 秒。<br>' +
+          '· 图片数量：正常发圈「最多几张图」1–9 张；截图动态「最多追加」1–9 张；「每次最多截图」1–6 张。<br>' +
+          '· 顶部栏字卡权重：0–100（字卡库 → 顶部栏；系统预设与自行添加都可改，聊天状态默认 5、心情默认 1，填 0 不参与随机）。</p>')
       ) +
       '<button class="rp-reset" type="button" id="mm-reset">恢复默认值</button>' +
     '</div>';
@@ -2141,6 +2337,13 @@
   }
   window.addEventListener('yanio-media-ready', onMediaSync);
   window.addEventListener('yanio-media-updated', onMediaSync);
+  /* 字卡库改完字卡后，设置 → 动态里已渲染的可用数量 / 空池提示立即重算，不用重开面板 */
+  function refreshMomentsPoolInfo() {
+    const root = document.querySelector('.mm-sec');
+    if (root) syncMomentsPool(root);
+  }
+  window.addEventListener('yanio-materials-updated', refreshMomentsPoolInfo);
+  window.addEventListener('yanio-material-ready', refreshMomentsPoolInfo);
 
   /* 自动换形象：每 30 秒看一次有没有到点；回到页面时也补一次 */
   setInterval(tickSwap, 30000);

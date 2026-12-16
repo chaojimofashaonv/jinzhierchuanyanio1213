@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="src/shared/idb-storage.js?v=20261216ae"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f0f0f0">
 <meta name="description" content="yanio">
@@ -9,7 +10,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <!-- 这份文档自称的构建号：与 version.json 的 build、三份入口的 ?v= 同源，由 check-site 强制一致。
      发版只改这三处；页面据此自证「我是不是一份旧缓存」，见下面的自检脚本。 -->
-<meta name="yanio-build" content="20261216ac">
+<meta name="yanio-build" content="20261216ae">
 <!-- 真机：加到主屏幕后全屏运行；号码不做自动识别（消息里的数字别变蓝链） -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,37 +22,37 @@
 <link rel="apple-touch-icon" href="assets/icons/png/yanio-square-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 
-<link rel="stylesheet" href="src/css/home/tokens.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/shell.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/dock.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/panel.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/moments.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/cards.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/album.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/favorites.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/data.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/settings.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/calls.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/sms.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/poke.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/wenxin.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/xueji.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/touch.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/heartbeat.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/browser.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/camera.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/toast.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/widgets.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/page2.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/decor.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/control.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/notice.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/views.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/mobile.css?v=20261216ac">
-<link rel="stylesheet" href="src/css/home/night.css?v=20261216ac">
+<link rel="stylesheet" href="src/css/home/tokens.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/dock.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/panel.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/moments.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/cards.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/album.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/favorites.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/data.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/settings.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/calls.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/sms.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/poke.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/wenxin.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/xueji.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/touch.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/heartbeat.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/browser.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/camera.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/toast.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/widgets.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/page2.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/decor.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/control.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/views.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/mobile.css?v=20261216ae">
+<link rel="stylesheet" href="src/css/home/night.css?v=20261216ae">
 <style>
 /* 开屏加载层：内联样式不依赖任何外部资源，HTML 一到就先画；
    收起逻辑在 body 开头的内联脚本里，资源就绪 + 最短停留后淡出 */
@@ -94,7 +95,7 @@
     <span class="boot-tip" id="boot-tip">数据加载中 · 请稍候</span>
   </div>
 </div>
-<script>
+<script type="text/plain" data-idb-defer>
 /* 开屏层（口径参考言字卡 BOOT_FILES）：
    资源进度 = 页面声明的资源（link/script/img）里已下载完（含失败）的件数 / 总件数，真实不虚报；
    放人条件＝文档解析完（同步脚本执行完）+ 桌面核心（window.Home）可用，**不等顶层 load**、
@@ -314,7 +315,7 @@
 })();
 </script>
 
-<script>
+<script type="text/plain" data-idb-defer>
 /* 离线壳层（2026-12-14）：手机上走流量时 GitHub Pages 经常直接「响应时间过长」，
    连 HTML 都回不来，前端做多少优化都白搭。这里一进站就把 sw.js 注册上，
    由它把首页与同源静态资源存一份：之后哪怕连不上 GitHub，也能从本地打开、照常用
@@ -368,7 +369,7 @@
 })();
 </script>
 
-<script>
+<script type="text/plain" data-idb-defer>
 /* 自动防回退（2026-12-14）：把「强制拉取」变成开机自检。
    GitHub Pages 给文档的 Cache-Control 是 max-age=600，刚发完版刷新很容易拿到「上一版 HTML」，
    而那份 HTML 里的 ?v= 全是上一版的构建号 —— 整站就回退成旧版，用户只会觉得「版本退回去了」。
@@ -702,7 +703,7 @@
       <span class="beta-foot">1213 开搓 · 1214 开始内测</span>
     </div>
   </div>
-  <script>
+  <script type="text/plain" data-idb-defer>
   /* 口令门判据（桌面与路由共用一份）：localStorage 读不到就看 sessionStorage。
      iOS 关掉「阻止所有 Cookie」/ 存储写满时 localStorage 会抛错或写不进去，
      原来只认 localStorage，于是「输了口令 → 刷新又弹门口令」看着就像打不开。
@@ -721,51 +722,52 @@
 
 <!-- 字卡数据层：与聊天 / 查手机共用同一份素材与关闭状态 -->
 
-<script src="src/shared/config.js?v=20261216ac"></script>
-<script src="src/shared/util.js?v=20261216ac"></script>
-<script src="src/shared/heart.js?v=20261216ac"></script>
-<script src="src/shared/linkcard.js?v=20261216ac"></script>
-<script src="src/shared/store.js?v=20261216ac"></script>
-<script src="src/shared/materials.js?v=20261216ac"></script>
-<script src="src/shared/reply.js?v=20261216ac"></script>
-<script src="src/shared/fav.js?v=20261216ac"></script>
-<script src="src/shared/moments-config.js?v=20261216ac"></script>
-<script src="src/shared/status-config.js?v=20261216ac"></script>
-<script src="src/home/core.js?v=20261216ac"></script>
-<script src="src/home/contacts.js?v=20261216ac"></script>
-<script src="src/home/social.js?v=20261216ac"></script>
-<script src="src/home/relay.js?v=20261216ac"></script>
-<script src="src/home/clock.js?v=20261216ac"></script>
-<script src="src/home/widgets.js?v=20261216ac"></script>
-<script src="src/home/decor.js?v=20261216ac"></script>
-<script src="src/home/control.js?v=20261216ac"></script>
-<script src="src/home/lockscreen.js?v=20261216ac"></script>
-<script src="src/home/moments.js?v=20261216ac"></script>
-<script src="src/home/cards.js?v=20261216ac"></script>
-<script src="src/home/favorites.js?v=20261216ac"></script>
-<script src="src/home/album.js?v=20261216ac"></script>
-<script src="src/home/data.js?v=20261216ac"></script>
-<script src="src/home/storage.js?v=20261216ac"></script>
-<script src="src/home/settings.js?v=20261216ac"></script>
-<script src="src/home/calls.js?v=20261216ac"></script>
-<script src="src/home/sms.js?v=20261216ac"></script>
-<script src="src/home/poke.js?v=20261216ac"></script>
-<script src="src/home/browser.js?v=20261216ac"></script>
-<script src="src/home/camera.js?v=20261216ac"></script>
-<script src="src/home/pager.js?v=20261216ac"></script>
-<script src="src/home/page2.js?v=20261216ac"></script>
-<script src="src/home/wenxin.js?v=20261216ac"></script>
-<script src="src/home/xueji.js?v=20261216ac"></script>
-<script src="src/home/touch.js?v=20261216ac"></script>
-<script src="src/home/heartbeat.js?v=20261216ac"></script>
-<script src="src/home/badges.js?v=20261216ac"></script>
-<script src="src/home/toast.js?v=20261216ac"></script>
-<script src="src/home/notice.js?v=20261216ac"></script>
-<script src="src/home/back.js?v=20261216ac"></script>
-<script src="src/shared/mobile.js?v=20261216ac"></script>
-<script src="src/shared/img-source.js?v=20261216ac"></script>
+<script type="text/plain" data-idb-defer src="src/shared/config.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/util.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/heart.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/linkcard.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/store.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/materials.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/reply.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/fav.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/voice-ui.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/moments-config.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/status-config.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/core.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/contacts.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/social.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/relay.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/clock.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/widgets.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/decor.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/control.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/lockscreen.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/moments.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/cards.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/favorites.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/album.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/data.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/storage.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/settings.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/calls.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/sms.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/poke.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/browser.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/camera.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/pager.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/page2.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/wenxin.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/xueji.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/touch.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/heartbeat.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/badges.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/toast.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/notice.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/home/back.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/mobile.js?v=20261216ae"></script>
+<script type="text/plain" data-idb-defer src="src/shared/img-source.js?v=20261216ae"></script>
 
-<script>
+<script type="text/plain" data-idb-defer>
 /* 桌面核心层看门狗（2026-12-14 刷新全黑/数据全空的根因兜底）：
    core.js 没加载成功或中途抛错时，window.Home 就不存在，后面 clock / widgets / notice
    等二十来个模块会连环抛「Cannot read properties of undefined」，桌面只剩静态 HTML/CSS：
@@ -808,15 +810,15 @@
 
 <div class="view-frame" id="view-chat" hidden><iframe id="chat-frame" title="聊天" allow="microphone; camera"></iframe></div>
 <div class="view-frame" id="view-phone" hidden><iframe id="phone-frame" title="TA 的手机" allow="camera; microphone"></iframe></div>
-<script>
+<script type="text/plain" data-idb-defer>
 /* 站内视图路由：唯一入口 index.html，聊天 / 手机是内部视图 */
 (function(){
   var vc = document.getElementById('view-chat');
   var vp = document.getElementById('view-phone');
   var cf = document.getElementById('chat-frame');
   var pf = document.getElementById('phone-frame');
-  var CHAT_SRC = 'views/chat/index.html?v=20261216ac';
-  var PHONE_SRC = 'views/phone/index.html?v=20261216ac';
+  var CHAT_SRC = 'views/chat/index.html?v=20261216ae';
+  var PHONE_SRC = 'views/phone/index.html?v=20261216ae';
   var loaded = {};   // src 是否已经设置过
   var ready = {};    // iframe 是否已经真正初始化完成（不能只看 load：脚本没下完也会 load）
   var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开
@@ -1098,7 +1100,7 @@
   });
 })();
 </script>
-<script>
+<script type="text/plain" data-idb-defer>
 /* 手机相机的兜底：由桌面顶层页面用一次原相机（iframe 里没权限时） */
 (function(){
   window.addEventListener('message', async function(e){
@@ -1138,6 +1140,65 @@
       reply({ error: String((err && err.message) || err) });
     }
   });
+})();
+</script>
+
+<script>
+/* IndexedDB 存储层引导：等数据读回内存后，按原顺序恢复执行上面被延迟的脚本。
+   加载器本身不阻塞解析；脚本分组并行下载，组内 async=false 保证执行顺序与原来一致。 */
+(function () {
+  function run() {
+    var list = Array.prototype.slice.call(document.querySelectorAll('script[data-idb-defer]'));
+    var i = 0;
+    function makeScript(old) {
+      var s = document.createElement('script');
+      for (var j = 0; j < old.attributes.length; j++) {
+        var a = old.attributes[j];
+        if (a.name === 'type' || a.name === 'data-idb-defer') continue;
+        try { s.setAttribute(a.name, a.value); } catch (e) {}
+      }
+      if (!old.getAttribute('src')) s.textContent = old.textContent;
+      return s;
+    }
+    function next() {
+      if (i >= list.length) return;
+      if (list[i].getAttribute('src')) {
+        var batch = [];
+        while (i < list.length && list[i].getAttribute('src')) {
+          batch.push(list[i]);
+          i++;
+        }
+        var wait = [];
+        batch.forEach(function (el) {
+          var s = makeScript(el);
+          try { s.async = false; } catch (e) {}
+          wait.push(new Promise(function (resolve) {
+            var done = false;
+            function fin() { if (done) return; done = true; resolve(); }
+            s.addEventListener('load', fin, { once: true });
+            s.addEventListener('error', fin, { once: true });
+            try { el.parentNode.replaceChild(s, el); } catch (e) { fin(); }
+          }));
+        });
+        Promise.all(wait).then(next);
+        return;
+      }
+      var old = list[i++];
+      var inline = makeScript(old);
+      try { old.parentNode.replaceChild(inline, old); } catch (e) {}
+      next();
+    }
+    next();
+  }
+  var ready = window.YanioStorage && window.YanioStorage.ready;
+  if (ready && typeof ready.then === 'function') {
+    var started = false;
+    function start() { if (started) return; started = true; run(); }
+    ready.then(start, start);
+    setTimeout(start, 9000);
+  } else {
+    run();
+  }
 })();
 </script>
 </body>

@@ -1451,6 +1451,9 @@
       markFilter('none');
       const btn = $('#cam-cat', el);
       if(btn){ btn.dataset.v = ''; btn.textContent = '未分类'; paintCat(); }
+      const post = $('#cam-post', el);
+      if(post){ post.disabled = false; post.textContent = '发到动态'; }
+      state.posted = false;
       paintReview();
     }
     function closeReview(){
@@ -1459,6 +1462,7 @@
       state.saved = false;
       state.sent = false;
       state.saving = false;
+      state.posted = false;
       capInput.value = '';
       if(state.live) flashFocus();
     }
@@ -1536,41 +1540,62 @@
     }
     /* 拍完直接发到动态：图片进 IndexedDB，动态里只存引用 */
     async function postShot(){
-      if(!state.shot) return;
+      if(!state.shot || state.posted) return;
+      const shot = state.shot;
       const btn = $('#cam-post', el);
       if(btn && btn.disabled) return;
       if(btn){ btn.disabled = true; btn.textContent = '正在发…'; }
       const id = uid('m');
-      let ref = await shotOutputSrc();
       try {
-        const M = window.Y && window.Y.store && window.Y.store.media;
-        if(M) ref = await M.put('moment-' + id, ref);
-      } catch(e){}
-      const cap = capValue() || (state.shot.together ? '和 TA 的合照' : '刚刚拍的');
-      H.S.moments.unshift({ id, text: cap, at: Date.now(), photo: ref });
-      H.save();
-      if(btn){ btn.disabled = false; btn.textContent = '已发到动态'; }
-      H.toast('已发到动态');
+        let ref = await shotOutputSrc();
+        if(state.shot !== shot) return;
+        try {
+          const M = window.Y && window.Y.store && window.Y.store.media;
+          if(M) ref = await M.put('moment-' + id, ref);
+        } catch(e){}
+        if(state.shot !== shot) return;
+        const cap = capValue() || (shot.together ? '和 TA 的合照' : '刚刚拍的');
+        const post = { id, text: cap, at: Date.now(), photo: ref };
+        H.S.moments.unshift(post);
+        H.save();
+        if(H.social && typeof H.social.onMyPost === 'function'){
+          try { H.social.onMyPost(post); } catch(e) {}
+        }
+        state.posted = true;
+        if(btn){ btn.disabled = false; btn.textContent = '已发到动态'; }
+        H.toast('已发到动态');
+      } catch(e) {
+        if(state.shot === shot && btn){ btn.disabled = false; btn.textContent = '发到动态'; }
+        H.toast('发布失败，请重试');
+      }
     }
     async function saveShot(){
       if(!state.shot || state.saved || state.saving) return;
+      const shot = state.shot;
       state.saving = true;
       const id = uid('p');
-      let src = await shotOutputSrc();
       try {
-        const M = window.Y && window.Y.store && window.Y.store.media;
-        if(M) src = await M.put('photo-' + id, src);
-      } catch(e){}
-      const cap = capValue() || (state.shot.together ? '和 TA 的合照' : ('刚刚 · ' + (state.live ? '相机' : state.sceneLabel)));
-      const cat = pickedCat();
-      H.S.photos.unshift({ id, src, cap, cat, at: Date.now() });
-      H.save();
-      state.saved = true;
-      state.saving = false;
-      if(!el.isConnected) return;
-      paintReview();
-      updateThumb();
-      H.toast(cat ? '已保存到相册 · ' + cat : '已保存到相册');
+        let src = await shotOutputSrc();
+        if(state.shot !== shot) return;
+        try {
+          const M = window.Y && window.Y.store && window.Y.store.media;
+          if(M) src = await M.put('photo-' + id, src);
+        } catch(e){}
+        if(state.shot !== shot) return;
+        const cap = capValue() || (shot.together ? '和 TA 的合照' : ('刚刚 · ' + (state.live ? '相机' : state.sceneLabel)));
+        const cat = pickedCat();
+        H.S.photos.unshift({ id, src, cap, cat, at: Date.now() });
+        H.save();
+        state.saved = true;
+        if(!el.isConnected) return;
+        paintReview();
+        updateThumb();
+        H.toast(cat ? '已保存到相册 · ' + cat : '已保存到相册');
+      } catch(e) {
+        if(state.shot === shot) H.toast('保存失败，请重试');
+      } finally {
+        if(state.shot === shot) state.saving = false;
+      }
     }
     function readChat(){
       let d = null;
@@ -1586,14 +1611,16 @@
     }
     async function sendShot(){
       if(!state.shot || state.sent) return;
+      const shot = state.shot;
       const btn = review.querySelector('[data-act="send"]');
       if(btn.disabled) return;
       btn.disabled = true;
       const dataUrl = await shotOutputSrc();
-      const caption = capValue() || (state.shot.together ? '合照' : '');
+      if(state.shot !== shot){ btn.disabled = false; return; }
+      const caption = capValue() || (shot.together ? '合照' : '');
       /* 宿主可接管发送（梦角手机里以 TA 的身份把照片发到聊天） */
       if(typeof H.camSend === 'function'){
-        try { await H.camSend({ src: dataUrl, text: caption }); state.sent = true; paintReview(); H.toast(camLabel('sentToast', '已发送 · 去聊天看看')); }
+        try { await H.camSend({ src: dataUrl, text: caption }); if(state.shot === shot){ state.sent = true; paintReview(); } H.toast(camLabel('sentToast', '已发送 · 去聊天看看')); }
         catch(e){ H.toast('发送失败，请重试'); }
         btn.disabled = false;
         return;
@@ -1605,12 +1632,12 @@
           ref = await window.Y.store.media.put(id, dataUrl);
         }
       } catch(e) {}
+      if(state.shot !== shot){ btn.disabled = false; return; }
       const d = readChat();
       d.messages.push({ id, from: 'me', kind: 'pic', img: ref, text: caption, at: Date.now(), fav: false, taFav: 0 });
       try {
         localStorage.setItem(KEY_CHAT, JSON.stringify(d));
-        state.sent = true;
-        paintReview();
+        if(state.shot === shot){ state.sent = true; paintReview(); }
         H.toast('已发送给 TA · 在 TA 手机的聊天里能看到');
       } catch(e) {
         H.toast('聊天记录这次没发出去，请稍后再试');

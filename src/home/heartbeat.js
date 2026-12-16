@@ -180,19 +180,21 @@
       });
     }
 
-    /* 聊天里「你」发出去的消息 */
+    /* 聊天里「你」发出去的消息（经手机代发 / 转发的回声不算） */
     msgs.forEach(function (m) {
-      if (!m || m.from !== 'me' || !inToday(m.at)) return;
+      if (!m || m.from !== 'me' || isOwnEcho(m) || !inToday(m.at)) return;
       add('chat', m.at, short(preview(m), 20), m.id || '');
     });
 
-    /* 短信 / 动态私信里「你」发出去的消息 */
+    /* 短信 / 动态私信里「你」发出去的消息：只算联系人这条会话 */
     home.sms.forEach(function (t) {
       if (!t || !Array.isArray(t.msgs)) return;
       const isDm = t.ch === 'dm' || String(t.id || '').indexOf('dm-') === 0;
+      const ch = isDm ? 'dm' : 'sms';
+      if (!isContactThread(t, ch, p)) return;
       t.msgs.forEach(function (m, i) {
-        if (!m || m.from !== 'me' || !inToday(m.at)) return;
-        add(isDm ? 'dm' : 'sms', m.at, short(preview(m), 20), (m.id || i) + '');
+        if (!m || m.from !== 'me' || isOwnEcho(m) || !inToday(m.at)) return;
+        add(ch, m.at, short(preview(m), 20), (m.id || i) + '');
       });
     });
 

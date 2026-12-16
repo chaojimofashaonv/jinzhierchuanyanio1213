@@ -388,10 +388,12 @@
       const url = L ? L.first(r.m.text || '') : '';
       const onlyLink = !!(url && !L.split(r.m.text || '').rest);
       if (!onlyLink) {
+        const speak = (!r.mine && window.YanioVoiceUI && typeof YanioVoiceUI.btnHTML === 'function')
+          ? YanioVoiceUI.btnHTML(r.m.text || '') : '';
         html += '<div class="sms-row ' + (r.mine ? 'me' : 'them') +
           (r.firstInGroup ? ' first' : '') + isNew + '" data-i="' + ai + '">' +
           '<div class="sms-bubble ' + (r.mine ? 'me' : 'them') +
-            (r.tail ? ' tail' : '') + '">' + quoteHtml(r.m) + esc(r.m.text) + '</div>' + favStar(r.m) +
+            (r.tail ? ' tail' : '') + '">' + quoteHtml(r.m) + esc(r.m.text) + speak + '</div>' + favStar(r.m) +
         '</div>';
       }
       if (url) {
@@ -1110,6 +1112,11 @@
         return btn;
       };
       const bodyText = smsMsgText(m);
+      if (!row || !row.classList.contains('me')) {
+        if (window.YanioVoiceUI && YanioVoiceUI.enabled() && YanioVoiceUI.speakable(m.text || '')) {
+          addBtn('朗读', function () { YanioVoiceUI.speak(m.text || ''); });
+        }
+      }
       addBtn('引用', function () { setQuote(m); });
       addBtn('复制', function () { copyText(bodyText); });
       addBtn(favOn(m, POV) ? '取消收藏' : '收藏', function () {
