@@ -436,15 +436,32 @@
     ['pointerdown', 'keydown', 'input', 'change', 'click'].forEach(function (t) {
       document.addEventListener(t, function () { lastAct = Date.now(); }, true);
     });
+    function afterWrite(k) {
+      if (!KEYS[k]) return;
+      if (quietDepth) return;
+      if (Date.now() - lastAct > 2500) return;
+      U.saved();
+    }
+    let ls = null;
+    try { ls = window.localStorage; } catch (e) {}
+    if (window.YanioStorage && window.YanioStorage.shim && ls === window.YanioStorage.shim) {
+      /* IndexedDB 值层的 localStorage 是普通对象 shim，不经过 Storage.prototype，
+         直接包住它的 setItem，保存提示才会照旧出现 */
+      if (typeof ls.setItem !== 'function') return;
+      const rawShim = ls.setItem;
+      ls.setItem = function (k, v) {
+        const r = rawShim.call(this, k, v);
+        afterWrite(String(k));
+        return r;
+      };
+      return;
+    }
     const proto = window.Storage && window.Storage.prototype;
     if (!proto || typeof proto.setItem !== 'function') return;
     const raw = proto.setItem;
     proto.setItem = function (k, v) {
       raw.call(this, k, v);
-      if (!KEYS[k]) return;
-      if (quietDepth) return;
-      if (Date.now() - lastAct > 2500) return;
-      U.saved();
+      afterWrite(k);
     };
   })();
 

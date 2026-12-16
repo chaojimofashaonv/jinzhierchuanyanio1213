@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.3', build: '20261215b', date: '2026-12-15', name: '初雪内测' };
+  const APP = { version: '0.3.4', build: '20261217a', date: '2026-12-17', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,13 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.4', d: '2026-12-17', name: "修复旧聊天迁移与语音字卡",
+      items: [
+        "修复升级 IndexedDB 后旧聊天记录看似消失：启动时自动读取旧版存放在 IndexedDB yanio-chat 的聊天记录，合并进 yanio-state 的 yanio.chat.v1（新旧消息都保留），并清理旧库；IndexedDB 存储层下停用旧版 localStorage 拦截逻辑",
+        "聊天只发送字卡库「语音」分类里上传的真实音频语音，不再随机生成只有波形没有声音的模拟语音；字卡库语音分类支持多选上传音频并显示时长徽标，短信 / 私信 / 转发 / 手机转发同步保留真实语音"
+      ]
+    },
     {
       v: '0.3.3', d: '2026-12-15', name: "全站数据迁入 IndexedDB · 语音与细节补全",
       items: [

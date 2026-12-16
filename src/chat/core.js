@@ -408,6 +408,29 @@
     } catch(e) { out = []; }
     return out.length ? out[Math.floor(Math.random() * out.length)] : null;
   }
+  /* 只取真正带音频的语音字卡：字卡库里没上传语音卡，或者卡里没有音频，就不发语音
+     （不再随机生成只有波形、没有声音的空白语音） */
+  function pickVoiceCard(){
+    const M = window.Y && window.Y.materials;
+    if(!M || !M.pool) return null;
+    let out = [];
+    try {
+      if(M.invalidate) M.invalidate();
+      M.pool(matId(), 'import.语音').forEach(function(x){
+        if(!x || typeof x !== 'object') return;
+        const audio = String(x.audio || x.src || x.url || '').trim();
+        if(!audio) return;
+        const d = x.dur != null ? x.dur : (x.duration != null ? x.duration : x.sec);
+        out.push({
+          kind: 'voice',
+          dur: Math.max(1, Math.round(Number(d) || 4)),
+          audio: audio,
+          text: String(x.text || x.title || x.name || '语音').trim() || '语音'
+        });
+      });
+    } catch(e) { out = []; }
+    return out.length ? out[Math.floor(Math.random() * out.length)] : null;
+  }
   /* TA 主动拍你时抽一张拍一拍，并把所在分组的念法一起带出来
      （面板里可按分组单独绑定，TA 抽到那一组的卡也按那一组念） */
   function pickPokeCard(){
@@ -540,7 +563,11 @@
       if(card) return { kind: 'image', src: String(card.src), text: card.text || '' };
       return null;
     }
-    if(roll(m.voice)) return { kind: 'voice', dur: 2 + Math.floor(Math.random() * 8) };
+    if(roll(m.voice)){
+      /* 只发字卡库「语音」分类里带音频的真实语音；没有就跳过，继续看后面的 emoji */
+      const voice = pickVoiceCard();
+      if(voice) return voice;
+    }
     if(roll(m.emoji)){
       const emo = cardOr('import.emoji', pickOne(EMOJIS));
       if(!emo) return null;

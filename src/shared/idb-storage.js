@@ -12,6 +12,12 @@
   var STORE = 'kv';
   var CHANNEL = 'yanio-state-sync';
   var READY_TIMEOUT = 8000;
+  /* 旧版聊天记录写不下 localStorage 时会整份落到 yanio-chat，并删掉 localStorage 那份。
+     迁到 yanio-state 时要把它一起收编，否则升级后聊天会显示成空。 */
+  var CHAT_KEY = 'yanio.chat.v1';
+  var LEGACY_CHAT_DB = 'yanio-chat';
+  var LEGACY_CHAT_STORE = 'kv';
+  var LEGACY_CHAT_REC = 'doc';
   var nativeLS = null;
   try { nativeLS = window.localStorage; } catch (e) {}
   var mem = new Map();
@@ -98,6 +104,151 @@
   function makeTx(database, modeName) {
     try { return database.transaction(STORE, modeName, { durability: 'strict' }); }
     catch (e) { return database.transaction(STORE, modeName); }
+  }
+
+  function openLegacyChat() {
+    return new Promise(function (resolve) {
+      if (!window.indexedDB) return resolve(null);
+      var req;
+      try { req = indexedDB.open(LEGACY_CHAT_DB); } catch (e) { return resolve(null); }
+      var settled = false;
+      function done(v) { if (!settled) { settled = true; resolve(v); } }
+      req.onupgradeneeded = function () {
+        /* 旧库不存在：不新建，中止这次建库并视为没有旧数据 */
+        try { if (req.result && req.result.close) req.result.close(); } catch (e) {}
+        try { if (req.transaction) req.transaction.abort(); } catch (e) {}
+        done(null);
+      };
+      req.onsuccess = function () { done(req.result); };
+      req.onerror = function () { done(null); };
+      req.onblocked = function () { done(null); };
+    });
+  }
+
+  function readLegacyChat() {
+    return openLegacyChat().then(function (database) {
+      if (!database) return null;
+      return new Promise(function (resolve) {
+        var closed = false;
+        function done(v) {
+          if (closed) return;
+          closed = true;
+          try { database.close(); } catch (e) {}
+          resolve(v);
+        }
+        try {
+          if (!database.objectStoreNames.contains(LEGACY_CHAT_STORE)) return done(null);
+          var tx = database.transaction(LEGACY_CHAT_STORE, 'readonly');
+          var req = tx.objectStore(LEGACY_CHAT_STORE).get(LEGACY_CHAT_REC);
+          req.onsuccess = function () {
+            done(typeof req.result === 'string' && req.result ? req.result : null);
+          };
+          req.onerror = function () { done(null); };
+          tx.onabort = function () { done(null); };
+        } catch (e) { done(null); }
+      });
+    });
+  }
+
+  function clearLegacyChat() {
+    return openLegacyChat().then(function (database) {
+      if (!database) return false;
+      return new Promise(function (resolve) {
+        try {
+          if (!database.objectStoreNames.contains(LEGACY_CHAT_STORE)) {
+            try { database.close(); } catch (e) {}
+            return resolve(false);
+          }
+          var tx = database.transaction(LEGACY_CHAT_STORE, 'readwrite');
+          tx.objectStore(LEGACY_CHAT_STORE).delete(LEGACY_CHAT_REC);
+          tx.oncomplete = function () { try { database.close(); } catch (e) {} resolve(true); };
+          tx.onerror = function () { try { database.close(); } catch (e) {} resolve(false); };
+          tx.onabort = function () { try { database.close(); } catch (e) {} resolve(false); };
+        } catch (e) { try { database.close(); } catch (e2) {} resolve(false); }
+      });
+    });
+  }
+
+  function parseChatDoc(raw) {
+    if (typeof raw !== 'string' || !raw) return null;
+    try {
+      var d = JSON.parse(raw);
+      return d && typeof d === 'object' && Array.isArray(d.messages) ? d : null;
+    } catch (e) { return null; }
+  }
+
+  function chatDocTime(d) {
+    var max = 0;
+    if (!d || !Array.isArray(d.messages)) return max;
+    for (var i = 0; i < d.messages.length; i++) {
+      var t = Number(d.messages[i] && d.messages[i].at);
+      if (isFinite(t) && t > max) max = t;
+    }
+    return max;
+  }
+
+  function chatMsgKey(m) {
+    if (!m || typeof m !== 'object') return '';
+    if (m.id != null) return 'id:' + String(m.id);
+    return 'm:' + String(m.from || '') + '|' + String(m.kind || '') + '|' +
+      String(m.text || '') + '|' + String(m.at || '');
+  }
+
+  /* 合并两份聊天文档：以时间较新的为骨架，消息按 id 合并去重，
+     旧消息保留在前、新消息接在后，profile / meta 两边的字段互补。 */
+  function mergeChatRaw(prevRaw, legacyRaw) {
+    var legacy = parseChatDoc(legacyRaw);
+    if (!legacy) return null;
+    var prev = parseChatDoc(prevRaw);
+    if (!prev) return legacyRaw;
+    var base = chatDocTime(prev) > chatDocTime(legacy) ? prev : legacy;
+    var other = base === prev ? legacy : prev;
+    var first = base === prev ? legacy : prev;
+    var second = base === prev ? prev : legacy;
+    var seen = {};
+    var out = [];
+    function push(list, prefer) {
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i];
+        var k = chatMsgKey(m);
+        if (!k) continue;
+        if (seen[k] != null) {
+          if (prefer) out[seen[k]] = m;
+          continue;
+        }
+        seen[k] = out.length;
+        out.push(m);
+      }
+    }
+    push(first.messages, false);
+    push(second.messages, true);
+    var merged = {};
+    var k;
+    for (k in other) {
+      if (!Object.prototype.hasOwnProperty.call(other, k) || k === 'messages') continue;
+      if (k === 'profile' || k === 'meta') continue;
+      merged[k] = other[k];
+    }
+    for (k in base) {
+      if (!Object.prototype.hasOwnProperty.call(base, k) || k === 'messages') continue;
+      if (k === 'profile' || k === 'meta') continue;
+      merged[k] = base[k];
+    }
+    ['profile', 'meta'].forEach(function (name) {
+      var o = other[name] && typeof other[name] === 'object' && !Array.isArray(other[name]) ? other[name] : {};
+      var b = base[name] && typeof base[name] === 'object' && !Array.isArray(base[name]) ? base[name] : {};
+      var m = {};
+      var p;
+      for (p in o) {
+        if (Object.prototype.hasOwnProperty.call(o, p) && o[p] !== undefined && o[p] !== null) m[p] = o[p];
+      }
+      for (p in b) {
+        if (Object.prototype.hasOwnProperty.call(b, p) && b[p] !== undefined && b[p] !== null) m[p] = b[p];
+      }
+      merged[name] = m;
+    });
+    merged.messages = out;
+    return JSON.stringify(merged);
   }
 
   function applyBatch(database, batch) {
@@ -288,20 +439,40 @@
       db = database;
       return readAll(database).then(function (stored) {
         if (!stored || finished) return false;
-        var nativeEntries = collectNative();
-        var missing = [];
-        nativeEntries.forEach(function (entry) {
-          if (!stored.has(entry[0])) {
-            stored.set(entry[0], entry[1]);
-            missing.push(entry);
+        return readLegacyChat().then(function (legacyChat) {
+          if (finished) return false;
+          var nativeEntries = collectNative();
+          var nativeChat = null;
+          nativeEntries.forEach(function (entry) {
+            if (entry[0] === CHAT_KEY) nativeChat = entry[1];
+          });
+          var writes = [];
+          var legacyMerged = false;
+          if (legacyChat) {
+            var prevChat = stored.has(CHAT_KEY) ? stored.get(CHAT_KEY) : nativeChat;
+            var mergedChat = mergeChatRaw(prevChat, legacyChat);
+            if (mergedChat) {
+              stored.set(CHAT_KEY, mergedChat);
+              writes.push([CHAT_KEY, mergedChat]);
+              legacyMerged = true;
+            }
           }
-        });
-        var prepare = missing.length ? applyBatch(database, missing) : Promise.resolve(true);
-        return prepare.then(function (ok) {
-          if (!ok || finished) return false;
-          if (!installShim(stored)) return false;
-          cleanupNative(stored, nativeEntries);
-          return true;
+          nativeEntries.forEach(function (entry) {
+            if (!stored.has(entry[0])) {
+              stored.set(entry[0], entry[1]);
+              writes.push(entry);
+            }
+          });
+          var prepare = writes.length ? applyBatch(database, writes) : Promise.resolve(true);
+          return prepare.then(function (ok) {
+            if (!ok || finished) return false;
+            if (!installShim(stored)) return false;
+            cleanupNative(stored, nativeEntries);
+            if (!legacyMerged) return true;
+            /* 旧聊天已并进 yanio-state：清掉原生副本与旧库，留存更早的旧数据 */
+            try { if (nativeLS) nativeLS.removeItem(CHAT_KEY); } catch (e) {}
+            return clearLegacyChat().then(function () { return true; });
+          });
         });
       });
     });

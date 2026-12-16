@@ -120,7 +120,8 @@
       text: String(item.text == null ? '' : item.text).trim(),
       img: String(item.img || item.src || ''),
       url: String(item.url || ''),
-      dur: Number(item.dur) || 0
+      dur: Number(item.dur) || 0,
+      audio: String(item.audio || '')
     };
     if (item.card && typeof item.card === 'object') p.card = item.card;
     if (item.alt) p.alt = String(item.alt);
@@ -174,6 +175,7 @@
     } else if (kind === 'voice') {
       m.kind = 'voice';
       m.dur = p.dur || 4;
+      if (p.audio) m.audio = p.audio;
       m.text = '';
     } else if (kind === 'card') {
       /* 对面没有卡片模型：文字原样带过来，有网址的再出链接卡 */
@@ -216,6 +218,7 @@
     } else if (kind === 'voice') {
       m.kind = 'voice';
       m.dur = p.dur || 4;
+      if (p.audio) m.audio = p.audio;
       m.text = '';
     } else if (kind === 'card') {
       /* 网页卡转成短信 / 私信里的原生链接卡 */

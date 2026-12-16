@@ -1925,7 +1925,7 @@
             tile('emoji', num(px + 'media.emoji', cfg.media.emoji, 0, 100) + '<em>%</em>') +
             tile('emoji 大表情', num(px + 'media.bigEmoji', cfg.media.bigEmoji, 0, 100) + '<em>%</em>') +
           '</div>' +
-          '<p class="rp-hint">yanio 里图片不带气泡；一次只发一张，不会把多张图拼进同一条消息。大表情＝TA 发 emoji 时按此概率发成不带气泡的大透明表情，其余是气泡里的常规大小。</p>') +
+          '<p class="rp-hint">yanio 里图片不带气泡；一次只发一张，不会把多张图拼进同一条消息。语音只会发字卡库「聊天 → 语音」里上传的真实语音，没有上传就不发空白语音。大表情＝TA 发 emoji 时按此概率发成不带气泡的大透明表情，其余是气泡里的常规大小。</p>') +
         card(px + 'kao', '正文后附颜文字', '', cfg.kao.on,
           '<div class="rp-grid one">' +
             tile('概率', num(px + 'kao.pct', cfg.kao.pct, 0, 100) + '<em>%</em>') +

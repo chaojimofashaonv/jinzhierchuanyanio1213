@@ -138,6 +138,10 @@
   const CHAT_DB = 'yanio-chat';
   const CHAT_STORE = 'kv';
   const CHAT_REC = 'doc';
+  /* 入口已切到 IndexedDB 值层（idb-storage shim）时，聊天直接走 yanio-state，
+     旧版 yanio-chat 兜底与 Storage.prototype 拦截都停用：
+     shim 是普通对象，读写不经过 Storage.prototype，再拦截反而会让页面读不到旧记录。 */
+  const chatOnShim = !!(window.YanioStorage && typeof window.YanioStorage.mode === 'function' && window.YanioStorage.mode() === 'idb');
   let chatDBPromise = null;
   let chatOverflow = false;
   let chatOverflowRaw = null;
@@ -265,6 +269,7 @@
     }, 0);
   }
   (function hydrateChatOverflow() {
+    if (chatOnShim) { chatFinishHydrate(null); return; }
     let settled = false;
     const timer = setTimeout(function () {
       if (settled) return;
@@ -285,6 +290,7 @@
   })();
 
   (function patchChatStorage() {
+    if (chatOnShim) return;
     const proto = window.Storage && window.Storage.prototype;
     if (!proto || typeof proto.setItem !== 'function' || proto.__yanioChatPatch) return;
     try {
@@ -1363,6 +1369,8 @@
         } catch (e) { resolve(); }
       });
     } catch (e) {}
+    /* 旧版聊天兜底库（yanio-chat）连着一起清，避免残留记录下次迁移复活 */
+    try { await chatIdbDel(); } catch (e) {}
     await flushStateStorage();
     matPing('');
     return keys.length;

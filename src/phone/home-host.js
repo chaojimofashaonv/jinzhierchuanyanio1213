@@ -700,7 +700,7 @@
       if (img) m = { kind: 'image', img: img, text: '' };
       else if (kind === 'sticker' && text) m = { kind: 'sticker', text: text };
     } else if (kind === 'voice') {
-      m = { kind: 'voice', dur: Math.max(1, Number(item.dur) || 4), text: '' };
+      m = { kind: 'voice', dur: Math.max(1, Number(item.dur) || 4), audio: String(item.audio || item.src || ''), text: '' };
     } else if (kind === 'card') {
       const t = text || (item.card && item.card.quote) || url;
       if (t) m = { kind: 'text', text: '【转发 · ' + (source || '消息') + '】 ' + t };

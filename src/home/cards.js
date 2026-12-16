@@ -248,6 +248,7 @@
     function match(text){ return !query || String(text == null ? '' : text).toLowerCase().indexOf(query) >= 0; }
     function catShort(path){ return MAT ? String(MAT.pathLabel(path) || path).split(' · ').pop() : path; }
     function isChatImageCat(path){ return path === 'import.图片' || path === 'import.表情包'; }
+    function isChatVoiceCat(path){ return path === 'import.语音'; }
     function isPhoneImageCat(path){ return String(path || '').indexOf('photos.') === 0; }
     /* 上传的图片存在 IndexedDB（mref:），列表里要先换成可显示的地址 */
     function imgSrc(ref){
@@ -293,6 +294,10 @@
       wrap.querySelectorAll('[data-img-tools]').forEach(function(box){
         const pick = cardPick();
         box.hidden = !(pick && isChatImageCat(pick.path));
+      });
+      wrap.querySelectorAll('[data-voice-tools]').forEach(function(box){
+        const pick = cardPick();
+        box.hidden = !(pick && isChatVoiceCat(pick.path));
       });
     }
     async function importLinks(scope){
@@ -621,8 +626,11 @@
       const action = switchHtml(!off, 'data-libpc="1" data-path="' + esc(path) + '" data-paths="' + esc(paths.join('|')) + '" data-text="' + esc(text) + '"', off ? '启用这张字卡' : '关闭这张字卡') +
         editBtn +
         (added ? '<button class="st-del" type="button" data-delphone="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="删除这张字卡">×</button>' : '');
+      const voiceBadge = (path === 'import.语音' && it && typeof it === 'object' && (it.audio || it.src))
+        ? '<span class="st-badge lib-group">语音 0:' + String(Math.min(59, Math.max(1, Math.round(Number(it.dur) || 4)))).padStart(2, '0') + '</span>'
+        : '';
       return '<div class="rp-card lib-card' + (off ? ' off' : '') + '">' + chk + thumb +
-        (group ? '<span class="st-badge lib-group">' + esc(group) + '</span>' : '') +
+        (group ? '<span class="st-badge lib-group">' + esc(group) + '</span>' : '') + voiceBadge +
         '<p>' + esc(text) + '</p>' + action + '</div>';
     }
 
@@ -750,14 +758,16 @@
       let curV = '';
       if(cats.some(function(c){ return c.path === catFilter; })) curV = catFilter + (addGrp ? '|' + addGrp : '');
       else curV = cats[0].path;
-      const isActCat = curV.split('|')[0] === 'import.触碰动作';
+      const curPath = curV.split('|')[0];
+      const isActCat = curPath === 'import.触碰动作';
+      const isVoiceCat = isChatVoiceCat(curPath);
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加聊天字卡</span>' +
         '<span class="rp-top-r"><button class="id-btn fs-btn" type="button" data-add-full>全屏批量</button>' +
-        '<span class="rp-badge">文字 / 图片</span></span></div>' +
+        '<span class="rp-badge">文字 / 图片 / 语音</span></span></div>' +
         '<div class="rp-fields">' +
           '<button class="id-input" type="button" id="add-card-cat" data-v="' + esc(curV) + '">' +
             esc(cardPickLabel(curV)) + '</button>' +
-          '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="' + (isActCat ? '写动作名，如 捏捏脸…' : '写一张字卡…') + '"></textarea>' +
+          '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="' + (isVoiceCat ? '语音字卡请在下方上传音频文件…' : (isActCat ? '写动作名，如 捏捏脸…' : '写一张字卡…')) + '"></textarea>' +
           (isActCat ? '<div class="act-tpl" data-act-tpl>' +
             '<span class="rp-hint add-note">动作模板（可选，留空则按动作名拼句）：</span>' +
             '<input class="id-input" id="add-act-user" maxlength="120" placeholder="对我的说法，如 轻轻捏了捏你的脸">' +
@@ -765,14 +775,20 @@
             '<input class="id-input" id="add-act-ask" maxlength="120" placeholder="申请问法，如 可以捏一下你的脸吗？">' +
             '<input class="id-input" id="add-act-core" maxlength="120" placeholder="申请核心短语（组合时用），如 捏一下你的脸">' +
           '</div>' : '') +
-          '<div class="add-row"><span class="rp-hint add-note">' + (isActCat
-            ? '选到「└ 分组」就把动作字卡加进分组；下方模板字段留空也能用。'
-            : '选到「└ 分组」就把字卡加进分组；「分组管理…」可新建 / 改名 / 删除。') + '</span>' +
+          '<div class="add-row"><span class="rp-hint add-note">' + (isVoiceCat
+            ? '选到「└ 分组」就把语音加进分组；只写文字不会发给联系人，真实语音请在下方上传音频。'
+            : (isActCat
+              ? '选到「└ 分组」就把动作字卡加进分组；下方模板字段留空也能用。'
+              : '选到「└ 分组」就把字卡加进分组；「分组管理…」可新建 / 改名 / 删除。')) + '</span>' +
           '<button class="id-btn" type="button" data-add="cards">添加</button></div>' +
         '</div>' +
         '<div class="add-row img-tools" data-img-tools hidden>' +
           '<label class="id-btn">上传图片<input type="file" id="add-card-file" accept="image/*" multiple class="x-file-off" tabindex="-1" aria-hidden="true"></label>' +
           '<span class="rp-hint add-note">可多选，图片会压缩后存在本机；手机上可点「文件管理」按文件夹批量选。</span>' +
+        '</div>' +
+        '<div class="add-row img-tools" data-voice-tools hidden>' +
+          '<label class="id-btn">上传语音<input type="file" id="add-card-audio-file" accept="audio/*" multiple class="x-file-off" tabindex="-1" aria-hidden="true"></label>' +
+          '<span class="rp-hint add-note">可多选音频文件（mp3 / m4a / wav 等），只存在本机；联系人只会发这里上传的真实语音。</span>' +
         '</div>' +
         linkBoxHtml('cards') + '</div>';
     }
@@ -1057,6 +1073,7 @@
       const ta = $('#fs-add-text', wrap);
       if(!pick || !pick.path || !ta) return;
       const lines = ta.value.split('\n').map(function(x){ return x.trim().slice(0, 180); }).filter(Boolean);
+      if(isChatVoiceCat(pick.path)){ H.toast('语音字卡请回到添加面板上传音频文件'); return; }
       if(!lines.length){ H.toast('先写几张字卡，一行一张'); ta.focus(); return; }
       if(pick.path === 'import.触碰动作'){
         const builtinLabels = {};
@@ -1132,6 +1149,7 @@
       const text = ta.value.trim();
       if(!text){ H.toast('先写一张字卡'); ta.focus(); return; }
       const path = pick.path;
+      if(isChatVoiceCat(path)){ H.toast('语音字卡请在下方上传音频文件'); ta.focus(); return; }
       if(MAT.imported(mid, path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
       const doAdd = function(){
         const item = { text: text };
@@ -1203,6 +1221,73 @@
       catFilter = path;
       draw();
       H.toast('已添加 ' + added + ' 张图片');
+    }
+
+    /* 本地上传语音字卡：音频存 IndexedDB（mref:），字卡里留 audio / dur / 标题。
+       联系人发语音只从这里取，没上传就绝不发空白语音。 */
+    function audioFileDur(dataUrl){
+      return new Promise(function(resolve){
+        let done = false;
+        const finish = function(v){ if(done) return; done = true; resolve(Number(v) || 0); };
+        try {
+          const a = new Audio();
+          a.preload = 'metadata';
+          a.onloadedmetadata = function(){ finish(a.duration); };
+          a.onerror = function(){ finish(0); };
+          setTimeout(function(){ finish(a.duration || 0); }, 2500);
+          a.src = dataUrl;
+        } catch(e) { finish(0); }
+      });
+    }
+    function readCardAudio(f){
+      return new Promise(function(resolve){
+        try {
+          const r = new FileReader();
+          r.onload = function(){ resolve(String(r.result || '')); };
+          r.onerror = function(){ resolve(''); };
+          r.readAsDataURL(f);
+        } catch(e) { resolve(''); }
+      });
+    }
+    async function uploadCardAudios(files){
+      if(!MAT || !files || !files.length) return;
+      const pick = cardPick();
+      if(!pick) return;
+      const path = pick.path;
+      if(!isChatVoiceCat(path)){ H.toast('先选「语音」分类'); return; }
+      const store = window.Y && window.Y.store;
+      let added = 0;
+      for(let i = 0; i < files.length; i++){
+        const f = files[i];
+        if(!f) continue;
+        const isAudio = (f.type && f.type.indexOf('audio/') === 0) ||
+          (!f.type && /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm)$/i.test(f.name || ''));
+        if(!isAudio) continue;
+        try {
+          const data = await readCardAudio(f);
+          if(!data) continue;
+          const dur = await audioFileDur(data);
+          let audio = data;
+          if(store && store.media && store.media.put){
+            const name = 'card-audio-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+            audio = await store.media.put(name, data, true) || data;
+          }
+          const title = String(f.name || '语音').replace(/\.[^.]+$/, '').slice(0, 60) || '语音';
+          const item = {
+            text: title,
+            audio: audio,
+            dur: Math.max(1, Math.round(dur || 4)),
+            media: '语音'
+          };
+          if(pick.group) item.group = pick.group;
+          MAT.addText(mid, path, item);
+          added++;
+        } catch(e) {}
+      }
+      if(!added){ H.toast('语音没有添加成功'); return; }
+      catFilter = path;
+      draw();
+      H.toast('已添加 ' + added + ' 条语音');
     }
 
     function removeStatus(kind, id){
@@ -2182,6 +2267,11 @@
         const files = Array.from(e.target.files || []);
         e.target.value = '';
         if(files.length) uploadCardImages(files);
+      }
+      if(e.target.id === 'add-card-audio-file'){
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if(files.length) uploadCardAudios(files);
       }
     });
 

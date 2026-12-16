@@ -140,12 +140,22 @@
         if (x.system) return;
         const t = String(x.text || x.title || '').replace(/\s+/g, ' ').trim();
         if (!t) return;
-        out.push({ text: t, src: x.src ? String(x.src) : '', fromPath: path });
+        /* 语音字卡只认真正带音频的；没音频的语音卡不当文字发 */
+        const voice = path === 'import.语音';
+        const audio = voice ? String(x.audio || x.src || '').trim() : '';
+        if (voice && !audio) return;
+        out.push({
+          text: t,
+          src: voice ? '' : (x.src ? String(x.src) : ''),
+          audio: audio,
+          dur: Math.max(1, Math.round(Number(x.dur) || 4)),
+          fromPath: path
+        });
       });
     });
     const seen = {};
     return out.filter(function (it) {
-      const k = it.text + '\u0000' + it.src;
+      const k = it.text + '\u0000' + it.src + '\u0000' + it.audio;
       if (seen[k]) return false;
       seen[k] = 1;
       return true;
@@ -186,6 +196,9 @@
     if (!pool.length) pool = FALLBACK_LINES.slice();
     const it = pool[Math.floor(Math.random() * pool.length)];
     if (typeof it === 'string') return it;
+    if (it.audio) {
+      return { kind: 'voice', dur: Math.max(1, Math.round(Number(it.dur) || 4)), audio: it.audio, text: it.text || '语音' };
+    }
     if (it.src) {
       const out = { kind: 'image', src: it.src, text: it.text };
       if (it.fromPath === 'import.表情包') out.sticker = 1;

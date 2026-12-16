@@ -1,3 +1,6 @@
+- 2026-12-17 发版 0.3.4 / 构建 20261217a：旧聊天迁移恢复 + 语音字卡真实音频；改 version.json、notice.js、三入口；check-site 绿。
+- 2026-12-17 修复升级 IndexedDB 后旧聊天“消失”：迁移旧 yanio-chat 兜底库并合并进 yanio.chat.v1，shim 模式停用 Storage.prototype 拦截；改 shared/{idb-storage,store,util}.js；check-site 绿，无头 Chrome 实测迁移/重载/合并。
+- 2026-12-17 修联系人空白语音：聊天不再按概率随机生成无声音的模拟语音，只发字卡库「聊天→语音」里上传的真实音频卡，没有就不发；字卡库语音分类支持多选上传音频（IndexedDB mref + 时长）；短信/私信/转发/手机转发同步保留真实语音；改 chat/core、home/{cards,sms,relay,settings}、phone/home-host；check-site 绿。
 - 2026-12-17 补全 0.3.3 公告：合并 0.3.1/0.3.2 全部 24 条到当前版（分类 全部24/新增13/优化7/修复4），构建升 20261215b；改 notice.js、version.json、三入口；check-site 绿。
 - 2026-12-17 发版 0.3.3 / 构建 20261215a：公告日期归组修正（0.3.2 及更早全部归入 2026-12-15）；改 notice.js、version.json、三入口；check-site 绿。
 - 2026-12-17 修正公告日期：0.3.2 与 0.3.1 及之前全部归入 2026-12-15；改 version.json、notice.js；check-site 绿。
