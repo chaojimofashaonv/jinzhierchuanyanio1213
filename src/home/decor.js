@@ -26,11 +26,12 @@
   const DEF = {
     wall: { src: '', preset: '', op: 100, blur: 0, dim: 0, scale: 100, y: 50 },
     glass: { tint: '', op: '', blur: '' },
-    icon: { tint: '', op: '', fg: '' },
+    /* ops 是上传图标图片各自的不透明度（0~100，缺省 100）；op 仍是默认图标底色的不透明度 */
+    icon: { tint: '', op: '', fg: '', ops: {} },
     text: { color: '' },
     /* post＝情侣头像 / 留言卡的背景图，postOp＝背景图本身的不透明度（1 原图、0 看不见）。
        op 是旧的全局卡片不透明度（保留兼容），ops 是每张卡各自的整卡不透明度；空串表示沿用 op。 */
-    card: { weather: '', cal: '', post: '', postOp: 100, scrim: 44, op: '', ops: { post: '', weather: '', cal: '' } },
+    card: { weather: '', cal: '', post: '', xprof: '', sun: '', favs: '', postOp: 100, scrim: 44, op: '', ops: { post: '', weather: '', cal: '', xprof: '', sun: '', favs: '' } },
     /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关；外框默认打开（长圆角玻璃条，把四枚图标框成一个导航栏）。
        size 为空＝与上方宫格同款 58px，有值＝按百分比缩放（走 --dock-scale）。 */
     dock: { label: false, frame: true, tile: true, size: '', v2: false, v3: false },
@@ -107,19 +108,29 @@
     d.icon.tint = hexOk(i.tint) ? i.tint : '';
     d.icon.op = (i.op === '' || i.op == null) ? '' : num(i.op, 82, 0, 100);
     d.icon.fg = hexOk(i.fg) ? i.fg : '';
+    d.icon.ops = {};
+    if (i.ops && typeof i.ops === 'object') {
+      Object.keys(i.ops).forEach(function (k) {
+        if (i.ops[k] === '' || i.ops[k] == null) return;
+        d.icon.ops[k] = num(i.ops[k], 100, 0, 100);
+      });
+    }
     const t = src.text || {};
     d.text.color = hexOk(t.color) ? t.color : '';
     const c = src.card || {};
     d.card.weather = typeof c.weather === 'string' ? c.weather : '';
     d.card.cal = typeof c.cal === 'string' ? c.cal : '';
     d.card.post = typeof c.post === 'string' ? c.post : '';
+    d.card.xprof = typeof c.xprof === 'string' ? c.xprof : '';
+    d.card.sun = typeof c.sun === 'string' ? c.sun : '';
+    d.card.favs = typeof c.favs === 'string' ? c.favs : '';
     d.card.postOp = num(c.postOp, 100, 0, 100);
     d.card.scrim = num(c.scrim, 44, 0, 90);
     d.card.op = (c.op === '' || c.op == null) ? '' : num(c.op, 100, 0, 100);
     const legacyOp = d.card.op;
     const co = (c.ops && typeof c.ops === 'object') ? c.ops : {};
-    d.card.ops = { post: '', weather: '', cal: '' };
-    ['post', 'weather', 'cal'].forEach(function (k) {
+    d.card.ops = { post: '', weather: '', cal: '', xprof: '', sun: '', favs: '' };
+    ['post', 'weather', 'cal', 'xprof', 'sun', 'favs'].forEach(function (k) {
       const v = co[k];
       d.card.ops[k] = (v === '' || v == null) ? legacyOp : num(v, 100, 0, 100);
     });
@@ -240,6 +251,14 @@
     else home.style.removeProperty('--decor-ic-fg');
   }
 
+  /* 上传图标图片自己的不透明度（0~100）；没设过＝100 */
+  function iconOpacity(key) {
+    const ops = D.icon.ops || {};
+    const v = ops[key];
+    if (v === '' || v == null) return 100;
+    return num(v, 100, 0, 100);
+  }
+
   function applyIcons() {
     document.querySelectorAll('#apps .app').forEach(function (btn) {
       const ic = btn.querySelector('.app-ic');
@@ -255,6 +274,7 @@
           ic.appendChild(img);
         }
         if (img.getAttribute('src') !== src) img.src = src;
+        img.style.opacity = String(iconOpacity(btn.dataset.app) / 100);
         ic.classList.add('has-img');
       } else {
         if (img) img.remove();
@@ -274,6 +294,7 @@
           if (label) btn.insertBefore(img, label); else btn.appendChild(img);
         }
         if (img.getAttribute('src') !== src) img.src = src;
+        img.style.opacity = String(iconOpacity(btn.dataset.app) / 100);
         btn.classList.add('has-img');
       } else {
         if (img) img.remove();
@@ -294,9 +315,9 @@
   function applyCards() {
     home.style.setProperty('--dc-post-op', String(num(D.card.postOp, 100, 0, 100) / 100));
     home.style.setProperty('--dc-scrim', String(D.card.scrim / 100));
-    /* 不用全局 --dc-op：三张卡各有 --dc-op-<key>，占位父级变量，克隆预览也会自动跟随 */
+    /* 不用全局 --dc-op：每张卡各有 --dc-op-<key>，占位父级变量，克隆预览也会自动跟随 */
     if (home.style.getPropertyValue('--dc-op')) home.style.removeProperty('--dc-op');
-    [['post', '#home-wall'], ['weather', '#w-weather'], ['cal', '#w-cal']].forEach(function (row) {
+    [['post', '#home-wall'], ['weather', '#w-weather'], ['cal', '#w-cal'], ['xprof', '#p2-xprof'], ['sun', '#p2-sun'], ['favs', '#p2-favs']].forEach(function (row) {
       const key = row[0];
       const ratio = String(cardOpacityOf(key));
       const varName = '--dc-op-' + key;
@@ -491,8 +512,18 @@
   const CARD_INFO = {
     post: { sel: '#home-wall', name: '情侣头像卡' },
     weather: { sel: '#w-weather', name: '天气卡' },
-    cal: { sel: '#w-cal', name: '日历卡' }
+    cal: { sel: '#w-cal', name: '日历卡' },
+    xprof: { sel: '#p2-xprof', name: '动态主页卡' },
+    sun: { sel: '#p2-sun', name: '向日葵卡' },
+    favs: { sel: '#p2-favs', name: '联系人收藏卡' }
   };
+  const CARD_BY_ID = {
+    'home-wall': 'post', 'w-weather': 'weather', 'w-cal': 'cal',
+    'p2-xprof': 'xprof', 'p2-sun': 'sun', 'p2-favs': 'favs'
+  };
+  function cardKeyOf(el) {
+    return el && el.id ? (CARD_BY_ID[el.id] || '') : '';
+  }
 
   /* 真实预览：把桌面上的卡片克隆一份进面板 / 小菜单。
      克隆保留 has-img、--dc-img 等内容与样式，透明度 / 蒙版变量直接继承 home，
@@ -621,33 +652,50 @@
         cardBlock('post', '情侣头像卡') +
         cardBlock('weather', '天气卡') +
         cardBlock('cal', '日历卡') +
+        cardBlock('xprof', '动态主页卡') +
+        cardBlock('sun', '向日葵卡') +
+        cardBlock('favs', '联系人收藏卡') +
       '</div>' +
       '<div class="dc-kicker">透明度与蒙版</div>' +
       '<div class="dc-group">' +
         slider('card.ops.post', '情侣头像卡不透明度', 0, 100, '%', 100) +
         slider('card.ops.weather', '天气卡不透明度', 0, 100, '%', 100) +
         slider('card.ops.cal', '日历卡不透明度', 0, 100, '%', 100) +
+        slider('card.ops.xprof', '动态主页卡不透明度', 0, 100, '%', 100) +
+        slider('card.ops.sun', '向日葵卡不透明度', 0, 100, '%', 100) +
+        slider('card.ops.favs', '联系人收藏卡不透明度', 0, 100, '%', 100) +
         slider('card.postOp', '留言卡背景图不透明度', 0, 100, '%', 100) +
         slider('card.scrim', '白色蒙版', 0, 90, '%', 44) +
       '</div>' +
-      '<p class="dc-note">上面是桌面卡片的真实预览，拖滑杆、换图、桌面内容更新都会实时同步；点桌面上的任意小组件也能直接调它自己的不透明度。不透明度调低后整张卡（含背景图）都会透出壁纸，字一直不受影响。「白色蒙版」越大图越洗白；留言卡还能单独用「背景图不透明度」控制图片浓度。</p>';
+      '<p class="dc-note">上面是两页桌面卡片的真实预览，拖滑杆、换图、桌面内容更新都会实时同步；点桌面上的任意小组件（第二页的动态主页卡、向日葵卡、收藏卡也一样）都能直接设背景图、调不透明度。不透明度调低后整张卡（含背景图）都会透出壁纸，字一直不受影响。「白色蒙版」越大图越洗白；留言卡还能单独用「背景图不透明度」控制图片浓度。</p>';
   };
 
   PANES.icons = function () {
-    const grid = appList().map(function (a) {
+    const apps = appList();
+    const grid = apps.map(function (a) {
       const ref = D.icons[a.key];
       const src = ref ? mediaSrc(ref) : '';
       return '<div class="dc-icitem' + (focusApp === a.key ? ' focus' : '') + '" data-dc-icon="' + a.key +
           '" role="button" tabindex="0" aria-label="更换 ' + esc(a.name) + ' 图标">' +
-        '<span class="dc-icbox">' + (src ? '<img src="' + esc(src) + '" alt="">' : a.svg) + '</span>' +
+        '<span class="dc-icbox">' + (src ? '<img src="' + esc(src) + '" alt="" style="opacity:' +
+          String(iconOpacity(a.key) / 100) + '">' : a.svg) + '</span>' +
         '<i>' + esc(a.name) + '</i>' +
         (src ? '<button class="dc-ic-x" type="button" data-dc-icon-clear="' + a.key +
           '" aria-label="恢复 ' + esc(a.name) + ' 默认图标">×</button>' : '') +
       '</div>';
     }).join('');
+    const customApps = apps.filter(function (a) { return !!D.icons[a.key]; });
+    const customOps = customApps.length
+      ? '<div class="dc-kicker">图标图片透明度</div>' +
+        '<div class="dc-group">' + customApps.map(function (a) {
+          return slider('icon.ops.' + a.key, a.name + '图片不透明度', 0, 100, '%', 100);
+        }).join('') + '</div>' +
+        '<p class="dc-note">只调上传图片自己的透明度，调低会透出壁纸；图标名字和底栏白方块不受影响。默认 100%。</p>'
+      : '';
     return '<div class="dc-kicker">桌面图标</div>' +
       '<div class="dc-group"><div class="dc-icgrid">' + grid + '</div></div>' +
-      '<p class="dc-note">点一个图标换成自己的图片，会自动正方形裁切；右上角 × 恢复默认。Dock 里的四个应用也能换。</p>' +
+      '<p class="dc-note">点一个图标换成自己的图片，会自动正方形裁切；上传后可在下面单独调图片透明度；右上角 × 恢复默认。Dock 里的四个应用也能换。</p>' +
+      customOps +
       '<div class="dc-kicker">底栏</div>' +
       '<div class="dc-group">' +
         toggleRow('dock.frame', '外框长条', '默认打开，四枚图标坐在长圆角玻璃条里；关掉则直接浮在壁纸上') +
@@ -666,7 +714,7 @@
           colorInput('icon.tint', '自选图标底色') +
           '<button class="dc-btn mini ghost" type="button" data-dc-set="icon.tint" data-dc-value="">默认</button>' +
         '</div>' +
-        slider('icon.op', '底色不透明度', 0, 100, '%', 82) +
+        slider('icon.op', '默认图标底色不透明度', 0, 100, '%', 82) +
         '<div class="dc-row static">' +
           '<span class="dc-txt">线条颜色<em>没换图标的那些应用</em></span>' +
           '<span class="dc-inline">' +
@@ -911,7 +959,13 @@
     openMini(
       '<div class="dc-mini" role="dialog" aria-modal="true" aria-label="更换图标">' +
         '<div class="dc-mini-head"><b>' + esc(appName(key)) + '</b><em>桌面图标</em></div>' +
-        '<button class="dc-mini-btn" type="button" data-dc-mini-up="' + key + '">换一张图标</button>' +
+        '<button class="dc-mini-btn" type="button" data-dc-mini-up="' + key + '">' +
+          (custom ? '换一张图标' : '上传图标图片') + '</button>' +
+        (custom
+          ? '<div class="dc-slider-group">' +
+              slider('icon.ops.' + key, '图片不透明度', 0, 100, '%', 100) +
+            '</div>'
+          : '') +
         (custom ? '<button class="dc-mini-btn ghost" type="button" data-dc-mini-clear="' + key + '">恢复默认图标</button>' : '') +
         '<button class="dc-mini-btn cancel" type="button" data-dc-mini-close>取消</button>' +
       '</div>'
@@ -942,6 +996,7 @@
     const old = D.icons[key];
     if (!old) { closeMini(); return; }
     delete D.icons[key];
+    if (D.icon.ops) delete D.icon.ops[key];
     save();
     dropMedia(old);
     applyAll();
@@ -967,6 +1022,7 @@
       if (!ok) return;
       const refs = keys.map(function (k) { return D.icons[k]; });
       D.icons = {};
+      D.icon.ops = {};
       save();
       refs.forEach(dropMedia);
       applyAll();
@@ -1052,7 +1108,7 @@
         if (old && old !== ref) dropMedia(old);
         applyAll();
         paintPane();
-        H.toast('图标已更换');
+        H.toast('图标已更换，再点图标可调图片透明度');
       }
     } catch (e) {
       H.toast('这张图读不出来');
@@ -1218,6 +1274,9 @@
       if (D.card.weather) refs.push(D.card.weather);
       if (D.card.cal) refs.push(D.card.cal);
       if (D.card.post) refs.push(D.card.post);
+      if (D.card.xprof) refs.push(D.card.xprof);
+      if (D.card.sun) refs.push(D.card.sun);
+      if (D.card.favs) refs.push(D.card.favs);
       Object.keys(D.icons).forEach(function (k) { refs.push(D.icons[k]); });
       refs.forEach(dropMedia);
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -1248,7 +1307,7 @@
     if (decorOn || e.button === 2 || e.isPrimary === false) return;
     if (!home || skipTarget(e.target)) return;
     const appBtn = e.target.closest ? e.target.closest('[data-app]') : null;
-    const widgetBtn = e.target.closest ? e.target.closest('[data-wall],#w-weather,#w-cal,#home-wall,#home-widgets') : null;
+    const widgetBtn = e.target.closest ? e.target.closest('[data-wall],#w-weather,#w-cal,#home-wall,#home-widgets,.p2-card') : null;
     if (press) clearTimeout(press.timer);
     press = {
       x: e.clientX,
@@ -1302,11 +1361,11 @@
       return;
     }
     if (e.target.closest('[data-wall]')) return;   // 交给留言卡自己的换照片弹层
-    const card = e.target.closest('#w-weather,#w-cal,#home-wall');
+    const card = e.target.closest('#w-weather,#w-cal,#home-wall,#p2-xprof,#p2-sun,#p2-favs');
     if (card) {
       e.preventDefault();
       e.stopPropagation();
-      openCardMenu(card.id === 'w-weather' ? 'weather' : card.id === 'w-cal' ? 'cal' : 'post');
+      openCardMenu(cardKeyOf(card));
     }
   }, true);
   home.addEventListener('pointerdown', onDown);
@@ -1321,11 +1380,22 @@
     enterDecor();
   });
   document.addEventListener('keydown', function (e) {
-    if (!decorOn || e.key !== 'Escape') return;
+    if (!decorOn) return;
+    /* 键盘操作时第二页主页卡是 div[role=button]，别让它的 Enter/Space 直接跳动态页 */
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target && e.target.closest ? e.target.closest('#w-weather,#w-cal,#home-wall,#p2-xprof,#p2-sun,#p2-favs') : null;
+      if (card && !(e.target.closest('[data-wall],.dc-layer,.dc-mini-layer,.decor-bar'))) {
+        e.preventDefault();
+        e.stopPropagation();
+        openCardMenu(cardKeyOf(card));
+        return;
+      }
+    }
+    if (e.key !== 'Escape') return;
     if (mini) { closeMini(); return; }
     if (sheet) { closeSheet(); return; }
     exitDecor();
-  });
+  }, true);
 
   /* 组件面板里换完照片 / 从别处改了昵称：面板预览跟着更新 */
   window.addEventListener('yanio:widgets', function () {
@@ -1353,11 +1423,11 @@
   try {
     if (typeof MutationObserver === 'function') {
       const pvMo = new MutationObserver(schedulePreviewRefresh);
-      ['home-wall', 'w-weather', 'w-cal'].forEach(function (id) {
+      ['home-wall', 'w-weather', 'w-cal', 'p2-xprof', 'p2-sun', 'p2-favs'].forEach(function (id) {
         const el = document.getElementById(id);
         if (el) pvMo.observe(el, {
           childList: true, subtree: true, characterData: true,
-          attributes: true, attributeFilter: ['class', 'style']
+          attributes: true, attributeFilter: ['class', 'style', 'src', 'hidden']
         });
       });
     }

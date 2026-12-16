@@ -3,14 +3,11 @@
 /* ---------------- 情侣留言卡（长方形） ---------------- */
 .home-wall{
   flex:none;position:relative;
-  margin-top:clamp(18px,3.4vh,30px);
-  display:flex;flex-direction:column;align-items:center;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding:16px 18px 14px;border-radius:26px;text-align:center;
   background:linear-gradient(152deg,rgba(255,255,255,.8),rgba(244,240,232,.52));
   border:1px solid rgba(255,255,255,.84);
-  box-shadow:
-    0 16px 38px -26px rgba(52,45,34,.45),
-    inset 0 1px 0 rgba(255,255,255,.95);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95);
   -webkit-backdrop-filter:blur(18px) saturate(1.12);
   backdrop-filter:blur(18px) saturate(1.12);
 }
@@ -23,7 +20,7 @@
   background:linear-gradient(150deg,#ffffff,#f1f0ed);
   border:2px solid rgba(255,255,255,.95);
   box-shadow:
-    0 10px 22px -16px rgba(50,44,34,.6),
+    0 0 0 1px rgba(38,36,31,.05),
     inset 0 0 0 1px rgba(38,36,31,.04);
   transition:transform .16s ease;
 }
@@ -101,7 +98,7 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
 }
 /* ---------------- 照片墙下方两个正方形小组件 ---------------- */
 .home-widgets{
-  margin-top:clamp(12px,2.2vh,18px);
+  flex:none;
   display:grid;grid-template-columns:1fr 1fr;gap:12px;
 }
 .w-card{
@@ -113,7 +110,6 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
     linear-gradient(152deg,rgba(255,255,255,.8),rgba(242,239,232,.5));
   border:1px solid rgba(255,255,255,.86);
   box-shadow:
-    0 18px 40px -28px rgba(52,45,34,.42),
     inset 0 1px 0 rgba(255,255,255,.98),
     inset 0 0 0 1px rgba(38,36,31,.02);
   -webkit-backdrop-filter:blur(20px) saturate(1.15);
@@ -191,6 +187,8 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
 @keyframes wFadeOut{from{opacity:1}to{opacity:0}}
 .w-sheet-card{
   width:100%;padding:18px 20px calc(20px + var(--safe-b));
+  max-height:100%;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
   border-radius:26px 26px 0 0;color:var(--ink);
   background:rgba(252,251,247,.97);
   box-shadow:0 -20px 54px -34px rgba(0,0,0,.5);
@@ -242,6 +240,18 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
   background:rgba(255,255,255,.78);border:1px solid var(--line);
   font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;
 }
+/* 纪念日快捷输入：直接填日期，不必在月历里翻年月 */
+.w-anniv-quick{margin:0 0 12px}
+.w-anniv-quick label{
+  display:block;margin:0 0 6px;
+  font-size:10.5px;letter-spacing:.12em;color:var(--ink-3);
+}
+.w-anniv-date{
+  width:100%;min-height:40px;padding:0 12px;border-radius:12px;
+  background:rgba(255,255,255,.78);border:1px solid var(--line);
+  font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;
+  color-scheme:light;
+}
 /* 自制月历：代替浏览器原生的 date 弹层 */
 .dp{margin-top:2px}
 .dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
@@ -285,15 +295,16 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
 
 /* 矮屏：收一收照片墙与间距，保证正方形小组件不把 Dock 顶出去 */
 @media (max-height:760px){
-  .home-wall{margin-top:16px;padding:13px 15px 12px}
+  .apps-page{padding-top:12px;padding-bottom:6px;gap:6px}
+  .home-wall{padding:13px 15px 12px}
   .post-ava{width:48px;height:48px}
   .post-ava-me{margin-left:-12px}
   .post-handle{margin-top:11px;font-size:9px}
   .post-quote{--note-lh:1.8;margin-top:7px;font-size:10.5px;line-height:var(--note-lh)}
   .post-note{max-height:3.6em}
   .post-from{font-size:9px;margin-top:4px}
-  .home-widgets{margin-top:10px;gap:10px}
-  .apps{margin-top:16px;gap:14px 6px}
+  .home-widgets{gap:10px}
+  .p1-apps{column-gap:10px;row-gap:10px;padding-top:4px}
   .w-card{padding:12px 13px 11px;border-radius:22px}
   .w-temp{font-size:30px}
   .w-day{font-size:34px}
@@ -302,7 +313,7 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
 
 /* 更矮的窗口（桌面里缩到 700 以下）：图标与文字再收一档 */
 @media (max-height:700px){
-  .home-wall{margin-top:12px;padding:11px 14px 10px}
+  .home-wall{padding:11px 14px 10px}
   .post-ava{width:42px;height:42px}
   .post-ava-me{margin-left:-10px}
 }

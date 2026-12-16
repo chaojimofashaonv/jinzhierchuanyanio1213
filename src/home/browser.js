@@ -5,6 +5,8 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc;
+  /* 联系人手机里直接跑桌面同一份原生浏览器页（H.pov==='ta'）：只读联系人手机本地搜索记录，不联网 */
+  const POV = !!(H && H.pov === 'ta');
 
   const SEARCH = 'https://m.sm.cn/s?q=';
   const BILI_SEARCH = 'https://m.bilibili.com/search?keyword=';
@@ -50,10 +52,14 @@
   }
   function contactName() {
     try {
+      if (POV && H.identity && typeof H.identity.get === 'function') {
+        const v = H.identity.get('chat');
+        if (v && v.peer) return String(v.peer);
+      }
       const c = H.contact && H.contact('chat');
       if (c && c.name) return c.name;
     } catch (e) {}
-    return 'TA';
+    return POV ? '你' : 'TA';
   }
 
   /* ---------------- B 站（官方链接 / 官方播放器） ---------------- */
@@ -149,7 +155,8 @@
     const id = 'web-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     d.messages.push({
       id: id,
-      from: 'me',
+      from: POV ? 'ta' : 'me',
+      viaPhone: POV ? 1 : undefined,
       kind: 'card',
       text: title + (note ? ' · ' + note : ''),
       card: {
@@ -203,7 +210,7 @@
           '<button type="button" class="primary" data-share-send>发送</button>' +
         '</div>' +
       '</section>';
-    const shell = document.querySelector('.home') || document.body;
+    const shell = H.overlayRoot || document.querySelector('.home') || document.body;
     shell.appendChild(layer);
 
     const input = layer.querySelector('#share-note');
@@ -228,8 +235,11 @@
   function buildBrowser(el) {
     el.innerHTML =
       '<div class="rp-sec rp-page pg-browser">' +
-        '<div id="b-hero">' + H.hero('BROWSER', '站内搜一搜',
-          '搜点什么，或者粘贴链接 / BV 号。结果在站内打开，顺手也能发给 TA。') + '</div>' +
+        '<div id="b-hero">' + (POV
+          ? H.hero('BROWSER', 'TA 的浏览器',
+              '联系人手机里搜过的东西和当时看到的页面摘要；只读本机记录，不联网。')
+          : H.hero('BROWSER', '站内搜一搜',
+              '搜点什么，或者粘贴链接 / BV 号。结果在站内打开，顺手也能发给 TA。')) + '</div>' +
         '<div class="rp-card browser-bar">' +
           '<input class="id-input" id="b-q" type="search" placeholder="搜索、粘贴链接或 BV 号…" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
           '<button class="id-btn" id="b-go" type="button">搜索</button>' +
@@ -242,6 +252,7 @@
     function history() {
       watchStop();
       showHero(true);
+      if (POV && H.povBrowserList) { renderPovHistory(); return; }
       const list = H.S.searches;
       out.innerHTML =
         '<div class="rp-group">' +
@@ -268,9 +279,72 @@
       }));
     }
 
+    function renderPovHistory() {
+      const list = H.povBrowserList();
+      out.innerHTML =
+        '<div class="rp-group">' +
+          '<h4 class="rp-gt"><span>01</span>搜索记录' + (list.length ? ' · ' + list.length : '') + '</h4>' +
+          (list.length
+            ? '<div class="hist-list">' + list.map(function (s) {
+                return '<div class="rp-card hist-row">' +
+                  '<button class="hist-main" type="button" data-povrec="' + esc(s.id) + '">' + icon('clock') + '<span>' + esc(s.q) + '</span></button>' +
+                '</div>';
+              }).join('') + '</div>'
+            : '<div class="id-empty">还没有搜索记录。搜点什么，或者直接输入网址。</div>') +
+        '</div>' +
+        '<p class="rp-hint lib-tiny">这是联系人手机浏览器里留下的搜索记录 · 只看本机，不联网。</p>';
+      out.querySelectorAll('[data-povrec]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const rec = H.povBrowserList().filter(function (x) { return x.id === b.dataset.povrec; })[0];
+          if (rec) openPovRecord(rec);
+        });
+      });
+    }
+
+    function povResults(qText) {
+      const M = window.Y && window.Y.materials;
+      const rows = (M && M.DEF && M.DEF.results) || [];
+      if (!rows.length) return [];
+      const U = window.Y && window.Y.util;
+      const start = (U && U.hash ? U.hash(qText) : 0) % rows.length;
+      return [rows[start], rows[(start + 2) % rows.length], rows[(start + 4) % rows.length]].filter(Boolean);
+    }
+
+    function openPovRecord(rec) {
+      watchStop();
+      showHero(false);
+      const U = window.Y && window.Y.util;
+      const when = U && U.dateLabel ? U.dateLabel(rec.at, true) : (U && U.hm ? U.hm(rec.at) : '');
+      const picked = povResults(rec.q || '');
+      out.innerHTML =
+        '<div class="web-top">' +
+          '<button class="web-back" id="b-back" type="button">' + icon('back') + '<span>搜索记录</span></button>' +
+          '<span class="web-host">' + esc(rec.cat || '网页') + '</span><span></span>' +
+        '</div>' +
+        '<div class="web-stage">' +
+          '<div class="web-screen b-local"><div class="b-local-scroll">' +
+            '<div class="b-local-head"><span>' + esc((rec.cat || '网页') + ' · ' + when) + '</span>' +
+              '<b>' + esc(rec.q || '') + '</b>' +
+              (rec.note ? '<small>' + esc(rec.note) + '</small>' : '') + '</div>' +
+            picked.map(function (r) {
+              return '<div class="b-local-res"><h4>' + esc(r.title || '') + '</h4><p>' + esc(r.text || '') + '</p><span>' + esc(rec.q || '') + ' · 搜索记录</span></div>';
+            }).join('') +
+          '</div></div>' +
+          '<p class="web-note">这是联系人当时看到的页面摘要，留在手机浏览器记录里 · 不联网</p>' +
+        '</div>';
+      const back = $('#b-back', out);
+      if (back) back.addEventListener('click', history);
+    }
+
     function search(text) {
       const v = (text != null ? text : q.value).trim();
       if (!v) { q.focus(); return; }
+      if (POV && H.povBrowserAdd) {
+        const rec = H.povBrowserAdd(v);
+        q.value = '';
+        if (rec) openPovRecord(rec);
+        return;
+      }
       H.S.searches = [v].concat(H.S.searches.filter(x => x !== v)).slice(0, 8);
       H.save();
       /* B 站：链接 / BV 号直接看官方播放器；「b站 关键词」走 B 站搜索页 */

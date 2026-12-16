@@ -1,0 +1,242 @@
+/* yanio · 桌面：第二页小组件
+   - 顶部宽卡：动态里的黑X主页资料卡（昵称 / @用户名 / 头像 / 帖子 / 关注 / 关注者），
+     点开直接落到动态的用户主页（「我」页）；
+   - 右下正方形卡：联系人最新收藏内容（读聊天消息 taFav，和查手机 → 收藏同一份；
+     现在是单联系人，以后多联系人时按联系人各取最新一条全部列出来），
+     点开直达查手机 → 收藏应用；
+   只读现有存储键，不新增数据。 */
+(function () {
+  "use strict";
+  const H = window.Home;
+  if (!H) return;
+  const esc = H.esc;
+  const CHAT_KEY = 'yanio.chat.v1';
+
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------------- 动态主页卡 ---------------- */
+  function paintProfile() {
+    const nameEl = $('p2-xprof-name');
+    if (!nameEl) return;
+    let s = null;
+    try { if (typeof H.momentsProfileSummary === 'function') s = H.momentsProfileSummary(); } catch (e) {}
+    if (!s) {
+      const d = readJSON(CHAT_KEY) || {};
+      const p = d.profile || {};
+      const me = String(p.me || '').trim();
+      const nm = (!me || me === '我' || me === '序') ? '用户' : me;
+      s = { name: nm, handle: '@' + nm, avatar: '', posts: 0, following: 0, followers: 0 };
+    }
+    nameEl.textContent = s.name || '用户';
+    const handle = String(s.handle || '').trim();
+    const handleEl = $('p2-xprof-handle');
+    if (handleEl) handleEl.textContent = handle ? (handle.charAt(0) === '@' ? handle : '@' + handle) : '@用户';
+    const img = $('p2-xprof-img');
+    const ghost = document.querySelector('#p2-xprof .p2-xprof-ghost');
+    if (img) {
+      if (s.avatar) {
+        if (img.getAttribute('src') !== s.avatar) img.src = s.avatar;
+        img.hidden = false;
+        if (ghost) ghost.hidden = true;
+      } else {
+        img.hidden = true;
+        img.removeAttribute('src');
+        if (ghost) ghost.hidden = false;
+      }
+    }
+    const posts = $('p2-xprof-posts'), following = $('p2-xprof-following'), followers = $('p2-xprof-followers');
+    if (posts) posts.textContent = String(Number(s.posts) || 0);
+    if (following) following.textContent = String(Number(s.following) || 0);
+    if (followers) followers.textContent = String(Number(s.followers) || 0);
+    const bioEl = $('p2-xprof-bio');
+    if (bioEl) bioEl.textContent = String(s.bio || '还没有简介。');
+    const dot = $('p2-xprof-dm-dot');
+    if (dot) dot.hidden = !(Number(s.dmUnread) > 0);
+  }
+
+  /* ---------------- 向日葵小组件 ---------------- */
+  const SUN_LINES = [
+    '朝着光的方向生长。',
+    '慢一点，也没关系。',
+    '今天的太阳，刚好够用。',
+    '把今天过成喜欢的样子。',
+    '喜欢安静，也喜欢有光的地方。',
+    '记得吃饭，记得晒晒太阳。',
+    '你一来，我就转过来了。',
+    '今天也在好好长大。'
+  ];
+  let sunIdx = -1;
+  function dayOfYear(d) {
+    const start = new Date(d.getFullYear(), 0, 0);
+    return Math.floor((d - start) / 86400000);
+  }
+  function paintSun(reset) {
+    const line = $('p2-sun-line');
+    if (!line) return;
+    const now = new Date();
+    if (sunIdx < 0 || reset) {
+      const h = now.getHours();
+      sunIdx = h < 11 ? 0 : h < 17 ? 3 : h < 21 ? 2 : 4;
+    }
+    line.textContent = SUN_LINES[sunIdx % SUN_LINES.length];
+    const meta = $('p2-sun-meta');
+    if (meta) meta.textContent = '今年的第 ' + dayOfYear(now) + ' 天';
+  }
+
+  /* ---------------- 联系人最新收藏 ---------------- */
+  function preview(m) {
+    if (!m) return '[消息]';
+    if (m.kind === 'poke') return '[拍一拍] ' + (m.text || '');
+    if (m.kind === 'pic' || m.kind === 'image') return m.text && m.text !== '[图片]' ? '[图片] ' + m.text : '[图片]';
+    if (m.kind === 'sticker') return '[表情] ' + (m.text || '');
+    if (m.kind === 'voice') return '[语音 ' + (m.dur || 4) + '″]';
+    if (m.kind === 'card') return String((m.card && m.card.quote) || m.text || '').replace(/\n/g, ' ');
+    const L = window.Y && window.Y.links;
+    if (L && typeof L.first === 'function') {
+      const url = L.first(m.text || '');
+      if (url) return L.meta(url).title;
+    }
+    return m.text || '[消息]';
+  }
+
+  /* 所有联系人里各取「最新一条收藏」，按时间倒序；当前只有一位联系人所以就是一条。
+     以后多联系人时每人的消息带 contactId / contactName，这里按联系人分组后全部显示。 */
+  function latestFavorites() {
+    const d = readJSON(CHAT_KEY) || {};
+    const p = d.profile || {};
+    const fallbackName = String(p.name || '联系人').trim() || '联系人';
+    const msgs = Array.isArray(d.messages) ? d.messages : [];
+    const groups = new Map();
+    msgs.forEach(function (m) {
+      if (!m || !m.taFav) return;
+      const at = m.taFav === true ? (Number(m.at) || 0) : (Number(m.taFav) || Number(m.at) || 0);
+      const cid = String(m.contactId || m.contact || p.id || 'ta');
+      const cname = String(m.contactName || '').trim() || fallbackName;
+      const prev = groups.get(cid);
+      if (!prev || at > prev.at) {
+        groups.set(cid, { contact: cname, text: preview(m), at: at });
+      }
+    });
+    return Array.from(groups.values()).sort(function (a, b) { return b.at - a.at; });
+  }
+
+  function when(ts) {
+    if (!ts) return '';
+    if (typeof H.dayLabel === 'function') return H.dayLabel(ts);
+    const d = new Date(Number(ts) || Date.now());
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  function paintFavs() {
+    const box = $('p2-favs-body');
+    if (!box) return;
+    const list = latestFavorites();
+    const kicker = $('p2-favs-kicker');
+    if (kicker) kicker.textContent = list.length > 1 ? '联系人收藏' : 'TA 的收藏';
+    if (!list.length) {
+      box.classList.remove('is-multi');
+      box.innerHTML = '<span class="p2-fav-empty"><b>「还没有收藏」</b><em>TA 在聊天里标星的话会出现在这里</em></span>';
+      return;
+    }
+    box.classList.toggle('is-multi', list.length > 1);
+    box.innerHTML = list.map(function (it) {
+      return '<span class="p2-fav-item">' +
+        '<span class="p2-fav-quote">「' + esc(it.text) + '」</span>' +
+        '<span class="p2-fav-meta"><span>' + esc(it.contact) + '</span><em>' + esc(when(it.at)) + '</em></span>' +
+      '</span>';
+    }).join('');
+  }
+
+  const profBtn = $('p2-xprof');
+  function openProfile() {
+    try {
+      if (typeof H.openMomentsMe === 'function') H.openMomentsMe();
+      else if (typeof H.openApp === 'function') H.openApp('moments');
+    } catch (e) {}
+  }
+  if (profBtn) {
+    profBtn.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#p2-xprof-dm')) return;
+      openProfile();
+    });
+    profBtn.addEventListener('keydown', function (e) {
+      if (e.target !== profBtn) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile(); }
+    });
+  }
+  const dmBtn = $('p2-xprof-dm');
+  if (dmBtn) {
+    dmBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      try {
+        if (typeof H.openMomentsDms === 'function') H.openMomentsDms();
+        else if (typeof H.openApp === 'function') H.openApp('moments');
+      } catch (err) {}
+    });
+  }
+  const sunBtn = $('p2-sun');
+  if (sunBtn) {
+    sunBtn.addEventListener('click', function () {
+      sunIdx = (sunIdx + 1) % SUN_LINES.length;
+      paintSun(false);
+      sunBtn.classList.remove('is-spin');
+      void sunBtn.offsetWidth;
+      sunBtn.classList.add('is-spin');
+      setTimeout(function () { sunBtn.classList.remove('is-spin'); }, 900);
+      sparkleSun(sunBtn);
+    });
+  }
+  function sparkleSun(btn) {
+    const wrap = btn.querySelector('.p2-sun-art-wrap');
+    if (!wrap) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    for (let i = 0; i < 5; i++) {
+      const s = document.createElement('span');
+      s.className = 'p2-sun-spark';
+      const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2 + (Math.random() - .5) * .5;
+      const r = 20 + Math.random() * 12;
+      s.style.left = (31 + (Math.random() - .5) * 8) + 'px';
+      s.style.top = (26 + (Math.random() - .5) * 8) + 'px';
+      s.style.setProperty('--sx', (Math.cos(angle) * r).toFixed(1) + 'px');
+      s.style.setProperty('--sy', (Math.sin(angle) * r).toFixed(1) + 'px');
+      wrap.appendChild(s);
+      setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 950);
+    }
+  }
+
+  const favBtn = $('p2-favs');
+  if (favBtn) {
+    favBtn.addEventListener('click', function () {
+      try {
+        if (window.YanioShell) window.YanioShell.open('phone', { app: 'favs' });
+        else if (typeof H.openApp === 'function') H.openApp('phone');
+      } catch (e) {}
+    });
+  }
+
+  function refresh() {
+    try { paintProfile(); } catch (e) {}
+    try { paintFavs(); } catch (e) {}
+    try { paintSun(false); } catch (e) {}
+  }
+
+  refresh();
+  window.addEventListener('storage', function (e) {
+    if (!e.key || e.key === CHAT_KEY || e.key === 'yanio.chat.style.v1' || e.key === 'yanio.x.ui.v1' || e.key === 'yanio.glass.home.v1') refresh();
+  });
+  window.addEventListener('yanio:identity', refresh);
+  window.addEventListener('yanio:social', refresh);
+  window.addEventListener('yanio:home-page', function (e) {
+    if (e && e.detail && Number(e.detail.page) === 1) refresh();
+  });
+  window.addEventListener('yanio:panel-close', refresh);
+  window.addEventListener('focus', refresh);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+  setInterval(refresh, 60000);
+
+  H.page2 = { refresh: refresh, latestFavorites: latestFavorites };
+})();

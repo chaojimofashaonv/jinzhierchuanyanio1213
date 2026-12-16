@@ -1,0 +1,2762 @@
+/* yanio · 桌面：雪迹
+   在雪地上写字、画画；联系人只从已有字卡 / 预设图案里按代码随机抽取，
+   不调用 AI、不生成库外内容。数据写 yanio.snow.v1。 */
+(function () {
+  "use strict";
+  const H = window.Home;
+  if (!H) return;
+  const $ = H.$;
+  const esc = H.esc;
+  const uid = H.uid;
+  const dayLabel = H.dayLabel;
+  const Y = window.Y || {};
+  const KEY = 'yanio.snow.v1';
+  const W = 360, HGT = 520;
+  const LINE = '#8298aa';
+  /* 手写感字体栈：优先系统里真正的手写/楷体字，避免一律退成宋体印刷体 */
+  const HAND_FONT = '"HanziPen SC","Hannotate SC","Klee","Kaiti SC","STKaiti","KaiTi","楷体","LXGW WenKai","AR PL UKai CN",serif';
+  const LINE_H = 1.36;
+  const COLORS = [
+    { id: 'snow', label: '压痕', value: '#8298aa' },
+    { id: 'ink', label: '暮蓝', value: '#516779' },
+    { id: 'warm', label: '暖棕', value: '#9c7560' },
+    { id: 'rose', label: '淡粉', value: '#a87e88' }
+  ];
+  const SIZE_LABEL = { small: '小', medium: '中', large: '大' };
+  const TYPE_LABEL = { text: '写字', drawing: '画画', mixed: '混合' };
+  /* 概率集中配置（数值为百分比，每组合计必须为 100） */
+  const PROBS = {
+    active: { text: 35, drawing: 35, none: 30 },
+    reply: { text: 40, drawing: 40, none: 20 }
+  };
+  /* 联系人「画画」里代码随机线条的占比（其余抽预设图案） */
+  const LINE_DOODLE_PCT = 40;
+  (function checkProbs() {
+    ['active', 'reply'].forEach(function (k) {
+      const p = PROBS[k];
+      if (p.text + p.drawing + p.none !== 100 && window.console) console.warn('[雪迹] 概率合计不是 100：' + k);
+    });
+  })();
+
+  /* ---------------- 内置雪迹字卡 ---------------- */
+  const BUILTIN_CARDS = [
+    { id: 'b01', cat: '日常分享', text: '今天的雪很安静。' },
+    { id: 'b02', cat: '日常分享', text: '窗外飘了一点雪。' },
+    { id: 'b03', cat: '日常分享', text: '刚喝完一杯热的。' },
+    { id: 'b04', cat: '日常分享', text: '路过一棵挂满雪的树。' },
+    { id: 'b05', cat: '日常分享', text: '今天风有点凉。' },
+    { id: 'b06', cat: '日常分享', text: '晚饭吃得很暖。' },
+    { id: 'b07', cat: '问候', text: '最近还好吗？' },
+    { id: 'b08', cat: '问候', text: '今天有好好吃饭吗？' },
+    { id: 'b09', cat: '问候', text: '出门记得多穿一点。' },
+    { id: 'b10', cat: '问候', text: '晚上好，冷不冷？' },
+    { id: 'b11', cat: '想念', text: '有点想你了。' },
+    { id: 'b12', cat: '想念', text: '下雪的时候总会想到你。' },
+    { id: 'b13', cat: '想念', text: '想和你一起看雪。' },
+    { id: 'b14', cat: '想念', text: '今天也想起你了。' },
+    { id: 'b15', cat: '想念', text: '要是你在旁边就好了。' },
+    { id: 'b16', cat: '喜欢与亲近', text: '喜欢你。' },
+    { id: 'b17', cat: '喜欢与亲近', text: '和你待在一起很安心。' },
+    { id: 'b18', cat: '喜欢与亲近', text: '想牵你的手。' },
+    { id: 'b19', cat: '喜欢与亲近', text: '有你在就很好。' },
+    { id: 'b20', cat: '喜欢与亲近', text: '悄悄靠近一点。' },
+    { id: 'b21', cat: '玩笑与可爱表达', text: '雪地里的猫爪印是我留的。' },
+    { id: 'b22', cat: '玩笑与可爱表达', text: '给你堆一个小雪人。' },
+    { id: 'b23', cat: '玩笑与可爱表达', text: '不要踩我的雪人！' },
+    { id: 'b24', cat: '玩笑与可爱表达', text: '把雪塞进你领子里。' },
+    { id: 'b25', cat: '玩笑与可爱表达', text: '嘿嘿，被我画到了吧。' },
+    { id: 'b26', cat: '邀请与约定', text: '下次一起看雪吧。' },
+    { id: 'b27', cat: '邀请与约定', text: '等雪停了去散步吧。' },
+    { id: 'b28', cat: '邀请与约定', text: '周末一起堆雪人？' },
+    { id: 'b29', cat: '邀请与约定', text: '有空来雪地找我。' },
+    { id: 'b30', cat: '邀请与约定', text: '说好了，明年也一起。' },
+    { id: 'b31', cat: '简短回应', text: '嗯，我在。' },
+    { id: 'b32', cat: '简短回应', text: '好呀。' },
+    { id: 'b33', cat: '简短回应', text: '看见啦。' },
+    { id: 'b34', cat: '简短回应', text: '晚安。' },
+    { id: 'b35', cat: '简短回应', text: '早安。' },
+    { id: 'b36', cat: '其他', text: '雪会记得每个脚印。' },
+    { id: 'b37', cat: '其他', text: '慢慢走，不着急。' },
+    { id: 'b38', cat: '其他', text: '今天也辛苦了。' },
+    { id: 'b39', cat: '其他', text: '留一片雪给你。' }
+  ];
+
+  /* ---------------- 预设图案（SVG 路径） ---------------- */
+  function PL(d) { return '<path class="xj-line" pathLength="1" d="' + d + '"/>'; }
+  function PC(cx, cy, r) { return '<circle class="xj-line" pathLength="1" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>'; }
+  function PE(cx, cy, rx, ry) { return '<ellipse class="xj-line" pathLength="1" cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '"/>'; }
+  function snowflakeSvg() {
+    const arm = PL('M50 12 L50 88 M50 28 L42 20 M50 28 L58 20 M50 72 L42 80 M50 72 L58 80');
+    return '<g transform="rotate(0 50 50)">' + arm + '</g>' +
+      '<g transform="rotate(60 50 50)">' + arm + '</g>' +
+      '<g transform="rotate(120 50 50)">' + arm + '</g>' +
+      PC(50, 50, 4);
+  }
+  const PATTERNS = [
+    /* 可爱图案 */
+    { id: 'cat', label: '猫脸', cat: '可爱', svg:
+      PL('M24 48 C24 34 36 28 50 28 C64 28 76 34 76 48 C76 72 64 86 50 86 C36 86 24 72 24 48 Z') +
+      PL('M26 40 C22 28 25 20 34 18 C40 22 44 28 45 34') +
+      PL('M74 40 C78 28 75 20 66 18 C60 22 56 28 55 34') +
+      PC(40, 52, 2.2) + PC(60, 52, 2.2) +
+      PL('M47 60 Q50 57 53 60 Q52 64 50 64 Q48 64 47 60 Z') +
+      PL('M50 64 Q50 70 44 70 M50 64 Q50 70 56 70') +
+      PL('M30 58 L16 55 M30 64 L17 67 M70 58 L84 55 M70 64 L83 67') },
+    { id: 'rabbit', label: '兔子', cat: '可爱', svg:
+      PL('M38 40 C30 22 28 8 36 7 C44 7 46 22 45 40') +
+      PL('M62 40 C70 22 72 8 64 7 C56 7 54 22 55 40') +
+      PL('M26 52 C26 38 37 32 50 32 C63 32 74 38 74 52 C74 74 63 88 50 88 C37 88 26 74 26 52 Z') +
+      PC(40, 54, 2.2) + PC(60, 54, 2.2) +
+      PL('M47 60 Q50 57 53 60 Q50 65 47 60 Z') +
+      PL('M50 65 Q50 71 44 71 M50 65 Q50 71 56 71') },
+    { id: 'bear', label: '小熊', cat: '可爱', svg:
+      PC(50, 52, 28) + PC(27, 29, 11) + PC(73, 29, 11) +
+      PC(27, 29, 4.5) + PC(73, 29, 4.5) +
+      PC(40, 50, 2.2) + PC(60, 50, 2.2) +
+      PE(50, 64, 11, 8.5) +
+      PL('M47 59 Q50 56 53 59 Q50 64 47 59 Z') +
+      PL('M50 64 Q50 70 45 69 M50 64 Q50 70 55 69') },
+    { id: 'smile', label: '笑脸', cat: '可爱', svg:
+      PC(50, 50, 32) + PC(38, 43, 2.2) + PC(62, 43, 2.2) +
+      PL('M32 58 Q50 78 68 58') },
+    /* 自然图案 */
+    { id: 'flower', label: '小花', cat: '自然', svg:
+      PL('M50 53 C48 66 52 76 50 90') +
+      PL('M50 68 Q34 60 30 72 Q42 80 50 68') +
+      PL('M50 76 Q66 68 70 80 Q58 86 50 76') +
+      '<g>' + PL('M50 45 C41 32 43 18 50 12 C57 18 59 32 50 45 Z') +
+      '<path class="xj-line" pathLength="1" transform="rotate(72 50 45)" d="M50 45 C41 32 43 18 50 12 C57 18 59 32 50 45 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="rotate(144 50 45)" d="M50 45 C41 32 43 18 50 12 C57 18 59 32 50 45 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="rotate(216 50 45)" d="M50 45 C41 32 43 18 50 12 C57 18 59 32 50 45 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="rotate(288 50 45)" d="M50 45 C41 32 43 18 50 12 C57 18 59 32 50 45 Z"/>' +
+      '</g>' + PC(50, 45, 7) },
+    { id: 'tree', label: '树', cat: '自然', svg:
+      PL('M47 88 L47 60 M53 88 L53 60') +
+      PL('M50 10 L32 38 L42 38 L26 62 L74 62 L58 38 L68 38 Z') +
+      PL('M24 88 Q50 80 76 88') },
+    { id: 'sun', label: '太阳', cat: '自然', svg:
+      PC(50, 48, 17) +
+      PL('M50 16 L50 8 M50 88 L50 80 M18 48 L10 48 M90 48 L82 48 M27 25 L21 19 M73 71 L79 77 M73 25 L79 19 M27 71 L21 77') },
+    { id: 'moon', label: '月亮', cat: '自然', svg:
+      PL('M62 16 C38 14 20 34 22 56 C24 78 46 90 66 82 C48 76 38 58 42 42 C45 30 52 22 62 16 Z') +
+      PL('M74 26 L74 34 M70 30 L78 30 M82 50 L82 56 M79 53 L85 53') },
+    { id: 'cloud', label: '云朵', cat: '自然', svg:
+      PL('M24 66 C12 66 10 50 22 46 C22 30 40 22 54 30 C64 18 86 26 84 44 C94 48 92 66 78 66 Z') },
+    /* 冬日图案 */
+    { id: 'snowman', label: '雪人', cat: '冬日', svg:
+      PC(50, 74, 20) + PC(50, 50, 14) + PC(50, 28, 10) +
+      PC(46, 26, 1.2) + PC(54, 26, 1.2) +
+      PL('M50 29 L58 31 L50 33') +
+      PC(50, 46, 1.5) + PC(50, 54, 1.5) + PC(50, 64, 1.5) +
+      PL('M36 48 L20 40 L14 44 M64 48 L80 40 L86 44') +
+      PL('M41 20 L59 20 M43 20 L44 10 L56 10 L57 20') +
+      PL('M42 37 Q50 41 58 37') },
+    { id: 'snowflake', label: '雪花', cat: '冬日', svg: snowflakeSvg() },
+    { id: 'snowhouse', label: '雪屋', cat: '冬日', svg:
+      PL('M24 86 L24 48 L50 26 L76 48 L76 86 Z') +
+      PL('M20 50 L50 24 L80 50') +
+      PL('M42 86 L42 66 Q50 60 58 66 L58 86') +
+      PL('M56 56 L66 56 L66 66 L56 66 Z') +
+      PL('M66 36 L66 24 L72 24 L72 40') +
+      PL('M16 88 Q50 80 84 88') },
+    { id: 'gloves', label: '手套', cat: '冬日', svg:
+      PL('M30 86 L30 54 C18 50 18 36 28 30 C28 20 42 18 42 28 C50 32 50 48 40 54 L40 86 Z') +
+      PL('M20 46 C16 48 16 54 22 56') +
+      PL('M26 82 L38 82 M26 88 L38 88') +
+      '<g><path class="xj-line" pathLength="1" transform="translate(16 4) rotate(-14 50 60)" d="M30 86 L30 54 C18 50 18 36 28 30 C28 20 42 18 42 28 C50 32 50 48 40 54 L40 86 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="translate(16 4) rotate(-14 50 60)" d="M26 82 L38 82"/></g>' },
+    { id: 'scarf', label: '围巾', cat: '冬日', svg:
+      PL('M20 28 Q50 46 80 28 L80 48 Q50 66 20 48 Z') +
+      PL('M32 34 L32 54 M46 41 L46 61 M60 41 L60 61') +
+      PL('M26 52 L22 86 L34 82 L36 58') +
+      PL('M64 56 L68 84 L78 78 L74 48') },
+    /* 简单图形 */
+    { id: 'heart', label: '爱心', cat: '简单', svg:
+      PL('M50 84 C22 62 18 42 34 32 C44 26 50 36 50 42 C50 36 56 26 66 32 C82 42 78 62 50 84 Z') },
+    { id: 'star', label: '星星', cat: '简单', svg:
+      PL('M50 14 L60 39 L87 41 L66 58 L73 84 L50 69 L27 84 L34 58 L13 41 L40 39 Z') },
+    { id: 'circle', label: '圆圈', cat: '简单', svg: PC(50, 50, 32) },
+    { id: 'wave', label: '波浪线', cat: '简单', svg:
+      PL('M14 52 Q26 32 38 52 Q50 72 62 52 Q74 32 86 52') },
+    { id: 'arrow', label: '小箭头', cat: '简单', svg:
+      PL('M18 66 L78 34 M78 34 L60 34 M78 34 L70 52') },
+    /* ---- 扩展图案（可爱 / 自然 / 冬日 / 简单） ---- */
+    { id: 'paw', label: '爪印', cat: '可爱', svg:
+      PE(25, 32, 7, 9) + PE(41, 21, 7.5, 9.5) + PE(59, 21, 7.5, 9.5) + PE(75, 32, 7, 9) +
+      PL('M50 50 C36 48 22 64 31 77 C39 85 46 75 50 65 C54 75 61 85 69 77 C78 64 64 48 50 50 Z') },
+    { id: 'fish', label: '小鱼', cat: '可爱', svg:
+      PL('M16 50 C28 33 56 33 70 50 C56 67 28 67 16 50 Z') +
+      PL('M70 50 L89 35 L85 50 L89 65 Z') +
+      PC(32, 45, 2.2) + PC(52, 40, 1.8) + PC(55, 46, 1.8) +
+      PL('M38 55 Q44 60 50 55') },
+    { id: 'butterfly', label: '蝴蝶', cat: '可爱', svg:
+      PL('M50 28 L50 72') + PC(50, 23, 4) +
+      PL('M48 20 Q42 11 35 11 M52 20 Q58 11 65 11') +
+      PL('M48 36 C28 18 14 28 20 44 C24 54 38 54 48 44 Z') +
+      PL('M52 36 C72 18 86 28 80 44 C76 54 62 54 52 44 Z') +
+      PL('M48 50 C30 48 24 64 30 72 C38 78 48 68 50 56 Z') +
+      PL('M52 50 C70 48 76 64 70 72 C62 78 52 68 50 56 Z') },
+    { id: 'penguin', label: '企鹅', cat: '可爱', svg:
+      PL('M50 16 C34 16 24 34 24 54 C24 76 36 88 50 88 C64 88 76 76 76 54 C76 34 66 16 50 16 Z') +
+      PL('M50 42 C37 42 32 60 34 72 C38 85 62 85 66 72 C68 60 63 42 50 42 Z') +
+      PC(41, 42, 2.2) + PC(59, 42, 2.2) +
+      PL('M44 50 L56 50 L50 58 Z') +
+      PL('M24 54 C14 58 16 72 28 74 M76 54 C86 58 84 72 72 74') +
+      PL('M38 88 L31 93 L45 90 M62 88 L69 93 L55 90') },
+    { id: 'ghost', label: '小幽灵', cat: '可爱', svg:
+      PL('M28 86 L28 38 C28 20 72 20 72 38 L72 86 L64 78 L56 86 L48 78 L40 86 Z') +
+      PC(42, 46, 2.6) + PC(58, 46, 2.6) + PE(50, 57, 4, 3) },
+    { id: 'mountain', label: '小山', cat: '自然', svg:
+      PL('M8 78 L34 36 L48 56 L60 30 L92 78 Z') +
+      PL('M24 52 L34 36 L42 48 M52 42 L60 30 L68 42') +
+      PC(78, 22, 7) + PL('M4 78 L96 78') },
+    { id: 'leaf', label: '叶子', cat: '自然', svg:
+      PL('M20 80 C18 44 42 22 82 18 C82 56 58 82 20 80 Z') +
+      PL('M20 80 L44 56 M44 56 L62 36 M44 56 L40 42 M44 56 L58 62') },
+    { id: 'rain', label: '雨滴', cat: '自然', svg:
+      PL('M50 12 C40 28 30 42 30 54 C30 66 40 74 50 74 C60 74 70 66 70 54 C70 42 60 28 50 12 Z') +
+      PL('M40 52 Q40 60 46 64') +
+      PL('M23 30 L18 40 M78 32 L73 43 M21 58 L15 68 M79 62 L73 72') },
+    { id: 'rainbow', label: '彩虹', cat: '自然', svg:
+      PL('M10 78 C10 28 90 28 90 78') +
+      PL('M23 78 C23 43 77 43 77 78') +
+      PL('M36 78 C36 58 64 58 64 78') +
+      PC(10, 80, 5) + PC(90, 80, 5) },
+    { id: 'mushroom', label: '蘑菇', cat: '自然', svg:
+      PL('M20 52 C20 26 80 26 80 52 Z') +
+      PL('M40 52 L40 78 C40 86 60 86 60 78 L60 52') +
+      PC(38, 42, 3.5) + PC(56, 36, 3) + PC(64, 46, 2.5) +
+      PL('M32 82 Q50 86 68 82') },
+    { id: 'clover', label: '四叶草', cat: '自然', svg:
+      '<g>' +
+      '<path class="xj-line" pathLength="1" d="M50 50 C36 36 28 20 42 18 C50 18 50 30 50 38 C50 30 50 18 58 18 C72 20 64 36 50 50 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="rotate(90 50 50)" d="M50 50 C36 36 28 20 42 18 C50 18 50 30 50 38 C50 30 50 18 58 18 C72 20 64 36 50 50 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="rotate(180 50 50)" d="M50 50 C36 36 28 20 42 18 C50 18 50 30 50 38 C50 30 50 18 58 18 C72 20 64 36 50 50 Z"/>' +
+      '<path class="xj-line" pathLength="1" transform="rotate(270 50 50)" d="M50 50 C36 36 28 20 42 18 C50 18 50 30 50 38 C50 30 50 18 58 18 C72 20 64 36 50 50 Z"/>' +
+      '</g>' + PL('M50 50 Q47 70 40 88') },
+    { id: 'cup', label: '热饮', cat: '冬日', svg:
+      PL('M26 44 L34 84 L66 84 L74 44 Z') + PL('M24 44 L76 44') +
+      PL('M74 54 C90 52 92 72 72 74') +
+      PL('M42 32 Q36 24 44 16 M54 32 Q48 24 56 14 M64 34 Q58 26 64 18') },
+    { id: 'candle', label: '蜡烛', cat: '冬日', svg:
+      PL('M38 44 L38 82 L62 82 L62 44 Z') +
+      PL('M38 44 Q46 52 50 46 Q54 54 62 44') +
+      PL('M50 44 L50 36') +
+      PL('M50 16 C42 26 42 34 50 36 C58 34 58 26 50 16 Z') +
+      PL('M30 82 L70 82 M26 88 L74 88') },
+    { id: 'gift', label: '礼物', cat: '冬日', svg:
+      PL('M24 42 L76 42 L76 84 L24 84 Z') +
+      PL('M20 34 L80 34 L80 46 L20 46 Z') +
+      PL('M50 34 L50 84') +
+      PL('M50 34 C32 34 30 18 42 16 C48 16 50 26 50 34 Z') +
+      PL('M50 34 C68 34 70 18 58 16 C52 16 50 26 50 34 Z') },
+    { id: 'pine', label: '松树', cat: '冬日', svg:
+      PL('M50 10 L34 34 L42 34 L28 54 L38 54 L22 74 L78 74 L62 54 L72 54 L58 34 L66 34 Z') +
+      PL('M46 74 L46 88 L54 88 L54 74') +
+      PL('M18 88 Q50 82 82 88') },
+    { id: 'square', label: '方块', cat: '简单', svg:
+      PL('M28 28 L72 28 L72 72 L28 72 Z') },
+    { id: 'triangle', label: '三角', cat: '简单', svg:
+      PL('M50 22 L80 74 L20 74 Z') },
+    { id: 'diamond', label: '菱形', cat: '简单', svg:
+      PL('M50 16 L80 50 L50 84 L20 50 Z') },
+    { id: 'lightning', label: '闪电', cat: '简单', svg:
+      PL('M56 10 L28 52 L48 52 L40 90 L74 44 L54 44 Z') },
+    { id: 'spiral', label: '螺旋', cat: '简单', svg:
+      PL('M52 50 C52 44 44 44 44 50 C44 60 58 62 62 50 C66 36 48 28 38 38 C26 50 32 72 50 76 C72 80 84 60 80 42 C76 22 52 14 34 20') },
+    { id: 'music', label: '音符', cat: '简单', svg:
+      PL('M40 66 L40 24 L74 16 L74 56') +
+      PE(32, 69, 10, 7) + PE(66, 59, 10, 7) +
+      PL('M40 32 L74 24') }
+  ];
+  const PATTERN_MAP = {};
+  PATTERNS.forEach(function (p) { PATTERN_MAP[p.id] = p; });
+  const PAT_CATS = [
+    { key: 'cute', label: '可爱' },
+    { key: 'nature', label: '自然' },
+    { key: 'winter', label: '冬日' },
+    { key: 'simple', label: '简单' }
+  ];
+  const CAT_KEY = { '可爱': 'cute', '自然': 'nature', '冬日': 'winter', '简单': 'simple' };
+
+  const DECOS = {
+    snowflake: PL('M12 3 L12 21 M4 7 L20 17 M20 7 L4 17'),
+    star: PL('M12 2.6 L14.8 8.6 L21.4 9.5 L16.6 14 L17.8 20.6 L12 17.4 L6.2 20.6 L7.4 14 L2.6 9.5 L9.2 8.6 Z'),
+    heart: PL('M12 20.5 C5 15.5 3 11 7 8.2 C10 6.2 12 9 12 10.6 C12 9 14 6.2 17 8.2 C21 11 19 15.5 12 20.5 Z'),
+    dot: PC(12, 12, 2.6),
+    footprint: PL('M8 4 C11 4 12 7 11 10 C10 13 9 14 9 17 C9 19 6 19 6 17 C6 14 5 12 5 9 C5 6 6 4 8 4 Z') +
+      PL('M16 9 C19 9 20 12 19 15 C18 18 17 19 17 21 C17 23 14 23 14 21 C14 18 13 17 13 14 C13 11 14 9 16 9 Z')
+  };
+  const DECO_IDS = ['snowflake', 'star', 'heart', 'dot', 'footprint'];
+
+  /* ---------------- 状态与存储 ---------------- */
+  function defaults() {
+    return {
+      v: 1,
+      settings: {
+        activeOn: true, replyOn: true, animOn: true, snowBg: true,
+        activeCool: 45, replyCool: 10, maxLen: 40,
+        /* 三类字卡来源：字卡库·系统预设聊天 / 字卡库·自行添加聊天 / 雪迹单独文字库 */
+        cardSources: { preset: true, custom: true, snow: true },
+        art: {
+          linePct: 40,
+          cats: { cute: true, nature: true, winter: true, simple: true },
+          selfPick: false,
+          recent: { pats: [], fams: [], cards: [] }
+        }
+      },
+      customCards: [],
+      canvases: [{ id: 'c1', createdAt: Date.now() }],
+      currentCanvasId: 'c1',
+      works: [],
+      messages: [],
+      events: [],
+      state: { lastActiveAt: 0, lastReplyAt: 0 }
+    };
+  }
+  function clampNum(v, def, min, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return def;
+    return Math.max(min, Math.min(max, n));
+  }
+  function normalize(raw) {
+    const def = defaults();
+    const d = raw && typeof raw === 'object' ? raw : {};
+    const out = def;
+    const s = d.settings && typeof d.settings === 'object' ? d.settings : {};
+    out.settings.activeOn = s.activeOn !== false;
+    out.settings.replyOn = s.replyOn !== false;
+    out.settings.animOn = s.animOn !== false;
+    out.settings.snowBg = s.snowBg !== false;
+    out.settings.activeCool = Math.round(clampNum(s.activeCool, 45, 1, 1440));
+    out.settings.replyCool = Math.round(clampNum(s.replyCool, 10, 1, 1440));
+    out.settings.maxLen = Math.round(clampNum(s.maxLen, 40, 2, 120));
+    const cs = s.cardSources && typeof s.cardSources === 'object' ? s.cardSources : null;
+    if (cs) {
+      out.settings.cardSources = { preset: cs.preset !== false, custom: cs.custom !== false, snow: cs.snow !== false };
+    } else {
+      /* 旧档迁移：旧「内置字卡」= 雪迹文字库；旧「用户自定义」= 字卡库自行添加；「两者」三类全开 */
+      const old = s.cardSource === 'builtin' ? 'builtin' : (s.cardSource === 'custom' ? 'custom' : 'both');
+      out.settings.cardSources = old === 'builtin'
+        ? { preset: false, custom: false, snow: true }
+        : (old === 'custom' ? { preset: false, custom: true, snow: false } : { preset: true, custom: true, snow: true });
+    }
+    const artRaw = s.art && typeof s.art === 'object' ? s.art : {};
+    const artCatsRaw = artRaw.cats && typeof artRaw.cats === 'object' ? artRaw.cats : {};
+    const cleanRecent = function (v, max) {
+      if (!Array.isArray(v)) return [];
+      const arr = [];
+      v.forEach(function (x) {
+        const t = String(x == null ? '' : x).slice(0, 90);
+        if (t && arr.indexOf(t) < 0) arr.push(t);
+      });
+      return arr.slice(-max);
+    };
+    const artRecentRaw = artRaw.recent && typeof artRaw.recent === 'object' ? artRaw.recent : {};
+    out.settings.art = {
+      linePct: Math.round(clampNum(artRaw.linePct, 40, 0, 100)),
+      cats: {
+        cute: artCatsRaw.cute !== false,
+        nature: artCatsRaw.nature !== false,
+        winter: artCatsRaw.winter !== false,
+        simple: artCatsRaw.simple !== false
+      },
+      selfPick: artRaw.selfPick === true,
+      recent: {
+        pats: cleanRecent(artRecentRaw.pats, 12),
+        fams: cleanRecent(artRecentRaw.fams, 12),
+        cards: cleanRecent(artRecentRaw.cards, 12)
+      }
+    };
+    if (Array.isArray(d.customCards)) {
+      const seen = {};
+      d.customCards.forEach(function (c, i) {
+        if (!c) return;
+        const text = String(typeof c === 'string' ? c : (c.text || '')).trim().slice(0, 120);
+        if (!text || seen[text]) return;
+        seen[text] = 1;
+        out.customCards.push({ id: String(c.id || ('cc-' + i + '-' + Math.random().toString(36).slice(2, 5))), text: text, enabled: c.enabled !== false });
+      });
+    }
+    if (!Array.isArray(d.canvases) || !d.canvases.length) d.canvases = out.canvases;
+    d.canvases.forEach(function (c, i) {
+      if (!c) return;
+      const id = String(c.id || ('c' + (i + 1)));
+      if (out.canvases.some(function (x) { return x.id === id; })) return;
+      out.canvases.push({ id: id, createdAt: Number(c.createdAt) || Date.now() });
+    });
+    const validCanvas = function (id) { return out.canvases.some(function (c) { return c.id === id; }); };
+    if (Array.isArray(d.works)) {
+      d.works.forEach(function (w) {
+        if (!w || !w.id || !Array.isArray(w.objects)) return;
+        const creator = w.creator === 'contact' ? 'contact' : 'user';
+        const type = (w.type === 'drawing' || w.type === 'mixed' || w.type === 'text') ? w.type : 'text';
+        const canvasId = validCanvas(w.canvasId) ? w.canvasId : out.canvases[0].id;
+        out.works.push({
+          id: String(w.id), creator: creator, type: type,
+          createdAt: Number(w.createdAt) || Date.now(),
+          sent: w.sent !== false, read: w.read !== false ? true : (creator === 'user' ? true : !!w.read),
+          canvasId: canvasId, objects: w.objects.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); }),
+          fav: !!w.fav, trigger: w.trigger || ''
+        });
+      });
+    }
+    if (Array.isArray(d.messages)) {
+      d.messages.forEach(function (m) {
+        if (!m || !m.id) return;
+        out.messages.push({
+          id: String(m.id), workId: String(m.workId || ''),
+          from: m.from === 'user' ? 'user' : 'contact',
+          createdAt: Number(m.createdAt) || Date.now(), read: !!m.read
+        });
+      });
+    }
+    if (Array.isArray(d.events)) {
+      d.events.forEach(function (e) {
+        if (!e || !e.id) return;
+        out.events.push({
+          id: String(e.id), kind: e.kind === 'reply' ? 'reply' : 'active',
+          status: String(e.status || 'pending'), workId: e.workId ? String(e.workId) : '',
+          baseWorkId: e.baseWorkId ? String(e.baseWorkId) : '',
+          createdAt: Number(e.createdAt) || Date.now(),
+          due: Number(e.due) || 0, type: e.type || ''
+        });
+      });
+    }
+    out.currentCanvasId = validCanvas(d.currentCanvasId) ? d.currentCanvasId : out.canvases[0].id;
+    if (d.state && typeof d.state === 'object') {
+      out.state.lastActiveAt = Number(d.state.lastActiveAt) || 0;
+      out.state.lastReplyAt = Number(d.state.lastReplyAt) || 0;
+    }
+    return out;
+  }
+  function load() {
+    try { return normalize(JSON.parse(localStorage.getItem(KEY) || 'null')); }
+    catch (e) { return normalize(null); }
+  }
+  let DATA = load();
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(DATA)); } catch (e) {}
+    updateBadge();
+  }
+
+  /* ---------------- 小工具 ---------------- */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function rint(a, b) { return Math.floor(rnd(a, b + 1)); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function snap() { return JSON.stringify(ui.draft); }
+  function clone(o) { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return o; } }
+  function findWork(id) {
+    for (let i = 0; i < DATA.works.length; i++) if (DATA.works[i].id === id) return DATA.works[i];
+    return null;
+  }
+  function findEvent(id) {
+    for (let i = 0; i < DATA.events.length; i++) if (DATA.events[i].id === id) return DATA.events[i];
+    return null;
+  }
+  function materialId() {
+    try {
+      const c = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      return (c && c.profile && c.profile.id) || 'ta';
+    } catch (e) { return 'ta'; }
+  }
+  function identity() {
+    let me = '用户', peer = '联系人', meAv = '', peerAv = '';
+    try {
+      const ID = Y.store && Y.store.identity;
+      const v = ID && ID.get ? ID.get('chat') : null;
+      if (v) {
+        if (v.me) me = String(v.me);
+        if (v.peer) peer = String(v.peer);
+        meAv = v.meAvatar || '';
+        peerAv = v.peerAvatar || '';
+      }
+    } catch (e) {}
+    try {
+      const c = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      if (c && c.profile) {
+        if ((!peer || peer === '联系人') && c.profile.name) peer = String(c.profile.name);
+        const m = c.profile.me;
+        if (me === '用户' && m && m !== '我' && m !== '序') me = String(m);
+      }
+    } catch (e) {}
+    return { me: me, peer: peer, meAv: meAv, peerAv: peerAv };
+  }
+
+  /* ---------------- 字卡池 ----------------
+     三类来源：
+     1) 字卡库·系统预设字卡·聊天（文字类，不含图片 / 表情包 / 语音）
+     2) 字卡库·自行添加字卡·聊天（同上排除媒体）
+     3) 雪迹单独文字库（内置 39 张雪地短句 + 雪迹设置里自增的字卡） */
+  function cardTextOf(item) {
+    if (item == null) return '';
+    if (typeof item === 'string') return item.trim();
+    return String(item.text || item.title || item.name || '').trim();
+  }
+  function pushCard(out, seen, c, maxLen) {
+    const text = cardTextOf(c);
+    if (!text || text.length > maxLen || seen[text]) return;
+    /* 防御：混入的图片地址 / 媒体引用不当文字写进雪地 */
+    if (/^(mref:|data:image\/|blob:|https?:\/\/)/i.test(text)) return;
+    seen[text] = 1;
+    out.push({
+      id: c.id || '', text: text, source: c.source || 'builtin_card',
+      category: c.category || '', from: c.from || ''
+    });
+  }
+  const CHAT_TEXT_PATHS = ['import.主字卡', 'import.颜文字', 'import.emoji', 'import.拍一拍'];
+  function libraryChatPaths() {
+    const M = Y.materials;
+    const out = [];
+    if (M && M.categories) {
+      try {
+        M.categories('chat').forEach(function (c) {
+          if (c && c.path && out.indexOf(c.path) < 0) out.push(c.path);
+        });
+      } catch (e) {}
+    }
+    CHAT_TEXT_PATHS.forEach(function (p) { if (out.indexOf(p) < 0) out.push(p); });
+    return out;
+  }
+  function snowCustomCards() {
+    return DATA.customCards.filter(function (c) { return c.enabled !== false && String(c.text || '').trim(); });
+  }
+  function snowLibraryCards(maxLen) {
+    const out = [];
+    const seen = {};
+    BUILTIN_CARDS.forEach(function (c) {
+      pushCard(out, seen, { id: 'snow:' + c.id, text: c.text, source: 'builtin_card', category: c.cat || '雪迹文字库', from: 'snow' }, maxLen);
+    });
+    snowCustomCards().forEach(function (c) {
+      pushCard(out, seen, { id: 'snowc:' + c.id, text: c.text, source: 'custom_card', category: '雪迹自定义字卡', from: 'snow' }, maxLen);
+    });
+    return out;
+  }
+  function libraryPresetCards(maxLen) {
+    const M = Y.materials;
+    if (!M || !M.pool) return [];
+    const id = materialId();
+    const out = [];
+    const seen = {};
+    libraryChatPaths().forEach(function (path) {
+      if (/^import\.(图片|表情包|语音)$/.test(path)) return;
+      let list = [];
+      try { list = M.pool(id, path, 'preset') || []; } catch (e) { list = []; }
+      list.forEach(function (item, i) {
+        pushCard(out, seen, {
+          id: 'preset:' + path + '#b' + i, text: cardTextOf(item),
+          source: 'builtin_card', category: '系统预设字卡', from: 'preset'
+        }, maxLen);
+      });
+    });
+    return out;
+  }
+  function libraryCustomCards(maxLen) {
+    const M = Y.materials;
+    if (!M || !M.pool) return [];
+    const id = materialId();
+    const out = [];
+    const seen = {};
+    CHAT_TEXT_PATHS.forEach(function (path) {
+      let list = [];
+      try { list = M.pool(id, path, 'added') || []; } catch (e) { list = []; }
+      list.forEach(function (item, i) {
+        const text = cardTextOf(item);
+        if (!text) return;
+        /* 自行添加的聊天字卡里也可能混进图片卡（主字卡/emoji 导入），按内容再挡一层 */
+        if (/^(mref:|data:image\/|blob:|https?:\/\/)/i.test(text)) return;
+        pushCard(out, seen, {
+          id: 'custom:' + path + '#i' + i, text: text,
+          source: 'custom_card', category: '自行添加字卡', from: 'custom'
+        }, maxLen);
+      });
+    });
+    return out;
+  }
+  function poolCards() {
+    const maxLen = DATA.settings.maxLen;
+    const cs = DATA.settings.cardSources || { preset: true, custom: true, snow: true };
+    const out = [];
+    const seen = {};
+    const add = function (list) {
+      list.forEach(function (c) { pushCard(out, seen, c, maxLen); });
+    };
+    if (cs.preset !== false) add(libraryPresetCards(maxLen));
+    if (cs.custom !== false) add(libraryCustomCards(maxLen));
+    if (cs.snow !== false) add(snowLibraryCards(maxLen));
+    return out;
+  }
+
+  /* ---------------- 几何 / 布局 ---------------- */
+  let graphemeSeg = null;
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) graphemeSeg = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+  } catch (e) { graphemeSeg = null; }
+  /* 按「看起来的一个字」切分：emoji 组合（ZWJ / 变体符）不会被拆成好几截 */
+  function splitChars(str) {
+    const s = String(str == null ? '' : str);
+    if (!graphemeSeg) return Array.from(s);
+    const out = [];
+    try {
+      const it = graphemeSeg.segment(s);
+      for (const part of it) out.push(part.segment);
+    } catch (e) { return Array.from(s); }
+    return out;
+  }
+  function textLines(text, size) {
+    const raw = String(text == null ? '' : text).replace(/\r/g, '').split('\n');
+    const maxCh = size === 'large' ? 8 : (size === 'medium' ? 11 : 14);
+    const lines = [];
+    raw.forEach(function (seg) {
+      seg = seg.trim();
+      if (!seg) { lines.push(''); return; }
+      const chars = splitChars(seg);
+      for (let i = 0; i < chars.length; i += maxCh) lines.push(chars.slice(i, i + maxCh).join(''));
+    });
+    if (!lines.length) lines.push('');
+    return lines.slice(0, 10);
+  }
+  function fontPx(size) { return size === 'large' ? 30 : (size === 'medium' ? 22 : 17); }
+  function isEmojiChar(ch) {
+    if (!ch) return false;
+    const cp = ch.codePointAt(0) || 0;
+    return cp >= 0x1F000 || (cp >= 0x2600 && cp <= 0x27BF) || ch.indexOf('\u200d') >= 0 || ch.indexOf('\ufe0f') >= 0;
+  }
+  function isPunctChar(ch) {
+    return !!ch && /^[\u3001\u3002\uff0c\uff0e\uff1f\uff01,.?!;:\u2026\u2014]$/.test(ch);
+  }
+  function charAdvance(ch, fs) {
+    if (ch === ' ') return fs * 0.4;
+    if (isPunctChar(ch)) return fs * 0.58;
+    if (isEmojiChar(ch)) return fs * 0.96;
+    if (/[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]/.test(ch)) return fs * 0.98;
+    return fs * 0.56;
+  }
+  function hash01(n) {
+    const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function paintColor(c) {
+    if (!c || c === LINE || String(c).toLowerCase() === '#8298aa') return 'url(#xjInk)';
+    return c;
+  }
+  function textSeed(raw, id) {
+    const str = String(raw == null ? '' : raw) + '\u0001' + String(id || '');
+    let n = 2166136261;
+    for (let i = 0; i < str.length; i++) n = Math.imul(n ^ str.charCodeAt(i), 16777619) >>> 0;
+    return n % 100000;
+  }
+  function textMetrics(o) {
+    const scale = clampNum(o.scale, 1, 0.4, 4);
+    const fs = fontPx(o.size || 'medium') * scale;
+    const lines = textLines(o.text, o.size || 'medium');
+    let maxW = fs * 0.6;
+    lines.forEach(function (l) {
+      let w = 0;
+      splitChars(l).forEach(function (ch) { w += charAdvance(ch, fs); });
+      if (w > maxW) maxW = w;
+    });
+    /* 手写会有倾斜、缩放与抖动，留够包围盒余量以免被裁切或点选不到 */
+    const w = Math.max(fs * 1.1, maxW + fs * 0.42);
+    const h = Math.max(fs, lines.length * fs * LINE_H + fs * 0.16);
+    return { fs: fs, lines: lines, w: w, h: h };
+  }
+  function aabb(cx, cy, w, h, deg) {
+    const r = (Number(deg) || 0) * Math.PI / 180;
+    const c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
+    const rw = w * c + h * s, rh = w * s + h * c;
+    return { x: cx - rw / 2, y: cy - rh / 2, w: rw, h: rh };
+  }
+  function unionRect(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x: x, y: y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  }
+  function overlap(a, b, pad) {
+    pad = pad || 0;
+    return !(a.x + a.w + pad <= b.x || b.x + b.w + pad <= a.x || a.y + a.h + pad <= b.y || b.y + b.h + pad <= a.y);
+  }
+  function objRect(o) {
+    if (!o) return null;
+    if (o.kind === 'text') {
+      const m = textMetrics(o);
+      return aabb(o.x, o.y, m.w, m.h, o.rotation);
+    }
+    if (o.kind === 'stroke') {
+      if (o.bbox) return { x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h };
+      return null;
+    }
+    if (o.kind === 'pattern') {
+      let r = aabb(o.x, o.y, o.width || 60, o.height || 60, o.rotation);
+      (o.aux || []).forEach(function (a) {
+        r = unionRect(r, aabb(a.x, a.y, a.width || 36, a.height || 36, a.rotation));
+      });
+      return r;
+    }
+    return null;
+  }
+  function circleRect(a) { return a; }
+  function canvasRects(canvasId) {
+    const out = [];
+    DATA.works.forEach(function (w) {
+      if (w.canvasId !== canvasId) return;
+      (w.objects || []).forEach(function (o) {
+        const r = objRect(o);
+        if (r) out.push(r);
+      });
+    });
+    return out;
+  }
+  function canvasDensity(canvasId) {
+    let area = 0;
+    canvasRects(canvasId).forEach(function (r) {
+      const x1 = clamp(r.x, 0, W), y1 = clamp(r.y, 0, HGT);
+      const x2 = clamp(r.x + r.w, 0, W), y2 = clamp(r.y + r.h, 0, HGT);
+      if (x2 > x1 && y2 > y1) area += (x2 - x1) * (y2 - y1);
+    });
+    return Math.min(1, area / (W * HGT));
+  }
+  function findSpot(w, h, canvasId, extraRects) {
+    const existing = canvasRects(canvasId).concat(extraRects || []);
+    const hw = Math.min(w, W - 12) / 2, hh = Math.min(h, HGT - 12) / 2;
+    for (let i = 0; i < 40; i++) {
+      const cx = rnd(hw + 10, W - hw - 10), cy = rnd(hh + 10, HGT - hh - 10);
+      const r = { x: cx - w / 2, y: cy - h / 2, w: w, h: h };
+      let bad = false;
+      for (let j = 0; j < existing.length; j++) {
+        if (overlap(r, existing[j], 6)) { bad = true; break; }
+      }
+      if (!bad) return { x: cx, y: cy };
+    }
+    /* 随机找不到空位时按网格扫一遍，返回重叠面积最小的位置 */
+    let best = null, minArea = Infinity;
+    const spanX = Math.max(0, W - 2 * hw - 16), spanY = Math.max(0, HGT - 2 * hh - 16);
+    for (let gy = 0; gy <= 12; gy++) {
+      for (let gx = 0; gx <= 8; gx++) {
+        const cx = clamp(hw + 8 + spanX * (gx / 8), hw + 6, W - hw - 6);
+        const cy = clamp(hh + 8 + spanY * (gy / 12), hh + 6, HGT - hh - 6);
+        const r = { x: cx - w / 2, y: cy - h / 2, w: w, h: h };
+        let area = 0;
+        for (let j = 0; j < existing.length; j++) {
+          const e = existing[j];
+          const ox = Math.max(0, Math.min(r.x + r.w, e.x + e.w) - Math.max(r.x, e.x));
+          const oy = Math.max(0, Math.min(r.y + r.h, e.y + e.h) - Math.max(r.y, e.y));
+          area += ox * oy;
+        }
+        if (area <= 0) return { x: cx, y: cy };
+        if (area < minArea) { minArea = area; best = { x: cx, y: cy }; }
+      }
+    }
+    return best || { x: W / 2, y: HGT / 2 };
+  }
+  function colorVal(id) {
+    for (let i = 0; i < COLORS.length; i++) if (COLORS[i].id === id) return COLORS[i].value;
+    return LINE;
+  }
+  function brushWidth(id) { return id === 2 ? 2.8 : (id === 7 ? 7.5 : 4.8); }
+  /* 兜底：缩放 / 旋转之后也保证作品完整落在画布内，不被屏幕裁掉 */
+  function fitObject(o) {
+    if (!o) return;
+    if (o.kind === 'text') {
+      let m = textMetrics(o);
+      let ab = aabb(0, 0, m.w, m.h, o.rotation);
+      const f = Math.min(1, (W - 6) / Math.max(1, ab.w), (HGT - 6) / Math.max(1, ab.h));
+      if (f < 1) {
+        o.scale = clamp((Number(o.scale) || 1) * f, 0.4, 3);
+        m = textMetrics(o);
+        ab = aabb(0, 0, m.w, m.h, o.rotation);
+      }
+      const rw = Math.min(ab.w, W - 6), rh = Math.min(ab.h, HGT - 6);
+      o.x = clamp(o.x, rw / 2 + 3, W - rw / 2 - 3);
+      o.y = clamp(o.y, rh / 2 + 3, HGT - rh / 2 - 3);
+    } else if (o.kind === 'pattern') {
+      let w = Number(o.width) || 60, h = Number(o.height) || 60;
+      let ab = aabb(0, 0, w, h, o.rotation);
+      const f = Math.min(1, (W - 6) / Math.max(1, ab.w), (HGT - 6) / Math.max(1, ab.h));
+      if (f < 1) {
+        o.width = clamp(w * f, 28, 220);
+        o.height = clamp(h * f, 28, 220);
+        ab = aabb(0, 0, o.width, o.height, o.rotation);
+      }
+      const rw = Math.min(ab.w, W - 6), rh = Math.min(ab.h, HGT - 6);
+      o.x = clamp(o.x, rw / 2 + 3, W - rw / 2 - 3);
+      o.y = clamp(o.y, rh / 2 + 3, HGT - rh / 2 - 3);
+    }
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function stagger(markup) {
+    let i = 0;
+    return String(markup).replace(/class="xj-line"/g, function () {
+      const delay = Math.min(i++ * 0.06, 0.78);
+      return 'class="xj-line" style="--d:' + delay.toFixed(3) + 's"';
+    });
+  }
+  function patternInner(assetId, animate) {
+    const p = PATTERN_MAP[assetId];
+    if (!p) return '';
+    return animate ? stagger(p.svg) : p.svg;
+  }
+  function decoMarkup(deco, animate) {
+    const id = deco && (deco.assetId || deco.id);
+    const body = DECOS[id] || DECOS.snowflake;
+    const x = Number(deco.x) || 0, y = Number(deco.y) || 0;
+    const size = Number(deco.size) || 14, rot = Number(deco.rotation) || 0;
+    return '<g class="xj-deco' + (animate ? ' xj-anim' : '') + '" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + rot.toFixed(1) + ') scale(' + (size / 24).toFixed(3) + ') translate(-12 -12)">' +
+      (animate ? stagger(body) : body) + '</g>';
+  }
+  /* 嵌入雪面效果的全局 defs：放在面板根里，画布、缩略图、首页预览共用同一组滤镜 */
+  function globalDefsMarkup() {
+    return '<svg class="xj-defs" width="0" height="0" aria-hidden="true" focusable="false">' +
+      '<defs>' +
+        '<linearGradient id="xjInk" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + W + '" y2="' + HGT + '">' +
+          '<stop offset="0" stop-color="#466783"/><stop offset=".45" stop-color="#84a6bf"/><stop offset="1" stop-color="#557791"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="xjSnowGrad" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0" stop-color="#ffffff"/><stop offset=".46" stop-color="#f6fafd"/><stop offset="1" stop-color="#dfe9f1"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="xjSparkGrad">' +
+          '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".35" stop-color="#ffffff" stop-opacity=".65"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '<pattern id="xjTex" width="58" height="58" patternUnits="userSpaceOnUse">' +
+          '<circle cx="7" cy="11" r="1.3" fill="#c9dbe7"/><circle cx="21" cy="34" r=".9" fill="#d3e2ec"/>' +
+          '<circle cx="44" cy="18" r="1.1" fill="#ffffff"/><circle cx="37" cy="47" r="1.4" fill="#d7e6ef"/>' +
+          '<circle cx="52" cy="35" r=".8" fill="#c3d7e4"/><circle cx="14" cy="50" r=".7" fill="#ffffff"/>' +
+        '</pattern>' +
+        '<filter id="xjSnowBlur" filterUnits="userSpaceOnUse" x="-80" y="-80" width="520" height="680">' +
+          '<feGaussianBlur stdDeviation="17"/>' +
+        '</filter>' +
+        '<filter id="xjGroove" x="-120%" y="-120%" width="340%" height="340%" color-interpolation-filters="sRGB">' +
+          /* 低频形变：让笔画不再是标准字形，低频摆动 + 高频毛边 */
+          '<feTurbulence type="fractalNoise" baseFrequency=".035 .07" numOctaves="2" seed="11" result="warpNoise"/>' +
+          '<feDisplacementMap in="SourceAlpha" in2="warpNoise" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="a0"/>' +
+          '<feDisplacementMap in="SourceGraphic" in2="warpNoise" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="g0"/>' +
+          '<feTurbulence type="fractalNoise" baseFrequency=".62 .88" numOctaves="2" seed="9" result="edgeNoise"/>' +
+          '<feDisplacementMap in="a0" in2="edgeNoise" scale="1.15" xChannelSelector="R" yChannelSelector="G" result="aRough"/>' +
+          '<feDisplacementMap in="g0" in2="edgeNoise" scale="1.15" xChannelSelector="R" yChannelSelector="G" result="roughRaw"/>' +
+          '<feGaussianBlur in="roughRaw" stdDeviation=".3" result="softBlur"/>' +
+          '<feComponentTransfer in="softBlur" result="soft"><feFuncA type="linear" slope=".88"/></feComponentTransfer>' +
+          /* 槽外一圈被压暗的雪，以及左上内壁的深影 */
+          '<feGaussianBlur in="aRough" stdDeviation="2.9" result="ambBlur"/>' +
+          '<feFlood flood-color="#567994" flood-opacity=".32" result="ambCol"/>' +
+          '<feComposite in="ambCol" in2="ambBlur" operator="in" result="ambient"/>' +
+          '<feGaussianBlur in="aRough" stdDeviation="1.35" result="shBlur"/>' +
+          '<feOffset in="shBlur" dx="-2.1" dy="-2.7" result="shOff"/>' +
+          '<feFlood flood-color="#294a63" flood-opacity=".72" result="shCol"/>' +
+          '<feComposite in="shCol" in2="shOff" operator="in" result="shadow"/>' +
+          /* 右下雪壁反光 */
+          '<feOffset in="shBlur" dx="1.8" dy="2.3" result="hiOff"/>' +
+          '<feFlood flood-color="#ffffff" flood-opacity=".98" result="hiCol"/>' +
+          '<feComposite in="hiCol" in2="hiOff" operator="in" result="hi"/>' +
+          /* 槽底露出的细碎雪粒：直接复用高频噪声，省一层 turbulence */
+          '<feColorMatrix in="edgeNoise" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .55 .55 0 0 -.55" result="grainAlpha"/>' +
+          '<feComposite in="grainAlpha" in2="aRough" operator="in" result="grainIn"/>' +
+          '<feMerge><feMergeNode in="ambient"/><feMergeNode in="hi"/><feMergeNode in="shadow"/><feMergeNode in="soft"/><feMergeNode in="grainIn"/></feMerge>' +
+        '</filter>' +
+        '<filter id="xjSnowGrain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
+          '<feTurbulence type="fractalNoise" baseFrequency=".68" numOctaves="3" seed="5" result="n"/>' +
+          '<feColorMatrix in="n" type="matrix" values="0 0 0 0 .42  0 0 0 0 .56  0 0 0 0 .68  .55 .35 .2 0 -.46"/>' +
+        '</filter>' +
+      '</defs></svg>';
+  }
+  function renderObject(o, opts) {
+    opts = opts || {};
+    const anim = !!opts.animate;
+    const lite = !!opts.lite;
+    const groove = lite ? '' : ' filter="url(#xjGroove)"';
+    if (!o) return '';
+    const draftAttr = opts.draft ? ' data-obj="' + esc(o.id) + '" data-draft="1"' : '';
+    if (o.kind === 'text') {
+      const m = textMetrics(o);
+      const fs = m.fs;
+      const lineH = fs * LINE_H;
+      const startY = -(m.lines.length - 1) * lineH / 2 + fs * 0.34;
+      const raw = String(o.text == null ? '' : o.text);
+      const seed = textSeed(raw, o.id);
+      let texts = '';
+      let writeT = 0;
+      m.lines.forEach(function (line, li) {
+        const arr = splitChars(line);
+        const widths = arr.map(function (ch) { return charAdvance(ch, fs); });
+        let total = 0;
+        widths.forEach(function (w) { total += w; });
+        const lineShiftX = (hash01(seed + li * 131 + 2) - 0.5) * fs * 0.1;
+        const lineShiftY = (hash01(seed + li * 173 + 5) - 0.5) * fs * 0.07;
+        const lineTilt = (hash01(seed + li * 211 + 9) - 0.5) * fs * 0.13;
+        let cur = -total / 2 + lineShiftX;
+        const baseY = startY + li * lineH + lineShiftY;
+        let drift = 0;
+        arr.forEach(function (ch, i) {
+          const cw = widths[i];
+          if (!ch || /^\s$/.test(ch)) {
+            writeT += 0.06;
+            cur += cw;
+            return;
+          }
+          const cx = cur + cw / 2;
+          const frac = total > 0 ? clamp((cx + total / 2) / total, 0, 1) : 0.5;
+          const emoji = isEmojiChar(ch);
+          const punct = isPunctChar(ch);
+          const rv = function (k) { return hash01(seed + li * 977 + i * 131 + k * 17); };
+          /* 基线轻微游走：不是尺子量出来的直线 */
+          drift = clamp(drift * 0.82 + (rv(1) - 0.5) * fs * 0.06, -fs * 0.11, fs * 0.11);
+          const tx = cx + (rv(2) - 0.5) * fs * (punct ? 0.05 : 0.075);
+          const ty = baseY + (frac - 0.5) * lineTilt + drift + (rv(3) - 0.5) * fs * 0.09 + (punct ? fs * 0.1 : 0);
+          const rot = (rv(4) - 0.5) * (emoji ? 4 : 13);
+          const skew = emoji ? 0 : -(2.5 + rv(5) * 6.5);
+          const sx = emoji ? 1 : 0.9 + rv(6) * 0.18;
+          const sy = emoji ? 1 : 0.92 + rv(7) * 0.16;
+          const delay = Math.min(writeT, 1.9);
+          texts += '<g transform="translate(' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ') rotate(' + rot.toFixed(2) + ') skewX(' + skew.toFixed(2) + ') scale(' + sx.toFixed(3) + ' ' + sy.toFixed(3) + ')">' +
+            '<text x="0" y="0" text-anchor="middle" font-size="' + fs.toFixed(1) +
+            '" class="xj-txt' + (anim ? ' xj-ch-anim' : '') + '" fill="' + esc(paintColor(o.color)) + '"' +
+            (anim ? ' style="animation-delay:' + delay.toFixed(3) + 's"' : '') + '>' + esc(ch) + '</text></g>';
+          /* 按字宽和标点停顿推进落笔节奏 */
+          writeT += 0.06 + (cw / fs) * 0.03 + (punct ? 0.11 : 0);
+          cur += cw;
+        });
+      });
+      let decos = '';
+      (o.decorations || []).forEach(function (d) { decos += decoMarkup(d, anim); });
+      return '<g class="xj-obj xj-obj-text"' + draftAttr + groove + '>' +
+        '<g transform="translate(' + Number(o.x).toFixed(1) + ' ' + Number(o.y).toFixed(1) + ') rotate(' + Number(o.rotation || 0).toFixed(1) + ')">' +
+        texts + '</g>' + decos + '</g>';
+    }
+    if (o.kind === 'stroke') {
+      const d = o.pathData || '';
+      if (!d) return '';
+      let decos = '';
+      (o.decorations || []).forEach(function (d0) { decos += decoMarkup(d0, anim); });
+      return '<g class="xj-obj xj-obj-stroke"' + draftAttr + groove + '>' +
+        '<path class="xj-strk' + (anim ? ' xj-strk-anim' : '') + '"' + (anim ? ' pathLength="1"' : '') + ' d="' + esc(d) + '" fill="none" stroke="' + esc(paintColor(o.color)) + '" stroke-width="' +
+        Number(o.strokeWidth || 3.6).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>' + decos + '</g>';
+    }
+    if (o.kind === 'pattern') {
+      const w = Number(o.width) || 60, h = Number(o.height) || 60;
+      let body = '';
+      body += '<g class="xj-pat' + (anim ? ' xj-anim' : '') + '" transform="translate(' + Number(o.x).toFixed(1) + ' ' + Number(o.y).toFixed(1) +
+        ') rotate(' + Number(o.rotation || 0).toFixed(1) + ') scale(' + (w / 100).toFixed(3) + ' ' + (h / 100).toFixed(3) + ') translate(-50 -50)">' +
+        patternInner(o.assetId, anim) + '</g>';
+      (o.aux || []).forEach(function (a) {
+        const aw = Number(a.width) || 36, ah = Number(a.height) || 36;
+        body += '<g class="xj-pat' + (anim ? ' xj-anim' : '') + '" transform="translate(' + Number(a.x).toFixed(1) + ' ' + Number(a.y).toFixed(1) +
+          ') rotate(' + Number(a.rotation || 0).toFixed(1) + ') scale(' + (aw / 100).toFixed(3) + ' ' + (ah / 100).toFixed(3) + ') translate(-50 -50)">' +
+          patternInner(a.assetId, anim) + '</g>';
+      });
+      (o.decorations || []).forEach(function (d) { body += decoMarkup(d, anim); });
+      return '<g class="xj-obj xj-obj-pattern"' + draftAttr + groove + '>' + body + '</g>';
+    }
+    return '';
+  }
+  function renderWork(w, opts) {
+    opts = opts || {};
+    const anim = !!opts.animate;
+    const lite = !!opts.lite;
+    let html = '<g class="xj-work" data-work="' + esc(w.id) + '" data-creator="' + esc(w.creator) + '">';
+    (w.objects || []).forEach(function (o) { html += renderObject(o, { animate: anim, lite: lite }); });
+    html += '</g>';
+    return html;
+  }
+  function unionWorkRect(w) {
+    let r = null;
+    (w.objects || []).forEach(function (o) {
+      const x = objRect(o);
+      if (x) r = unionRect(r, x);
+    });
+    return r;
+  }
+  function snowSparklesMarkup() {
+    let out = '';
+    for (let i = 0; i < 18; i++) {
+      const x = 10 + hash01(i * 3.17 + 1.3) * (W - 20);
+      const y = 12 + hash01(i * 5.71 + 4.1) * (HGT - 24);
+      const r = 1.2 + hash01(i * 9.31 + 2.7) * 1.8;
+      const dur = 2.8 + hash01(i * 2.33 + 5.4) * 3.6;
+      const del = hash01(i * 7.73 + 3.2) * 6;
+      out += '<circle class="xj-spark" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(2) +
+        '" fill="url(#xjSparkGrad)" style="animation-duration:' + dur.toFixed(2) + 's;animation-delay:-' + del.toFixed(2) + 's"/>';
+    }
+    return out;
+  }
+  function snowFlakesMarkup() {
+    let out = '';
+    for (let i = 0; i < 14; i++) {
+      const x = hash01(i * 4.19 + 2.6) * W;
+      const r = 1 + hash01(i * 6.37 + 7.2) * 1.9;
+      const dur = 12 + hash01(i * 2.91 + 1.8) * 13;
+      const del = hash01(i * 8.17 + 6.5) * 24;
+      const dx = (hash01(i * 3.73 + 9.1) - 0.5) * 52;
+      out += '<circle class="xj-flake" cx="' + x.toFixed(1) + '" cy="0" r="' + r.toFixed(2) +
+        '" fill="#ffffff" style="--dx:' + dx.toFixed(1) + 'px;animation-duration:' + dur.toFixed(1) + 's;animation-delay:-' + del.toFixed(1) + 's"/>';
+    }
+    return out;
+  }
+  function snowSceneMarkup(lite, opts) {
+    opts = opts || {};
+    if (lite) {
+      return '<rect x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjSnowGrad)"/>' +
+        '<ellipse cx="66" cy="472" rx="200" ry="86" fill="#d3e3ee" opacity=".42"/>' +
+        '<ellipse cx="306" cy="96" rx="154" ry="66" fill="#ffffff" opacity=".55"/>' +
+        '<path d="M0 392 Q72 366 148 386 Q224 406 300 380 Q336 369 360 380 L360 520 L0 520 Z" fill="#dce8f1" opacity=".42"/>' +
+        '<rect class="xj-snow-tex" x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjTex)"/>';
+    }
+    return '<rect x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjSnowGrad)"/>' +
+      '<g class="xj-snow-drift" aria-hidden="true">' +
+        '<g filter="url(#xjSnowBlur)">' +
+          '<ellipse cx="58" cy="474" rx="198" ry="84" fill="#cfe0ec" opacity=".55"/>' +
+          '<ellipse cx="304" cy="104" rx="158" ry="70" fill="#ffffff" opacity=".62"/>' +
+          '<ellipse cx="210" cy="296" rx="116" ry="72" fill="#ffffff" opacity=".26"/>' +
+          '<ellipse cx="104" cy="146" rx="124" ry="62" fill="#d8e6f0" opacity=".32"/>' +
+        '</g>' +
+        '<path d="M0 392 Q72 366 148 386 Q224 406 300 380 Q336 369 360 380 L360 520 L0 520 Z" fill="#dce8f1" opacity=".55"/>' +
+        '<path d="M0 438 Q90 416 182 432 Q272 448 360 426 L360 520 L0 520 Z" fill="#e7f0f6" opacity=".62"/>' +
+        '<path d="M0 62 Q88 34 168 52 Q258 72 360 44 L360 0 L0 0 Z" fill="#ffffff" opacity=".5"/>' +
+      '</g>' +
+      '<g class="xj-snow-sparkles" aria-hidden="true">' + snowSparklesMarkup() + '</g>' +
+      '<rect class="xj-snow-grain" x="0" y="0" width="' + W + '" height="' + HGT + '" fill="#fff" filter="url(#xjSnowGrain)" opacity=".42"/>' +
+      '<rect class="xj-snow-tex" x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjTex)"/>' +
+      (opts.animate ? '<g class="xj-snowfall" aria-hidden="true">' + snowFlakesMarkup() + '</g>' : '');
+  }
+  function thumbSvg(w) {
+    const r = unionWorkRect(w);
+    let vb = '0 0 ' + W + ' ' + HGT;
+    if (r) {
+      const pad = Math.max(26, Math.max(r.w, r.h) * 0.22);
+      const x = clamp(r.x - pad, 0, W - 20), y = clamp(r.y - pad, 0, HGT - 20);
+      const x2 = clamp(r.x + r.w + pad, 20, W), y2 = clamp(r.y + r.h + pad, 20, HGT);
+      vb = x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + Math.max(40, x2 - x).toFixed(1) + ' ' + Math.max(40, y2 - y).toFixed(1);
+    }
+    return '<svg class="xj-thumb" viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+      snowSceneMarkup(true) +
+      (w.objects || []).map(function (o) { return renderObject(o, { animate: false, lite: true }); }).join('') + '</svg>';
+  }
+  function canvasPreviewSvg(canvasId) {
+    const ws = DATA.works.filter(function (w) { return w.canvasId === canvasId; });
+    return '<svg class="xj-preview" viewBox="0 0 ' + W + ' ' + HGT + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      snowSceneMarkup(true) +
+      ws.map(function (w) { return renderWork(w, { animate: false, lite: true }); }).join('') + '</svg>';
+  }
+  function avaHtml(src, name, which) {
+    if (src) return '<span class="xj-ava xj-ava-img"><img src="' + esc(src) + '" alt=""></span>';
+    return '<span class="xj-ava xj-ava-' + which + '">' + esc((String(name || '雪').trim().slice(0, 1)) || '雪') + '</span>';
+  }
+  function unreadCount() {
+    let n = 0;
+    DATA.messages.forEach(function (m) { if (m.from === 'contact' && !m.read) n++; });
+    return n;
+  }
+  function updateBadge() {
+    const appEl = document.querySelector('.app[data-app="xueji"]');
+    if (!appEl) return;
+    const host = appEl.querySelector('.app-ic') || appEl;
+    let b = host.querySelector('.app-badge');
+    if (!b) { b = document.createElement('b'); b.className = 'app-badge'; b.hidden = true; host.appendChild(b); }
+    const n = unreadCount();
+    b.hidden = n === 0;
+    b.textContent = n === 0 ? '' : (n > 99 ? '99+' : String(n));
+  }
+
+  /* ---------------- 联系人随机创作 ---------------- */
+  const animIds = {};
+  /* 完全由代码生成的随机线条（不接 AI）：几类基础线型 + 随机旋转/缩放/笔触/位置 */
+  const LINE_FAMILIES = ['wave', 'squiggle', 'loop', 'spiral', 'zigzag', 'scribble', 'blob', 'scallop', 'meander'];
+  function artCfg() { return DATA.settings.art; }
+  function noteRecent(kind, value, max) {
+    const rec = artCfg().recent;
+    let arr = Array.isArray(rec[kind]) ? rec[kind] : [];
+    arr = arr.filter(function (x) { return x !== value; });
+    arr.push(value);
+    while (arr.length > max) arr.shift();
+    rec[kind] = arr;
+  }
+  function allowedPatterns() {
+    const art = artCfg();
+    if (art.selfPick) return PATTERNS.slice();
+    const list = PATTERNS.filter(function (p) {
+      const k = CAT_KEY[p.cat];
+      return !k || art.cats[k] !== false;
+    });
+    return list.length ? list : PATTERNS.slice();
+  }
+  function pickPatternForArt() {
+    const allowed = allowedPatterns();
+    const rec = artCfg().recent.pats;
+    let pool = allowed.filter(function (p) { return rec.indexOf(p.id) < 0; });
+    if (!pool.length) pool = allowed;
+    const p = pick(pool);
+    noteRecent('pats', p.id, 6);
+    return p;
+  }
+  function pickOtherPattern(excludeIds) {
+    let list = allowedPatterns().filter(function (p) { return excludeIds.indexOf(p.id) < 0; });
+    if (!list.length) list = allowedPatterns();
+    const rec = artCfg().recent.pats;
+    const fresh = list.filter(function (p) { return rec.indexOf(p.id) < 0; });
+    return pick(fresh.length ? fresh : list);
+  }
+  function cardKey(c) { return String(c.id || c.text || ''); }
+  function pickCardForArt(cards) {
+    const rec = artCfg().recent.cards;
+    let pool = cards.filter(function (c) { return rec.indexOf(cardKey(c)) < 0; });
+    if (!pool.length) pool = cards;
+    const c = pick(pool);
+    noteRecent('cards', cardKey(c), 5);
+    return c;
+  }
+  function randomLinePoints() {
+    const recFams = artCfg().recent.fams;
+    let famPool = LINE_FAMILIES.filter(function (f) { return recFams.indexOf(f) < 0; });
+    if (!famPool.length) famPool = LINE_FAMILIES;
+    const fam = pick(famPool);
+    noteRecent('fams', fam, 4);
+    const pts = [];
+    const rot = rnd(-Math.PI, Math.PI);
+    if (fam === 'wave' || fam === 'squiggle') {
+      const len = rnd(50, 96), amp = rnd(6, 15), cycles = rnd(1.5, 3.2), phase = rnd(0, Math.PI * 2);
+      const second = fam === 'squiggle' ? rnd(0.25, 0.55) : 0;
+      for (let i = 0; i <= 38; i++) {
+        const t = i / 38;
+        const taper = Math.sin(Math.PI * t);
+        const x = (t - 0.5) * len;
+        const y = Math.sin(t * Math.PI * 2 * cycles + phase) * amp * taper +
+          (second ? Math.sin(t * Math.PI * 4 * cycles + phase * 0.7) * amp * second * taper : 0);
+        pts.push([x, y]);
+      }
+    } else if (fam === 'loop') {
+      const turns = rnd(1.1, 2.6), r = rnd(14, 30), squish = rnd(0.7, 1.15), phase = rnd(0, Math.PI * 2);
+      for (let i = 0; i <= 64; i++) {
+        const t = i / 64;
+        const ang = t * Math.PI * 2 * turns + phase;
+        const rad = r * (0.72 + 0.28 * Math.min(1, t * 2));
+        pts.push([Math.cos(ang) * rad, Math.sin(ang) * rad * squish]);
+      }
+    } else if (fam === 'spiral') {
+      const turns = rnd(1.8, 3.4), r = rnd(16, 32), phase = rnd(0, Math.PI * 2);
+      for (let i = 0; i <= 72; i++) {
+        const t = i / 72;
+        const ang = t * Math.PI * 2 * turns + phase;
+        const rad = r * (0.12 + 0.88 * t);
+        pts.push([Math.cos(ang) * rad, Math.sin(ang) * rad * 0.92]);
+      }
+    } else if (fam === 'zigzag') {
+      const n = rint(3, 6), len = rnd(48, 92), amp = rnd(8, 20);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const y = (i === 0 || i === n) ? 0 : (i % 2 ? 1 : -1) * amp * rnd(0.75, 1.15) + rnd(-3, 3);
+        pts.push([(t - 0.5) * len, y]);
+      }
+    } else if (fam === 'blob') {
+      const r0 = rnd(16, 30), wob = rnd(2.5, 7), p1 = rnd(0, Math.PI * 2), p2 = rnd(0, Math.PI * 2), waves = rint(2, 4);
+      for (let i = 0; i <= 52; i++) {
+        const ang = (i / 52) * Math.PI * 2;
+        const rad = r0 + Math.sin(ang * waves + p1) * wob + Math.sin(ang * 5 + p2) * wob * 0.42;
+        pts.push([Math.cos(ang) * rad, Math.sin(ang) * rad * 0.88]);
+      }
+    } else if (fam === 'scallop') {
+      const arches = rint(2, 4), len = rnd(52, 90), amp = rnd(9, 22);
+      for (let i = 0; i <= arches * 14; i++) {
+        const t = i / (arches * 14);
+        const x = (t - 0.5) * len;
+        const y = -Math.abs(Math.sin(t * Math.PI * arches)) * amp;
+        pts.push([x, y]);
+      }
+    } else if (fam === 'meander') {
+      const steps = rint(4, 7), step = rnd(9, 15), amp = rnd(10, 22);
+      let x = -steps * step / 2;
+      pts.push([x, 0]);
+      for (let i = 0; i < steps; i++) {
+        const nx = x + step;
+        const y = (i % 2 === 0) ? -amp : 0;
+        pts.push([nx, y]);
+        if (i < steps - 1) pts.push([nx, y]);
+        x = nx;
+      }
+    } else {
+      const loops = rint(2, 4), r1 = rnd(17, 32), r2 = rnd(14, 27), p1 = rnd(0, Math.PI * 2), p2 = rnd(0, Math.PI * 2);
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60;
+        const x = Math.sin(t * Math.PI * 2 * loops + p1) * r1 + Math.sin(t * Math.PI * 6 * loops + p2) * 3;
+        const y = Math.sin(t * Math.PI * 2 * loops * 1.35 + p2) * r2 + Math.cos(t * Math.PI * 4 * loops + p1) * 3;
+        pts.push([x, y]);
+      }
+    }
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    return { fam: fam, pts: pts.map(function (pt) { return [pt[0] * c - pt[1] * sn, pt[0] * sn + pt[1] * c]; }) };
+  }
+  function makeLineStroke(canvasId, extraRects, scale) {
+    const gen = randomLinePoints();
+    if (!gen.pts.length) return null;
+    const sc = Number(scale) || 1;
+    const pts0 = gen.pts.map(function (pt) { return [pt[0] * sc, pt[1] * sc]; });
+    const sw = rnd(3.2, 5.2);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    pts0.forEach(function (p) {
+      if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+    });
+    const bw = Math.min(W - 18, maxX - minX + sw + 8);
+    const bh = Math.min(HGT - 18, maxY - minY + sw + 8);
+    const pos = findSpot(bw, bh, canvasId, extraRects);
+    const shiftX = pos.x - (minX + maxX) / 2;
+    const shiftY = pos.y - (minY + maxY) / 2;
+    const s = {
+      id: uid('o'), kind: 'stroke',
+      points: pts0.map(function (p) {
+        return [clamp(p[0] + shiftX, 8, W - 8), clamp(p[1] + shiftY, 8, HGT - 8)];
+      }),
+      color: LINE, strokeWidth: sw, decorations: []
+    };
+    finalizeStroke(s);
+    return s;
+  }
+  function makeRandomLineObjects(canvasId) {
+    const out = [];
+    const dense = canvasDensity(canvasId);
+    const sc = dense > 0.6 ? 0.72 : (dense > 0.35 ? 0.86 : 1);
+    const first = makeLineStroke(canvasId, null, sc);
+    if (!first) return out;
+    if (Math.random() < 0.45) {
+      const d = makeDecoration(pick(['snowflake', 'star', 'heart', 'dot']));
+      if (d) {
+        d.x = clamp(first.bbox.x + (Math.random() < 0.5 ? 0 : first.bbox.w) + rnd(-8, 8), 12, W - 12);
+        d.y = clamp(first.bbox.y + (Math.random() < 0.5 ? 0 : first.bbox.h) + rnd(-8, 8), 12, HGT - 12);
+        d.size = rint(10, 16);
+        first.decorations = [d];
+      }
+    }
+    out.push(first);
+    if (Math.random() < 0.4) {
+      const second = makeLineStroke(canvasId, first.bbox ? [first.bbox] : null, sc * 0.78);
+      if (second) out.push(second);
+    }
+    return out;
+  }
+  function makeDecoration(assetId) {
+    if (!DECOS[assetId]) return null;
+    return { assetId: assetId, x: W / 2, y: HGT / 2, size: 14, rotation: rnd(-22, 22) };
+  }
+  function createContactWork(type, kind, baseWork) {
+    let canvasId = (kind === 'reply' && baseWork) ? baseWork.canvasId : DATA.currentCanvasId;
+    if (!DATA.canvases.some(function (c) { return c.id === canvasId; })) canvasId = DATA.currentCanvasId;
+    const objs = [];
+    if (type === 'text') {
+      const cards = poolCards();
+      if (!cards.length) return null;
+      const card = pickCardForArt(cards);
+      const size = pick(['small', 'medium', 'large']);
+      const o = {
+        id: uid('o'), kind: 'text', text: card.text,
+        source: card.source || 'builtin_card', cardId: card.id || '',
+        x: W / 2, y: HGT / 2, size: size, scale: 1,
+        rotation: rnd(-7, 7), style: 'snow', color: LINE, decorations: []
+      };
+      const m = textMetrics(o);
+      const pos = findSpot(m.w + 8, m.h + 8, canvasId);
+      o.x = pos.x; o.y = pos.y;
+      if (Math.random() < 0.26) {
+        const d = makeDecoration(pick(['snowflake', 'star', 'heart']));
+        if (d) {
+          d.x = clamp(o.x + (Math.random() < 0.5 ? -1 : 1) * (m.w / 2 + rnd(10, 20)), 12, W - 12);
+          d.y = clamp(o.y + (Math.random() < 0.5 ? -1 : 1) * (m.h / 2 + rnd(8, 18)), 12, HGT - 12);
+          d.size = rint(11, 17);
+          o.decorations.push(d);
+        }
+      }
+      objs.push(o);
+    } else {
+      const art = artCfg();
+      if (!PATTERNS.length && !art.linePct) return null;
+      const useLines = art.selfPick ? (Math.random() < 0.5) : (Math.random() * 100 < Number(art.linePct));
+      if (useLines) {
+        const lines = makeRandomLineObjects(canvasId);
+        lines.forEach(function (lo) { objs.push(lo); });
+      }
+      if (!objs.length) {
+      const main = pickPatternForArt();
+      const dense = canvasDensity(canvasId);
+      const size = dense > 0.55 ? rint(40, 68) : (dense > 0.3 ? rint(48, 80) : rint(56, 96));
+      const pos = findSpot(size + 10, size + 10, canvasId);
+      const o = {
+        id: uid('o'), kind: 'pattern', assetId: main.id,
+        x: pos.x, y: pos.y, width: size, height: size,
+        rotation: rnd(-12, 12), decorations: [], aux: []
+      };
+      const baseRects = canvasRects(canvasId);
+      const auxRoll = Math.random();
+      let auxCount = auxRoll < 0.45 ? 0 : (auxRoll < 0.82 ? 1 : 2);
+      if (dense > 0.6) auxCount = Math.min(auxCount, 1);
+      for (let i = 0; i < auxCount; i++) {
+        const others = PATTERNS.filter(function (p) { return p.id !== main.id && !o.aux.some(function (a) { return a.assetId === p.id; }); });
+        if (!others.length) break;
+        const ap = pickOtherPattern([main.id].concat(o.aux.map(function (a) { return a.assetId; })));
+        const ast = rint(28, 46);
+        let placed = null;
+        for (let t = 0; t < 22; t++) {
+          const ang = rnd(0, Math.PI * 2);
+          const dist = rnd(size * 0.5 + ast * 0.5 + 8, size * 0.5 + ast * 0.5 + 30);
+          const ax = o.x + Math.cos(ang) * dist, ay = o.y + Math.sin(ang) * dist;
+          if (ax - ast / 2 < 6 || ax + ast / 2 > W - 6 || ay - ast / 2 < 6 || ay + ast / 2 > HGT - 6) continue;
+          const r = { x: ax - ast / 2, y: ay - ast / 2, w: ast, h: ast };
+          const used = [aabb(o.x, o.y, o.width, o.height, o.rotation)]
+            .concat(o.aux.map(function (a) { return aabb(a.x, a.y, a.width, a.height, a.rotation); }))
+            .concat(baseRects);
+          let bad = false;
+          for (let j = 0; j < used.length; j++) if (overlap(r, used[j], 4)) { bad = true; break; }
+          if (bad) continue;
+          placed = { x: ax, y: ay };
+          break;
+        }
+        if (placed) o.aux.push({ assetId: ap.id, x: placed.x, y: placed.y, width: ast, height: ast, rotation: rnd(-10, 10) });
+      }
+      const dcRoll = Math.random();
+      const dcCount = dcRoll < 0.3 ? 0 : (dcRoll < 0.62 ? 1 : (dcRoll < 0.86 ? 2 : 3));
+      for (let i = 0; i < dcCount; i++) {
+        const d = makeDecoration(pick(DECO_IDS));
+        if (!d) continue;
+        const ang = rnd(0, Math.PI * 2), dist = size * 0.55 + rnd(7, 26);
+        d.x = clamp(o.x + Math.cos(ang) * dist, 10, W - 10);
+        d.y = clamp(o.y + Math.sin(ang) * dist, 10, HGT - 10);
+        d.size = rint(10, 17);
+        o.decorations.push(d);
+      }
+      objs.push(o);
+      }
+    }
+    const typeFinal = (objs.some(function (o) { return o.kind === 'text'; }) && objs.some(function (o) { return o.kind !== 'text'; })) ? 'mixed' : type;
+    return {
+      id: uid('w'), creator: 'contact', type: typeFinal,
+      createdAt: Date.now(), sent: true, read: false,
+      canvasId: canvasId, objects: objs, fav: false, trigger: kind || ''
+    };
+  }
+  function runEvent(evId) {
+    const ev = findEvent(evId);
+    if (!ev || ev.status !== 'pending') return;
+    let type = null;
+    const p = ev.kind === 'reply' ? PROBS.reply : PROBS.active;
+    if (ev.kind === 'active' || ev.kind === 'reply') {
+      const r = Math.random() * 100;
+      type = r < p.text ? 'text' : (r < p.text + p.drawing ? 'drawing' : null);
+    }
+    if (!type) {
+      ev.status = 'done'; save(); return;
+    }
+    const cards = poolCards();
+    if (type === 'text' && !cards.length) type = PATTERNS.length ? 'drawing' : '';
+    if (type === 'drawing' && !PATTERNS.length) type = cards.length ? 'text' : '';
+    if (!type) { ev.status = 'failed'; save(); return; }
+    const baseWork = (ev.kind === 'reply' && ev.baseWorkId) ? findWork(ev.baseWorkId) : null;
+    const work = createContactWork(type, ev.kind, baseWork);
+    if (!work) { ev.status = 'failed'; save(); return; }
+    DATA.works.push(work);
+    ev.workId = work.id; ev.type = type; ev.status = 'creating';
+    save();
+    setTimeout(function () { finalizeEvent(ev.id); }, 650);
+  }
+  function finalizeEvent(evId) {
+    const ev = findEvent(evId);
+    if (!ev || ev.status !== 'creating') return;
+    const work = findWork(ev.workId);
+    if (!work) { ev.status = 'failed'; save(); return; }
+    let exists = false;
+    DATA.messages.forEach(function (m) { if (m.workId === work.id && m.from === 'contact') exists = true; });
+    let msg = null;
+    if (!exists) {
+      msg = { id: uid('m'), workId: work.id, from: 'contact', createdAt: Date.now(), read: false };
+      DATA.messages.push(msg);
+    }
+    ev.status = 'sent'; save();
+    if (DATA.settings.animOn) animIds[work.id] = 1;
+    notifyContact(work, msg);
+    refreshIfVisible();
+  }
+  function activeTick() {
+    if (!DATA.settings.activeOn) return;
+    const now = Date.now();
+    const cool = Math.max(1, Number(DATA.settings.activeCool) || 45) * 60000;
+    if (now - (Number(DATA.state.lastActiveAt) || 0) < cool) return;
+    if (DATA.events.some(function (e) { return e.kind === 'active' && (e.status === 'pending' || e.status === 'creating'); })) return;
+    DATA.state.lastActiveAt = now;
+    const ev = { id: uid('e'), kind: 'active', status: 'pending', workId: '', baseWorkId: '', createdAt: now, due: 0, type: '' };
+    DATA.events.push(ev);
+    save();
+    setTimeout(function () { runEvent(ev.id); }, 500);
+  }
+  function queueReply(baseWorkId) {
+    if (!DATA.settings.replyOn) return;
+    const now = Date.now();
+    const pending = DATA.events.filter(function (e) { return e.kind === 'reply' && e.status === 'pending'; })[0];
+    if (pending) {
+      /* 连续发送多份：合并成同一次回应判定，稍后统一判断 */
+      pending.baseWorkId = baseWorkId || pending.baseWorkId;
+      pending.due = now + 1800;
+      save();
+      return;
+    }
+    const cool = Math.max(1, Number(DATA.settings.replyCool) || 10) * 60000;
+    if (now - (Number(DATA.state.lastReplyAt) || 0) < cool) return;
+    DATA.state.lastReplyAt = now;
+    const ev = {
+      id: uid('e'), kind: 'reply', status: 'pending', workId: '',
+      baseWorkId: baseWorkId || '', createdAt: now, due: now + 1800, type: ''
+    };
+    DATA.events.push(ev);
+    save();
+    setTimeout(function () { runEvent(ev.id); }, 1800);
+  }
+  function recoverEvents() {
+    const now = Date.now();
+    DATA.events.forEach(function (ev) {
+      if (ev.status === 'creating') {
+        setTimeout(function () { finalizeEvent(ev.id); }, 100);
+      } else if (ev.status === 'pending') {
+        if (ev.kind === 'reply') {
+          const wait = Math.max(0, (Number(ev.due) || 0) - now);
+          setTimeout(function () { runEvent(ev.id); }, Math.min(wait, 3000));
+        } else if (ev.kind === 'active') {
+          setTimeout(function () { runEvent(ev.id); }, 300);
+        }
+      }
+    });
+  }
+  function notifyContact(work, msg) {
+    const id = identity();
+    const sys = Y.system;
+    if (sys && typeof sys.notify === 'function') {
+      try {
+        sys.notify('msg', id.peer || '联系人', '留下了一份新的雪迹', {
+          route: 'xueji', dmId: work.id,
+          action: function () { openFromNotice(work.id); }
+        });
+      } catch (e) {}
+    } else if (H.toast) H.toast('收到一份新的雪迹');
+  }
+  /* 控制中心默认只认识聊天/短信/动态等路由：包一层，让后台系统通知点进来也落到雪迹对应作品 */
+  function patchNotifyRoute() {
+    const ctl = window.YanioControl;
+    if (!ctl || typeof ctl.routeNotify !== 'function' || ctl.routeNotify.__xjSnow) return;
+    const orig = ctl.routeNotify;
+    const wrapped = function (route, dmId) {
+      if (route === 'xueji') {
+        try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
+        try {
+          if (H.current !== 'xueji' || !H.panel || H.panel.hidden) H.openApp('xueji');
+          if (dmId && window.YanioSnow && window.YanioSnow.openWork) window.YanioSnow.openWork(dmId);
+        } catch (e) {}
+        return;
+      }
+      return orig.apply(this, arguments);
+    };
+    wrapped.__xjSnow = true;
+    ctl.routeNotify = wrapped;
+  }
+  function openFromNotice(workId) {
+    if (H.current !== 'xueji' || !H.panel || H.panel.hidden) H.openApp('xueji');
+    if (window.YanioSnow && window.YanioSnow.openWork) window.YanioSnow.openWork(workId);
+  }
+
+  /* ---------------- 界面状态 ---------------- */
+  let appRoot = null;
+  let ui = null;
+  let svgEl = null, layerEl = null;
+  let ptr = null;
+  function freshUI() {
+    return {
+      screen: 'home', canvasId: DATA.currentCanvasId, canvasReturn: 'home',
+      filter: 'all', recCanvas: '', recQuery: '', crowdAsked: '',
+      draft: [], undo: [], redo: [], selectedId: null,
+      tool: 'select', eraser: false, brush: 4, drawColor: 'snow',
+      sheetOpen: false, focusWorkId: null, liveStroke: null
+    };
+  }
+  function findDraft(id) {
+    if (!id) return null;
+    for (let i = 0; i < ui.draft.length; i++) if (ui.draft[i].id === id) return ui.draft[i];
+    return null;
+  }
+
+  /* ---------------- 首页 / 记录 / 设置 ---------------- */
+  function homeHtml() {
+    const id = identity();
+    const un = unreadCount();
+    const ws = DATA.works;
+    const myCount = ws.filter(function (w) { return w.creator === 'user'; }).length;
+    const taCount = ws.filter(function (w) { return w.creator === 'contact'; }).length;
+    const curWorks = ws.filter(function (w) { return w.canvasId === DATA.currentCanvasId; }).sort(function (a, b) { return b.createdAt - a.createdAt; });
+    const curCanvasIdx = Math.max(0, DATA.canvases.findIndex(function (c) { return c.id === DATA.currentCanvasId; }));
+    const latest = DATA.messages.slice().sort(function (a, b) { return b.createdAt - a.createdAt; })[0];
+    const hint = un > 0 ? '这里有新的雪迹' : (curWorks.length ? '雪地上留着 ' + curWorks.length + ' 份作品' : '雪地还是空的，留第一笔吧');
+    const msgs = DATA.messages.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 8);
+    let msgHtml = '';
+    if (msgs.length) {
+      msgHtml = '<div class="xj-group"><h4 class="rp-gt"><span>02</span>雪迹消息' + (un ? ' · ' + un + ' 条未读' : '') + '</h4><div class="xj-msgs">' +
+        msgs.map(function (m) {
+          const w = findWork(m.workId);
+          const fromContact = m.from === 'contact';
+          const name = fromContact ? id.peer : id.me;
+          const src = fromContact ? id.peerAv : id.meAv;
+          const body = fromContact ? '留下了一份新的雪迹' : '你发送了一份雪迹';
+          const thumb = w ? '<span class="xj-msg-thumb">' + thumbSvg(w) + '</span>' : '<span class="xj-msg-thumb xj-msg-gone">这份雪迹已被清理</span>';
+          return '<button type="button" class="xj-msg' + (!m.read ? ' unread' : '') + '" data-open-msg="' + esc(m.id) + '">' +
+            avaHtml(src, name, fromContact ? 'peer' : 'me') +
+            '<span class="xj-msg-info"><span class="xj-msg-name">' + esc(name) + (m.read ? '' : '<i class="xj-unread-dot"></i>') + '</span>' +
+            '<span class="xj-msg-body">' + esc(body) + '</span>' +
+            '<span class="xj-msg-time">' + esc(dayLabel(m.createdAt)) + '</span></span>' +
+            thumb +
+            (w ? '<span class="xj-msg-go">查看雪迹</span>' : '') +
+            '</button>';
+        }).join('') + '</div></div>';
+    }
+    return '<div class="xj-home">' +
+      '<div class="xj-head"><span class="xj-kicker">SNOW TRACE</span><h2>雪迹</h2>' +
+      '<p>在雪地上写字、画画，等一份从字卡、预设图案和代码随机线条里留下的作品。</p></div>' +
+      '<button type="button" class="xj-current" data-open-canvas>' +
+        '<span class="xj-current-preview">' + canvasPreviewSvg(DATA.currentCanvasId) +
+          (curWorks.length ? '' : '<span class="xj-empty-snow">雪地还是空的<br><em>写字或画画，留下第一笔痕迹</em></span>') +
+        '</span>' +
+        '<span class="xj-current-info">' +
+          '<span class="xj-current-k">当前雪地 · 第 ' + (curCanvasIdx + 1) + ' / ' + DATA.canvases.length + ' 块' + (un ? ' <i class="xj-unread-dot"></i>' : '') + '</span>' +
+          '<b>' + esc(hint) + '</b>' +
+          '<span class="xj-current-sub">' + (latest ? esc(dayLabel(latest.createdAt)) + ' · 最近一次创作' : '点一下进入画布') + '</span>' +
+        '</span>' +
+      '</button>' +
+      '<button type="button" class="xj-canvbar" data-open-canvases><span>雪地列表</span><em>共 ' + DATA.canvases.length + ' 块 · 切换 / 删除空雪地</em><i aria-hidden="true">›</i></button>' +
+      '<div class="xj-create">' +
+        '<button type="button" class="xj-create-btn" data-new-text><span>写字</span><em>在当前雪地写下想说的话</em></button>' +
+        '<button type="button" class="xj-create-btn" data-new-draw><span>画画</span><em>在当前雪地随手画</em></button>' +
+      '</div>' +
+      '<div class="xj-new-pair">' +
+        '<button type="button" class="xj-home-new" data-home-new-text><span>＋ 新雪地写字</span><em>空白开始</em></button>' +
+        '<button type="button" class="xj-home-new" data-home-new-draw><span>＋ 新雪地画画</span><em>空白开始</em></button>' +
+      '</div>' +
+      '<div class="xj-group"><h4 class="rp-gt"><span>01</span>雪迹记录</h4>' +
+        '<div class="xj-links">' +
+          '<button type="button" data-open-records="mine"><b>我的雪迹</b><em>' + myCount + ' 份</em></button>' +
+          '<button type="button" data-open-records="ta"><b>联系人的雪迹</b><em>' + taCount + ' 份</em></button>' +
+          '<button type="button" data-open-records="all"><b>全部记录</b><em>' + ws.length + ' 份</em></button>' +
+        '</div>' +
+      '</div>' +
+      msgHtml +
+    '</div>';
+  }
+  function canvasesHtml() {
+    const curId = DATA.currentCanvasId;
+    const rows = DATA.canvases.map(function (c, idx) {
+      const ws = DATA.works.filter(function (w) { return w.canvasId === c.id; });
+      const latest = ws.slice().sort(function (a, b) { return b.createdAt - a.createdAt; })[0];
+      const dens = canvasDensity(c.id);
+      const canDel = !ws.length && DATA.canvases.length > 1;
+      return '<div class="xj-cvitem' + (c.id === curId ? ' current' : '') + '">' +
+        '<button type="button" class="xj-cvopen" data-switch-canvas="' + esc(c.id) + '">' +
+          '<span class="xj-cvprev">' + canvasPreviewSvg(c.id) + '</span>' +
+          '<span class="xj-cvinfo">' +
+            '<span class="xj-cvrow"><b>雪地 ' + (idx + 1) + '</b>' +
+              (c.id === curId ? '<em class="xj-tag">当前</em>' : '') +
+              (dens >= 0.62 ? '<em class="xj-tag fav">较满</em>' : '') +
+            '</span>' +
+            '<span class="xj-cvsub">' + ws.length + ' 份作品' + (latest ? ' · ' + esc(dayLabel(latest.createdAt)) : ' · 空雪地') + '</span>' +
+            '<span class="xj-cvsub">' + (c.id === curId ? '正在使用，点开继续追加' : '点一下切为当前雪地并进入') + '</span>' +
+          '</span>' +
+        '</button>' +
+        (canDel ? '<button type="button" class="xj-cvdel" data-del-canvas="' + esc(c.id) + '">删除空雪地</button>' : '') +
+      '</div>';
+    }).reverse().join('');
+    return '<div class="xj-canvases">' +
+      '<div class="xj-head"><span class="xj-kicker">SNOWFIELDS</span><h2>雪地列表</h2>' +
+      '<p>每块雪地独立保存作品；点任意一块切为当前雪地并进入继续追加，空的雪地可以删除。</p></div>' +
+      '<div class="xj-cvlist">' + rows + '</div>' +
+    '</div>';
+  }
+  function canvasNo(canvasId) {
+    const i = DATA.canvases.findIndex(function (c) { return c.id === canvasId; });
+    return i >= 0 ? i + 1 : 1;
+  }
+  function workTextOf(w) {
+    return (w.objects || []).filter(function (o) { return o && o.kind === 'text'; })
+      .map(function (o) { return String(o.text || ''); }).join(' ');
+  }
+  function recordsListHtml() {
+    const id = identity();
+    const all = DATA.works.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+    let list = all.filter(function (w) {
+      if (ui.filter === 'mine') return w.creator === 'user';
+      if (ui.filter === 'ta') return w.creator === 'contact';
+      return true;
+    });
+    if (ui.recCanvas) list = list.filter(function (w) { return w.canvasId === ui.recCanvas; });
+    const q = String(ui.recQuery || '').trim().toLowerCase();
+    if (q) {
+      list = list.filter(function (w) {
+        const who = w.creator === 'user' ? id.me : id.peer;
+        const hay = (workTextOf(w) + ' ' + (TYPE_LABEL[w.type] || '') + ' ' + who + ' ' + dayLabel(w.createdAt)).toLowerCase();
+        return hay.indexOf(q) >= 0;
+      });
+    }
+    if (!list.length) {
+      if (q || ui.recCanvas || ui.filter !== 'all') {
+        return '<div class="xj-empty">没有符合条件的雪迹。<br>换个关键词或筛选试试。</div>';
+      }
+      return '<div class="xj-empty">雪迹记录还是空的。<br>去雪地留下第一份作品吧。</div>';
+    }
+    return '<div class="xj-recs">' + list.map(function (w) {
+      const who = w.creator === 'user' ? id.me : id.peer;
+      const typeLabel = TYPE_LABEL[w.type] || '写字';
+      const sentLabel = w.creator === 'user' ? (w.sent ? '已发送' : '未发送') : '已收到';
+      return '<div class="xj-rec' + (w.creator === 'contact' && !w.read ? ' unread' : '') + '">' +
+        '<button type="button" class="xj-rec-thumb" data-open-work="' + esc(w.id) + '">' + thumbSvg(w) + '</button>' +
+        '<div class="xj-rec-info">' +
+          '<button type="button" class="xj-rec-main" data-open-work="' + esc(w.id) + '">' +
+            '<span class="xj-rec-top"><b>' + esc(who) + '</b><em class="xj-tag">' + esc(typeLabel) + '</em>' +
+              (w.creator === 'contact' ? (w.read ? '<em class="xj-tag">已读</em>' : '<em class="xj-tag new">未读</em>') : '') +
+              (w.fav ? '<em class="xj-tag fav">收藏</em>' : '') + '</span>' +
+            '<span class="xj-rec-sub">' + esc(dayLabel(w.createdAt)) + ' · ' + sentLabel + ' · 雪地 ' + canvasNo(w.canvasId) + '</span>' +
+          '</button>' +
+          '<div class="xj-rec-acts">' +
+            '<button type="button" data-open-work="' + esc(w.id) + '">查看</button>' +
+            (w.creator === 'user' && !w.sent ? '<button type="button" class="pri" data-send-work="' + esc(w.id) + '">发送</button>' : '') +
+            '<button type="button" data-fav-work="' + esc(w.id) + '">' + (w.fav ? '取消收藏' : '收藏') + '</button>' +
+            '<button type="button" data-export-svg="' + esc(w.id) + '" title="导出 SVG">SVG</button>' +
+            '<button type="button" data-export-png="' + esc(w.id) + '" title="导出 PNG">PNG</button>' +
+            '<button type="button" data-save-album="' + esc(w.id) + '">存相册</button>' +
+            '<button type="button" class="danger" data-del-work="' + esc(w.id) + '">删除</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+  function recordsHtml() {
+    const tabs = [['all', '全部'], ['mine', '我的雪迹'], ['ta', '联系人的雪迹']];
+    const canvasOptions = DATA.canvases.map(function (c, i) {
+      const n = DATA.works.filter(function (w) { return w.canvasId === c.id; }).length;
+      return '<option value="' + esc(c.id) + '"' + (ui.recCanvas === c.id ? ' selected' : '') + '>雪地 ' + (i + 1) + '（' + n + ' 份）</option>';
+    }).join('');
+    return '<div class="xj-records">' +
+      '<div class="xj-head"><span class="xj-kicker">RECORDS</span><h2>雪迹记录</h2>' +
+      '<p>每一份作品都保存为可还原的结构，点开可以重新回到那片雪地，也可以导出或存进相册。</p></div>' +
+      '<div class="xj-seg xj-filter" data-record-filter>' +
+        tabs.map(function (t) { return '<button type="button" data-v="' + t[0] + '"' + (ui.filter === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') +
+      '</div>' +
+      '<div class="xj-rec-tools">' +
+        '<input id="xj-rec-search" class="id-input xj-rec-search" type="search" maxlength="40" placeholder="搜索文字 / 类型 / 人…" value="' + esc(ui.recQuery || '') + '" autocomplete="off" aria-label="搜索雪迹记录">' +
+        '<select id="xj-rec-canvas" class="id-input xj-rec-sel" aria-label="按雪地筛选"><option value="">全部雪地</option>' + canvasOptions + '</select>' +
+      '</div>' +
+      '<div id="xj-rec-list">' + recordsListHtml() + '</div>' +
+    '</div>';
+  }
+  function refreshRecordsList() {
+    if (!appRoot || ui.screen !== 'records') return;
+    const wrap = appRoot.querySelector('#xj-rec-list');
+    if (!wrap) { renderApp(); return; }
+    wrap.innerHTML = recordsListHtml();
+  }
+  function swHtml(key, on) {
+    return '<button type="button" class="rp-switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-xjset="' + key + '"><i></i></button>';
+  }
+  function settingsHtml() {
+    const st = DATA.settings;
+    const cs = st.cardSources || { preset: true, custom: true, snow: true };
+    const presetCount = libraryPresetCards(st.maxLen).length;
+    const customCount = libraryCustomCards(st.maxLen).length;
+    const snowCount = snowLibraryCards(st.maxLen).length;
+    const snowPool = poolCards();
+    const curCanvasIdx = Math.max(0, DATA.canvases.findIndex(function (c) { return c.id === DATA.currentCanvasId; }));
+    const curWorks = DATA.works.filter(function (w) { return w.canvasId === DATA.currentCanvasId; }).length;
+    const art = artCfg();
+    const catCounts = {};
+    PATTERNS.forEach(function (p) { const k = CAT_KEY[p.cat]; if (k) catCounts[k] = (catCounts[k] || 0) + 1; });
+    return '<div class="xj-settings">' +
+      H.hero('SETTINGS', '雪迹设置', '随机创作从已有字卡、' + PATTERNS.length + ' 种预设图案和代码随机线条中生成，不调用 AI。') +
+      '<div class="xj-group"><h4 class="rp-gt"><span>01</span>联系人创作</h4>' +
+        '<div class="rp-card xj-set"><div class="xj-set-row"><span><b>允许联系人主动创作</b><em>没有新作品时也可能来雪地留一份</em></span>' + swHtml('activeOn', st.activeOn) + '</div>' +
+        '<div class="xj-set-row"><span><b>允许联系人回应我的作品</b><em>我发送后按概率写字或画画回应</em></span>' + swHtml('replyOn', st.replyOn) + '</div>' +
+        '<div class="xj-set-row"><span><b>播放创作动画</b><em>逐字显现与图案描线动画</em></span>' + swHtml('animOn', st.animOn) + '</div>' +
+        '<div class="xj-set-row"><span><b>显示雪花背景</b><em>雪面纹理、雪丘雪光与飘雪</em></span>' + swHtml('snowBg', st.snowBg) + '</div>' +
+        '<div class="xj-set-grid">' +
+          '<label class="xj-field"><span>主动创作冷却（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="activeCool" value="' + st.activeCool + '"></label>' +
+          '<label class="xj-field"><span>回应冷却（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="replyCool" value="' + st.replyCool + '"></label>' +
+          '<label class="xj-field"><span>字卡字数上限</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="maxLen" value="' + st.maxLen + '"></label>' +
+        '</div>' +
+        '<div class="xj-src-title">字卡来源</div>' +
+        '<div class="xj-set-row"><span><b>系统预设字卡</b><em>字卡库 · 系统预设字卡 · 聊天（不含图片 / 表情包 / 语音）· ' + presetCount + ' 张</em></span>' + swHtml('cardSources.preset', cs.preset !== false) + '</div>' +
+        '<div class="xj-set-row"><span><b>自行添加字卡（聊天）</b><em>字卡库 · 自行添加字卡 · 聊天（不含图片 / 表情包 / 语音）· ' + customCount + ' 张</em></span>' + swHtml('cardSources.custom', cs.custom !== false) + '</div>' +
+        '<div class="xj-set-row"><span><b>雪迹文字库</b><em>这个功能单独的文字库（内置短句 + 下方自增）· ' + snowCount + ' 张</em></span>' + swHtml('cardSources.snow', cs.snow !== false) + '</div>' +
+        '<p class="xj-note">当前可用字卡 ' + snowPool.length + ' 张；主动创作 ' + PROBS.active.text + '% 写字 / ' + PROBS.active.drawing + '% 画画 / ' + PROBS.active.none + '% 不创作，回应 ' + PROBS.reply.text + '% / ' + PROBS.reply.drawing + '% / ' + PROBS.reply.none + '%。画画默认 ' + art.linePct + '% 为代码随机线条，其余抽 ' + PATTERNS.length + ' 种预设图案。</p>' +
+        '<div class="xj-src-title">画画随机机制</div>' +
+        '<div class="xj-set-row"><span><b>让联系人自己选</b><em>开启后不看下方设置，由联系人随机决定画线条还是图案、抽哪个类别</em></span>' + swHtml('art.selfPick', art.selfPick) + '</div>' +
+        '<div class="xj-set-grid">' +
+          '<label class="xj-field"><span>代码随机线条占比（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjartnum="linePct" value="' + art.linePct + '"></label>' +
+        '</div>' +
+        '<div class="xj-art-cats" role="group" aria-label="图案类别">' +
+          PAT_CATS.map(function (c) {
+            const on = art.cats[c.key] !== false;
+            return '<button type="button" class="xj-art-cat' + (on ? ' on' : '') + '" data-xjartcat="' + c.key + '" aria-pressed="' + on + '">' + c.label + '<em>' + (catCounts[c.key] || 0) + '</em></button>';
+          }).join('') +
+        '</div>' +
+        '<p class="xj-note">关闭类别后只从启用类别里抽，全部关闭时仍从全部图案里抽；连续创作会避开最近用过的图案、线型和字卡。</p>' +
+      '</div></div>' +
+      '<div class="xj-group"><h4 class="rp-gt"><span>02</span>雪迹文字库</h4>' +
+        '<div class="rp-card xj-set">' +
+          '<p class="xj-note">雪迹单独的文字库，与字卡库互不写入。内置 ' + BUILTIN_CARDS.length + ' 张雪地短句，另有在下方自行添加、启用的字卡' + (DATA.customCards.length ? '（' + DATA.customCards.length + ' 张）' : '') + '。</p>' +
+          '<details class="xj-lib-fold"><summary>查看内置文字库（' + BUILTIN_CARDS.length + ' 张）</summary><div class="xj-cardlist xj-builtin-list">' +
+            BUILTIN_CARDS.map(function (c) { return '<span class="xj-builtin-chip">' + esc(c.text) + '</span>'; }).join('') +
+          '</div></details>' +
+          '<div class="xj-add-row"><input class="id-input" id="xj-card-input" type="search" maxlength="80" placeholder="写一张雪迹字卡…" autocomplete="off"><button type="button" class="id-btn" data-add-card>添加</button></div>' +
+          (DATA.customCards.length ? '<div class="xj-cardlist">' + DATA.customCards.map(function (c) {
+            return '<span class="xj-custom-card' + (c.enabled === false ? ' off' : '') + '">' +
+              '<button type="button" data-toggle-card="' + esc(c.id) + '" title="启用 / 停用">' + esc(c.text) + '</button>' +
+              '<button type="button" class="xj-card-x" data-del-card="' + esc(c.id) + '" aria-label="删除">×</button></span>';
+          }).join('') + '</div>' : '<p class="xj-note">还没有单独添加的雪迹字卡。</p>') +
+        '</div></div>' +
+      '<div class="xj-group"><h4 class="rp-gt"><span>03</span>雪地与记录</h4>' +
+        '<div class="rp-card xj-set">' +
+          '<p class="xj-note">当前是第 ' + (curCanvasIdx + 1) + ' 块雪地，上面有 ' + curWorks + ' 份作品。写字 / 画画会追加到当前雪地；首页或画布右上角可新开雪地，旧作品保留在记录里。</p>' +
+          '<div class="xj-acts">' +
+            '<button type="button" class="id-btn" data-open-canvases>雪地列表（' + DATA.canvases.length + ' 块）</button>' +
+            '<button type="button" class="id-btn" data-clear-canvas>清理当前画布（开启新雪地）</button>' +
+            '<button type="button" class="id-btn danger" data-clear-records>清理作品记录</button>' +
+          '</div>' +
+          '<p class="xj-note">作品存放在浏览器本地，清理浏览器数据可能丢失；重要作品可在控制中心「数据」里导出备份。</p>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---------------- 画布界面 ---------------- */
+  function renderCanvasView() {
+    if (!appRoot) return;
+    const works = DATA.works.filter(function (w) { return w.canvasId === ui.canvasId; });
+    const idx = DATA.canvases.findIndex(function (c) { return c.id === ui.canvasId; });
+    const name = '雪地 ' + (idx >= 0 ? idx + 1 : 1);
+    const isDraw = ui.tool === 'draw';
+    const brushBtns = [2, 4, 7].map(function (b) {
+      return '<button type="button" data-brush="' + b + '"' + (ui.brush === b ? ' class="on"' : '') + '>' + (b === 2 ? '细' : (b === 7 ? '粗' : '中')) + '</button>';
+    }).join('');
+    const sheet = '<div class="xj-sheet-mask" id="xj-sheet"' + (ui.sheetOpen ? '' : ' hidden') + '>' +
+      '<div class="xj-sheet">' +
+        '<div class="xj-sheet-t">写在雪地上</div>' +
+        '<textarea class="xj-textarea" id="xj-text-input" maxlength="120" placeholder="写点什么…"></textarea>' +
+        '<div class="xj-sheet-row"><span>大小</span><div class="xj-seg" data-sheet-size>' +
+          '<button type="button" data-v="small">小</button><button type="button" data-v="medium" class="on">中</button><button type="button" data-v="large">大</button>' +
+        '</div></div>' +
+        '<div class="xj-sheet-row"><span>颜色</span><div class="xj-colors" data-sheet-color>' +
+          COLORS.map(function (c, i) {
+            return '<button type="button" data-v="' + c.id + '"' + (i === 0 ? ' class="on"' : '') + ' style="--c:' + c.value + '"><i></i>' + c.label + '</button>';
+          }).join('') +
+        '</div></div>' +
+        '<div class="xj-sheet-btns"><button type="button" class="ghost" data-sheet-close>取消</button><button type="button" class="pri" data-sheet-ok>写在雪地上</button></div>' +
+      '</div>' +
+    '</div>';
+    appRoot.innerHTML = '<div class="xj-cv">' +
+      '<div class="xj-cv-bar">' +
+        '<button type="button" class="xj-back" data-cv-back>‹ ' + (ui.canvasReturn === 'records' ? '记录' : (ui.canvasReturn === 'canvases' ? '列表' : '雪地')) + '</button>' +
+        '<span class="xj-cv-title">' + name + (works.length ? ' · ' + works.length + ' 份' : '') + '</span>' +
+        '<button type="button" class="xj-mini" data-cv-new>新雪地</button>' +
+      '</div>' +
+      '<div class="xj-stage-wrap">' +
+        '<svg class="xj-canvas' + (DATA.settings.snowBg ? ' xj-snowbg' : '') + (DATA.settings.animOn ? ' xj-anim-bg' : '') + '" viewBox="0 0 ' + W + ' ' + HGT + '" role="img" aria-label="雪地画布">' +
+          snowSceneMarkup(false, { animate: !!DATA.settings.animOn }) +
+          '<g id="xj-layer"></g>' +
+        '</svg>' +
+        '<div class="xj-hint" id="xj-hint">雪地还是空的，先写一句话，或画一笔吧</div>' +
+      '</div>' +
+      (isDraw ?
+        '<div class="xj-drawbar">' +
+          '<div class="xj-brushes"><span>笔触</span>' + brushBtns +
+          '<button type="button" data-eraser class="xj-eraser' + (ui.eraser ? ' on' : '') + '">橡皮</button></div>' +
+          '<span class="xj-drawhint">' + (ui.eraser ? '点按或划过笔迹把它擦掉' : '在雪地上按住拖动就能画') + '</span>' +
+        '</div>' : '') +
+      '<div class="xj-opbar">' +
+        '<button type="button" data-act="text">写字</button>' +
+        '<button type="button" data-act="draw"' + (isDraw ? ' class="on"' : '') + '>画画</button>' +
+        '<button type="button" data-act="undo">撤销</button>' +
+        '<button type="button" data-act="redo">重做</button>' +
+        '<button type="button" data-act="clear">清空</button>' +
+        '<button type="button" data-act="save">保存</button>' +
+        '<button type="button" data-act="send" class="pri">发送</button>' +
+      '</div>' +
+      sheet +
+    '</div>';
+    svgEl = appRoot.querySelector('.xj-canvas');
+    layerEl = appRoot.querySelector('#xj-layer');
+    bindCanvasPointer();
+    paintCanvas();
+    syncOpButtons();
+    if (ui.sheetOpen) setTimeout(function () { const ta = appRoot && appRoot.querySelector('#xj-text-input'); if (ta) ta.focus(); }, 30);
+  }
+  function renderSelection(o) {
+    if (!o) return '';
+    if (o.kind === 'text') {
+      const m = textMetrics(o);
+      const w = m.w + 10, h = m.h + 10;
+      return '<g class="xj-sel" transform="translate(' + Number(o.x).toFixed(1) + ' ' + Number(o.y).toFixed(1) + ') rotate(' + Number(o.rotation || 0).toFixed(1) + ')">' +
+        '<rect x="' + (-w / 2).toFixed(1) + '" y="' + (-h / 2).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="7"/>' +
+        '<line x1="0" y1="' + (-h / 2).toFixed(1) + '" x2="0" y2="' + (-h / 2 - 20).toFixed(1) + '"/>' +
+        '<circle class="xj-handle" data-xj-handle="rotate" cx="0" cy="' + (-h / 2 - 24).toFixed(1) + '" r="8"/>' +
+        '<rect class="xj-handle" data-xj-handle="scale" x="' + (w / 2 - 8).toFixed(1) + '" y="' + (h / 2 - 8).toFixed(1) + '" width="16" height="16" rx="4"/>' +
+        '</g>';
+    }
+    if (o.kind === 'stroke' && o.bbox) {
+      const b = o.bbox;
+      return '<g class="xj-sel"><rect x="' + (b.x - 4).toFixed(1) + '" y="' + (b.y - 4).toFixed(1) + '" width="' + (b.w + 8).toFixed(1) + '" height="' + (b.h + 8).toFixed(1) + '" rx="7"/></g>';
+    }
+    return '';
+  }
+  function paintCanvas() {
+    if (!layerEl) return;
+    const works = DATA.works.filter(function (w) { return w.canvasId === ui.canvasId; });
+    let html = '';
+    works.forEach(function (w) {
+      const animate = !!animIds[w.id] && !!DATA.settings.animOn;
+      html += renderWork(w, { animate: animate });
+      if (ui.focusWorkId === w.id) {
+        const r = unionWorkRect(w);
+        if (r) {
+          html += '<rect class="xj-focus-rect" x="' + (r.x - 8).toFixed(1) + '" y="' + (r.y - 8).toFixed(1) + '" width="' + (r.w + 16).toFixed(1) + '" height="' + (r.h + 16).toFixed(1) + '" rx="10"/>';
+        }
+      }
+      delete animIds[w.id];
+    });
+    ui.draft.forEach(function (o) {
+      const animate = !!animIds[o.id] && !!DATA.settings.animOn;
+      html += renderObject(o, { animate: animate, draft: true });
+      delete animIds[o.id];
+    });
+    if (ui.liveStroke) html += renderObject(ui.liveStroke, { animate: false });
+    if (ui.selectedId) {
+      const sel = findDraft(ui.selectedId);
+      if (sel) html += renderSelection(sel);
+    }
+    layerEl.innerHTML = html;
+    const hint = appRoot && appRoot.querySelector('#xj-hint');
+    if (hint) hint.hidden = !!(works.length || ui.draft.length || ui.liveStroke);
+    syncOpButtons();
+  }
+  function syncOpButtons() {
+    if (!appRoot) return;
+    const u = appRoot.querySelector('[data-act="undo"]');
+    const r = appRoot.querySelector('[data-act="redo"]');
+    if (u) u.disabled = !ui.undo.length;
+    if (r) r.disabled = !ui.redo.length;
+  }
+
+  /* ---------------- 画布交互 ---------------- */
+  function mapPt(e) {
+    try {
+      const m = svgEl.getScreenCTM && svgEl.getScreenCTM();
+      if (m && svgEl.createSVGPoint) {
+        const p = svgEl.createSVGPoint();
+        p.x = e.clientX; p.y = e.clientY;
+        const q = p.matrixTransform(m.inverse());
+        return { x: clamp(q.x, 0, W), y: clamp(q.y, 0, HGT) };
+      }
+    } catch (err) {}
+    const r = svgEl.getBoundingClientRect();
+    return {
+      x: clamp((e.clientX - r.left) / Math.max(1, r.width) * W, 0, W),
+      y: clamp((e.clientY - r.top) / Math.max(1, r.height) * HGT, 0, HGT)
+    };
+  }
+  function pushSnapshot(s) {
+    if (s == null) s = snap();
+    ui.undo.push(s);
+    if (ui.undo.length > 80) ui.undo.shift();
+    ui.redo = [];
+    syncOpButtons();
+  }
+  function applyDraftSnapshot(s) {
+    try { ui.draft = JSON.parse(s); } catch (e) { ui.draft = []; }
+    if (!Array.isArray(ui.draft)) ui.draft = [];
+    ui.selectedId = null;
+    ui.liveStroke = null;
+    paintCanvas();
+  }
+  function strokePath(points) {
+    if (!points || !points.length) return '';
+    let d = 'M' + points[0][0].toFixed(1) + ' ' + points[0][1].toFixed(1);
+    if (points.length === 1) d += ' L' + (points[0][0] + 0.1).toFixed(1) + ' ' + points[0][1].toFixed(1);
+    else for (let i = 1; i < points.length; i++) d += ' L' + points[i][0].toFixed(1) + ' ' + points[i][1].toFixed(1);
+    return d;
+  }
+  function finalizeStroke(s) {
+    if (!s) return;
+    if (!s.points || !s.points.length) s.points = [[s.x || 0, s.y || 0]];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    s.points.forEach(function (p) {
+      if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+    });
+    const half = Number(s.strokeWidth || 3.6) / 2 + 2;
+    s.pathData = strokePath(s.points);
+    s.bbox = {
+      x: minX - half, y: minY - half,
+      w: Math.max(4, maxX - minX + half * 2), h: Math.max(4, maxY - minY + half * 2)
+    };
+  }
+  function pointNearStroke(o, pt, tol) {
+    const pts = o.points || [];
+    if (!pts.length) return false;
+    const limit = (tol || 9) + Number(o.strokeWidth || 3.6) / 2;
+    if (pts.length === 1) return Math.hypot(pts[0][0] - pt.x, pts[0][1] - pt.y) <= limit;
+    for (let i = 1; i < pts.length; i++) {
+      const ax = pts[i - 1][0], ay = pts[i - 1][1], bx = pts[i][0], by = pts[i][1];
+      const dx = bx - ax, dy = by - ay;
+      const len2 = dx * dx + dy * dy || 1;
+      const t = clamp(((pt.x - ax) * dx + (pt.y - ay) * dy) / len2, 0, 1);
+      const d = Math.hypot(pt.x - (ax + dx * t), pt.y - (ay + dy * t));
+      if (d <= limit) return true;
+    }
+    return false;
+  }
+  function moveStrokeTo(orig, o, dx, dy) {
+    const b = orig.bbox || { x: 0, y: 0, w: 0, h: 0 };
+    dx = clamp(dx, -b.x + 2, W - (b.x + b.w) - 2);
+    dy = clamp(dy, -b.y + 2, HGT - (b.y + b.h) - 2);
+    o.points = (orig.points || []).map(function (p) { return [clamp(p[0] + dx, 0, W), clamp(p[1] + dy, 0, HGT)]; });
+    finalizeStroke(o);
+  }
+  function bindCanvasPointer() {
+    if (!svgEl) return;
+    svgEl.addEventListener('pointerdown', onPointerDown);
+    svgEl.addEventListener('pointermove', onPointerMove);
+    svgEl.addEventListener('pointerup', onPointerUp);
+    svgEl.addEventListener('pointercancel', onPointerUp);
+  }
+  function onPointerDown(e) {
+    if (!svgEl) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const pt = mapPt(e);
+    const handle = e.target.closest && e.target.closest('[data-xj-handle]');
+    if (ui.tool !== 'draw') {
+      if (handle) {
+        const o = findDraft(ui.selectedId);
+        if (o) {
+          const orig = clone(o);
+          ptr = {
+            mode: handle.dataset.xjHandle, id: o.id, start: pt, orig: orig, before: snap(), pushed: false,
+            startAngle: Math.atan2(pt.y - orig.y, pt.x - orig.x) * 180 / Math.PI,
+            startDist: Math.max(1, Math.hypot(pt.x - orig.x, pt.y - orig.y))
+          };
+          try { svgEl.setPointerCapture(e.pointerId); } catch (err) {}
+          e.preventDefault();
+          return;
+        }
+      }
+      const objEl = e.target.closest && e.target.closest('[data-obj][data-draft="1"]');
+      if (objEl) {
+        const o = findDraft(objEl.dataset.obj);
+        if (o) {
+          ui.selectedId = o.id;
+          ptr = { mode: 'move', id: o.id, start: pt, orig: clone(o), before: snap(), pushed: false };
+          try { svgEl.setPointerCapture(e.pointerId); } catch (err) {}
+          paintCanvas();
+          e.preventDefault();
+          return;
+        }
+      }
+      if (ui.selectedId || ui.focusWorkId) {
+        ui.selectedId = null; ui.focusWorkId = null; paintCanvas();
+      }
+      return;
+    }
+    if (ui.eraser) {
+      ptr = { mode: 'erase', before: snap(), pushed: false };
+      eraseAt(pt, ptr);
+      try { svgEl.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      return;
+    }
+    pushSnapshot();
+    const stroke = {
+      id: uid('o'), kind: 'stroke', points: [[pt.x, pt.y]],
+      pathData: strokePath([[pt.x, pt.y]]), color: colorVal(ui.drawColor), strokeWidth: brushWidth(ui.brush),
+      bbox: { x: pt.x, y: pt.y, w: 4, h: 4 }, decorations: []
+    };
+    ui.liveStroke = stroke;
+    ptr = { mode: 'draw' };
+    try { svgEl.setPointerCapture(e.pointerId); } catch (err) {}
+    paintCanvas();
+    e.preventDefault();
+  }
+  function eraseAt(pt, p) {
+    let removed = false;
+    for (let i = ui.draft.length - 1; i >= 0; i--) {
+      const o = ui.draft[i];
+      if (o.kind !== 'stroke') continue;
+      if (pointNearStroke(o, pt, 9)) {
+        if (!p.pushed) { pushSnapshot(p.before); p.pushed = true; }
+        ui.draft.splice(i, 1);
+        removed = true;
+      }
+    }
+    if (removed) { ui.selectedId = null; paintCanvas(); }
+  }
+  function onPointerMove(e) {
+    if (!ptr || !svgEl) return;
+    const pt = mapPt(e);
+    if (ptr.mode === 'draw') {
+      const s = ui.liveStroke;
+      if (!s) return;
+      const last = s.points[s.points.length - 1];
+      if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 1.2) return;
+      s.points.push([pt.x, pt.y]);
+      finalizeStroke(s);
+      paintCanvas();
+      e.preventDefault();
+      return;
+    }
+    if (ptr.mode === 'erase') { eraseAt(pt, ptr); return; }
+    const o = findDraft(ptr.id);
+    if (!o) return;
+    let changed = false;
+    if (ptr.mode === 'move') {
+      const dx = pt.x - ptr.start.x, dy = pt.y - ptr.start.y;
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+      if (o.kind === 'stroke') moveStrokeTo(ptr.orig, o, dx, dy);
+      else {
+        let nx = ptr.orig.x + dx, ny = ptr.orig.y + dy;
+        const m = o.kind === 'text' ? textMetrics(o) : { w: o.width || 60, h: o.height || 60 };
+        const ab = aabb(nx, ny, m.w, m.h, o.rotation);
+        if (ab.x < 3) nx += 3 - ab.x;
+        if (ab.y < 3) ny += 3 - ab.y;
+        if (ab.x + ab.w > W - 3) nx -= ab.x + ab.w - (W - 3);
+        if (ab.y + ab.h > HGT - 3) ny -= ab.y + ab.h - (HGT - 3);
+        o.x = nx; o.y = ny;
+      }
+      changed = true;
+    } else if (ptr.mode === 'scale') {
+      const dist = Math.max(1, Math.hypot(pt.x - o.x, pt.y - o.y));
+      const f = dist / ptr.startDist;
+      if (o.kind === 'text') {
+        o.scale = clamp((Number(ptr.orig.scale) || 1) * f, 0.45, 3);
+      } else {
+        o.width = clamp((ptr.orig.width || 60) * f, 28, 220);
+        o.height = clamp((ptr.orig.height || 60) * f, 28, 220);
+      }
+      changed = true;
+    } else if (ptr.mode === 'rotate') {
+      const ang = Math.atan2(pt.y - o.y, pt.x - o.x) * 180 / Math.PI;
+      let rot = (Number(ptr.orig.rotation) || 0) + ang - ptr.startAngle;
+      while (rot > 180) rot -= 360;
+      while (rot < -180) rot += 360;
+      o.rotation = rot;
+      changed = true;
+    }
+    if (changed) {
+      fitObject(o);
+      if (!ptr.pushed) { pushSnapshot(ptr.before); ptr.pushed = true; }
+      paintCanvas();
+      e.preventDefault();
+    }
+  }
+  function onPointerUp() {
+    if (!ptr) return;
+    if (ptr.mode === 'draw' && ui.liveStroke) {
+      finalizeStroke(ui.liveStroke);
+      ui.draft.push(ui.liveStroke);
+      ui.liveStroke = null;
+      paintCanvas();
+    }
+    ptr = null;
+  }
+
+  /* ---------------- 用户操作 ---------------- */
+  function openSheet() {
+    ui.sheetOpen = true;
+    if (appRoot) {
+      const mask = appRoot.querySelector('#xj-sheet');
+      if (mask) {
+        mask.hidden = false;
+        const ta = appRoot.querySelector('#xj-text-input');
+        if (ta) setTimeout(function () { ta.focus(); }, 30);
+      }
+    }
+  }
+  function closeSheet() {
+    ui.sheetOpen = false;
+    const mask = appRoot && appRoot.querySelector('#xj-sheet');
+    if (mask) mask.hidden = true;
+  }
+  function addUserText() {
+    const ta = appRoot && appRoot.querySelector('#xj-text-input');
+    const raw = ta ? String(ta.value || '').trim() : '';
+    if (!raw) { H.toast('先写点什么吧'); if (ta) ta.focus(); return; }
+    const text = raw.slice(0, 120);
+    const sizeWrap = appRoot.querySelector('[data-sheet-size]');
+    const colorWrap = appRoot.querySelector('[data-sheet-color]');
+    const sizeBtn = sizeWrap && sizeWrap.querySelector('.on');
+    const colorBtn = colorWrap && colorWrap.querySelector('.on');
+    const size = sizeBtn ? sizeBtn.dataset.v : 'medium';
+    const colorId = colorBtn ? colorBtn.dataset.v : 'snow';
+    pushSnapshot();
+    const o = {
+      id: uid('o'), kind: 'text', text: text, source: 'user_input', cardId: '',
+      x: W / 2, y: HGT / 2 - 10, size: size, scale: 1,
+      rotation: rnd(-4, 4), style: 'snow', color: colorVal(colorId), decorations: []
+    };
+    const m = textMetrics(o);
+    /* 先避开已有作品，落在空一点的地方 */
+    const pos = findSpot(Math.min(m.w + 8, W - 16), Math.min(m.h + 8, HGT - 16), ui.canvasId);
+    o.x = pos.x; o.y = pos.y;
+    ui.draft.push(o);
+    ui.selectedId = o.id;
+    ui.tool = 'select';
+    if (DATA.settings.animOn) animIds[o.id] = 1;
+    if (ta) ta.value = '';
+    closeSheet();
+    paintCanvas();
+  }
+  function saveDraft(send) {
+    if (!ui.draft.length) {
+      if (send) {
+        /* 草稿为空时，「发送」尝试把这块雪地上最近一份未发送的用户作品发出去 */
+        const unsent = DATA.works.filter(function (w) {
+          return w.creator === 'user' && !w.sent && w.canvasId === ui.canvasId;
+        }).sort(function (a, b) { return b.createdAt - a.createdAt; })[0];
+        if (unsent) { sendSavedWork(unsent.id); return; }
+      }
+      H.toast('雪地上还没有新作品');
+      return;
+    }
+    const objs = ui.draft.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); });
+    if (!objs.length) { H.toast('雪地上还没有新作品'); return; }
+    objs.forEach(fitObject);
+    const hasText = objs.some(function (o) { return o.kind === 'text'; });
+    const hasDrawing = objs.some(function (o) { return o.kind === 'stroke' || o.kind === 'pattern'; });
+    const type = hasText && hasDrawing ? 'mixed' : (hasText ? 'text' : 'drawing');
+    const work = {
+      id: uid('w'), creator: 'user', type: type, createdAt: Date.now(),
+      sent: !!send, read: true, canvasId: ui.canvasId,
+      objects: clone(objs).map(function (o) {
+        /* 只保留数据结构字段，运行时字段不落库 */
+        return {
+          id: o.id, kind: o.kind,
+          text: o.text, source: o.source || 'user_input', cardId: o.cardId || '',
+          x: o.x, y: o.y, size: o.size, scale: o.scale, rotation: o.rotation, style: o.style || 'snow', color: o.color || LINE,
+          points: o.points, pathData: o.pathData, strokeWidth: o.strokeWidth,
+          assetId: o.assetId, width: o.width, height: o.height,
+          decorations: o.decorations || [], aux: o.aux || []
+        };
+      }),
+      fav: false, trigger: ''
+    };
+    DATA.works.push(work);
+    if (send) DATA.messages.push({ id: uid('m'), workId: work.id, from: 'user', createdAt: work.createdAt, read: true });
+    save();
+    ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null; ui.tool = 'select';
+    H.toast(send ? '已发送给联系人' : '已保存到雪迹记录');
+    renderCanvasView();
+    if (send) queueReply(work.id);
+    maybeSuggestNewCanvas();
+  }
+  function sendSavedWork(id) {
+    const w = findWork(id);
+    if (!w || w.creator !== 'user') return;
+    if (w.sent) { H.toast('这份雪迹已经发送过了'); return; }
+    w.sent = true;
+    DATA.messages.push({ id: uid('m'), workId: w.id, from: 'user', createdAt: Date.now(), read: true });
+    save();
+    H.toast('已发送给联系人');
+    if (ui.screen === 'records') renderApp();
+    else if (appRoot && ui.screen === 'canvas') paintCanvas();
+    queueReply(w.id);
+  }
+  function markReadForWork(workId) {
+    let changed = false;
+    DATA.messages.forEach(function (m) {
+      if (m.workId === workId && !m.read) { m.read = true; changed = true; }
+    });
+    const w = findWork(workId);
+    if (w && w.creator === 'contact' && !w.read) { w.read = true; changed = true; }
+    DATA.events.forEach(function (ev) {
+      if (ev.workId === workId && ev.status === 'sent') { ev.status = 'read'; changed = true; }
+    });
+    if (changed) save();
+  }
+  function markMessageRead(m) {
+    if (!m || m.read) return;
+    m.read = true;
+    const w = findWork(m.workId);
+    if (w && w.creator === 'contact') w.read = true;
+    const ev = DATA.events.filter(function (e) { return e.workId === m.workId && e.status === 'sent'; })[0];
+    if (ev) ev.status = 'read';
+    save();
+  }
+  function newCanvasId() {
+    let id;
+    do { id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+    while (DATA.canvases.some(function (c) { return c.id === id; }));
+    return id;
+  }
+  function canvasHasWorks(canvasId) {
+    return DATA.works.some(function (w) { return w.canvasId === canvasId; });
+  }
+  function pushCanvas() {
+    const id = newCanvasId();
+    DATA.canvases.push({ id: id, createdAt: Date.now() });
+    DATA.currentCanvasId = id;
+    return id;
+  }
+  /* 首页「新雪地写字 / 画画」：当前雪地有作品时新开空白雪地，旧作品保留；空雪地直接复用 */
+  function openFreshCanvas(tool) {
+    let cid = DATA.currentCanvasId;
+    if (canvasHasWorks(cid)) { cid = pushCanvas(); save(); H.toast('已开启一块新雪地'); }
+    openCanvas(cid, tool ? { tool: tool } : {});
+  }
+  function switchCanvas(id) {
+    const idx = DATA.canvases.findIndex(function (c) { return c.id === id; });
+    if (idx < 0) return;
+    if (DATA.currentCanvasId !== id) {
+      DATA.currentCanvasId = id;
+      save();
+      H.toast('已切换到雪地 ' + (idx + 1));
+    }
+    openCanvas(id, {});
+  }
+  function removeEmptyCanvas(id) {
+    const idx = DATA.canvases.findIndex(function (c) { return c.id === id; });
+    if (idx < 0) return;
+    if (DATA.canvases.length <= 1) { H.toast('至少保留一块雪地'); return; }
+    if (canvasHasWorks(id)) { H.toast('这块雪地还有作品，不能删除'); return; }
+    const go = function () {
+      DATA.canvases = DATA.canvases.filter(function (c) { return c.id !== id; });
+      if (DATA.currentCanvasId === id) DATA.currentCanvasId = DATA.canvases[DATA.canvases.length - 1].id;
+      if (ui.canvasId === id) ui.canvasId = DATA.currentCanvasId;
+      save();
+      H.toast('已删除空雪地');
+      renderApp();
+    };
+    if (H.confirm) H.confirm('删除空雪地', '这块雪地还没有作品，确定删除吗？', '删除').then(function (ok) { if (ok) go(); }, function () {});
+    else go();
+  }
+  function maybeSuggestNewCanvas() {
+    if (!H.confirm || !appRoot) return;
+    const cid = ui.canvasId;
+    if (ui.crowdAsked === cid) return;
+    if (canvasDensity(cid) < 0.62) return;
+    ui.crowdAsked = cid;
+    H.confirm('雪地快满了', '这块雪地作品有点多，要新开一块雪地吗？旧作品会留在记录里。', '新开').then(function (ok) {
+      if (!ok) return;
+      const id = pushCanvas();
+      save();
+      ui.canvasId = id;
+      ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
+      ui.focusWorkId = null; ui.tool = 'select'; ui.eraser = false; ui.sheetOpen = false; ui.crowdAsked = '';
+      H.toast('已开启一块新雪地');
+      if (ui.screen === 'canvas') renderCanvasView(); else renderApp();
+    }, function () {});
+  }
+  function openCanvas(canvasId, opts) {
+    opts = opts || {};
+    const cid = DATA.canvases.some(function (c) { return c.id === canvasId; }) ? canvasId : DATA.currentCanvasId;
+    if (ui.canvasId !== cid) {
+      ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
+      ui.crowdAsked = '';
+    }
+    ui.canvasId = cid;
+    ui.canvasReturn = ui.screen === 'records' ? 'records' : (ui.screen === 'canvases' ? 'canvases' : 'home');
+    ui.focusWorkId = null;
+    ui.tool = opts.tool === 'draw' ? 'draw' : 'select';
+    ui.eraser = false;
+    ui.sheetOpen = opts.tool === 'text';
+    ui.screen = 'canvas';
+    renderApp();
+  }
+  function openWork(id) {
+    const w = findWork(id);
+    if (!w) { H.toast('这份雪迹已被清理'); return; }
+    markReadForWork(w.id);
+    ui.canvasId = w.canvasId;
+    ui.canvasReturn = ui.screen === 'records' ? 'records' : 'home';
+    ui.focusWorkId = w.id;
+    ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
+    ui.tool = 'select'; ui.sheetOpen = false; ui.eraser = false;
+    if (DATA.settings.animOn && w.creator === 'contact') animIds[w.id] = 1;
+    ui.screen = 'canvas';
+    renderApp();
+  }
+  function leaveCanvas() {
+    const doLeave = function () {
+      ui.screen = ui.canvasReturn === 'records' ? 'records' : (ui.canvasReturn === 'canvases' ? 'canvases' : 'home');
+      ui.sheetOpen = false; ui.draft = []; ui.undo = []; ui.redo = [];
+      ui.selectedId = null; ui.liveStroke = null; ui.focusWorkId = null;
+      renderApp();
+    };
+    if (ui.draft.length && H.confirm) {
+      H.confirm('离开雪地', '还没保存的雪迹不会保留，确定离开吗？', '离开').then(function (ok) { if (ok) doLeave(); }, function () {});
+    } else if (ui.draft.length) {
+      doLeave();
+    } else doLeave();
+  }
+  function createCanvasConfirm() {
+    const create = function () {
+      const id = pushCanvas();
+      ui.canvasId = id;
+      ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
+      ui.focusWorkId = null; ui.tool = 'select'; ui.eraser = false; ui.sheetOpen = false;
+      save();
+      H.toast('已开启一块新雪地');
+      if (ui.screen === 'canvas') renderCanvasView(); else renderApp();
+    };
+    if (ui.draft.length && H.confirm) {
+      H.confirm('开启新雪地', '当前未保存的雪迹不会保留，确定开启新雪地吗？', '开启').then(function (ok) { if (ok) create(); }, function () {});
+    } else create();
+  }
+  /* ---------------- 导出 / 存相册 ---------------- */
+  function workSvgString(w) {
+    const defs = globalDefsMarkup().replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+    const style = '<style>' +
+      '.xj-line{fill:none;stroke:url(#xjInk);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}' +
+      '.xj-strk{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.96}' +
+      '.xj-deco .xj-line{stroke-width:3.1}' +
+      '.xj-txt{font-family:' + HAND_FONT + ';font-weight:400}' +
+      '.xj-obj{overflow:visible}' +
+      '</style>';
+    const objs = (w.objects || []).map(function (o) { return renderObject(o, { animate: false }); }).join('');
+    return '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + HGT + '" width="720" height="1040">' +
+      defs + style + snowSceneMarkup(false) + objs + '</svg>';
+  }
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    try { a.click(); } catch (e) {}
+    setTimeout(function () {
+      try { a.remove(); } catch (e) {}
+      try { URL.revokeObjectURL(url); } catch (e) {}
+    }, 1200);
+  }
+  function exportWorkSvg(id) {
+    const w = findWork(id);
+    if (!w) { H.toast('这份雪迹已被清理'); return; }
+    const svg = workSvgString(w);
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'yanio-snow-' + w.id + '.svg');
+    H.toast('已导出 SVG');
+  }
+  function workPngDataUrl(w, cb) {
+    const svg = workSvgString(w);
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 720;
+        c.height = 1040;
+        const ctx = c.getContext('2d');
+        if (!ctx) { URL.revokeObjectURL(url); cb(''); return; }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const data = c.toDataURL('image/png');
+        URL.revokeObjectURL(url);
+        cb(data);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        cb('');
+      }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(''); };
+    img.src = url;
+  }
+  function exportWorkPng(id) {
+    const w = findWork(id);
+    if (!w) { H.toast('这份雪迹已被清理'); return; }
+    H.toast('正在生成 PNG…');
+    workPngDataUrl(w, function (data) {
+      if (!data) { H.toast('导出失败，请重试'); return; }
+      const bin = atob(data.split(',')[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      downloadBlob(new Blob([arr], { type: 'image/png' }), 'yanio-snow-' + w.id + '.png');
+      H.toast('已导出 PNG');
+    });
+  }
+  function saveWorkToAlbum(id) {
+    const w = findWork(id);
+    if (!w) { H.toast('这份雪迹已被清理'); return; }
+    H.toast('正在存入桌面相册…');
+    workPngDataUrl(w, function (data) {
+      if (!data) { H.toast('保存失败，请重试'); return; }
+      try {
+        const M = window.Y && window.Y.store && window.Y.store.media;
+        const src = (M && typeof M.hold === 'function') ? M.hold(data, 'snow') : data;
+        const S = H.S;
+        if (!Array.isArray(S.photos)) S.photos = [];
+        S.photos.unshift({ id: uid('p'), src: src, cap: '雪迹 · ' + (TYPE_LABEL[w.type] || '作品'), cat: '', at: Date.now() });
+        if (typeof H.save === 'function') H.save();
+        H.toast('已存入桌面相册');
+      } catch (e) {
+        H.toast('保存失败，请重试');
+      }
+    });
+  }
+  function deleteWork(id) {
+    const w = findWork(id);
+    if (!w) return;
+    const go = function () {
+      DATA.works = DATA.works.filter(function (x) { return x.id !== id; });
+      save();
+      H.toast('已删除这份雪迹');
+      renderApp();
+    };
+    if (H.confirm) H.confirm('删除雪迹', '只删除这份作品记录，不会清空整块画布。', '删除').then(function (ok) { if (ok) go(); }, function () {});
+    else go();
+  }
+
+  /* ---------------- 事件委托 ---------------- */
+  function refreshIfVisible() {
+    if (!appRoot || !appRoot.isConnected) return;
+    if (ui.screen === 'canvas') {
+      if (!ptr && !ui.sheetOpen) paintCanvas();
+      return;
+    }
+    if (ui.screen === 'home' || ui.screen === 'records' || ui.screen === 'canvases') {
+      const ae = document.activeElement;
+      if (ae && appRoot.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+      renderApp();
+    }
+  }
+  function addCustomCard() {
+    const input = appRoot && appRoot.querySelector('#xj-card-input');
+    const text = input ? String(input.value || '').trim() : '';
+    if (!text) { H.toast('先写一张字卡'); if (input) input.focus(); return; }
+    if (text.length > DATA.settings.maxLen) { H.toast('超过字数上限（' + DATA.settings.maxLen + ' 字）'); return; }
+    if (DATA.customCards.some(function (c) { return c.text === text; })) { H.toast('这张字卡已经有了'); return; }
+    DATA.customCards.push({ id: uid('cc'), text: text, enabled: true });
+    save();
+    H.toast('已添加字卡');
+    renderApp();
+  }
+  function bindRoot(root) {
+    root.addEventListener('click', function (e) {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      let el;
+      if ((el = t.closest('[data-xjtab]'))) {
+        ui.screen = el.dataset.xjtab;
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-open-records]'))) {
+        ui.filter = el.dataset.openRecords || 'all';
+        ui.screen = 'records';
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-open-canvas]'))) {
+        openCanvas(DATA.currentCanvasId, {});
+        return;
+      }
+      if ((el = t.closest('[data-open-canvases]'))) {
+        ui.screen = 'canvases';
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-canvases-back]'))) {
+        ui.screen = 'home';
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-switch-canvas]'))) {
+        switchCanvas(el.dataset.switchCanvas);
+        return;
+      }
+      if ((el = t.closest('[data-del-canvas]'))) {
+        removeEmptyCanvas(el.dataset.delCanvas);
+        return;
+      }
+      if ((el = t.closest('[data-new-text]'))) {
+        openCanvas(DATA.currentCanvasId, { tool: 'text' });
+        return;
+      }
+      if ((el = t.closest('[data-new-draw]'))) {
+        openCanvas(DATA.currentCanvasId, { tool: 'draw' });
+        return;
+      }
+      if ((el = t.closest('[data-home-new-text]'))) {
+        openFreshCanvas('text');
+        return;
+      }
+      if ((el = t.closest('[data-home-new-draw]'))) {
+        openFreshCanvas('draw');
+        return;
+      }
+      if ((el = t.closest('[data-home-new]'))) {
+        openFreshCanvas('');
+        return;
+      }
+      if ((el = t.closest('[data-open-msg]'))) {
+        const msg = DATA.messages.filter(function (m) { return m.id === el.dataset.openMsg; })[0];
+        if (!msg) return;
+        markMessageRead(msg);
+        const w = findWork(msg.workId);
+        if (w) openWork(w.id);
+        else { H.toast('这份雪迹已被清理'); renderApp(); }
+        return;
+      }
+      if ((el = t.closest('[data-open-work]'))) {
+        openWork(el.dataset.openWork);
+        return;
+      }
+      if ((el = t.closest('[data-del-work]'))) {
+        deleteWork(el.dataset.delWork);
+        return;
+      }
+      if ((el = t.closest('[data-send-work]'))) {
+        sendSavedWork(el.dataset.sendWork);
+        return;
+      }
+      if ((el = t.closest('[data-fav-work]'))) {
+        const w = findWork(el.dataset.favWork);
+        if (w) { w.fav = !w.fav; save(); H.toast(w.fav ? '已收藏' : '已取消收藏'); renderApp(); }
+        return;
+      }
+      if ((el = t.closest('[data-export-svg]'))) {
+        exportWorkSvg(el.dataset.exportSvg);
+        return;
+      }
+      if ((el = t.closest('[data-export-png]'))) {
+        exportWorkPng(el.dataset.exportPng);
+        return;
+      }
+      if ((el = t.closest('[data-save-album]'))) {
+        saveWorkToAlbum(el.dataset.saveAlbum);
+        return;
+      }
+      if ((el = t.closest('[data-record-filter] button'))) {
+        ui.filter = el.dataset.v || 'all';
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-xjartcat]'))) {
+        const key = el.dataset.xjartcat;
+        const art = artCfg();
+        if (key && art.cats && key in art.cats) {
+          art.cats[key] = art.cats[key] === false;
+          save();
+          renderApp();
+        }
+        return;
+      }
+      if ((el = t.closest('[data-xjset]'))) {
+        const key = el.dataset.xjset;
+        const parts = key.split('.');
+        let target = DATA.settings;
+        let okPath = true;
+        for (let i = 0; i < parts.length - 1; i++) {
+          target = target[parts[i]];
+          if (!target || typeof target !== 'object') { okPath = false; break; }
+        }
+        const last = parts[parts.length - 1];
+        if (okPath && target && (last in target)) {
+          target[last] = !target[last];
+          save();
+          renderApp();
+        }
+        return;
+      }
+      if ((el = t.closest('[data-add-card]'))) { addCustomCard(); return; }
+      if ((el = t.closest('[data-toggle-card]'))) {
+        const c = DATA.customCards.filter(function (x) { return x.id === el.dataset.toggleCard; })[0];
+        if (c) { c.enabled = c.enabled === false; save(); renderApp(); }
+        return;
+      }
+      if ((el = t.closest('[data-del-card]'))) {
+        DATA.customCards = DATA.customCards.filter(function (x) { return x.id !== el.dataset.delCard; });
+        save();
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-clear-canvas]'))) { createCanvasConfirm(); return; }
+      if ((el = t.closest('[data-clear-records]'))) {
+        const go = function () {
+          DATA.works = [];
+          DATA.messages = [];
+          DATA.events = [];
+          save();
+          H.toast('作品记录已清理');
+          renderApp();
+        };
+        if (H.confirm) H.confirm('清理作品记录', '会清空所有雪迹作品与消息记录，设置会保留。', '清理').then(function (ok) { if (ok) go(); }, function () {});
+        else go();
+        return;
+      }
+      /* 画布 */
+      if ((el = t.closest('[data-cv-back]'))) { leaveCanvas(); return; }
+      if ((el = t.closest('[data-cv-new]'))) { createCanvasConfirm(); return; }
+      if ((el = t.closest('[data-act]'))) {
+        const act = el.dataset.act;
+        if (act === 'text') { ui.tool = 'select'; ui.selectedId = null; openSheet(); return; }
+        if (act === 'draw') {
+          ui.tool = ui.tool === 'draw' ? 'select' : 'draw';
+          if (ui.tool === 'select') ui.eraser = false;
+          ui.selectedId = null;
+          renderCanvasView();
+          return;
+        }
+        if (act === 'undo') {
+          if (!ui.undo.length) return;
+          ui.redo.push(snap());
+          const s = ui.undo.pop();
+          applyDraftSnapshot(s);
+          return;
+        }
+        if (act === 'redo') {
+          if (!ui.redo.length) return;
+          ui.undo.push(snap());
+          const s = ui.redo.pop();
+          applyDraftSnapshot(s);
+          return;
+        }
+        if (act === 'clear') {
+          if (!ui.draft.length) { H.toast('没有未保存的内容'); return; }
+          const go = function () {
+            ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
+            paintCanvas();
+            H.toast('已清空未保存的内容');
+          };
+          if (H.confirm) H.confirm('清空未保存内容', '只清空这次还没保存的笔画和文字，已保存的作品不受影响。', '清空').then(function (ok) { if (ok) go(); }, function () {});
+          else go();
+          return;
+        }
+        if (act === 'save') { saveDraft(false); return; }
+        if (act === 'send') { saveDraft(true); return; }
+        return;
+      }
+      if ((el = t.closest('[data-brush]'))) {
+        ui.brush = Number(el.dataset.brush) || 4;
+        ui.eraser = false;
+        renderCanvasView();
+        return;
+      }
+      if ((el = t.closest('[data-eraser]'))) {
+        ui.eraser = !ui.eraser;
+        ui.tool = 'draw';
+        renderCanvasView();
+        return;
+      }
+      if ((el = t.closest('[data-sheet-close]'))) { closeSheet(); return; }
+      if ((el = t.closest('[data-sheet-ok]'))) { addUserText(); return; }
+      if ((el = t.closest('[data-sheet-size] button'))) {
+        const wrap = el.closest('[data-sheet-size]');
+        wrap.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === el); });
+        return;
+      }
+      if ((el = t.closest('[data-sheet-color] button'))) {
+        const wrap = el.closest('[data-sheet-color]');
+        wrap.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === el); });
+        return;
+      }
+    });
+    root.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'xj-rec-search') {
+        ui.recQuery = e.target.value || '';
+        refreshRecordsList();
+      }
+    });
+    root.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'xj-rec-canvas') {
+        ui.recCanvas = e.target.value || '';
+        refreshRecordsList();
+        return;
+      }
+      const artEl = e.target && e.target.closest ? e.target.closest('[data-xjartnum]') : null;
+      if (artEl) {
+        const art = artCfg();
+        let av = Number(String(artEl.value || '').trim());
+        if (!isFinite(av)) av = 40;
+        av = Math.round(clamp(av, 0, 100));
+        art.linePct = av;
+        artEl.value = String(av);
+        save();
+        H.toast('已保存');
+        renderApp();
+        return;
+      }
+      const el = e.target && e.target.closest ? e.target.closest('[data-xjnum]') : null;
+      if (!el) return;
+      const key = el.dataset.xjnum;
+      let v = Number(String(el.value || '').trim());
+      if (!isFinite(v)) v = key === 'maxLen' ? 40 : (key === 'activeCool' ? 45 : 10);
+      if (key === 'maxLen') v = Math.round(clamp(v, 2, 120));
+      else v = Math.round(clamp(v, 1, 1440));
+      DATA.settings[key] = v;
+      el.value = String(v);
+      save();
+      H.toast('已保存');
+      if (key === 'maxLen') renderApp();
+    });
+    root.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      if (e.target && e.target.id === 'xj-card-input') {
+        e.preventDefault();
+        addCustomCard();
+      } else if (e.target && e.target.id === 'xj-text-input') {
+        if (!e.shiftKey) { e.preventDefault(); addUserText(); }
+      }
+    });
+  }
+  function renderApp() {
+    if (!appRoot) return;
+    if (ui.screen === 'canvas') { renderCanvasView(); return; }
+    let body = '';
+    if (ui.screen === 'records') body = recordsHtml();
+    else if (ui.screen === 'settings') body = settingsHtml();
+    else if (ui.screen === 'canvases') body = canvasesHtml();
+    else body = homeHtml();
+    const un = unreadCount();
+    appRoot.innerHTML = '<div class="xj-main">' + body + '</div>' +
+      '<nav class="xj-nav" aria-label="雪迹导航">' +
+        '<button type="button" data-xjtab="home"' + (ui.screen === 'home' || ui.screen === 'canvases' ? ' class="on"' : '') + '><i></i>雪地' + (un ? '<b class="xj-nav-dot"></b>' : '') + '</button>' +
+        '<button type="button" data-xjtab="records"' + (ui.screen === 'records' ? ' class="on"' : '') + '><i></i>记录</button>' +
+        '<button type="button" data-xjtab="settings"' + (ui.screen === 'settings' ? ' class="on"' : '') + '><i></i>设置</button>' +
+      '</nav>';
+  }
+
+  /* ---------------- 入口 ---------------- */
+  function build(el) {
+    el.innerHTML = globalDefsMarkup() + '<div class="pg-xueji xj-app" id="xj-root"></div>';
+    appRoot = el.querySelector('#xj-root');
+    ui = freshUI();
+    ptr = null; svgEl = null; layerEl = null;
+    bindRoot(appRoot);
+    renderApp();
+    updateBadge();
+    setTimeout(function () { try { activeTick(); } catch (e) {} }, 400);
+  }
+  H.register('xueji', { title: '雪迹', build: build });
+
+  window.YanioSnow = {
+    openWork: openWork,
+    openCanvas: function (id, opts) { H.openApp('xueji'); if (id) openCanvas(id, opts || {}); },
+    data: function () { return DATA; },
+    pool: function () { return poolCards(); },
+    checkActive: activeTick
+  };
+
+  /* 启动：恢复未完成事件、检查主动创作、刷新角标 */
+  function boot() {
+    try { recoverEvents(); } catch (e) {}
+    try { patchNotifyRoute(); } catch (e) {}
+    setTimeout(function () { try { patchNotifyRoute(); } catch (e) {} }, 300);
+    updateBadge();
+    setTimeout(function () { try { activeTick(); } catch (e) {} }, 2400);
+    setInterval(function () { try { activeTick(); } catch (e) {} }, 60000);
+    setInterval(updateBadge, 5000);
+    window.addEventListener('storage', function (e) {
+      if (e.key !== KEY || !e.newValue) return;
+      try {
+        DATA = normalize(JSON.parse(e.newValue));
+        updateBadge();
+        if (appRoot && appRoot.isConnected) refreshIfVisible();
+      } catch (err) {}
+    });
+    window.addEventListener('focus', function () { updateBadge(); });
+  }
+  boot();
+})();

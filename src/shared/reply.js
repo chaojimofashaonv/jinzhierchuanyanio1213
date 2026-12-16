@@ -31,7 +31,8 @@ window.Y = window.Y || {};
        fmt：std 标准 / raw 原文 / subj 加名字 / tpl 自定义模板（占位符见 POKE_TPL_DEF）；
        fmtByGroup：给某个分组单独绑一档念法（缺省跟随 fmt）。 */
     poke: { on: true, pct: 10, fmt: 'std', tpl: '', fmtByGroup: {} },
-    media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8 },
+    /* bigEmoji：TA 发 emoji 时按此概率发成不带气泡的大表情，其余是气泡里的常规大小 */
+    media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8, bigEmoji: 30 },
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
     recall: { on: true, pct: 25, refixPct: 35 },
@@ -96,7 +97,8 @@ window.Y = window.Y || {};
       sticker: num(o.sticker, def.sticker, 0, 100),
       image: num(o.image, def.image, 0, 100),
       voice: num(o.voice, def.voice, 0, 100),
-      emoji: num(o.emoji, def.emoji, 0, 100)
+      emoji: num(o.emoji, def.emoji, 0, 100),
+      bigEmoji: num(o.bigEmoji, def.bigEmoji, 0, 100)
     };
   }
   function normQuote(src, def) {
@@ -375,7 +377,11 @@ window.Y = window.Y || {};
       const k = m.kind || 'text';
       if (k === 'text' || k === 'emoji') {
         const t = String(m.text == null ? '' : m.text).trim();
-        if (t) out.push({ kind: k, text: t });
+        if (t) {
+          const item = { kind: k, text: t };
+          if (k === 'emoji' && m.big) item.big = 1;
+          out.push(item);
+        }
         return;
       }
       if (k === 'sticker' && m.text) out.push({ kind: 'sticker', text: m.text });
@@ -447,6 +453,7 @@ window.Y = window.Y || {};
     if (item.kao) m.kao = item.kao;
     if (item.card) m.card = item.card;
     if (item.url) m.url = item.url;
+    if (item.big) m.big = 1;
     return m;
   }
 

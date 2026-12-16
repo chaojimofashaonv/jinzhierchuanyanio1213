@@ -6,13 +6,13 @@
    - 分组 chips + 两列动作卡；没有字卡时面板也还在，给去字卡库的入口
    - 底部现写一句：存入当前组 / 拍（动作原文入库，主语名字现拼）
    - 发送效果：标准 / 原文 / 加名字 / 自定义模板，记在每条拍一拍消息上
-   - 梦角视角（?pov=ta）不开这个面板
+   - 梦角视角（?pov=ta）：头像翻边后左侧是用户，点头像同样开面板，以联系人身份拍用户
    ============================================================ */
 (function(){
   "use strict";
 
-  if(/(?:^|[?&])pov=ta(?:&|$)/.test(location.search)) return;
   if(window.YANIO_PREVIEW) return;
+  var POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
 
   var sheet = null;
   var curBook = '';
@@ -35,7 +35,19 @@
       (top ? String(top.textContent || '').replace(/\s+/g, ' ').trim() : '') || '联系人';
     return { me: me, peer: peer };
   }
-  function peerName(){ return names().peer; }
+  function peerName(){
+    if(POV){
+      /* 梦角视角顶栏已经翻成用户；拍一拍目标是用户 */
+      var d = readChatDoc();
+      var p = (d && d.profile) || {};
+      var top = document.querySelector('.peer-name');
+      var topName = top ? String(top.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      var me = String(p.me || '').trim();
+      if(!me || me === '序' || me === '我') me = '用户';
+      return topName || me;
+    }
+    return names().peer;
+  }
   function matId(){
     var d = readChatDoc();
     return (d && d.profile && d.profile.id) || 'ta';
@@ -64,6 +76,9 @@
   }
   function say(from, action, cfg){
     cfg = cfg || activeCfg();
+    /* 读法口径：from='me' 是我拍 TA / 'ta' 是 TA 拍我；
+       梦角视角里本机是联系人，所以预览与发送都按 TA 拍我那一套念 */
+    if(POV && from === 'me') from = 'ta';
     if(window.YanioChat && typeof window.YanioChat.pokeSay === 'function'){
       return window.YanioChat.pokeSay(from, action, cfg.fmt, cfg.tpl);
     }
@@ -363,7 +378,9 @@
         '<div class="pk-fmt-tpl"' + (showTpl ? '' : ' hidden') + '>' +
           '<input id="poke-tpl" type="search" maxlength="120" autocomplete="off" placeholder="' +
             escHtml(tplDef) + '" value="' + escHtml(gcfg.tpl) + '">' +
-          '<span class="pk-fmt-tip">{我} 我的称呼 · {TA} 对方 · {拍} 谁拍的 · {被拍} 被拍的人 · {动作} 卡上原文</span>' +
+          '<span class="pk-fmt-tip">' + (POV
+            ? escHtml('{我} ' + names().me + ' · {TA} ' + names().peer + ' · {拍} 谁拍的 · {被拍} 被拍的人 · {动作} 卡上原文')
+            : '{我} 我的称呼 · {TA} 对方 · {拍} 谁拍的 · {被拍} 被拍的人 · {动作} 卡上原文') + '</span>' +
         '</div>';
     }
   }

@@ -687,7 +687,7 @@ button.x-tool:hover,label.x-tool:hover{background:rgba(29,155,240,.1)}
   padding:14px 16px;border-bottom:1px solid var(--x-line);
 }
 .x-notif:hover{background:var(--x-hover)}
-.x-notif-ava{position:relative;width:36px;height:36px;flex:none}
+.x-notif-ava{position:relative;width:36px;height:36px;flex:none;border-radius:50%;background:var(--x-ava)}
 .x-notif-ava img{width:36px;height:36px;border-radius:50%;display:block;object-fit:cover}
 .x-notif-ava i{
   position:absolute;right:-4px;bottom:-4px;
@@ -751,7 +751,6 @@ button.x-tool:hover,label.x-tool:hover{background:rgba(29,155,240,.1)}
 
 /* ---- 私信会话 ---- */
 .x-dm-body{display:flex;flex-direction:column;gap:5px;padding:10px 14px 18px}
-.x-dm-note{padding:16px 18px 8px;text-align:center;font-size:12px;line-height:1.7;color:var(--x-dim)}
 /* 刚拆出来的私信是空会话：给一句起步提示 */
 .x-dm-empty{padding:28px 18px;text-align:center;font-size:13px;color:var(--x-dim)}
 /* 私信分页：更早的消息按页补 */
@@ -765,6 +764,19 @@ button.x-tool:hover,label.x-tool:hover{background:rgba(29,155,240,.1)}
 .x-dm-day{margin:14px auto 8px;font-size:12px;color:var(--x-dim)}
 .x-dm-line{display:flex}
 .x-dm-line.me{justify-content:flex-end}
+/* 拍一拍：居中一行系统话，不套气泡 */
+.x-dm-poke-line{
+  margin:6px auto;padding:3px 12px;border-radius:999px;
+  max-width:82%;text-align:center;
+  font-size:11px;line-height:1.5;color:var(--x-dim);
+}
+/* 大透明 emoji：不套气泡，整条就是一颗大表情 */
+.x-dm-bigemoji{
+  padding:2px 6px 4px;
+  font-size:62px;line-height:1;letter-spacing:0;
+  filter:drop-shadow(0 10px 16px rgba(0,0,0,.28));
+  user-select:none;
+}
 .x-dm-bubble{
   max-width:78%;padding:10px 14px;
   border-radius:18px;font-size:15px;line-height:1.45;
@@ -1260,9 +1272,34 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
 .x-stk-pack.on{background:var(--x-menu);color:var(--x-text);box-shadow:var(--x-shadow)}
 .x-stk-main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
 .x-stk-title{flex:none;display:flex;flex-direction:column;gap:5px;padding:8px 12px 4px}
+/* 两本书：系统预设字卡 / 自行添加字卡 */
+.x-stk-books{flex:none;display:flex;gap:6px;padding:9px 12px 0}
+.x-stk-book{
+  flex:1 1 0;min-width:0;height:28px;padding:0 6px;border-radius:999px;
+  border:1px solid var(--x-line);background:var(--x-chip);
+  color:var(--x-dim);font-size:10px;letter-spacing:.02em;line-height:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.x-stk-book:active{transform:scale(.97)}
+.x-stk-book.on{background:var(--x-text);border-color:var(--x-text);color:var(--x-menu);font-weight:600}
 .x-stk-title-row{display:flex;align-items:center;gap:7px;min-width:0}
 .x-stk-title b{flex:none;font-size:12.5px;font-weight:600;color:var(--x-text)}
 .x-stk-count{flex:none;font-size:10px;color:var(--x-dim);font-variant-numeric:tabular-nums}
+/* emoji 发送样式切换（和聊天页 stk-style 同款，配色跟 X 面板） */
+.x-stk-style{
+  margin-left:auto;flex:none;
+  height:22px;padding:0 8px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:var(--x-dim);
+  background:var(--x-chip);
+  border:1px solid var(--x-line);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.x-stk-style:active{transform:scale(.95)}
+.x-stk-style.on{background:var(--x-text);border-color:var(--x-text);color:var(--x-menu)}
+.x-stk-style[hidden]{display:none}
 /* 当前分类的分组 chips：都显示；超过 8 组只留 全部 + 当前 + 选分组 */
 .x-stk-groups{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .x-stk-groups[hidden]{display:none}
@@ -1371,4 +1408,140 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
 @media (prefers-reduced-motion:reduce){
   .x-stk-sheet,.x-stk-item.pop{animation:none}
   .x-stk-item{transition:none}
+}
+
+/* ============================================================
+   私信表情面板：X 皮肤
+   白/黑纯色面 + 细边线，顶部分类用 X 的下划线 tab，
+   强调色统一走 --x-blue，平面卡片不套聊天的纸感阴影。
+   ============================================================ */
+.x-stk-sheet{
+  background:var(--x-bg);
+  border:1px solid var(--x-line);
+  border-radius:16px;
+  box-shadow:0 12px 32px -14px rgba(0,0,0,.35);
+  animation:xStkUp .18s ease both;
+}
+.x-stk-head{
+  height:48px;background:var(--x-bg);
+  border-bottom:1px solid var(--x-line);
+}
+.x-stk-head b{font-size:15px;font-weight:800;letter-spacing:0;color:var(--x-text)}
+.x-stk-x{color:var(--x-dim)}
+.x-stk-x:hover,.x-stk-x:active{background:rgba(29,155,240,.12);color:var(--x-blue)}
+.x-stk-mode{
+  left:8px;top:11px;height:26px;padding:0 10px;border-radius:999px;
+  border:1px solid transparent;background:transparent;
+  color:var(--x-dim);font-size:10.5px;letter-spacing:0;
+}
+.x-stk-mode.on{
+  background:rgba(29,155,240,.12);border-color:transparent;
+  color:var(--x-blue);font-weight:700;
+}
+
+/* 分类：横向 X tab 栏（不是聊天的左侧竖栏） */
+.x-stk-body{flex-direction:column}
+.x-stk-packs{
+  width:auto;flex:none;display:flex;gap:0;
+  overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;
+  padding:0 6px;border-right:0;border-bottom:1px solid var(--x-line);
+  background:var(--x-bg);scrollbar-width:none;
+}
+.x-stk-packs::-webkit-scrollbar{display:none}
+.x-stk-pack{
+  width:auto;flex:none;flex-direction:row;align-items:center;gap:4px;
+  position:relative;padding:11px 10px 12px;border-radius:0;
+  background:transparent;color:var(--x-dim);
+  transition:color .16s ease,background .16s ease;
+}
+.x-stk-pack b{font-size:12.5px;font-weight:600}
+.x-stk-pack span{font-size:10px;color:var(--x-dim);opacity:.75}
+.x-stk-pack.on{
+  background:transparent;color:var(--x-text);box-shadow:none;font-weight:700;
+}
+.x-stk-pack.on::after{
+  content:"";position:absolute;left:50%;bottom:0;
+  width:38px;height:3px;margin-left:-19px;border-radius:999px;
+  background:var(--x-blue);
+}
+.x-stk-main{background:var(--x-bg);min-height:0}
+
+/* 两本书：蓝色实心 pill 区分于短信分段控件 */
+.x-stk-books{gap:6px;padding:10px 12px 0}
+.x-stk-book{
+  flex:1 1 0;min-width:0;height:27px;padding:0 8px;border-radius:999px;
+  border:1px solid var(--x-line);background:transparent;
+  color:var(--x-dim);font-size:11px;letter-spacing:0;line-height:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.x-stk-book.on{
+  background:var(--x-blue);border-color:var(--x-blue);
+  color:#fff;font-weight:600;
+}
+.x-stk-title{padding:10px 12px 4px}
+.x-stk-title b{font-size:14px;font-weight:800;color:var(--x-text)}
+.x-stk-count{font-size:10.5px;color:var(--x-dim)}
+.x-stk-style{
+  height:23px;padding:0 10px;border-radius:999px;
+  border:1px solid var(--x-line);background:transparent;
+  color:var(--x-dim);font-size:10px;letter-spacing:0;
+}
+.x-stk-style.on{
+  background:rgba(29,155,240,.12);border-color:transparent;
+  color:var(--x-blue);font-weight:700;
+}
+.x-stk-groups{gap:5px}
+.x-stk-gchip{
+  height:23px;padding:0 9px;border-radius:999px;
+  border:1px solid var(--x-line);background:transparent;
+  color:var(--x-dim);font-size:10.5px;letter-spacing:0;
+}
+.x-stk-gchip.on{
+  background:var(--x-blue);border-color:var(--x-blue);
+  color:#fff;font-weight:600;
+}
+.x-stk-gchip.x-stk-gmore{
+  border-style:solid;border-color:rgba(29,155,240,.4);color:var(--x-blue);
+}
+.x-stk-grid{
+  grid-template-columns:repeat(auto-fill,minmax(54px,1fr));
+  gap:7px;padding:8px 12px 14px;
+}
+.x-stk-gtitle{border-bottom-color:var(--x-line)}
+.x-stk-gtitle b{color:var(--x-dim)}
+.x-stk-gtitle span{color:var(--x-dim)}
+.x-stk-item{
+  border-radius:12px;border:1px solid var(--x-line);background:transparent;
+  transition:transform .12s ease,background .16s ease,border-color .16s ease;
+}
+.x-stk-item:active{
+  transform:scale(.94);background:var(--x-hover);border-color:var(--x-blue);
+}
+@media (hover:hover){
+  .x-stk-item:hover{background:var(--x-hover);border-color:var(--x-blue)}
+}
+.x-stk-txt.kao{color:var(--x-dim)}
+.x-stk-empty{color:var(--x-dim)}
+.x-stk-empty b{color:var(--x-text)}
+.x-stk-foot{
+  color:var(--x-dim);border-top:1px solid var(--x-line);
+  padding:8px 14px 10px;font-size:10.5px;
+}
+.x-stk-gpick{background:var(--x-bg)}
+.x-stk-gpick-head{border-bottom-color:var(--x-line)}
+.x-stk-gpick-head b{color:var(--x-text)}
+.x-stk-gpick-x{background:var(--x-hover);color:var(--x-dim)}
+.x-stk-gpick-q{
+  background:var(--x-chip);border-color:var(--x-line);
+  border-radius:999px;color:var(--x-text);font-size:12px;
+}
+.x-stk-gpick-q:focus{border-color:var(--x-blue)}
+.x-stk-grow{border-bottom-color:var(--x-line);color:var(--x-text);font-size:12.5px}
+.x-stk-grow.on{color:var(--x-blue)}
+.x-stk-grow-ct{color:var(--x-dim)}
+@media (max-width:360px){
+  .x-stk-packs{width:auto}
+  .x-stk-grid{grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px;padding:6px 10px 14px}
+  .x-stk-txt{font-size:23px}
+  .x-stk-txt.kao{font-size:11px}
 }

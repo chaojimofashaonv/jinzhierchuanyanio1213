@@ -30,6 +30,73 @@
   var isFrame = false;
   try { isFrame = window.parent && window.parent !== window; } catch (e) { isFrame = true; }
 
+  /* ---------- 安全区（刘海 / 底部横条） ----------
+     iOS 独立窗口里 iframe 内的 env(safe-area-inset-*) 经常是 0，
+     聊天 / 查手机的顶栏、输入栏就会钻进刘海或底部横条。
+     顶层用探针读出真实 env 并广播进 iframe；同时统一写成 --safe-* 变量，
+     样式里一律走 var(--safe-*, env(...))，老浏览器不支持 env 时也能拿到 0。 */
+  var safeState = { t: -1, r: -1, b: -1, l: -1 };
+  var safeParent = null;
+  var safeLastMsg = '';
+  function readEnvSafe() {
+    var p = document.createElement('div');
+    p.setAttribute('aria-hidden', 'true');
+    p.style.cssText =
+      'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;z-index:-1;' +
+      'padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);' +
+      'padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)';
+    (document.body || root).appendChild(p);
+    var cs = null;
+    try { cs = getComputedStyle(p); } catch (e) {}
+    var out = { t: 0, r: 0, b: 0, l: 0 };
+    if (cs) {
+      out.t = parseFloat(cs.paddingTop) || 0;
+      out.r = parseFloat(cs.paddingRight) || 0;
+      out.b = parseFloat(cs.paddingBottom) || 0;
+      out.l = parseFloat(cs.paddingLeft) || 0;
+    }
+    if (p.parentNode) p.parentNode.removeChild(p);
+    return out;
+  }
+  function refreshSafe() {
+    var local = readEnvSafe();
+    var t = local.t, r = local.r, b = local.b, l = local.l;
+    if (safeParent) {
+      /* 取较大值：iframe 自己能拿到 env 就不叠加，拿不到就吃父页面量到的 */
+      t = Math.max(t, safeParent.t);
+      r = Math.max(r, safeParent.r);
+      b = Math.max(b, safeParent.b);
+      l = Math.max(l, safeParent.l);
+    }
+    t = Math.round(t); r = Math.round(r); b = Math.round(b); l = Math.round(l);
+    if (t === safeState.t && r === safeState.r && b === safeState.b && l === safeState.l) return;
+    safeState = { t: t, r: r, b: b, l: l };
+    root.style.setProperty('--safe-t', t + 'px');
+    root.style.setProperty('--safe-r', r + 'px');
+    root.style.setProperty('--safe-b', b + 'px');
+    root.style.setProperty('--safe-l', l + 'px');
+  }
+  function broadcastSafe() {
+    if (isFrame) return;
+    var s = readEnvSafe();
+    var key = [Math.round(s.t), Math.round(s.r), Math.round(s.b), Math.round(s.l)].join(',');
+    if (key === safeLastMsg) return;
+    safeLastMsg = key;
+    var frames = document.querySelectorAll('iframe');
+    for (var i = 0; i < frames.length; i++) {
+      try {
+        frames[i].contentWindow.postMessage({
+          type: 'yanio:safe', t: s.t, r: s.r, b: s.b, l: s.l
+        }, '*');
+      } catch (e) {}
+    }
+  }
+  function replySafe(target) {
+    if (!target) return;
+    var s = readEnvSafe();
+    try { target.postMessage({ type: 'yanio:safe', t: s.t, r: s.r, b: s.b, l: s.l }, '*'); } catch (e) {}
+  }
+
   /* ---------- 触屏标记 / 禁手势缩放 ---------- */
   var touch = false;
   try {
@@ -357,9 +424,29 @@
   /* ---------- 启动 ---------- */
   function boot() {
     measure();
+    refreshSafe();
+    if (!isFrame) broadcastSafe();
+    /* 安全区变化（转屏 / 分屏 / 独立窗口）时重读并同步给 iframe */
+    function onSafeChange() {
+      refreshSafe();
+      if (isFrame) {
+        try { window.parent.postMessage({ type: 'yanio:safe:hello' }, '*'); } catch (e) {}
+      } else {
+        safeLastMsg = '';
+        broadcastSafe();
+      }
+    }
+    window.addEventListener('resize', onSafeChange);
+    window.addEventListener('orientationchange', function () { setTimeout(onSafeChange, 160); });
+    window.addEventListener('pageshow', onSafeChange);
     /* iframe：收顶层广播的键盘高；刚打开时先问一次当前值 */
     window.addEventListener('message', function (e) {
       var d = e.data;
+      if (d && d.type === 'yanio:safe' && typeof d.t === 'number') {
+        safeParent = { t: Number(d.t) || 0, r: Number(d.r) || 0, b: Number(d.b) || 0, l: Number(d.l) || 0 };
+        refreshSafe();
+        return;
+      }
       if (!d || d.type !== 'yanio:kb' || typeof d.kb !== 'number') return;
       parentKb = Math.max(0, Math.round(d.kb));
       /* iframe 在后台时 rAF 会被节流，这里直接量一次 */
@@ -367,15 +454,22 @@
       schedule();
     });
     if (isFrame) {
-      try { window.parent.postMessage({ type: 'yanio:kb:hello' }, '*'); } catch (e) {}
+      try {
+        window.parent.postMessage({ type: 'yanio:kb:hello' }, '*');
+        window.parent.postMessage({ type: 'yanio:safe:hello' }, '*');
+      } catch (e) {}
     } else {
-      /* 顶层：iframe 报到时把当前键盘高回给它 */
+      /* 顶层：iframe 报到时把当前键盘高 / 安全区回给它 */
       window.addEventListener('message', function (e) {
-        if (!e.data || e.data.type !== 'yanio:kb:hello') return;
-        try { e.source.postMessage({ type: 'yanio:kb', kb: kb }, '*'); } catch (err) {}
+        if (!e.data) return;
+        if (e.data.type === 'yanio:kb:hello') {
+          try { e.source.postMessage({ type: 'yanio:kb', kb: kb }, '*'); } catch (err) {}
+        } else if (e.data.type === 'yanio:safe:hello') {
+          replySafe(e.source);
+        }
       });
     }
-    /* 老浏览器没有 visualViewport：只保留触屏标记，页面行为不变 */
+    /* 老浏览器没有 visualViewport：只保留触屏标记与安全区变量，页面行为不变 */
     if (!vv) return;
     document.addEventListener('scroll', onRootScroll, true);
     try {

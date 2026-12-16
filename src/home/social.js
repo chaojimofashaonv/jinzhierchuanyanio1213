@@ -173,13 +173,37 @@
   function apply(ev) {
     if (ev.kind === 'post') {
       if (!ev.text) return false;
-      H.S.moments.unshift({
+      const post = {
         id: H.uid('m'),
         text: String(ev.text).slice(0, 160),
         at: ev.due,
         by: ev.by,
         byId: ev.byId
-      });
+      };
+      H.S.moments.unshift(post);
+      /* 联系人自己发的动态：按设置概率在过一阵后从用户这边隐藏 / 删除；
+         内容仍留在共享数据里（软隐藏），联系人手机里照样看得到 */
+      if (ev.by) {
+        const c = conf();
+        if (chance(Number(c.hideProbability) || 0)) {
+          const lo = Math.max(1, Number(c.hideAfterMin) || 1);
+          const hi = Math.max(lo, Number(c.hideAfterMax) || lo);
+          queue({
+            kind: 'vanish', postId: post.id, by: ev.by, byId: ev.byId,
+            mode: Math.random() < 0.5 ? 'hide' : 'delete',
+            due: Number(ev.due || Date.now()) + rnd(lo, hi) * 60000
+          });
+        }
+      }
+      H.save();
+      return true;
+    }
+    if (ev.kind === 'vanish') {
+      const m = postById(ev.postId);
+      if (!m || !m.by || m.hidden) return false;
+      m.hidden = 1;
+      m.hiddenMode = ev.mode === 'delete' ? 'delete' : 'hide';
+      m.hiddenAt = Number(ev.due) || Date.now();
       H.save();
       return true;
     }

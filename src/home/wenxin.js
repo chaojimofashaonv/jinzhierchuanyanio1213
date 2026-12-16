@@ -1,0 +1,2976 @@
+/* yanio · 桌面：问心（独立问答互动 · 纯代码随机抽取，不接 AI）
+   - 十种题型：单选 / 多选 / 文字 / 连线 / 排序 / 反问 / 填空 / 判断 / 投票 / 接龙
+   - 答案只来自题目选项、预设规则、内置字卡与自行添加字卡；不分析语义、不生成内容
+   - 数据存 localStorage `yanio.wenxin.v1`，刷新可恢复未完成问答；不发送到普通聊天 */
+(function () {
+  "use strict";
+  const H = window.Home;
+  if (!H) return;
+  const esc = H.esc, uid = H.uid;
+  const Y = window.Y || {};
+  const MAT = Y.materials || null;
+  const KEY = 'yanio.wenxin.v1';
+  const FALLBACK_POOL = 'reply.通用';
+  const INVITE_ACCEPT_PCT = 60;
+  let lastInvite = null;
+
+  function reduceMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (e) { return false; }
+  }
+
+  /* ---------------- 题型与回答行为元数据 ---------------- */
+  const TYPE_LIST = ['single', 'multi', 'text', 'match', 'order', 'rquestion', 'blank', 'judge', 'vote', 'relay'];
+  const TYPE_GROUPS = [
+    { key: 'pick', name: '选择与投票', sub: '联系人从你写下的选项里选', types: ['single', 'multi', 'judge', 'vote'] },
+    { key: 'word', name: '文字与接话', sub: '答案从字卡库里抽出来', types: ['text', 'blank', 'rquestion'] },
+    { key: 'pair', name: '配对与顺序', sub: '连线、排序，可以预设标准答案', types: ['match', 'order'] },
+    { key: 'relay', name: '接龙', sub: '一句接一句，轮流接下去', types: ['relay'] }
+  ];
+  const TYPE_INFO = {
+    single: { name: '单选题', short: '单选', desc: '从你给的选项里随机选一个' },
+    multi: { name: '多选题', short: '多选', desc: '按最少 / 最多数量选择选项' },
+    text: { name: '文字题', short: '文字', desc: '从字卡库抽取文字回答' },
+    match: { name: '连线题', short: '连线', desc: '把左右两组内容配对（可预设或不设标准）' },
+    order: { name: '排序题', short: '排序', desc: '把项目重新排列（可预设标准顺序或纯随机）' },
+    rquestion: { name: '反问', short: '反问', desc: '从反问字卡里抽问题，由我在结果页写回答' },
+    blank: { name: '填空题', short: '填空', desc: '为句子里的每个空格抽取字卡填入' },
+    judge: { name: '判断题', short: '判断', desc: '从判断选项里选择，可再设标准答案' },
+    vote: { name: '投票题', short: '投票', desc: '多位联系人各自独立投票，再统计票数与占比' },
+    relay: { name: '接龙题', short: '接龙', desc: '按顺序轮流抽取一条接龙内容' }
+  };
+  const TYPE_ICON = {
+    single: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/>',
+    multi: '<rect x="4" y="4.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4.5" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13" width="6.5" height="6.5" rx="1.6"/><path d="M14 16.3l2 2 3-4"/>',
+    text: '<rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M8 9.5h8M8 13h8M8 16.5h5"/>',
+    match: '<circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7.5 12h9"/>',
+    order: '<path d="M5 7h9M5 12h13M5 17h7"/><path d="M17 5.5l2 1.5-2 1.5M14 15.5l2 1.5-2 1.5"/>',
+    rquestion: '<path d="M4.5 5.5h15v10h-7l-4 3v-3h-4z"/><path d="M10.4 9.7a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2"/><circle cx="12" cy="13.6" r=".5" fill="currentColor" stroke="none"/>',
+    blank: '<path d="M4 8h16M4 16h16" opacity=".25"/><path d="M6 12h6"/><path d="M15.5 6.5l3 3L13 15l-3.5.5.5-3.5z"/>',
+    judge: '<circle cx="12" cy="12" r="7.5"/><path d="M12 4.5v15"/><path d="M7 9.2l2.2 2.2 3-3.3"/><path d="M14 13.5l3 3M17 13.5l-3 3"/>',
+    vote: '<rect x="4.5" y="9.5" width="15" height="10" rx="2"/><path d="M8.5 9.5V6.2l7-1.8 1 5.1"/><path d="M9 14.5l2 2 4-4"/>',
+    relay: '<path d="M9.5 14.5l5-5"/><path d="M11 7.5l1.6-1.6a3.2 3.2 0 0 1 4.5 4.5L15.5 12M13 16.5l-1.6 1.6a3.2 3.2 0 0 1-4.5-4.5L8.5 12"/>'
+  };
+  function typeIcon(type) {
+    return '<svg class="wx-ticon" viewBox="0 0 24 24" aria-hidden="true">' + (TYPE_ICON[type] || TYPE_ICON.single) + '</svg>';
+  }
+  const BEHAVIOR_LABEL = {
+    single: { normal: '正常回答', naughty: '调皮回答', random: '随机发挥', hesitate: '犹豫回答', earnest: '认真回答', reverse: '反向选择' },
+    multi: { normal: '正常回答', naughty: '调皮回答', random: '随机发挥', all: '全选回答', hesitate: '犹豫回答', earnest: '认真回答', reverse: '反向选择' },
+    text: { normal: '正常抽取', naughty: '调皮抽取', random: '随机抽取', hesitate: '犹豫回答', earnest: '认真回答' },
+    match: { normal: '正常配对', naughty: '调皮配对', random: '随机配对', hesitate: '犹豫展示', earnest: '认真展示' },
+    order: { normal: '正常排序', naughty: '调皮排序', random: '随机排序', reverse: '反向排序', hesitate: '犹豫展示', earnest: '认真展示' },
+    rquestion: { normal: '正常抽取', naughty: '调皮抽取', random: '随机抽取', hesitate: '犹豫展示', earnest: '认真展示' },
+    blank: { normal: '正常填空', naughty: '调皮填空', random: '随机填空', hesitate: '犹豫展示', earnest: '认真展示' },
+    judge: { normal: '正常选择', naughty: '调皮选择', random: '随机选择', reverse: '反向选择', hesitate: '犹豫回答', earnest: '认真回答' },
+    vote: { normal: '正常投票', naughty: '调皮投票', random: '随机投票', reverse: '反向选择' },
+    relay: { normal: '正常接龙', naughty: '调皮抽取', random: '随机抽取', hesitate: '犹豫展示', earnest: '认真展示' }
+  };
+  const ALLOWED = {
+    single: ['normal', 'naughty', 'random', 'hesitate', 'earnest', 'reverse'],
+    multi: ['normal', 'naughty', 'random', 'all', 'hesitate', 'earnest', 'reverse'],
+    text: ['normal', 'naughty', 'random', 'hesitate', 'earnest'],
+    match: ['normal', 'naughty', 'random', 'hesitate', 'earnest'],
+    order: ['normal', 'naughty', 'random', 'reverse', 'hesitate', 'earnest'],
+    rquestion: ['normal', 'naughty', 'random', 'hesitate', 'earnest'],
+    blank: ['normal', 'naughty', 'random', 'hesitate', 'earnest'],
+    judge: ['normal', 'naughty', 'random', 'reverse', 'hesitate', 'earnest'],
+    vote: ['normal', 'naughty', 'random', 'reverse'],
+    relay: ['normal', 'naughty', 'random', 'hesitate', 'earnest']
+  };
+  const SUPP_TYPES = { single: 1, multi: 1, text: 1, blank: 1, judge: 1 };
+  const SUPPLEMENT_LABEL = '补充回答';
+  /* 回答行为的概率权重集中在这里：每次作答先抽一种主要行为，
+     补充回答是结束后独立再判一次概率，不放进这个池子。 */
+  const DEFAULT_WEIGHTS = { normal: 56, naughty: 9, random: 12, all: 4, hesitate: 8, earnest: 7, reverse: 8 };
+  const DEFAULT_SUPP_PCT = 12;
+  const RECENT_N = 3;
+  const RECENT_FACTOR = 0.35;
+
+  /* ---------------- 配置默认值与归一化 ---------------- */
+  function blankCount(tpl) {
+    return (String(tpl == null ? '' : tpl).match(/[_＿]{2,}/g) || []).length;
+  }
+  function isPerm(arr, n) {
+    if (!Array.isArray(arr) || arr.length !== n) return false;
+    const seen = {};
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (!Number.isInteger(v) || v < 0 || v >= n || seen[v]) return false;
+      seen[v] = 1;
+    }
+    return true;
+  }
+  function clone(o) { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return o; } }
+  function defaultConfig(type) {
+    switch (type) {
+      case 'single': return { options: ['', ''], allowOther: false, otherText: '其他', suppOn: false, suppPool: FALLBACK_POOL };
+      case 'multi': return { options: ['', '', ''], min: 1, max: 2, allowAll: false, suppOn: false, suppPool: FALLBACK_POOL };
+      case 'text': return { pools: ['reply.通用'], count: 1, suppOn: false };
+      case 'match': return { left: ['', ''], right: ['', ''], hasKey: false, key: [0, 1], allowWrong: true };
+      case 'order': return { items: ['', ''], hasKey: false, keyOrder: [0, 1], ruleText: '' };
+      case 'rquestion': return { pools: ['reply.疑问'], count: 1 };
+      case 'blank': return { template: '今天我最想和你一起____。', blanks: [{ pool: 'reply.通用', count: 1 }], suppOn: false, suppPool: FALLBACK_POOL };
+      case 'judge': return { options: ['是', '不是', '不好说'], keyOn: false, keyIdx: 0, fixedKey: false, suppOn: false, suppPool: FALLBACK_POOL };
+      case 'vote': return { options: ['', '', ''], votesPerPerson: 1, allowRepeat: false, userJoins: false, showPct: true, revealStep: true };
+      case 'relay': return { pools: ['reply.通用'], roundsPerPerson: 1, allowRepeat: false, fixedOrder: true, userJoins: false };
+      default: return {};
+    }
+  }
+  function normalizeConfig(type, raw) {
+    const d = defaultConfig(type);
+    const c = raw && typeof raw === 'object' ? raw : {};
+    function clampInt(v, min, max, def) {
+      const n = parseInt(v, 10);
+      return isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
+    }
+    function strArr(v, fb) {
+      if (Array.isArray(v)) return v.map(function (x) { return String(x == null ? '' : x); });
+      return (fb || []).slice();
+    }
+    if (type === 'single') {
+      d.options = strArr(c.options, d.options);
+      if (d.options.length < 2) d.options = ['', ''];
+      d.allowOther = !!c.allowOther;
+      d.otherText = String(c.otherText == null ? '其他' : c.otherText).slice(0, 20) || '其他';
+      d.suppOn = !!c.suppOn;
+      d.suppPool = String(c.suppPool || FALLBACK_POOL);
+    } else if (type === 'multi') {
+      d.options = strArr(c.options, d.options);
+      if (d.options.length < 2) d.options = ['', '', ''];
+      const n = Math.max(1, d.options.filter(function (x) { return String(x).trim(); }).length || d.options.length);
+      d.min = clampInt(c.min, 1, Math.max(1, n), 1);
+      d.max = clampInt(c.max, d.min, Math.max(d.min, n), Math.min(n, Math.max(d.min, 2)));
+      d.allowAll = !!c.allowAll;
+      d.suppOn = !!c.suppOn;
+      d.suppPool = String(c.suppPool || FALLBACK_POOL);
+    } else if (type === 'text') {
+      d.pools = (Array.isArray(c.pools) && c.pools.length) ? c.pools.map(String) : d.pools;
+      d.count = clampInt(c.count, 1, 3, 1);
+      d.suppOn = !!c.suppOn;
+    } else if (type === 'match') {
+      d.left = strArr(c.left, d.left);
+      d.right = strArr(c.right, d.right);
+      if (!d.left.length) d.left = ['', ''];
+      if (!d.right.length) d.right = ['', ''];
+      if (d.left.length !== d.right.length) {
+        const n = Math.max(2, Math.min(d.left.length, d.right.length));
+        while (d.left.length < n) d.left.push('');
+        while (d.right.length < n) d.right.push('');
+        d.left = d.left.slice(0, n);
+        d.right = d.right.slice(0, n);
+      }
+      const n = d.left.length;
+      d.hasKey = !!c.hasKey;
+      d.allowWrong = c.allowWrong !== false;
+      let key = Array.isArray(c.key) ? c.key.map(function (x) { return parseInt(x, 10); }) : [];
+      if (key.length !== n) key = d.left.map(function (_, i) { return i; });
+      const used = {};
+      const fixed = key.map(function (x) {
+        if (Number.isInteger(x) && x >= 0 && x < n && !used[x]) { used[x] = 1; return x; }
+        return -1;
+      });
+      for (let i = 0; i < n; i++) {
+        if (fixed[i] < 0) {
+          for (let j = 0; j < n; j++) if (!used[j]) { used[j] = 1; fixed[i] = j; break; }
+        }
+      }
+      d.key = fixed;
+    } else if (type === 'order') {
+      d.items = strArr(c.items, d.items);
+      if (d.items.length < 2) d.items = ['', ''];
+      const n = d.items.length;
+      d.hasKey = !!c.hasKey;
+      d.ruleText = String(c.ruleText || '').slice(0, 120);
+      let ko = Array.isArray(c.keyOrder) ? c.keyOrder.map(function (x) { return parseInt(x, 10); }) : [];
+      if (!isPerm(ko, n)) ko = d.items.map(function (_, i) { return i; });
+      d.keyOrder = ko;
+    } else if (type === 'rquestion') {
+      d.pools = (Array.isArray(c.pools) && c.pools.length) ? c.pools.map(String) : d.pools;
+      d.count = clampInt(c.count, 1, 3, 1);
+    } else if (type === 'blank') {
+      d.template = typeof c.template === 'string' ? c.template : d.template;
+      const n = blankCount(d.template);
+      const bl = Array.isArray(c.blanks) ? c.blanks : [];
+      d.blanks = [];
+      for (let i = 0; i < Math.max(1, n); i++) {
+        const b = bl[i] && typeof bl[i] === 'object' ? bl[i] : {};
+        d.blanks.push({ pool: String(b.pool || FALLBACK_POOL), count: clampInt(b.count, 1, 3, 1) });
+      }
+      d.suppOn = !!c.suppOn;
+      d.suppPool = String(c.suppPool || FALLBACK_POOL);
+    } else if (type === 'judge') {
+      d.options = strArr(c.options, d.options);
+      if (d.options.length < 2) d.options = d.options.concat(['是', '不是']).slice(0, 2);
+      d.keyOn = !!c.keyOn;
+      d.keyIdx = clampInt(c.keyIdx, 0, Math.max(0, d.options.length - 1), 0);
+      d.fixedKey = !!c.fixedKey && d.keyOn;
+      d.suppOn = !!c.suppOn;
+      d.suppPool = String(c.suppPool || FALLBACK_POOL);
+    } else if (type === 'vote') {
+      d.options = strArr(c.options, d.options);
+      if (d.options.length < 2) d.options = ['', '', ''];
+      d.votesPerPerson = clampInt(c.votesPerPerson, 1, 3, 1);
+      d.allowRepeat = !!c.allowRepeat;
+      d.userJoins = !!c.userJoins;
+      d.showPct = c.showPct !== false;
+      d.revealStep = c.revealStep !== false;
+    } else if (type === 'relay') {
+      d.pools = (Array.isArray(c.pools) && c.pools.length) ? c.pools.map(String) : d.pools;
+      d.roundsPerPerson = clampInt(c.roundsPerPerson, 1, 5, 1);
+      d.allowRepeat = !!c.allowRepeat;
+      d.fixedOrder = c.fixedOrder !== false;
+      d.userJoins = !!c.userJoins;
+    }
+    return d;
+  }
+
+  /* ---------------- 本地数据 ---------------- */
+  function normWeights(w) {
+    const out = {};
+    Object.keys(DEFAULT_WEIGHTS).forEach(function (k) {
+      const n = Number(w && w[k]);
+      out[k] = isFinite(n) && n >= 0 ? n : DEFAULT_WEIGHTS[k];
+    });
+    return out;
+  }
+  function syncParticipants(s) {
+    const out = [];
+    (s.invites || []).forEach(function (it) {
+      if (it && it.status === 'accepted' && it.name) out.push({ id: it.id, name: it.name });
+    });
+    s.participants = out;
+  }
+  function normInvite(it, fallbackAt) {
+    const status = (it && (it.status === 'accepted' || it.status === 'rejected' || it.status === 'idle')) ? it.status : 'idle';
+    return {
+      id: (it && it.id) || uid('c'),
+      name: String((it && it.name) || '联系人').trim().slice(0, 16) || '联系人',
+      status: status,
+      builtin: !!(it && it.builtin),
+      at: Number(it && it.at) || fallbackAt,
+      decidedAt: Number(it && it.decidedAt) || 0
+    };
+  }
+  function ensureSession(s) {
+    if (!s || typeof s !== 'object') return;
+    if (!Array.isArray(s.questions)) s.questions = [];
+    if (!Array.isArray(s.participants)) s.participants = [];
+    const baseAt = Number(s.createdAt) || Date.now();
+    if (Array.isArray(s.invites)) {
+      const seen = {};
+      s.invites = s.invites.filter(function (it) {
+        if (!it || typeof it !== 'object' || !it.name) return false;
+        const nm = String(it.name).trim().slice(0, 16);
+        if (!nm || seen[nm]) return false;
+        seen[nm] = 1;
+        return true;
+      }).map(function (it) { return normInvite(it, baseAt); });
+    } else {
+      /* 旧房间没有邀请名单：原本的 participants 直接视为已同意入座 */
+      s.invites = (s.participants || []).map(function (p) {
+        return normInvite({ id: p.id, name: p.name, status: 'accepted', builtin: p.id === 'peer', at: baseAt, decidedAt: baseAt }, baseAt);
+      });
+    }
+    syncParticipants(s);
+    s.answers = (s.answers && typeof s.answers === 'object') ? s.answers : {};
+    s.userAnswers = (s.userAnswers && typeof s.userAnswers === 'object') ? s.userAnswers : {};
+    s.relay = (s.relay && typeof s.relay === 'object') ? s.relay : {};
+    s.recent = (s.recent && typeof s.recent === 'object') ? s.recent : {};
+    s.relayOrder = (s.relayOrder && typeof s.relayOrder === 'object') ? s.relayOrder : {};
+    if (s.mode !== 'together') s.mode = 'oneByOne';
+    if (s.status !== 'done') s.status = 'active';
+    s.createdAt = Number(s.createdAt) || Date.now();
+    s.completedAt = Number(s.completedAt) || 0;
+    s.savedAt = Number(s.savedAt) || 0;
+    s.questions.forEach(function (q) {
+      if (!q || typeof q !== 'object') return;
+      if (!q.id) q.id = uid('q');
+      if (!TYPE_INFO[q.type]) q.type = 'single';
+      q.text = String(q.text == null ? '' : q.text);
+      q.config = normalizeConfig(q.type, q.config);
+    });
+  }
+  function loadData() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+    const base = { v: 1, sessions: [], roomId: '', weights: normWeights(null), suppPct: DEFAULT_SUPP_PCT };
+    if (!raw || typeof raw !== 'object') return base;
+    if (Array.isArray(raw.sessions)) {
+      raw.sessions.forEach(function (s) { if (s && typeof s === 'object' && s.id) { ensureSession(s); base.sessions.push(s); } });
+    }
+    base.roomId = typeof raw.roomId === 'string' ? raw.roomId : '';
+    base.weights = normWeights(raw.weights);
+    const sp = Number(raw.suppPct);
+    base.suppPct = isFinite(sp) && sp >= 0 && sp <= 100 ? sp : DEFAULT_SUPP_PCT;
+    return base;
+  }
+  let DATA = loadData();
+  function saveData() {
+    try { localStorage.setItem(KEY, JSON.stringify(DATA)); return true; }
+    catch (e) { H.toast('没有保存上，请稍后再试', 3000); return false; }
+  }
+  function findSession(id) {
+    return (DATA.sessions || []).filter(function (s) { return s && s.id === id; })[0] || null;
+  }
+
+  /* ---------------- 身份 / 头像 ---------------- */
+  function identGet() {
+    try { return H.identity ? H.identity.get('sms') : null; } catch (e) { return null; }
+  }
+  function meName() { const v = identGet(); return (v && String(v.me || '').trim()) || '用户'; }
+  function peerName() { const v = identGet(); return (v && String(v.peer || '').trim()) || '联系人'; }
+  function avaFor(p) {
+    if (!p) return '';
+    const v = identGet();
+    if (!v) return '';
+    if (p.id === 'me') return v.meAvatar || '';
+    if (p.id === 'peer') return v.peerAvatar || '';
+    return '';
+  }
+  function avaHtml(p, size) {
+    const src = avaFor(p);
+    const cls = 'wx-ava' + (size ? ' ' + size : '');
+    if (src) return '<span class="' + cls + '" style="background-image:url(\'' + esc(src) + '\')" aria-hidden="true"></span>';
+    const ch = esc(String((p && p.name) || '·').trim().slice(0, 1) || '·');
+    return '<span class="' + cls + ' wx-ava-let" aria-hidden="true">' + ch + '</span>';
+  }
+  function meAvaHtml() { return avaHtml({ id: 'me', name: meName() }, 'sm'); }
+  function avatarsStack(s, max) {
+    const ps = (s && s.participants) || [];
+    const lim = max || 4;
+    const shown = ps.slice(0, lim).map(function (p) { return avaHtml(p, 'xs'); }).join('');
+    const more = ps.length > lim ? '<i class="wx-ava-more">+' + (ps.length - lim) + '</i>' : '';
+    return '<span class="wx-ava-stack">' + shown + more + '</span>';
+  }
+  function tableSceneHtml(room) {
+    const me = { id: 'me', name: meName() };
+    const ps = (room && Array.isArray(room.participants)) ? room.participants : [];
+    const seats = ps.length
+      ? '<span class="wx-table-seat seat-peer">' + avaHtml(ps[0], 'md') + (ps.length > 1 ? '<span class="wx-table-more">+' + (ps.length - 1) + '</span>' : '') + '</span>'
+      : '<span class="wx-table-seat seat-peer wx-table-ghost"><i>＋</i><em>等入座</em></span>';
+    return '<div class="wx-table-scene" aria-hidden="true">' +
+      '<span class="wx-room-spark sp1"></span><span class="wx-room-spark sp2"></span><span class="wx-room-spark sp3"></span>' +
+      '<div class="wx-table-glow"></div>' +
+      '<span class="wx-table-seat seat-me">' + avaHtml(me, 'md') + '</span>' +
+      seats +
+      '<span class="wx-table-card"><i>?</i><b></b></span>' +
+      '<span class="wx-table-top"></span>' +
+      '<span class="wx-table-leg"></span>' +
+    '</div>';
+  }
+  function dateBadgeHtml(ts) {
+    const d = new Date(ts || Date.now());
+    return '<span class="wx-datebadge"><b>' + d.getDate() + '</b><em>' + (d.getMonth() + 1) + '月</em></span>';
+  }
+
+  /* ---------------- 字卡库读取 ---------------- */
+  function chatMaterialId() {
+    try {
+      const c = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      return (c && c.profile && c.profile.id) || 'ta';
+    } catch (e) { return 'ta'; }
+  }
+  function textPools() {
+    if (!MAT) return [];
+    const out = [], seen = {};
+    function add(p, group) {
+      if (!p || seen[p.path]) return;
+      const kind = p.kind || 'text';
+      if (kind !== 'text') return;
+      const label = String(MAT.pathLabel ? MAT.pathLabel(p.path) : p.path);
+      const short = label.indexOf(' · ') >= 0 ? label.split(' · ').pop() : label;
+      seen[p.path] = 1;
+      out.push({ path: p.path, label: short, full: label, group: group });
+    }
+    try { (MAT.categories('chat') || []).forEach(function (p) { add(p, '聊天预设'); }); } catch (e) {}
+    try {
+      (MAT.categories('cards') || []).forEach(function (p) {
+        if (p.path === 'import.图片') return;
+        add(p, '自行添加');
+      });
+    } catch (e) {}
+    try {
+      (MAT.categories('phone') || []).forEach(function (p) {
+        if (String(p.path).indexOf('photos') === 0 || p.kind === 'photo') return;
+        const app = String(p.path).split('.')[0];
+        const g = app === 'unsent' ? '草稿' : app === 'search' ? '浏览器' : app === 'moments' ? '动态' : '';
+        if (g) add(p, g);
+      });
+    } catch (e) {}
+    return out;
+  }
+  function poolLabel(path) {
+    const p = textPools().filter(function (x) { return x.path === path; })[0];
+    return p ? p.group + ' · ' + p.label : String(path || '');
+  }
+  function poolAvailable(path) {
+    if (!path || !MAT || !MAT.pool) return [];
+    let list = [];
+    try { list = MAT.pool(chatMaterialId(), path) || []; } catch (e) { list = []; }
+    const out = [], seen = {};
+    list.forEach(function (it) {
+      const t = String(it && (typeof it === 'string' ? it : (it.text || it.title || '')) || '').trim();
+      if (!t || seen[t]) return;
+      seen[t] = 1;
+      out.push(t);
+    });
+    return out;
+  }
+  function collectCards(paths, fallback) {
+    const out = [], seen = {};
+    (Array.isArray(paths) ? paths : [paths]).forEach(function (p) {
+      poolAvailable(p).forEach(function (t) { if (!seen[t]) { seen[t] = 1; out.push(t); } });
+    });
+    if (fallback && !out.length) {
+      poolAvailable(FALLBACK_POOL).forEach(function (t) { if (!seen[t]) { seen[t] = 1; out.push(t); } });
+    }
+    return out;
+  }
+
+  /* ---------------- 随机小工具 ---------------- */
+  function randInt(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function pickOne(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function sampleDistinct(arr, k) { return shuffle(arr).slice(0, Math.min(Math.max(0, k), arr.length)); }
+  function sampleWithRep(arr, k) {
+    const out = [];
+    for (let i = 0; i < k; i++) out.push(pickOne(arr));
+    return out;
+  }
+  function weightedPickIndex(weights) {
+    let total = 0;
+    weights.forEach(function (w) { total += Math.max(0, w); });
+    if (total <= 0) return 0;
+    let r = Math.random() * total;
+    for (let i = 0; i < weights.length; i++) {
+      r -= Math.max(0, weights[i]);
+      if (r < 0) return i;
+    }
+    return weights.length - 1;
+  }
+  /* 「有趣」完全走代码规则：标点 / emoji / 短词 / 特殊词加权，不读语义 */
+  function funWeight(text) {
+    const s = String(text == null ? '' : text);
+    let w = 1;
+    if (/[？！?!…~～]/.test(s)) w += 1.4;
+    if (/[\uD83C-\uDBFF][\uDC00-\uDFFF]/.test(s)) w += 1.2;
+    if (/其他|随便|都行|不知道|看心情|算了/.test(s)) w += 0.8;
+    if (s.length <= 2) w += 0.7;
+    if (s.length >= 10) w += 0.5;
+    return w;
+  }
+  function trunc(s, n) {
+    s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+
+  /* ---------------- 题型选项 / 内容取值 ---------------- */
+  function effectiveOptions(q) {
+    const cfg = q.config || {};
+    let opts = (Array.isArray(cfg.options) ? cfg.options : []).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+    if (q.type === 'single' && cfg.allowOther) {
+      const other = String(cfg.otherText == null ? '其他' : cfg.otherText).trim() || '其他';
+      if (opts.indexOf(other) < 0) opts.push(other);
+    }
+    const out = [], seen = {};
+    opts.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } });
+    return out;
+  }
+  function pairConfig(q) {
+    const c = q.config || {};
+    const left = (Array.isArray(c.left) ? c.left : []).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+    const right = (Array.isArray(c.right) ? c.right : []).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+    return { left: left, right: right };
+  }
+  function orderItems(q) {
+    const c = q.config || {};
+    return (Array.isArray(c.items) ? c.items : []).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+  }
+
+  /* ---------------- 回答行为抽取 ---------------- */
+  function recentArr(s, pid) {
+    if (!s.recent || typeof s.recent !== 'object') s.recent = {};
+    if (!Array.isArray(s.recent[pid])) s.recent[pid] = [];
+    return s.recent[pid];
+  }
+  function allowedBehaviors(s, q) {
+    let keys = (ALLOWED[q.type] || ['normal']).slice();
+    const cfg = q.config || {};
+    if (q.type === 'multi') {
+      const opts = effectiveOptions(q);
+      if (!cfg.allowAll || !opts.length || (Number(cfg.max) || 0) < opts.length) {
+        keys = keys.filter(function (k) { return k !== 'all'; });
+      }
+    }
+    if (q.type === 'match') {
+      if (cfg.hasKey && !cfg.allowWrong) {
+        keys = keys.filter(function (k) { return k === 'normal' || k === 'hesitate' || k === 'earnest'; });
+      }
+    }
+    if (q.type === 'judge') {
+      const opts = effectiveOptions(q);
+      if (cfg.fixedKey && cfg.keyOn) keys = keys.filter(function (k) { return k === 'normal' || k === 'hesitate' || k === 'earnest'; });
+      if (opts.length < 2) keys = keys.filter(function (k) { return k !== 'reverse'; });
+    }
+    if (q.type === 'single') {
+      if (effectiveOptions(q).length < 2) keys = keys.filter(function (k) { return k !== 'reverse' && k !== 'naughty'; });
+    }
+    if (q.type === 'vote') {
+      const opts = effectiveOptions(q);
+      if (opts.length < 2) keys = keys.filter(function (k) { return k !== 'reverse'; });
+    }
+    return keys.length ? keys : ['normal'];
+  }
+  function chooseBehavior(s, q, pid) {
+    const keys = allowedBehaviors(s, q);
+    const weights = Object.assign({}, DEFAULT_WEIGHTS, DATA.weights || {});
+    const recent = recentArr(s, pid);
+    const ws = keys.map(function (k) {
+      let w = Math.max(0, Number(weights[k] == null ? DEFAULT_WEIGHTS[k] : weights[k]) || 0);
+      const used = recent.filter(function (x) { return x === k; }).length;
+      if (used > 0) w *= Math.pow(RECENT_FACTOR, used);
+      return w;
+    });
+    const behavior = keys[weightedPickIndex(ws)] || 'normal';
+    recent.push(behavior);
+    while (recent.length > RECENT_N) recent.shift();
+    return behavior;
+  }
+
+  /* ---------------- 答案生成（只从既有内容里抽） ---------------- */
+  function pickCounts(s, qid, optionCount) {
+    const counts = new Array(optionCount).fill(0);
+    const map = s.answers[qid] || {};
+    Object.keys(map).forEach(function (pid) {
+      const a = map[pid];
+      if (!a || !Array.isArray(a.picks)) return;
+      a.picks.forEach(function (i) { if (i >= 0 && i < optionCount) counts[i]++; });
+    });
+    return counts;
+  }
+  function suppPoolsFor(q) {
+    if (q.type === 'text') return (Array.isArray(q.config.pools) && q.config.pools.length) ? q.config.pools : [FALLBACK_POOL];
+    return [q.config.suppPool || FALLBACK_POOL];
+  }
+  function maybeSupplement(s, q) {
+    if (!SUPP_TYPES[q.type] || !q.config.suppOn) return null;
+    const pct = Number(DATA.suppPct == null ? DEFAULT_SUPP_PCT : DATA.suppPct) || 0;
+    if (pct <= 0) return null;
+    if (Math.random() * 100 >= pct) return null;
+    const cards = collectCards(suppPoolsFor(q), false);
+    if (!cards.length) return null;
+    return pickOne(cards);
+  }
+  function makeAnswer(s, q, behavior) {
+    const cfg = q.config || {};
+    const type = q.type;
+    const ans = { behavior: behavior, at: Date.now() };
+    if (type === 'single') {
+      const opts = effectiveOptions(q);
+      let idx = randInt(0, Math.max(0, opts.length - 1));
+      if (behavior === 'naughty') {
+        idx = weightedPickIndex(opts.map(funWeight));
+      } else if (behavior === 'reverse') {
+        const counts = pickCounts(s, q.id, opts.length);
+        let best = -1, bestScore = Infinity;
+        for (let i = 0; i < opts.length; i++) {
+          if (opts.length > 1 && i === idx) continue;
+          const score = counts[i] + Math.random() * 0.4;
+          if (score < bestScore) { bestScore = score; best = i; }
+        }
+        if (best >= 0) idx = best;
+      }
+      ans.picks = [idx];
+    } else if (type === 'multi') {
+      const opts = effectiveOptions(q);
+      const n = opts.length;
+      const min = Math.max(1, Math.min(parseInt(cfg.min, 10) || 1, n));
+      const max = Math.max(min, Math.min(parseInt(cfg.max, 10) || min, n));
+      const k0 = randInt(min, max);
+      const idxAll = opts.map(function (_, i) { return i; });
+      let picks;
+      if (behavior === 'all' && cfg.allowAll && max >= n) {
+        picks = idxAll.slice();
+      } else if (behavior === 'reverse') {
+        const base = sampleDistinct(idxAll, k0);
+        const others = idxAll.filter(function (i) { return base.indexOf(i) < 0; });
+        const same = base.slice();
+        const k = Math.max(min, Math.min(max, k0));
+        picks = sampleDistinct(others, Math.min(k, others.length));
+        if (picks.length < k) picks = picks.concat(sampleDistinct(same, k - picks.length));
+        if (picks.length === base.length && picks.every(function (x, i) { return x === base[i]; }) && n > k) {
+          picks = sampleDistinct(idxAll, k);
+        }
+      } else if (behavior === 'random' && min < max) {
+        let k = k0, tries = 0;
+        while (k === k0 && tries++ < 8) k = randInt(min, max);
+        picks = sampleDistinct(idxAll, k);
+      } else if (behavior === 'naughty') {
+        const avail = idxAll.slice();
+        picks = [];
+        while (picks.length < k0 && avail.length) {
+          const ws = avail.map(function (i) { return funWeight(opts[i]); });
+          const pos = weightedPickIndex(ws);
+          picks.push(avail.splice(pos, 1)[0]);
+        }
+      } else {
+        picks = sampleDistinct(idxAll, k0);
+      }
+      ans.picks = picks.slice().sort(function (a, b) { return a - b; });
+    } else if (type === 'text' || type === 'rquestion') {
+      const pools = (Array.isArray(cfg.pools) && cfg.pools.length) ? cfg.pools : [FALLBACK_POOL];
+      const cards = collectCards(pools, true);
+      const maxCount = Math.max(1, Math.min(3, parseInt(cfg.count, 10) || 1));
+      let count = maxCount;
+      if (behavior === 'random' && maxCount > 1) count = randInt(1, maxCount);
+      let picked;
+      if (behavior === 'naughty') {
+        const avail = cards.slice();
+        picked = [];
+        while (picked.length < count && avail.length) {
+          const idx = weightedPickIndex(avail.map(funWeight));
+          picked.push(avail.splice(idx, 1)[0]);
+        }
+        if (!picked.length) picked = [pickOne(cards)];
+      } else {
+        picked = sampleDistinct(cards, count);
+        if (!picked.length) picked = [cards[0]];
+      }
+      ans.cards = picked;
+    } else if (type === 'match') {
+      const pc = pairConfig(q);
+      const n = Math.max(1, pc.left.length);
+      const identity = pc.left.map(function (_, i) { return i; });
+      const key = (Array.isArray(cfg.key) && cfg.key.length === n) ? cfg.key.slice() : identity;
+      let pairs;
+      if (behavior === 'random') {
+        pairs = shuffle(identity);
+        if (n > 1 && cfg.hasKey && pairs.every(function (x, i) { return x === key[i]; })) pairs = shuffle(identity);
+      } else if (behavior === 'naughty') {
+        if (cfg.hasKey && !cfg.allowWrong) {
+          pairs = key.slice();
+        } else {
+          pairs = shuffle(identity);
+          if (n > 1 && cfg.hasKey && pairs.every(function (x, i) { return x === key[i]; })) {
+            pairs = identity.map(function (_, i) { return (i + 1) % n; });
+          }
+          if (n > 1 && cfg.hasKey && !cfg.allowWrong) pairs = key.slice();
+        }
+      } else if (cfg.hasKey) {
+        pairs = key.slice();
+      } else {
+        pairs = shuffle(identity);
+        if (n > 1 && pairs.every(function (x, i) { return x === identity[i]; })) pairs = identity.map(function (_, i) { return (i + 1) % n; });
+      }
+      ans.pairs = pairs;
+    } else if (type === 'order') {
+      const items = orderItems(q);
+      const n = Math.max(1, items.length);
+      const idxAll = items.map(function (_, i) { return i; });
+      const key = (Array.isArray(cfg.keyOrder) && isPerm(cfg.keyOrder, n)) ? cfg.keyOrder.slice() : idxAll.slice();
+      let order;
+      if (behavior === 'reverse') {
+        order = (cfg.hasKey ? key.slice() : shuffle(idxAll)).reverse();
+      } else if (behavior === 'random') {
+        order = shuffle(idxAll);
+        if (n > 1 && order.every(function (x, i) { return x === key[i]; })) order = shuffle(idxAll);
+      } else if (behavior === 'naughty') {
+        if (cfg.hasKey) {
+          order = key.slice();
+          if (n > 1) { const t = order[0]; order[0] = order[1]; order[1] = t; }
+        } else {
+          order = shuffle(idxAll);
+          if (n > 1 && order.every(function (x, i) { return x === idxAll[i]; })) {
+            const t = order[0]; order[0] = order[1]; order[1] = t;
+          }
+        }
+      } else {
+        order = cfg.hasKey ? key.slice() : shuffle(idxAll);
+      }
+      ans.order = order;
+    } else if (type === 'blank') {
+      const n = Math.max(1, blankCount(cfg.template || ''));
+      const blanksCfg = Array.isArray(cfg.blanks) ? cfg.blanks : [];
+      const blanks = [];
+      for (let i = 0; i < n; i++) {
+        const bc = blanksCfg[i] || {};
+        const cards = collectCards([bc.pool || FALLBACK_POOL], true);
+        let count = Math.max(1, Math.min(3, parseInt(bc.count, 10) || 1));
+        if (behavior === 'random' && count > 1) count = randInt(1, count);
+        let picked;
+        if (behavior === 'naughty') {
+          const avail = cards.slice();
+          picked = [];
+          while (picked.length < count && avail.length) {
+            const idx = weightedPickIndex(avail.map(funWeight));
+            picked.push(avail.splice(idx, 1)[0]);
+          }
+          if (!picked.length) picked = [cards[0]];
+        } else {
+          picked = sampleDistinct(cards, count);
+          if (!picked.length) picked = [cards[0]];
+        }
+        blanks.push(picked);
+      }
+      ans.blanks = blanks;
+    } else if (type === 'judge') {
+      const opts = effectiveOptions(q);
+      const n = Math.max(1, opts.length);
+      const keyIdx = cfg.keyOn ? Math.max(0, Math.min(n - 1, parseInt(cfg.keyIdx, 10) || 0)) : -1;
+      let idx = randInt(0, n - 1);
+      if (behavior === 'reverse') {
+        const forbidden = cfg.keyOn ? keyIdx : idx;
+        const cand = [];
+        for (let i = 0; i < n; i++) if (n <= 1 || i !== forbidden) cand.push(i);
+        idx = cand.length ? pickOne(cand) : idx;
+      } else if (behavior === 'naughty') {
+        idx = weightedPickIndex(opts.map(funWeight));
+      } else if (behavior === 'random') {
+        idx = randInt(0, n - 1);
+      } else if (cfg.fixedKey && cfg.keyOn) {
+        idx = keyIdx;
+      }
+      ans.picks = [idx];
+    } else if (type === 'vote') {
+      const opts = effectiveOptions(q);
+      const n = Math.max(1, opts.length);
+      const idxAll = opts.map(function (_, i) { return i; });
+      let k = Math.max(1, Math.min(3, parseInt(cfg.votesPerPerson, 10) || 1));
+      if (!cfg.allowRepeat) k = Math.min(k, n);
+      let picks;
+      if (behavior === 'naughty') {
+        if (cfg.allowRepeat) {
+          picks = [];
+          for (let i = 0; i < k; i++) picks.push(weightedPickIndex(opts.map(funWeight)));
+        } else {
+          const avail = idxAll.slice();
+          picks = [];
+          while (picks.length < k && avail.length) {
+            const pos = weightedPickIndex(avail.map(function (i) { return funWeight(opts[i]); }));
+            picks.push(avail.splice(pos, 1)[0]);
+          }
+        }
+      } else if (behavior === 'reverse') {
+        const base = cfg.allowRepeat ? sampleWithRep(idxAll, k) : sampleDistinct(idxAll, k);
+        if (k === 1) {
+          const cand = idxAll.filter(function (i) { return n <= 1 || i !== base[0]; });
+          picks = [cand.length ? pickOne(cand) : base[0]];
+        } else {
+          const baseSet = {};
+          base.forEach(function (i) { baseSet[i] = 1; });
+          const others = idxAll.filter(function (i) { return !baseSet[i]; });
+          picks = others.length >= k ? sampleDistinct(others, k) : sampleDistinct(idxAll, k);
+        }
+      } else {
+        picks = cfg.allowRepeat ? sampleWithRep(idxAll, k) : sampleDistinct(idxAll, k);
+      }
+      ans.picks = picks;
+    }
+    if (SUPP_TYPES[type]) {
+      const supp = maybeSupplement(s, q);
+      if (supp) ans.supplement = supp;
+    }
+    return ans;
+  }
+
+  /* ---------------- 接龙 ---------------- */
+  function relayState(s, q) {
+    if (!s.relay[q.id] || typeof s.relay[q.id] !== 'object') s.relay[q.id] = { entries: [], wrapped: false };
+    if (!Array.isArray(s.relay[q.id].entries)) s.relay[q.id].entries = [];
+    return s.relay[q.id];
+  }
+  function relayOrderFor(s, q) {
+    const ids = (s.participants || []).map(function (p) { return p.id; });
+    if (q.config.fixedOrder) return ids;
+    if (!Array.isArray(s.relayOrder[q.id])) s.relayOrder[q.id] = shuffle(ids);
+    const stored = s.relayOrder[q.id].filter(function (id) { return ids.indexOf(id) >= 0; });
+    const extra = ids.filter(function (id) { return stored.indexOf(id) < 0; });
+    return stored.concat(extra);
+  }
+  function relayTotal(s, q) {
+    const slots = (s.participants || []).length + (q.config.userJoins ? 1 : 0);
+    return slots * Math.max(1, parseInt(q.config.roundsPerPerson, 10) || 1);
+  }
+  function drawRelayCard(s, q, behavior) {
+    const st = relayState(s, q);
+    const pools = (Array.isArray(q.config.pools) && q.config.pools.length) ? q.config.pools : [FALLBACK_POOL];
+    const cards = collectCards(pools, true);
+    const used = {};
+    if (!q.config.allowRepeat) {
+      st.entries.forEach(function (e) { if (e && !e.isUser) used[e.text] = 1; });
+    }
+    let avail = cards.filter(function (c) { return !used[c]; });
+    if (!avail.length) { avail = cards.slice(); st.wrapped = true; }
+    if (behavior === 'naughty') return avail[weightedPickIndex(avail.map(funWeight))];
+    return pickOne(avail);
+  }
+
+  /* ---------------- 流程推导 ---------------- */
+  function findParticipant(s, pid) {
+    return (s.participants || []).filter(function (p) { return p.id === pid; })[0] || { id: pid, name: pid };
+  }
+  function questionNeedsUserFirst(s, q) {
+    if (q.userFirst === true) return true;
+    if (q.userFirst === false) return false;
+    if (!s.allowUserFirst) return false;
+    const map = s.answers[q.id] || {};
+    return !(s.participants || []).some(function (p) { return map[p.id]; });
+  }
+  function nextStep(s) {
+    for (let qi = 0; qi < s.questions.length; qi++) {
+      const q = s.questions[qi];
+      if (q.type === 'relay') {
+        const st = relayState(s, q);
+        const total = relayTotal(s, q);
+        if (st.entries.length < total) {
+          const order = relayOrderFor(s, q);
+          const slots = order.length + (q.config.userJoins ? 1 : 0);
+          const idx = st.entries.length;
+          const pos = idx % slots;
+          const round = Math.floor(idx / slots) + 1;
+          if (q.config.userJoins && pos === 0) return { kind: 'relayUser', qi: qi, qid: q.id, round: round };
+          const pid = order[pos - (q.config.userJoins ? 1 : 0)] || order[0];
+          return { kind: 'relayContact', qi: qi, qid: q.id, pid: pid, round: round };
+        }
+        continue;
+      }
+      const needUser = (q.type === 'vote' && q.config.userJoins) || questionNeedsUserFirst(s, q);
+      const ua = s.userAnswers[q.id];
+      if (needUser && !(ua && ua.done)) return { kind: 'user', qi: qi, qid: q.id };
+      const map = s.answers[q.id] || {};
+      const missing = (s.participants || []).filter(function (p) { return !map[p.id]; });
+      if (missing.length) {
+        if (s.mode === 'together') return { kind: 'batch', qi: qi, qid: q.id, pids: missing.map(function (p) { return p.id; }) };
+        return { kind: 'contact', qi: qi, qid: q.id, pid: missing[0].id };
+      }
+    }
+    return null;
+  }
+  function progressOf(s) {
+    let done = 0, total = 0;
+    (s.questions || []).forEach(function (q) {
+      if (q.type === 'relay') {
+        const t = relayTotal(s, q);
+        total += t;
+        done += Math.min(t, relayState(s, q).entries.length);
+        return;
+      }
+      total += (s.participants || []).length;
+      const map = s.answers[q.id] || {};
+      (s.participants || []).forEach(function (p) { if (map[p.id]) done++; });
+      if ((q.type === 'vote' && q.config.userJoins) || questionNeedsUserFirst(s, q)) total += 1;
+      const ua = s.userAnswers[q.id];
+      if (ua && ua.done) done++;
+    });
+    return { done: done, total: total };
+  }
+  function finishSession(s) {
+    if (s.status === 'done') return;
+    s.status = 'done';
+    s.completedAt = Date.now();
+    if (!s.savedAt) s.savedAt = s.completedAt;
+    saveData();
+  }
+  function resetSession(s) {
+    s.status = 'active';
+    s.completedAt = 0;
+    s.savedAt = 0;
+    s.answers = {};
+    s.userAnswers = {};
+    s.relay = {};
+    s.recent = {};
+    s.relayOrder = {};
+  }
+
+  /* ---------------- 结果展示文字 ---------------- */
+  function supplementHtml(ans) {
+    return ans && ans.supplement ? '<div class="wx-supp"><span>' + SUPPLEMENT_LABEL + '</span>' + esc(ans.supplement) + '</div>' : '';
+  }
+  function fillTemplateHtml(template, blanks) {
+    const parts = String(template || '').split(/([_＿]{2,})/);
+    let bi = 0;
+    return parts.map(function (part) {
+      if (/^[_＿]{2,}$/.test(part)) {
+        const arr = blanks[bi];
+        bi++;
+        return '<span class="wx-fill">' + esc((Array.isArray(arr) ? arr : []).join('，') || '____') + '</span>';
+      }
+      return esc(part);
+    }).join('');
+  }
+  function fillPlain(q, ans) {
+    const blanks = Array.isArray(ans.blanks) ? ans.blanks : [];
+    return blanks.map(function (arr) { return (Array.isArray(arr) ? arr : []).join('，'); }).join(' / ');
+  }
+  function behaviorTag(q, ans) {
+    if (!ans) return '';
+    const map = BEHAVIOR_LABEL[q.type] || {};
+    let txt = map[ans.behavior] || '';
+    if (ans.supplement) txt = txt ? txt + ' · 补充回答' : '补充回答';
+    return txt ? '<span class="wx-btag">' + esc(txt) + '</span>' : '';
+  }
+  function cueHtml(q, ans) {
+    const type = q.type;
+    const cfg = q.config || {};
+    if (type === 'single' || type === 'multi' || type === 'judge' || type === 'vote') {
+      const opts = effectiveOptions(q);
+      const picks = Array.isArray(ans.picks) ? ans.picks : [];
+      const chips = (type === 'single' || type === 'judge')
+        ? '<span class="wx-chip picked">' + esc(opts[picks[0]] != null ? opts[picks[0]] : '—') + '</span>'
+        : picks.map(function (i) { return '<span class="wx-chip picked">' + esc(opts[i] != null ? opts[i] : '—') + '</span>'; }).join('');
+      let extra = '';
+      if (type === 'judge' && cfg.keyOn) {
+        const keyIdx = Math.max(0, Math.min(opts.length - 1, parseInt(cfg.keyIdx, 10) || 0));
+        const hit = picks.length === 1 && picks[0] === keyIdx;
+        extra = '<span class="wx-mark ' + (hit ? 'ok' : 'no') + '">' + (hit ? '✓ 与标准答案一致' : '✗ 与标准答案不一致') + '</span>';
+      }
+      return '<div class="wx-cue"><div class="wx-chips">' + chips + '</div>' + extra + supplementHtml(ans) + '</div>';
+    }
+    if (type === 'text' || type === 'rquestion') {
+      const cards = Array.isArray(ans.cards) ? ans.cards : [];
+      return '<div class="wx-cue">' + cards.map(function (t) { return '<div class="wx-cardline">' + esc(t) + '</div>'; }).join('') + supplementHtml(ans) + '</div>';
+    }
+    if (type === 'blank') {
+      return '<div class="wx-cue"><div class="wx-filled">' + fillTemplateHtml(cfg.template || '', Array.isArray(ans.blanks) ? ans.blanks : []) + '</div>' + supplementHtml(ans) + '</div>';
+    }
+    if (type === 'match') {
+      const pc = pairConfig(q);
+      const pairs = Array.isArray(ans.pairs) ? ans.pairs : [];
+      const key = Array.isArray(cfg.key) ? cfg.key : [];
+      const hasKey = !!cfg.hasKey;
+      const rows = pairs.map(function (r, i) {
+        const hit = hasKey && key[i] === r;
+        return '<div class="wx-pairrow"><span class="wx-pairl">' + esc(pc.left[i] || '') + '</span><i class="wx-pairline"></i><span class="wx-pairr">' + esc(pc.right[r] || '') + '</span>' +
+          (hasKey ? '<em class="wx-mark ' + (hit ? 'ok' : 'no') + '">' + (hit ? '✓' : '✗') + '</em>' : '') + '</div>';
+      }).join('');
+      return '<div class="wx-cue"><div class="wx-pairs">' + rows + '</div>' +
+        (hasKey ? '<p class="wx-cue-note">' + (pairs.length && pairs.every(function (r, i) { return key[i] === r; }) ? '与预设配对一致' : '与预设配对有差异') + '</p>'
+          : '<p class="wx-cue-note">随机配对，不设对错</p>') + '</div>';
+    }
+    if (type === 'order') {
+      const items = orderItems(q);
+      const order = Array.isArray(ans.order) ? ans.order : [];
+      const key = Array.isArray(cfg.keyOrder) ? cfg.keyOrder : [];
+      const hasKey = !!cfg.hasKey;
+      const rows = order.map(function (it, pos) {
+        const hit = hasKey && key[pos] === it;
+        return '<div class="wx-orderrow"><span class="wx-orderno">' + (pos + 1) + '</span><span class="wx-ordertext">' + esc(items[it] != null ? items[it] : '') + '</span>' +
+          (hasKey ? '<em class="wx-mark ' + (hit ? 'ok' : 'no') + '">' + (hit ? '✓' : '✗') + '</em>' : '') + '</div>';
+      }).join('');
+      const allHit = hasKey && order.length === key.length && order.every(function (x, i) { return x === key[i]; });
+      return '<div class="wx-cue"><div class="wx-orderlist">' + rows + '</div>' +
+        (hasKey ? '<p class="wx-cue-note">' + (allHit ? '与标准顺序一致' : '与标准顺序不一致') + '</p>' : '<p class="wx-cue-note">随机排列，不设对错</p>') + '</div>';
+    }
+    if (type === 'vote') {
+      const opts = effectiveOptions(q);
+      const picks = Array.isArray(ans.picks) ? ans.picks : [];
+      return '<div class="wx-cue"><div class="wx-chips">' + picks.map(function (i) { return '<span class="wx-chip picked">' + esc(opts[i] != null ? opts[i] : '') + '</span>'; }).join('') + '</div></div>';
+    }
+    return '<div class="wx-cue"></div>';
+  }
+  function userAnswerCueHtml(q, ua) {
+    if (q.type === 'single' || q.type === 'multi' || q.type === 'judge' || q.type === 'vote') {
+      const opts = effectiveOptions(q);
+      const picks = Array.isArray(ua.picks) ? ua.picks : [];
+      return '<div class="wx-cue"><div class="wx-chips">' + picks.map(function (i) { return '<span class="wx-chip picked">' + esc(opts[i] != null ? opts[i] : '') + '</span>'; }).join('') + '</div></div>';
+    }
+    return '<div class="wx-cue"><div class="wx-cardline">' + esc(ua.text || '') + '</div></div>';
+  }
+  function userAnswerPlain(q, ua) {
+    if (q.type === 'single' || q.type === 'multi' || q.type === 'judge' || q.type === 'vote') {
+      const opts = effectiveOptions(q);
+      return (ua.picks || []).map(function (i) { return opts[i] || ''; }).filter(Boolean).join('、');
+    }
+    return String(ua.text || '');
+  }
+  function tallyVote(s, q) {
+    const options = effectiveOptions(q);
+    const counts = options.map(function () { return 0; });
+    const map = s.answers[q.id] || {};
+    (s.participants || []).forEach(function (p) {
+      const a = map[p.id];
+      if (!a || !Array.isArray(a.picks)) return;
+      a.picks.forEach(function (i) { if (i >= 0 && i < counts.length) counts[i]++; });
+    });
+    const ua = s.userAnswers[q.id];
+    if (ua && ua.done && !ua.skipped && Array.isArray(ua.picks)) {
+      ua.picks.forEach(function (i) { if (i >= 0 && i < counts.length) counts[i]++; });
+    }
+    let total = 0;
+    counts.forEach(function (c) { total += c; });
+    let max = 0;
+    counts.forEach(function (c) { if (c > max) max = c; });
+    const winners = [];
+    if (max > 0) counts.forEach(function (c, i) { if (c === max) winners.push(i); });
+    return { options: options, counts: counts, total: total, winners: winners, tie: winners.length > 1 };
+  }
+  function tallyHtml(q, t) {
+    function pct(i) { return t.total ? Math.round(t.counts[i] / t.total * 100) : 0; }
+    const rows = t.options.map(function (label, i) {
+      const win = t.winners.indexOf(i) >= 0 && t.total > 0;
+      const p = pct(i);
+      return '<div class="wx-tallyrow' + (win ? ' win' : '') + '">' +
+        '<span class="wx-tallylabel">' + esc(label) + (win ? '<em>' + (t.tie ? '并列' : '最高') + '</em>' : '') + '</span>' +
+        '<span class="wx-tallybar"><i' + (q.config.revealStep ? ' data-wx-pct="' + p + '" style="width:0%"' : ' style="width:' + p + '%"') + '></i></span>' +
+        '<span class="wx-tallynum">' + t.counts[i] + ' 票' + (q.config.showPct ? ' · ' + p + '%' : '') + '</span>' +
+      '</div>';
+    }).join('');
+    let res;
+    if (!t.total) res = '还没有票数';
+    else if (t.tie) res = '平票：' + t.winners.map(function (i) { return t.options[i]; }).join('、') + '（并列，不强行决定胜者）';
+    else res = '票数最高：' + t.options[t.winners[0]] + '（' + t.counts[t.winners[0]] + ' 票）';
+    return '<div class="wx-tally"><div class="wx-tally-head"><b>投票结果</b><span>共 ' + t.total + ' 票</span></div>' + rows +
+      '<p class="wx-tally-res">' + esc(res) + '</p></div>';
+  }
+  function animateTally(root) {
+    if (!root) return;
+    const fills = root.querySelectorAll('[data-wx-pct]');
+    if (!fills.length) return;
+    if (reduceMotion()) {
+      Array.prototype.forEach.call(fills, function (el) { el.style.width = el.getAttribute('data-wx-pct') + '%'; });
+      return;
+    }
+    const apply = function () {
+      Array.prototype.forEach.call(fills, function (el, i) {
+        el.style.transitionDelay = (i * 90) + 'ms';
+        el.style.width = el.getAttribute('data-wx-pct') + '%';
+      });
+    };
+    requestAnimationFrame(function () { requestAnimationFrame(apply); });
+  }
+  function summaryOf(s) {
+    if (!s || !Array.isArray(s.questions) || !s.questions.length) return '';
+    const q = s.questions[0];
+    try {
+      if (q.type === 'relay') {
+        const st = relayState(s, q);
+        if (!st.entries.length) return '接龙尚未开始';
+        return '接龙 ' + st.entries.length + '/' + relayTotal(s, q) + ' 条：' + trunc(st.entries.map(function (e) { return e.text; }).join(' → '), 46);
+      }
+      if (q.type === 'vote') {
+        const t = tallyVote(s, q);
+        if (!t.total) return '还没有投票';
+        if (t.tie && t.winners.length > 1) return '平票：' + t.winners.map(function (i) { return t.options[i]; }).join('、');
+        return '最高票：' + t.options[t.winners[0]] + '（' + t.counts[t.winners[0]] + ' 票）';
+      }
+      const opts = effectiveOptions(q);
+      const map = s.answers[q.id] || {};
+      const parts = [];
+      (s.participants || []).forEach(function (p) {
+        const a = map[p.id];
+        if (!a) return;
+        let txt = '';
+        if (q.type === 'single' || q.type === 'multi' || q.type === 'judge') {
+          txt = (a.picks || []).map(function (i) { return opts[i] == null ? '' : opts[i]; }).filter(Boolean).join('、');
+        } else if (q.type === 'text' || q.type === 'rquestion') {
+          txt = (a.cards || []).join(' / ');
+        } else if (q.type === 'blank') {
+          txt = fillPlain(q, a);
+        } else if (q.type === 'match') {
+          const pc = pairConfig(q);
+          txt = (a.pairs || []).map(function (r, i) { return (pc.left[i] || '') + '—' + (pc.right[r] || ''); }).join('，');
+        } else if (q.type === 'order') {
+          const items = orderItems(q);
+          txt = (a.order || []).map(function (i) { return items[i]; }).filter(Boolean).join(' → ');
+        }
+        if (txt) parts.push((p.name || '联系人') + '：' + txt);
+      });
+      if (s.allowUserFirst) {
+        const ua = s.userAnswers[q.id];
+        if (ua && ua.done && !ua.skipped && q.type !== 'vote') parts.push('我：' + userAnswerPlain(q, ua));
+      }
+      if (parts.length) return trunc(parts.join('；'), 60);
+      if (s.questions.length > 1) return '共 ' + s.questions.length + ' 道题';
+      return '尚未作答';
+    } catch (e) { return ''; }
+  }
+
+  /* ---------------- 视图切换 / 清理 ---------------- */
+  let draft = null;
+  let composeMode = false;
+  let runToken = 0;
+  let activeRoot = null;
+  function cancelRun() { runToken++; }
+  function alive(token, root) {
+    return token === runToken && !!root && root.isConnected && root === activeRoot;
+  }
+  function swap(el, html, keepScroll) {
+    const top = keepScroll ? el.scrollTop : 0;
+    el.innerHTML = html;
+    const root = el.firstElementChild;
+    activeRoot = root;
+    el.scrollTop = top;
+    return root;
+  }
+  function sleepAlive(ms, token, root) {
+    return new Promise(function (res) {
+      setTimeout(function () { res(alive(token, root)); }, ms);
+    });
+  }
+
+  /* ---------------- 问心首页 ---------------- */
+  function itemHtml(s, kind) {
+    const parts = (s.participants || []).map(function (p) { return p.name; }).join('、') || '未选联系人';
+    const time = kind === 'done' ? ('完成于 ' + H.dayLabel(s.completedAt || s.createdAt)) : ('创建于 ' + H.dayLabel(s.createdAt));
+    const sum = summaryOf(s);
+    const prog = kind === 'active' ? progressText(s) : '';
+    const q0 = s.questions && s.questions[0] ? s.questions[0] : { type: 'single' };
+    const info = TYPE_INFO[q0.type] || TYPE_INFO.single;
+    return '<button type="button" class="wx-room-item wx-item ' + (kind === 'done' ? 'is-done' : 'is-live') + '" data-wx-open="' + esc(s.id) + '">' +
+      '<span class="wx-ri-lamp" aria-hidden="true"></span>' +
+      '<span class="wx-ri-body">' +
+        '<span class="wx-ri-top"><b class="wx-item-title">' + esc(s.title || '问心') + '</b>' +
+          '<span class="wx-ri-state ' + (kind === 'done' ? 'done' : 'live') + '">' + (kind === 'done' ? '已完成' : '进行中') + '</span></span>' +
+        '<span class="wx-ri-people">' + avatarsStack(s, 4) + '<span class="wx-ri-names">' + esc(parts) + '</span></span>' +
+        '<span class="wx-ri-foot"><span class="wx-ri-kind">' + typeIcon(q0.type) + esc(info.short) + '</span>' +
+          '<span class="wx-item-meta">' + esc(time) + (prog ? ' · ' + esc(prog) : '') + '</span></span>' +
+        (sum ? '<span class="wx-item-sum">' + esc(sum) + '</span>' : '') +
+      '</span>' +
+      '<span class="wx-ri-go" aria-hidden="true">›</span>' +
+    '</button>';
+  }
+  function progressText(s) {
+    const p = progressOf(s);
+    return '已答 ' + p.done + '/' + p.total;
+  }
+  function recentHtml(s) {
+    const parts = (s.participants || []).map(function (p) { return p.name; }).join('、') || '未选联系人';
+    return '<div class="rp-card wx-recent">' +
+      '<span class="wx-recent-tape" aria-hidden="true"></span>' +
+      '<div class="wx-recent-top"><span class="wx-recent-k">最近一次房间留影</span><span class="wx-recent-when">' + esc(H.dayLabel(s.completedAt || s.createdAt)) + '</span></div>' +
+      '<b class="wx-recent-t">' + esc(s.title || '问心') + '</b>' +
+      '<div class="wx-recent-people">' + avatarsStack(s, 4) + '<span>' + esc(parts) + '</span></div>' +
+      '<div class="wx-item-sum">' + esc(summaryOf(s)) + '</div>' +
+      '<button type="button" class="wx-textlink" data-wx-open="' + esc(s.id) + '">翻看这次的回答 <i>›</i></button>' +
+    '</div>';
+  }
+  function inviteBadge(room) {
+    const list = (room && room.invites) || [];
+    const ok = list.filter(function (it) { return it.status === 'accepted'; }).length;
+    const idle = list.filter(function (it) { return it.status !== 'accepted'; }).length;
+    return { ok: ok, idle: idle };
+  }
+  function roomCardHtml(s, cur) {
+    const accepted = (s.participants || []);
+    const ib = inviteBadge(s);
+    const done = s.status === 'done';
+    const qn = (s.questions || []).length;
+    const people = accepted.length ? accepted.map(function (p) { return p.name; }).join('、') : '还没人入座';
+    const stateCls = done ? 'done' : (accepted.length ? 'live' : 'waiting');
+    const stateTxt = done ? '已完成' : (accepted.length ? '进行中' : '等入座');
+    const sum = summaryOf(s) || (qn ? '已留 ' + qn + ' 张题卡' : (ib.idle ? '有 ' + ib.idle + ' 位联系人待邀请' : '房间里还空着，先邀请联系人入座'));
+    return '<button type="button" class="wx-rcard is-' + stateCls + (cur ? ' is-cur' : '') + '" data-wx-open="' + esc(s.id) + '">' +
+      '<span class="wx-rcard-lamp" aria-hidden="true"></span>' +
+      '<span class="wx-rcard-head">' +
+        '<b class="wx-rcard-title">' + esc(s.title || '互动室') + '</b>' +
+        '<span class="wx-rcard-state">' + stateTxt + '</span>' +
+      '</span>' +
+      '<span class="wx-rcard-people">' + (accepted.length ? avatarsStack(s, 4) : '<span class="wx-rcard-noava">＋</span>') + '<span class="wx-rcard-names">' + esc(people) + '</span></span>' +
+      '<span class="wx-rcard-meta">' + (done ? '完成于 ' : '创建于 ') + esc(H.dayLabel(done ? s.completedAt : s.createdAt)) + ' · ' + qn + ' 张题卡' + (cur ? ' · 当前房间' : '') + '</span>' +
+      '<span class="wx-rcard-sum">' + esc(sum) + '</span>' +
+      '<span class="wx-ri-go" aria-hidden="true">›</span>' +
+    '</button>';
+  }
+  function showHome(el) {
+    cancelRun();
+    composeMode = false;
+    draft = null;
+    const list = DATA.sessions.slice().sort(function (a, b) {
+      const sa = a.status === 'done' ? 1 : 0, sb = b.status === 'done' ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+    const active = list.filter(function (s) { return s.status !== 'done'; });
+    const done = list.filter(function (s) { return s.status === 'done'; });
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-lobby">' +
+      '<section class="wx-lobby-head">' +
+        '<div class="wx-hero-head">' +
+          '<span class="wx-room-kicker"><i></i>WENXIN · 房间</span>' +
+          '<span class="wx-room-chip">纯随机 · 不接 AI</span>' +
+        '</div>' +
+        '<h1 class="wx-room-title">问心<em>房间</em></h1>' +
+        '<p class="wx-room-sub">每间房独立保存。推开一间房，先邀请联系人入座；联系人有概率同意，也可能婉拒。等有人入座后再开始互动。</p>' +
+        '<div class="wx-room-cta">' +
+          '<button type="button" class="wx-enter-btn" data-wx-new-room><span class="wx-enter-plus">＋</span>开一间新房间</button>' +
+          '<button type="button" class="wx-ghost-btn" data-wx-history>房间档案</button>' +
+        '</div>' +
+      '</section>' +
+      '<section class="wx-shelf">' +
+        '<div class="wx-shelf-head"><span class="wx-shelf-k">正在进行的房间</span><em>' + (active.length ? active.length + ' 间' : '空着') + '</em></div>' +
+        (active.length ? '<div class="wx-room-grid">' + active.map(function (s) { return roomCardHtml(s, s.id === DATA.roomId); }).join('') + '</div>'
+          : '<div class="wx-empty">还没有正在进行的房间。开一间新房间，邀请联系人入座。</div>') +
+      '</section>' +
+      '<section class="wx-shelf">' +
+        '<div class="wx-shelf-head"><span class="wx-shelf-k">桌上的留影</span>' +
+          (done.length ? '<button type="button" class="wx-shelf-more" data-wx-history>全部 ' + done.length + ' 间 ›</button>' : '<em>还没完成过</em>') + '</div>' +
+        (done.length ? '<div class="wx-room-grid">' + done.slice(0, 4).map(function (s) { return roomCardHtml(s, s.id === DATA.roomId); }).join('') + '</div>'
+          : '<div class="wx-empty">还没有完成的房间。一间房做完互动后会收进这里。</div>') +
+      '</section>' +
+      '<p class="wx-footnote">房间记录只保存在这台设备的浏览器里，清理浏览器数据可能导致本地记录丢失。记录不会自动发送到普通聊天；所有回答都来自题目内容、预设规则或已有字卡，不接 AI。</p>' +
+    '</div>';
+    const root = swap(el, html, false);
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-new-room]')) { createRoom(); H.toast('新开了一间房间'); showRoom(el); return; }
+      if (t.closest('[data-wx-history]')) { showHistory(el); return; }
+      const open = t.closest('[data-wx-open]');
+      if (open) {
+        const s = findSession(open.dataset.wxOpen);
+        if (!s) return;
+        DATA.roomId = s.id;
+        saveData();
+        if (s.status === 'done') showResult(el, s); else showRoom(el);
+      }
+    });
+  }
+
+  /* ---------------- 互动室（直接进入的房间） ---------------- */
+  function createRoom() {
+    const now = Date.now();
+    const s = {
+      id: uid('wx'),
+      title: '今晚的互动室',
+      desc: '',
+      createdAt: now, completedAt: 0, status: 'active', savedAt: 0,
+      mode: 'oneByOne', allowUserFirst: false, allowRetry: false,
+      invites: [{ id: 'peer', name: peerName() || '联系人', status: 'idle', builtin: true, at: now, decidedAt: 0 }],
+      participants: [],
+      questions: [], answers: {}, userAnswers: {}, relay: {}, recent: {}, relayOrder: {}
+    };
+    DATA.sessions.unshift(s);
+    DATA.roomId = s.id;
+    saveData();
+    return s;
+  }
+  function ensureRoom() {
+    let room = DATA.roomId ? findSession(DATA.roomId) : null;
+    if (room) { ensureSession(room); return room; }
+    const sorted = DATA.sessions.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    const active = sorted.filter(function (s) { return s.status !== 'done'; })[0];
+    if (active) { DATA.roomId = active.id; saveData(); ensureSession(active); return active; }
+    if (sorted[0]) { DATA.roomId = sorted[0].id; saveData(); ensureSession(sorted[0]); return sorted[0]; }
+    return createRoom();
+  }
+  function roomHeaderHtml(room) {
+    return '<div class="wx-room-topbar">' +
+      '<button type="button" class="wx-room-back" data-wx-lobby>‹ 房间</button>' +
+      '<div class="wx-room-tools">' +
+        '<button type="button" class="wx-room-tool" data-wx-room-setup>布置</button>' +
+        '<button type="button" class="wx-room-tool" data-wx-room-archive>档案</button>' +
+        '<button type="button" class="wx-room-tool" data-wx-room-new>新房间</button>' +
+      '</div></div>';
+  }
+  function roomSeatsLineHtml(room) {
+    const ps = room.participants || [];
+    if (!ps.length) return '';
+    return '<div class="wx-room-seats-line">' +
+      '<span class="wx-room-seats-k">已入座</span>' +
+      ps.map(function (p) {
+        return '<span class="wx-room-seat-tag">' + avaHtml(p, 'xs') + '<span>' + esc(p.name) + '</span></span>';
+      }).join('') + '</div>';
+  }
+  function invitePanelHtml(room) {
+    const list = room.invites || [];
+    const ok = list.filter(function (it) { return it.status === 'accepted'; }).length;
+    const rows = list.map(function (it) {
+      const st = it.status;
+      const stTxt = st === 'accepted' ? '已同意入座' : (st === 'rejected' ? '婉拒了这次邀请' : '还没邀请');
+      const right = st === 'accepted'
+        ? '<span class="wx-invite-ok">已入座</span>'
+        : '<button type="button" class="wx-invite-btn' + (st === 'rejected' ? ' again' : '') + '" data-wx-invite="' + esc(it.id) + '">' + (st === 'rejected' ? '再邀请' : '邀请') + '</button>';
+      const just = lastInvite && lastInvite.id === it.id ? ' is-just-' + (lastInvite.ok ? 'ok' : 'no') : '';
+      return '<div class="wx-invite-row is-' + st + just + '" data-wx-inviterow="' + esc(it.id) + '">' +
+        '<span class="wx-invite-av">' + avaHtml({ id: (it.builtin && it.id === 'peer') ? 'peer' : it.id, name: it.name }, 'md') + '</span>' +
+        '<span class="wx-invite-info"><b>' + esc(it.name) + '</b><em>' + stTxt + '</em></span>' +
+        (it.builtin || st === 'accepted' ? '' : '<button type="button" class="wx-inv-del" data-wx-invdel="' + esc(it.id) + '" aria-label="移除 ' + esc(it.name) + '">×</button>') +
+        right +
+      '</div>';
+    }).join('');
+    return '<section class="wx-invite-card rp-card" data-wx-invite-panel>' +
+      '<div class="wx-invite-head">' +
+        '<span class="wx-shelf-k">邀请联系人入座</span>' +
+        '<em>' + (ok ? ok + ' 人已入座' : '还没人入座') + '</em>' +
+      '</div>' +
+      '<p class="wx-invite-hint">开始互动前先邀请联系人。每位联系人会随机回应：约 ' + INVITE_ACCEPT_PCT + '% 同意入座，其余可能婉拒；被婉拒后可以再邀请。</p>' +
+      '<div class="wx-invite-list">' + (rows || '<div class="wx-empty">还没有可邀请的联系人。</div>') + '</div>' +
+      '<button type="button" class="wx-invite-add" data-wx-invite-add><i>＋</i>添加其他联系人</button>' +
+    '</section>';
+  }
+  function roomStartHtml(room) {
+    const ok = (room.participants || []).length;
+    if (!ok) {
+      return '<div class="wx-room-start">' +
+        '<button type="button" class="wx-btn-main wx-start-locked" data-wx-need-invite><span>先邀请联系人入座</span><i aria-hidden="true">›</i></button>' +
+        '<p class="wx-hint">至少一位联系人同意入座后，才能开始互动。</p></div>';
+    }
+    return '<div class="wx-room-start">' +
+      '<button type="button" class="wx-btn-main" data-wx-pick-type><span>开始互动</span><i aria-hidden="true">›</i></button>' +
+      '<p class="wx-hint">已入座 ' + ok + ' 位联系人 · 进入后挑一种互动玩法</p></div>';
+  }
+  function memoryHtml(room, q, qi) {
+    return '<div class="wx-memory" data-wx-mem="' + esc(q.id) + '">' +
+      '<div class="wx-mem-card">' + renderResultQuestion(room, q, qi) + '</div>' +
+      '<div class="wx-mem-foot"><span>第 ' + (qi + 1) + ' 张题卡</span>' +
+        (room.allowRetry ? '<button type="button" class="wx-textlink" data-wx-mem-redo="' + esc(q.id) + '">让联系人再抽一次</button>' : '') +
+      '</div></div>';
+  }
+  function showRoom(el, keepScroll) {
+    cancelRun();
+    composeMode = false;
+    const room = ensureRoom();
+    ensureSession(room);
+    if (nextStep(room)) { startAnswer(el, room); return; }
+    const questions = Array.isArray(room.questions) ? room.questions : [];
+    const memories = questions.slice().reverse();
+    const accepted = (room.participants || []).length;
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-room-idle">' +
+      roomHeaderHtml(room) +
+      '<section class="wx-room-hero wx-room-live-hero">' +
+        '<h1 class="wx-room-title wx-room-title-sm">' + esc(room.title || '今晚的互动室') + '</h1>' +
+        (room.desc ? '<p class="wx-room-sub">' + esc(room.desc) + '</p>'
+          : '<p class="wx-room-sub">' + (accepted ? '把一张题卡放到桌上，房间里的联系人会按代码随机抽卡回答。' : '这间房还空着。先把联系人邀请入座，再开始一场互动。') + '</p>') +
+        roomSeatsLineHtml(room) +
+        tableSceneHtml(room) +
+      '</section>' +
+      roomStartHtml(room) +
+      invitePanelHtml(room) +
+      (memories.length
+        ? '<section class="wx-shelf"><div class="wx-shelf-head"><span class="wx-shelf-k">桌上的记录</span><em>' + memories.length + ' 张题卡</em></div>' +
+            memories.map(function (q) { return memoryHtml(room, q, questions.indexOf(q)); }).join('') + '</section>'
+        : (accepted ? '<div class="wx-empty wx-room-empty">桌上还空着。点「开始互动」挑一种玩法，把题卡放到桌上。</div>' : '')) +
+      '<p class="wx-footnote">房间记录只保存在这台设备的浏览器里，清理浏览器数据可能导致本地记录丢失。记录不会发送到普通聊天；所有回答都来自题目内容、预设规则或已有字卡，不接 AI。</p>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll);
+    lastInvite = null;
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-lobby]')) { showHome(el); return; }
+      if (t.closest('[data-wx-room-setup]')) { renderRoomSetup(el, room, false, true); return; }
+      if (t.closest('[data-wx-room-archive]')) { showHistory(el); return; }
+      if (t.closest('[data-wx-room-new]')) { createRoom(); H.toast('新开了一间房间'); showRoom(el); return; }
+      if (t.closest('[data-wx-pick-type]')) {
+        if (!(room.participants || []).length) { H.toast('先邀请至少一位联系人入座', 2000); return; }
+        showTypePicker(el, room);
+        return;
+      }
+      if (t.closest('[data-wx-need-invite]')) {
+        const panel = root.querySelector('[data-wx-invite-panel]');
+        if (panel && panel.scrollIntoView) { try { panel.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' }); } catch (err) { panel.scrollIntoView(); } }
+        H.toast('先邀请联系人，等对方同意入座', 1800);
+        return;
+      }
+      const invBtn = t.closest('[data-wx-invite]');
+      if (invBtn) {
+        const it = (room.invites || []).filter(function (x) { return x.id === invBtn.dataset.wxInvite; })[0];
+        if (!it || it.status === 'accepted') return;
+        const ok = Math.random() * 100 < INVITE_ACCEPT_PCT;
+        it.status = ok ? 'accepted' : 'rejected';
+        it.decidedAt = Date.now();
+        syncParticipants(room);
+        lastInvite = { id: it.id, ok: ok };
+        saveData();
+        showRoom(el, true);
+        H.toast(ok ? (it.name + ' 同意入座了') : (it.name + ' 婉拒了这次邀请'), 2000);
+        return;
+      }
+      if (t.closest('[data-wx-invite-add]')) {
+        const name = await H.ask('添加联系人', { placeholder: '联系人名字', maxLen: 12, okLabel: '添加' });
+        if (!name || !name.trim()) return;
+        const nm = name.trim().slice(0, 12);
+        if ((room.invites || []).some(function (x) { return x.name === nm; })) { H.toast('已经有这位联系人了'); return; }
+        room.invites = room.invites || [];
+        room.invites.push({ id: uid('c'), name: nm, status: 'idle', builtin: false, at: Date.now(), decidedAt: 0 });
+        saveData();
+        showRoom(el, true);
+        return;
+      }
+      const invDel = t.closest('[data-wx-invdel]');
+      if (invDel) {
+        const id = invDel.dataset.wxInvdel;
+        room.invites = (room.invites || []).filter(function (x) { return !(x.id === id && !x.builtin && x.status !== 'accepted'); });
+        saveData();
+        showRoom(el, true);
+        return;
+      }
+      const redo = t.closest('[data-wx-mem-redo]');
+      if (redo) {
+        const qid = redo.dataset.wxMemRedo;
+        if (room.answers) delete room.answers[qid];
+        if (room.userAnswers) delete room.userAnswers[qid];
+        if (room.relay) delete room.relay[qid];
+        if (room.relayOrder) delete room.relayOrder[qid];
+        room.status = 'active'; room.completedAt = 0;
+        saveData();
+        showRoom(el);
+        return;
+      }
+      const savmy = t.closest('[data-wx-savemyans]');
+      if (savmy) {
+        const qid = savmy.dataset.wxSavemyans;
+        const ta = root.querySelector('[data-wx-myans="' + qid + '"]');
+        if (ta) {
+          const prev = room.userAnswers[qid] || {};
+          room.userAnswers[qid] = Object.assign({}, prev, { text: ta.value.slice(0, 400), done: true, at: Date.now() });
+          saveData();
+          H.toast('已保存我的回答');
+        }
+        return;
+      }
+    });
+    root.addEventListener('change', function (e) {
+      const ta = e.target && e.target.closest ? e.target.closest('[data-wx-myans]') : null;
+      if (!ta) return;
+      const qid = ta.dataset.wxMyans;
+      const prev = room.userAnswers[qid] || {};
+      room.userAnswers[qid] = Object.assign({}, prev, { text: ta.value.slice(0, 400), done: true, at: Date.now() });
+      saveData();
+    });
+    animateTally(root);
+  }
+  function showTypePicker(el, room) {
+    cancelRun();
+    composeMode = false;
+    if (!(room.participants || []).length) { H.toast('先邀请至少一位联系人入座', 2000); showRoom(el); return; }
+    const groups = TYPE_GROUPS.map(function (g) {
+      const cards = g.types.map(function (k) {
+        const info = TYPE_INFO[k];
+        return '<button type="button" class="wx-pick-card" data-wx-tool="' + k + '">' +
+          '<span class="wx-tool-ic">' + typeIcon(k) + '</span>' +
+          '<span class="wx-pick-body"><b>' + esc(info.name) + '</b><small>' + esc(info.desc) + '</small></span>' +
+          '<i class="wx-pick-go" aria-hidden="true">›</i></button>';
+      }).join('');
+      return '<section class="wx-pick-group">' +
+        '<div class="wx-pick-ghead"><span class="wx-shelf-k">' + esc(g.name) + '</span><em>' + esc(g.sub) + '</em></div>' +
+        '<div class="wx-pick-grid">' + cards + '</div></section>';
+    }).join('');
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-picker">' +
+      '<button type="button" class="wx-back" data-wx-pick-back>‹ 回房间</button>' +
+      '<div class="wx-make-head">' +
+        '<span class="wx-room-kicker"><i></i>PICK A CARD</span>' +
+        '<h2 class="wx-make-title">挑一种 <em class="wx-pick-em">互动</em></h2>' +
+        '<p class="wx-room-sub">一次只做一种。选好后写一张题卡放到桌上，已入座的联系人会当场抽卡回答。</p>' +
+      '</div>' +
+      groups +
+      '<p class="wx-footnote">题卡内容只来自你写下的选项与字卡库，不会调用 AI 生成，也不会自动发送到普通聊天。</p>' +
+    '</div>';
+    const root = swap(el, html, false);
+    root.addEventListener('click', function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-pick-back]')) { showRoom(el); return; }
+      const tool = t.closest('[data-wx-tool]');
+      if (tool) startCompose(el, room, tool.dataset.wxTool);
+    });
+  }
+  function makeComposerDraft(room, type) {
+    return {
+      title: room.title || '', desc: room.desc || '',
+      contacts: (room.participants || []).map(function (p) { return { id: p.id, name: p.name, builtin: false, on: true }; }),
+      mode: room.mode === 'together' ? 'together' : 'oneByOne',
+      allowUserFirst: !!room.allowUserFirst,
+      allowRetry: !!room.allowRetry,
+      questions: [{ id: uid('q'), text: '', type: type, config: defaultConfig(type) }]
+    };
+  }
+  function startCompose(el, room, type) {
+    if (!TYPE_INFO[type]) type = 'single';
+    if (!(room.participants || []).length) { H.toast('先邀请至少一位联系人入座', 2000); showRoom(el); return; }
+    cancelRun();
+    draft = makeComposerDraft(room, type);
+    composeMode = true;
+    showComposer(el);
+  }
+  function rerenderDraftView(el) {
+    if (composeMode) showComposer(el, true);
+    else showCreate(el, true);
+  }
+  function showComposer(el, keepScroll) {
+    cancelRun();
+    if (!draft || !draft.questions || !draft.questions[0]) { showRoom(el); return; }
+    const q = draft.questions[0];
+    const info = TYPE_INFO[q.type] || TYPE_INFO.single;
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-compose">' +
+      '<button type="button" class="wx-back" data-wx-compose-cancel>‹ 放回卡盒</button>' +
+      '<div class="wx-make-head">' +
+        '<span class="wx-room-kicker"><i></i>NEW CARD</span>' +
+        '<h2 class="wx-make-title">写一张 <em class="wx-compose-type">' + esc(info.name) + '</em></h2>' +
+        '<p class="wx-room-sub">写好放到桌上，房间里的联系人会按代码随机抽卡回答；不想写了就放回卡盒。</p>' +
+      '</div>' +
+      questionEditorHtml(q, 0) +
+      '<div class="wx-startbar">' +
+        '<button type="button" class="wx-btn-main" data-wx-start>把这张卡放到桌上</button>' +
+        '<button type="button" class="wx-ghost-btn" data-wx-compose-cancel>放回卡盒</button>' +
+      '</div>' +
+      '<p class="wx-footnote">题卡内容只来自你写下的选项与字卡库，不会调用 AI 生成，也不会自动发送到普通聊天。</p>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll);
+    bindCreate(root, el);
+  }
+  function commitComposer(el) {
+    const res = validateDraft();
+    if (res.error) { H.toast(res.error, 2800); return; }
+    const room = ensureRoom();
+    if (!(room.participants || []).length) { H.toast('先邀请至少一位联系人入座', 2000); showRoom(el); return; }
+    const q = res.session.questions[0];
+    if (!q) return;
+    q.userFirst = !!room.allowUserFirst;
+    room.questions = Array.isArray(room.questions) ? room.questions : [];
+    room.questions.push(q);
+    room.status = 'active';
+    room.completedAt = 0;
+    saveData();
+    draft = null;
+    composeMode = false;
+    showRoom(el);
+  }
+  function roomToSetupDraft(room) {
+    return {
+      title: room.title || '',
+      desc: room.desc || '',
+      contacts: (room.participants || []).map(function (p) { return { id: p.id, name: p.name, builtin: p.id === 'peer', on: true }; }),
+      mode: room.mode === 'together' ? 'together' : 'oneByOne',
+      allowUserFirst: !!room.allowUserFirst,
+      allowRetry: !!room.allowRetry,
+      questions: []
+    };
+  }
+  function renderRoomSetup(el, room, keepScroll, resetDraft) {
+    cancelRun();
+    composeMode = false;
+    if (resetDraft || !draft) draft = roomToSetupDraft(room);
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-room-setup-screen">' +
+      '<button type="button" class="wx-back" data-wx-room-cancel>‹ 回房间</button>' +
+      '<div class="wx-make-head">' +
+        '<span class="wx-room-kicker"><i></i>ROOM SETTINGS</span>' +
+        '<h2 class="wx-make-title">布置这间房</h2>' +
+        '<p class="wx-room-sub">改房间名、门牌说明或换发言方式；点「就按这样摆」保存回房间。</p>' +
+      '</div>' +
+      basicFormHtml(false) +
+      '<div class="wx-startbar">' +
+        '<button type="button" class="wx-btn-main" data-wx-room-save>就按这样摆</button>' +
+        '<button type="button" class="wx-ghost-btn" data-wx-room-cancel>取消</button>' +
+      '</div>' +
+      '<p class="wx-hint" style="margin-left:4px">房间规则只影响之后的互动；已放在桌上的题卡记录不会改变。</p>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll);
+    bindRoomSetup(root, el, room);
+  }
+  function bindRoomSetup(root, el, room) {
+    root.addEventListener('input', function (e) {
+      const t = e.target;
+      if (t && t.dataset && t.dataset.wxBasic) draft[t.dataset.wxBasic] = t.value;
+    });
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-room-cancel]')) { draft = null; showRoom(el); return; }
+      if (t.closest('[data-wx-room-save]')) {
+        room.title = String(draft.title || '').trim().slice(0, 40) || room.title || '今晚的互动室';
+        room.desc = String(draft.desc || '').trim().slice(0, 160);
+        room.mode = draft.mode === 'together' ? 'together' : 'oneByOne';
+        room.allowUserFirst = !!draft.allowUserFirst;
+        room.allowRetry = !!draft.allowRetry;
+        saveData();
+        draft = null;
+        H.toast('房间布置好了');
+        showRoom(el);
+        return;
+      }
+      const cdel = t.closest('[data-wx-contact-del]');
+      if (cdel) {
+        const i = parseInt(cdel.dataset.wxContactDel, 10);
+        if (draft.contacts[i] && !draft.contacts[i].builtin) {
+          draft.contacts.splice(i, 1);
+          renderRoomSetup(el, room, true, false);
+        }
+        return;
+      }
+      const c = t.closest('[data-wx-contact]');
+      if (c) {
+        const i = parseInt(c.dataset.wxContact, 10);
+        if (draft.contacts[i]) { draft.contacts[i].on = !draft.contacts[i].on; renderRoomSetup(el, room, true, false); }
+        return;
+      }
+      if (t.closest('[data-wx-contact-add]')) {
+        const name = await H.ask('添加联系人', { placeholder: '联系人名字', maxLen: 12, okLabel: '添加' });
+        if (!name || !name.trim()) return;
+        const nm = name.trim().slice(0, 12);
+        if ((draft.contacts || []).some(function (x) { return x.name === nm; })) { H.toast('已经有同名联系人了'); return; }
+        draft.contacts = draft.contacts || [];
+        draft.contacts.push({ id: uid('c'), name: nm, builtin: false, on: true });
+        renderRoomSetup(el, room, true, false);
+        return;
+      }
+      const mode = t.closest('[data-wx-mode]');
+      if (mode) { draft.mode = mode.dataset.wxMode === 'together' ? 'together' : 'oneByOne'; renderRoomSetup(el, room, true, false); return; }
+      const toggle = t.closest('[data-wx-toggle]');
+      if (toggle) {
+        const k = toggle.dataset.wxToggle;
+        if (k === 'allowUserFirst' || k === 'allowRetry') draft[k] = !draft[k];
+        renderRoomSetup(el, room, true, false);
+        return;
+      }
+    });
+  }
+
+  /* ---------------- 历史记录 ---------------- */
+  function askDelete(el, id, from) {
+    const s = findSession(id);
+    if (!s) return;
+    const title = s.title || '互动室';
+    const finish = function (ok) {
+      if (!ok) return;
+      DATA.sessions = DATA.sessions.filter(function (x) { return x.id !== id; });
+      if (DATA.roomId === id) DATA.roomId = '';
+      saveData();
+      H.toast('已删除这间房');
+      if (from === 'history') showHistory(el); else showRoom(el);
+    };
+    if (H.confirm) H.confirm('删除这间房', '「' + title + '」连同桌上的记录会一起消失，无法恢复。', '删除').then(finish);
+  }
+  function showHistory(el) {
+    cancelRun();
+    composeMode = false;
+    const list = DATA.sessions.slice().sort(function (a, b) {
+      const ta = a.completedAt || a.createdAt || 0, tb = b.completedAt || b.createdAt || 0;
+      return tb - ta;
+    });
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-archive">' +
+      '<button type="button" class="wx-back" data-wx-room-back>‹ 回房间</button>' +
+      '<div class="wx-archive-head">' +
+        '<span class="wx-room-kicker"><i></i>ROOM ARCHIVE</span>' +
+        '<h2 class="wx-archive-title">房间档案</h2>' +
+        '<p class="wx-room-sub">每一间开过的互动室都夹在这里。点开任意一间直接回到那张桌子，继续放新的题卡。</p>' +
+      '</div>' +
+      '<div class="wx-archive-acts"><button type="button" class="wx-ghost-btn wx-ghost-sm" data-wx-new-room>＋ 开一间新房间</button></div>' +
+      (list.length ? '<div class="wx-archive-list">' + list.map(function (s) {
+        const cards = (s.questions || []).length;
+        const cur = s.id === DATA.roomId;
+        return '<div class="wx-hitem ' + (cur ? 'is-live' : 'is-done') + '">' +
+          dateBadgeHtml(s.completedAt || s.createdAt) +
+          '<div class="wx-hbody">' +
+            '<button type="button" class="wx-hmain" data-wx-open="' + esc(s.id) + '">' +
+              '<span class="wx-hmain-top"><b class="wx-item-title">' + esc(s.title || '互动室') + '</b>' +
+                '<span class="wx-ri-state ' + (cur ? 'live' : 'done') + '">' + (cur ? '当前房间' : (cards ? cards + ' 张题卡' : '空房间')) + '</span></span>' +
+              '<span class="wx-hmain-people">' + avatarsStack(s, 3) + '<span>' + esc((s.participants || []).map(function (p) { return p.name; }).join('、') || '未选联系人') + '</span></span>' +
+              '<span class="wx-item-sum">' + esc(summaryOf(s) || (cards ? '已留 ' + cards + ' 张题卡' : '桌上还空着，可以放第一张题卡')) + '</span>' +
+            '</button>' +
+            '<div class="wx-hacts">' +
+              '<button type="button" class="wx-textlink" data-wx-open="' + esc(s.id) + '">' + (cur ? '回到这间 <i>›</i>' : '推开这扇门 <i>›</i>') + '</button>' +
+              '<button type="button" class="wx-del" data-wx-del="' + esc(s.id) + '">删除</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('') + '</div>' : '<div class="wx-empty">还没有开过房间。点上面的按钮推门进去吧。</div>') +
+      '<p class="wx-footnote">房间档案只保存在这台设备的浏览器里；清理浏览器数据可能导致本地记录丢失。删除后无法恢复。</p>' +
+    '</div>';
+    const root = swap(el, html, false);
+    root.addEventListener('click', function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-room-back]')) { draft = null; showRoom(el); return; }
+      if (t.closest('[data-wx-new-room]')) { createRoom(); H.toast('新开了一间互动室'); showRoom(el); return; }
+      const del = t.closest('[data-wx-del]');
+      if (del) { e.stopPropagation(); askDelete(el, del.dataset.wxDel, 'history'); return; }
+      const open = t.closest('[data-wx-open]');
+      if (open) {
+        const s = findSession(open.dataset.wxOpen);
+        if (!s) return;
+        DATA.roomId = s.id;
+        saveData();
+        draft = null;
+        showRoom(el);
+      }
+    });
+  }
+
+  /* ---------------- 新建问答 ---------------- */
+  function makeDraft() {
+    return {
+      title: '', desc: '',
+      contacts: [{ id: 'peer', name: peerName(), builtin: true, on: true }],
+      mode: 'oneByOne',
+      allowUserFirst: false,
+      allowRetry: false,
+      questions: [{ id: uid('q'), text: '', type: 'single', config: defaultConfig('single') }]
+    };
+  }
+  function newDraftQuestion(type) {
+    return { id: uid('q'), text: '', type: type, config: defaultConfig(type) };
+  }
+  function syncBlanks(q) {
+    const cfg = q.config;
+    const n = Math.max(1, blankCount(cfg.template || ''));
+    if (!Array.isArray(cfg.blanks)) cfg.blanks = [];
+    while (cfg.blanks.length < n) cfg.blanks.push({ pool: FALLBACK_POOL, count: 1 });
+    if (cfg.blanks.length > n) cfg.blanks = cfg.blanks.slice(0, n);
+  }
+  function swLine(label, sub, act, qi, on) {
+    return '<div class="rp-line wx-switchline"><span class="rp-k">' + esc(label) +
+      (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+      '<button type="button" class="rp-switch' + (on ? ' on' : '') + '" data-wx-cact="' + act + '" data-wx-q="' + qi + '" aria-pressed="' + (on ? 'true' : 'false') + '"><i></i></button></div>';
+  }
+  function basicFormHtml(showSeatPicker) {
+    const pickable = showSeatPicker !== false;
+    const seats = (draft.contacts || []).map(function (c, i) {
+      const av = '<span class="wx-seat-av">' + avaHtml({ id: c.id === 'peer' ? 'peer' : c.id, name: c.name }, 'md') + (pickable ? '<i class="wx-seat-check" aria-hidden="true">✓</i>' : '') + '</span>';
+      if (!pickable) {
+        return '<span class="wx-seat on wx-seat-ro"><span class="wx-seat-btn">' + av + '<span class="wx-seat-name">' + esc(c.name) + '</span></span></span>';
+      }
+      return '<span class="wx-seat' + (c.on ? ' on' : '') + '">' +
+        '<button type="button" class="wx-seat-btn" data-wx-contact="' + i + '" aria-pressed="' + (c.on ? 'true' : 'false') + '" aria-label="' + esc(c.name) + '">' +
+          av +
+          '<span class="wx-seat-name">' + esc(c.name) + '</span>' +
+        '</button>' +
+        (c.builtin ? '' : '<button type="button" class="wx-seat-x" data-wx-contact-del="' + i + '" aria-label="移除联系人">×</button>') +
+      '</span>';
+    }).join('');
+    return '<section class="wx-room-setup">' +
+      '<div class="rp-card wx-setup-card wx-basic">' +
+        '<div class="wx-nameplate">' +
+          '<span class="wx-mini-k">房间门牌</span>' +
+          '<input type="search" class="wx-room-name" data-wx-basic="title" maxlength="40" placeholder="给这间互动室起个名字" value="' + esc(draft.title) + '">' +
+          '<span class="wx-nameplate-hint">留空就叫「问心 · 月日」</span>' +
+        '</div>' +
+        '<div class="wx-seats">' +
+          '<div class="wx-seats-head"><span class="wx-mini-k">' + (pickable ? '入座的人' : '已入座的人') + '</span><em>' + (pickable ? '点一下，选谁进这间房' : '邀请联系人在房间页完成') + '</em></div>' +
+          '<div class="wx-seat-row">' + (seats || '<span class="wx-hint">还没有联系人入座。</span>') +
+            (pickable ? '<button type="button" class="wx-seat-add" data-wx-contact-add><i>＋</i><span>加人</span></button>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="wx-note-field"><textarea class="wx-note-input" data-wx-basic="desc" maxlength="160" placeholder="给房间留一句说明（可选）">' + esc(draft.desc) + '</textarea></div>' +
+      '</div>' +
+      '<div class="wx-setup-row">' +
+        '<div class="wx-mode-box">' +
+          '<span class="wx-mini-k">发言方式</span>' +
+          '<div class="wx-mode-pick">' +
+            '<button type="button" data-wx-mode="oneByOne" class="' + (draft.mode === 'oneByOne' ? 'on' : '') + '"><b>轮流</b><small>一个接一个</small></button>' +
+            '<button type="button" data-wx-mode="together" class="' + (draft.mode === 'together' ? 'on' : '') + '"><b>一起</b><small>同时抽卡</small></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="wx-rules-box">' +
+          '<span class="wx-mini-k">房间规则</span>' +
+          '<div class="wx-rule-row">' +
+            '<button type="button" class="wx-rule-chip' + (draft.allowUserFirst ? ' on' : '') + '" data-wx-toggle="allowUserFirst" aria-pressed="' + (draft.allowUserFirst ? 'true' : 'false') + '"><i></i>我先说</button>' +
+            '<button type="button" class="wx-rule-chip' + (draft.allowRetry ? ' on' : '') + '" data-wx-toggle="allowRetry" aria-pressed="' + (draft.allowRetry ? 'true' : 'false') + '"><i></i>可以重来</button>' +
+          '</div>' +
+          '<span class="wx-mini-hint">' + (draft.allowUserFirst ? '开始后你可以先写一句，也可以跳过。' : '默认让联系人先抽卡回答。') + '</span>' +
+        '</div>' +
+      '</div>' +
+    '</section>';
+  }
+  function optionsEditorHtml(q, qi, key, placeholder) {
+    const arr = Array.isArray(q.config[key]) ? q.config[key] : [];
+    const isItems = key === 'items';
+    return '<div class="wx-opts">' + arr.map(function (v, oi) {
+      const mark = isItems ? String(oi + 1) : ('ABCDEFGHIJ'[oi] || String(oi + 1));
+      return '<div class="wx-optrow"><span class="wx-optletter" aria-hidden="true">' + mark + '</span>' +
+        '<input type="search" class="wx-in" data-wx-q="' + qi + '" data-wx-qf="' + key + '" data-wx-idx="' + oi + '" maxlength="30" placeholder="' + esc(placeholder || '选项') + ' ' + (oi + 1) + '" value="' + esc(v) + '">' +
+        (arr.length > 2 ? '<button type="button" class="wx-rowx" data-wx-optdel="' + qi + '" data-wx-key="' + key + '" data-wx-idx="' + oi + '" aria-label="删除这一项">×</button>' : '') +
+      '</div>';
+    }).join('') +
+      '<button type="button" class="wx-optadd" data-wx-optadd="' + qi + '" data-wx-key="' + key + '"><span>＋</span>写下一个' + (isItems ? '项目' : '选项') + '</button></div>';
+  }
+  function poolChipsHtml(qi, selected, field) {
+    const pools = textPools();
+    if (!pools.length) return '<div class="wx-empty">字卡库还没加载出来。</div>';
+    const groups = {}, order = [];
+    pools.forEach(function (p) {
+      if (!groups[p.group]) { groups[p.group] = []; order.push(p.group); }
+      groups[p.group].push(p);
+    });
+    const sel = Array.isArray(selected) ? selected : [];
+    return '<div class="wx-pools">' + order.map(function (g) {
+      return '<div class="wx-poolgrp"><span class="wx-poolgt">' + esc(g) + '</span><div class="wx-poolchips">' +
+        groups[g].map(function (p) {
+          return '<button type="button" class="wx-poolchip' + (sel.indexOf(p.path) >= 0 ? ' on' : '') + '" data-wx-pool="' + qi + '" data-wx-poolfield="' + field + '" data-wx-path="' + esc(p.path) + '" aria-pressed="' + (sel.indexOf(p.path) >= 0 ? 'true' : 'false') + '">' + esc(p.label) + '</button>';
+        }).join('') + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function poolSelectBtn(qi, target, path) {
+    return '<button type="button" class="id-input wx-poolbtn" data-wx-pickpool="' + qi + '" data-wx-pooltarget="' + esc(target) + '">' + esc(poolLabel(path || FALLBACK_POOL)) + '</button>';
+  }
+  function suppBlock(q, qi, textType) {
+    let html = swLine('允许补充回答', '主要回答结束后单独再判一次概率（约 ' + (DATA.suppPct == null ? DEFAULT_SUPP_PCT : DATA.suppPct) + '%），不是在主要行为里二选一', 'supp-on', qi, q.config.suppOn);
+    if (q.config.suppOn && !textType) {
+      html += '<div class="wx-field wx-indent"><span class="wx-label">补充字卡分类</span>' + poolSelectBtn(qi, 'supp', q.config.suppPool || FALLBACK_POOL) + '</div>';
+    }
+    return html;
+  }
+  function blankConfigHtmlForQi(q, qi) {
+    const n = blankCount(q.config.template || '');
+    if (!n) return '<p class="wx-hint">还没有空格：在句子里写 ____（至少两个下划线）就会出现在这里设置字卡分类。</p>';
+    const arr = Array.isArray(q.config.blanks) ? q.config.blanks : [];
+    let html = '';
+    for (let i = 0; i < n; i++) {
+      const b = arr[i] || { pool: FALLBACK_POOL, count: 1 };
+      html += '<div class="wx-blankrow"><span class="wx-blankno">空格 ' + (i + 1) + '</span>' +
+        '<div class="wx-blankpool">' + poolSelectBtn(qi, 'blank:' + i, b.pool) + '</div>' +
+        '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="blankcount" data-wx-idx="' + i + '" maxlength="1" aria-label="空格 ' + (i + 1) + ' 抽取张数" value="' + esc(String(b.count || 1)) + '"></div>';
+    }
+    return html;
+  }
+  function configEditorHtml(q, qi) {
+    const c = q.config;
+    if (q.type === 'single') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">选项（至少两个，联系人只从这些选项里选）</span>' +
+        optionsEditorHtml(q, qi, 'options', '选项') +
+        swLine('允许选择「其他」', '「其他」会作为固定选项加入，联系人也只能选它，不能自由填写', 'single-other', qi, c.allowOther) +
+        (c.allowOther ? '<div class="wx-field wx-indent"><span class="wx-label">「其他」显示为</span>' +
+          '<input type="search" class="id-input wx-in" data-wx-q="' + qi + '" data-wx-qf="otherText" maxlength="12" value="' + esc(c.otherText || '其他') + '"></div>' : '') +
+        suppBlock(q, qi, false) + '</div>';
+    }
+    if (q.type === 'multi') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">选项（至少两个）</span>' +
+        optionsEditorHtml(q, qi, 'options', '选项') +
+        '<div class="wx-grid2"><div class="wx-field"><span class="wx-label">最少选择</span>' +
+          '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="min" maxlength="2" value="' + esc(String(c.min == null ? 1 : c.min)) + '"></div>' +
+          '<div class="wx-field"><span class="wx-label">最多选择</span>' +
+          '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="max" maxlength="2" value="' + esc(String(c.max == null ? 2 : c.max)) + '"></div></div>' +
+        swLine('允许全选', '开启后会把最多选择数调到选项数；全选回答只在允许时低概率触发', 'multi-all', qi, c.allowAll) +
+        suppBlock(q, qi, false) + '</div>';
+    }
+    if (q.type === 'text') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">联系人可使用的字卡分类（可多选，含系统预设与自行添加）</span>' +
+        poolChipsHtml(qi, c.pools, 'pools') +
+        '<div class="wx-field"><span class="wx-label">抽取张数<small>1–3 张，按抽取顺序展示</small></span>' +
+          '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="count" maxlength="1" value="' + esc(String(c.count || 1)) + '"></div>' +
+        suppBlock(q, qi, true) +
+        '<p class="wx-hint">只从字卡库已有内容里抽，不分析题目语义、不生成句子；自定义字卡可在桌面「字卡库」里添加。</p></div>';
+    }
+    if (q.type === 'match') {
+      const left = Array.isArray(c.left) ? c.left : [];
+      const right = Array.isArray(c.right) ? c.right : [];
+      const key = Array.isArray(c.key) ? c.key : [];
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">左右两组内容（数量相同，至少两组）</span>' +
+        '<div class="wx-match-cols"><div class="wx-match-col"><span class="wx-collabel">左侧</span>' +
+          left.map(function (v, i) {
+            return '<div class="wx-optrow"><input type="search" class="id-input wx-in" data-wx-q="' + qi + '" data-wx-qf="left" data-wx-idx="' + i + '" maxlength="24" placeholder="左 ' + (i + 1) + '" value="' + esc(v) + '"></div>';
+          }).join('') + '</div>' +
+          '<div class="wx-match-col"><span class="wx-collabel">右侧</span>' +
+          right.map(function (v, i) {
+            return '<div class="wx-optrow"><input type="search" class="id-input wx-in" data-wx-q="' + qi + '" data-wx-qf="right" data-wx-idx="' + i + '" maxlength="24" placeholder="右 ' + (i + 1) + '" value="' + esc(v) + '"></div>';
+          }).join('') + '</div></div>' +
+        '<div class="wx-addrow"><button type="button" class="id-btn wx-mini" data-wx-pair-add="' + qi + '">＋ 添加一组</button>' +
+          (left.length > 2 ? '<button type="button" class="id-btn wx-mini ghost" data-wx-pair-del="' + qi + '">－ 删除最后一组</button>' : '') + '</div>' +
+        swLine('预设正确配对关系', '开启后可为每个左侧项目指定对应的右侧项目；关闭时只做纯随机配对、不标记对错', 'match-key', qi, c.hasKey) +
+        (c.hasKey ? '<div class="wx-keys">' + left.map(function (l, i) {
+          const ki = Number.isInteger(key[i]) && key[i] >= 0 && key[i] < right.length ? key[i] : i;
+          return '<div class="wx-keyrow"><span class="wx-keyl">' + esc(String(l || '').trim() || ('左 ' + (i + 1))) + '</span><span class="wx-keyar">→</span>' +
+            '<button type="button" class="id-input wx-poolbtn" data-wx-pickright="' + qi + '" data-wx-idx="' + i + '">' + esc(String(right[ki] || '').trim() || ('右 ' + (ki + 1))) + '</button></div>';
+        }).join('') + '</div>' +
+          swLine('允许随机错配', '关闭后联系人只按预设对应关系配对；开启后可能出现调皮 / 随机错配', 'match-wrong', qi, c.allowWrong) +
+          '<p class="wx-hint">有预设配对时结果页会标出是否一致；不预设时不显示对错。</p>'
+          : '<p class="wx-hint">未预设配对关系时采用随机配对，不显示为语义正确答案。</p>') +
+      '</div>';
+    }
+    if (q.type === 'order') {
+      const items = Array.isArray(c.items) ? c.items : [];
+      const ko = (Array.isArray(c.keyOrder) && isPerm(c.keyOrder, items.length)) ? c.keyOrder : items.map(function (_, i) { return i; });
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">排序项目（至少两个）</span>' +
+        optionsEditorHtml(q, qi, 'items', '项目') +
+        '<div class="wx-field"><span class="wx-label">排序依据 / 规则说明<small>可选，写给参与的人看</small></span>' +
+          '<input type="search" class="id-input wx-in" data-wx-q="' + qi + '" data-wx-qf="ruleText" maxlength="80" placeholder="例如：按喜欢的程度从高到低" value="' + esc(c.ruleText || '') + '"></div>' +
+        swLine('提供标准顺序', '关闭时只进行随机排列、不标记对错；开启后可调整标准顺序', 'order-key', qi, c.hasKey) +
+        (c.hasKey ? '<div class="wx-orderkey">' + ko.map(function (itemIdx, pos) {
+          return '<div class="wx-keyrow"><span class="wx-orderno">' + (pos + 1) + '</span><span class="wx-keyl">' + esc(String(items[itemIdx] || '').trim() || ('项目 ' + (itemIdx + 1))) + '</span>' +
+            '<button type="button" class="wx-ordmove" data-wx-keyup="' + qi + '" data-wx-pos="' + pos + '"' + (pos === 0 ? ' disabled' : '') + ' aria-label="上移">↑</button>' +
+            '<button type="button" class="wx-ordmove" data-wx-keydown="' + qi + '" data-wx-pos="' + pos + '"' + (pos === ko.length - 1 ? ' disabled' : '') + ' aria-label="下移">↓</button></div>';
+        }).join('') + '</div><p class="wx-hint">结果页会对照标准顺序标出是否一致。</p>'
+          : '<p class="wx-hint">没有可执行的标准时，系统只进行随机排列。</p>') +
+      '</div>';
+    }
+    if (q.type === 'rquestion') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">反问字卡分类（可多选，含系统预设与自行添加）</span>' +
+        poolChipsHtml(qi, c.pools, 'pools') +
+        '<div class="wx-field"><span class="wx-label">连续提出几个问题</span>' +
+          '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="count" maxlength="1" value="' + esc(String(c.count || 1)) + '"></div>' +
+        '<p class="wx-hint">只从已有反问字卡里抽，不根据当前聊天内容临时生成问题；结果页你可以写下自己的回答。</p></div>';
+    }
+    if (q.type === 'blank') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">句子模板（用 ____ 表示空格，至少一个）</span>' +
+        '<textarea class="id-input wx-ta" data-wx-q="' + qi + '" data-wx-qf="template" maxlength="200" placeholder="例如：今天我最想和你一起____。">' + esc(c.template || '') + '</textarea>' +
+        '<div class="wx-blankcfg" data-wx-blankcfg="' + qi + '">' + blankConfigHtmlForQi(q, qi) + '</div>' +
+        suppBlock(q, qi, false) +
+        '<p class="wx-hint">多个空格可以分别指定不同字卡分类；只把抽到的字卡填进空格，不判断句子是否通顺。</p></div>';
+    }
+    if (q.type === 'judge') {
+      const opts = effectiveOptions(q);
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">判断选项（可增删，至少两个）</span>' +
+        optionsEditorHtml(q, qi, 'options', '判断选项') +
+        swLine('设置标准答案', '开启后结果页显示是否与标准答案一致；关闭时只展示选择结果，不标对错', 'judge-key', qi, c.keyOn) +
+        (c.keyOn ? '<div class="wx-field wx-indent"><span class="wx-label">标准答案</span><div class="wx-pickchips">' +
+          opts.map(function (o, i) {
+            return '<button type="button" class="wx-pickchip' + ((parseInt(c.keyIdx, 10) || 0) === i ? ' on' : '') + '" data-wx-judgekey="' + qi + '" data-wx-idx="' + i + '">' + esc(o || ('选项 ' + (i + 1))) + '</button>';
+          }).join('') + '</div></div>' +
+          swLine('固定按标准答案判断', '关闭时仍随机判断，只是完成后对照标准答案', 'judge-fixed', qi, c.fixedKey) : '') +
+        suppBlock(q, qi, false) + '</div>';
+    }
+    if (q.type === 'vote') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">投票选项（至少两个）</span>' +
+        optionsEditorHtml(q, qi, 'options', '投票选项') +
+        '<div class="wx-field"><span class="wx-label">每位联系人可投几票<small>1–3 票；首版建议每人 1 票</small></span>' +
+          '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="votesPerPerson" maxlength="1" value="' + esc(String(c.votesPerPerson || 1)) + '"></div>' +
+        swLine('允许重复选同一项', '关闭时每人不能重复投给同一项（默认关闭）', 'vote-repeat', qi, c.allowRepeat) +
+        swLine('让用户也参与投票', '开始后你先投，再让每位联系人独立随机投票', 'vote-user', qi, c.userJoins) +
+        swLine('显示占比', '结果页显示各选项百分比', 'vote-pct', qi, c.showPct) +
+        swLine('逐票揭晓动画', '结果页的票数条逐项增长；关闭则直接显示最终票数', 'vote-reveal', qi, c.revealStep) +
+        '<p class="wx-hint">每位联系人独立抽取，不共用同一个结果；完成后统一统计，平票会显示并列。</p></div>';
+    }
+    if (q.type === 'relay') {
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">可抽取的字卡分类（可多选，含系统预设与自行添加）</span>' +
+        poolChipsHtml(qi, c.pools, 'pools') +
+        '<div class="wx-field"><span class="wx-label">每位联系人接龙次数<small>1–5 次</small></span>' +
+          '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="roundsPerPerson" maxlength="1" value="' + esc(String(c.roundsPerPerson || 1)) + '"></div>' +
+        swLine('允许重复抽取', '关闭时同一张字卡不重复；字卡不够时会自动允许重复并提示', 'relay-repeat', qi, c.allowRepeat) +
+        swLine('固定接龙顺序', '按上面参与联系人的顺序轮流；关闭则随机打乱顺序', 'relay-order', qi, c.fixedOrder) +
+        swLine('用户也参与接龙', '每轮你先写一句，再由联系人依次抽取接龙', 'relay-user', qi, c.userJoins) +
+        '<p class="wx-hint">每次从字卡库抽一条，不自动理解上一条内容，也不判断语义是否连贯；结果按顺序标明每条由谁提供。</p></div>';
+    }
+    return '';
+  }
+  function questionEditorHtml(q, qi) {
+    const info = TYPE_INFO[q.type] || TYPE_INFO.single;
+    const titleLabel = q.type === 'judge' ? '判断句' : q.type === 'relay' ? '接龙主题 / 起始内容' : '题卡上写什么';
+    const ph = q.type === 'judge' ? '写一句可以判断对错或态度的话' : q.type === 'relay' ? '写下接龙的开头或主题' : '写一句想放到桌上的问题…';
+    return '<article class="rp-card wx-qcard" data-wx-qcard="' + qi + '">' +
+      '<span class="wx-qcard-tape" aria-hidden="true"></span>' +
+      '<div class="wx-qcard-head">' +
+        '<span class="wx-qcard-index">题卡 ' + String(qi + 1).padStart(2, '0') + '</span>' +
+        '<span class="wx-typebadge">' + typeIcon(q.type) + esc(info.short) + '</span>' +
+        (draft.questions.length > 1 ? '<button type="button" class="wx-qdel" data-wx-qdel="' + qi + '" aria-label="删除这张题卡">×</button>' : '') +
+      '</div>' +
+      '<div class="wx-q-textfield">' +
+        '<span class="wx-mini-k">' + esc(titleLabel) + '</span>' +
+        '<textarea class="wx-q-input" data-wx-q="' + qi + '" data-wx-qf="text" rows="2" maxlength="120" placeholder="' + esc(ph) + '">' + esc(q.text) + '</textarea>' +
+      '</div>' +
+      '<div class="wx-type-picker-wrap">' +
+        '<span class="wx-mini-k">选一种玩法</span>' +
+        '<div class="wx-types">' +
+          TYPE_LIST.map(function (k) {
+            return '<button type="button" class="wx-type' + (q.type === k ? ' on' : '') + '" data-wx-qtype="' + qi + '" data-wx-type="' + k + '" aria-pressed="' + (q.type === k ? 'true' : 'false') + '">' +
+              typeIcon(k) + '<span>' + esc(TYPE_INFO[k].short) + '</span></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="wx-qdesc"><em>' + esc(info.name) + '</em>' + esc(info.desc) + '</div>' +
+      '</div>' +
+      '<div class="wx-qcfg" data-wx-qcfg="' + qi + '">' + configEditorHtml(q, qi) + '</div>' +
+    '</article>';
+  }
+  function showCreate(el, keepScroll) {
+    cancelRun();
+    if (!draft) draft = makeDraft();
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-create">' +
+      '<button type="button" class="wx-back" data-wx-home>‹ 回大厅</button>' +
+      '<div class="wx-make-head">' +
+        '<span class="wx-room-kicker"><i></i>ROOM SETUP</span>' +
+        '<h2 class="wx-make-title">布置这间互动室</h2>' +
+        '<p class="wx-room-sub">选好人、写下题卡，剩下的交给代码随机。回答只来自你写下的选项与字卡库。</p>' +
+      '</div>' +
+      basicFormHtml() +
+      '<section class="wx-shelf wx-q-shelf">' +
+        '<div class="wx-shelf-head"><span class="wx-shelf-k">桌上的题卡</span><em>' + draft.questions.length + ' 张</em></div>' +
+        draft.questions.map(function (q, i) { return questionEditorHtml(q, i); }).join('') +
+        '<button type="button" class="wx-addq" data-wx-addq><span>＋</span>再放一张题卡</button>' +
+      '</section>' +
+      '<div class="wx-startbar">' +
+        '<button type="button" class="wx-btn-main" data-wx-start>开始互动</button>' +
+        '<button type="button" class="wx-ghost-btn" data-wx-home>取消</button>' +
+      '</div>' +
+      '<p class="wx-footnote">题卡与设置只保存在本机；点「开始互动」后才会写进房间记录，刷新后可继续未完成的互动室。结果默认不发送到普通聊天。</p>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll);
+    bindCreate(root, el);
+  }
+  function bindCreate(root, el) {
+    root.addEventListener('input', function (e) {
+      const t = e.target;
+      if (!t || !t.dataset) return;
+      if (t.dataset.wxBasic) { draft[t.dataset.wxBasic] = t.value; return; }
+      const qi = parseInt(t.dataset.wxQ, 10);
+      if (!isFinite(qi)) return;
+      const q = draft.questions[qi];
+      if (!q) return;
+      const field = t.dataset.wxQf;
+      if (!field) return;
+      const idx = parseInt(t.dataset.wxIdx, 10);
+      if (field === 'text') { q.text = t.value; return; }
+      if (field === 'options' || field === 'left' || field === 'right' || field === 'items') {
+        if (!Array.isArray(q.config[field])) q.config[field] = [];
+        q.config[field][idx] = t.value;
+        return;
+      }
+      if (field === 'template') {
+        q.config.template = t.value;
+        syncBlanks(q);
+        const holder = root.querySelector('[data-wx-blankcfg="' + qi + '"]');
+        if (holder) holder.innerHTML = blankConfigHtmlForQi(q, qi);
+        return;
+      }
+      if (field === 'count') {
+        const n = parseInt(t.value, 10);
+        if (isFinite(n)) q.config.count = Math.max(1, Math.min(3, n));
+        return;
+      }
+      if (field === 'blankcount') {
+        const arr = q.config.blanks || [];
+        if (arr[idx]) {
+          const n = parseInt(t.value, 10);
+          if (isFinite(n)) arr[idx].count = Math.max(1, Math.min(3, n));
+        }
+        return;
+      }
+      if (field === 'min' || field === 'max' || field === 'votesPerPerson' || field === 'roundsPerPerson') {
+        const n = parseInt(t.value, 10);
+        if (isFinite(n)) q.config[field] = Math.max(0, Math.min(9, n));
+        return;
+      }
+      if (field === 'ruleText' || field === 'otherText') { q.config[field] = t.value; return; }
+    });
+
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-compose-cancel]')) { draft = null; composeMode = false; cancelRun(); showRoom(el); return; }
+      if (t.closest('[data-wx-home]')) { cancelRun(); showRoom(el); return; }
+      if (t.closest('[data-wx-start]')) { if (composeMode) commitComposer(el); else startQuiz(el); return; }
+      if (t.closest('[data-wx-addq]')) {
+        draft.questions.push(newDraftQuestion('single'));
+        rerenderDraftView(el);
+        return;
+      }
+      const qdel = t.closest('[data-wx-qdel]');
+      if (qdel) {
+        if (draft.questions.length <= 1) return;
+        draft.questions.splice(parseInt(qdel.dataset.wxQdel, 10), 1);
+        rerenderDraftView(el);
+        return;
+      }
+      const contactDel = t.closest('[data-wx-contact-del]');
+      if (contactDel) {
+        const i = parseInt(contactDel.dataset.wxContactDel, 10);
+        if (draft.contacts[i] && !draft.contacts[i].builtin) {
+          draft.contacts.splice(i, 1);
+          rerenderDraftView(el);
+        }
+        return;
+      }
+      const contact = t.closest('[data-wx-contact]');
+      if (contact) {
+        const i = parseInt(contact.dataset.wxContact, 10);
+        if (draft.contacts[i]) {
+          draft.contacts[i].on = !draft.contacts[i].on;
+          rerenderDraftView(el);
+        }
+        return;
+      }
+      if (t.closest('[data-wx-contact-add]')) {
+        const name = await H.ask('添加联系人', { placeholder: '联系人名字', maxLen: 12, okLabel: '添加' });
+        if (!name || !name.trim()) return;
+        const nm = name.trim().slice(0, 12);
+        if (draft.contacts.some(function (c) { return c.name === nm; })) { H.toast('已经有同名联系人了'); return; }
+        draft.contacts.push({ id: uid('c'), name: nm, builtin: false, on: true });
+        if (!root.isConnected) return;
+        rerenderDraftView(el);
+        return;
+      }
+      const mode = t.closest('[data-wx-mode]');
+      if (mode) { draft.mode = mode.dataset.wxMode === 'together' ? 'together' : 'oneByOne'; rerenderDraftView(el); return; }
+      const toggle = t.closest('[data-wx-toggle]');
+      if (toggle) {
+        const k = toggle.dataset.wxToggle;
+        if (k === 'allowUserFirst' || k === 'allowRetry') draft[k] = !draft[k];
+        rerenderDraftView(el);
+        return;
+      }
+      const typeBtn = t.closest('[data-wx-qtype]');
+      if (typeBtn) {
+        const qi = parseInt(typeBtn.dataset.wxQtype, 10);
+        const nt = typeBtn.dataset.wxType;
+        const q = draft.questions[qi];
+        if (q && TYPE_INFO[nt] && q.type !== nt) {
+          q.type = nt;
+          q.config = defaultConfig(nt);
+          rerenderDraftView(el);
+        }
+        return;
+      }
+      const optadd = t.closest('[data-wx-optadd]');
+      if (optadd) {
+        const qi = parseInt(optadd.dataset.wxOptadd, 10);
+        const key = optadd.dataset.wxKey;
+        const q = draft.questions[qi];
+        if (!q || !key) return;
+        if (!Array.isArray(q.config[key])) q.config[key] = [];
+        if (q.config[key].length >= 10) { H.toast('最多添加 10 项'); return; }
+        q.config[key].push('');
+        if (key === 'items') {
+          q.config.keyOrder = q.config.items.map(function (_, i) { return i; });
+        }
+        rerenderDraftView(el);
+        return;
+      }
+      const optdel = t.closest('[data-wx-optdel]');
+      if (optdel) {
+        const qi = parseInt(optdel.dataset.wxOptdel, 10);
+        const key = optdel.dataset.wxKey;
+        const idx = parseInt(optdel.dataset.wxIdx, 10);
+        const q = draft.questions[qi];
+        if (!q || !key) return;
+        const arr = q.config[key];
+        if (!Array.isArray(arr) || arr.length <= 2) return;
+        arr.splice(idx, 1);
+        if (key === 'items') {
+          q.config.keyOrder = q.config.items.map(function (_, i) { return i; });
+        }
+        if (key === 'options') {
+          if (q.type === 'multi') {
+            const n = q.config.options.filter(function (x) { return String(x || '').trim(); }).length || q.config.options.length;
+            q.config.min = Math.max(1, Math.min(q.config.min || 1, n));
+            q.config.max = Math.max(q.config.min, Math.min(q.config.max || 1, n));
+          }
+          if (q.type === 'judge' && q.config.keyIdx >= arr.length) q.config.keyIdx = Math.max(0, arr.length - 1);
+        }
+        rerenderDraftView(el);
+        return;
+      }
+      const pairAdd = t.closest('[data-wx-pair-add]');
+      if (pairAdd) {
+        const qi = parseInt(pairAdd.dataset.wxPairAdd, 10);
+        const q = draft.questions[qi];
+        if (!q) return;
+        if ((q.config.left || []).length >= 10) { H.toast('最多 10 组'); return; }
+        q.config.left = (q.config.left || []); q.config.right = (q.config.right || []);
+        q.config.left.push(''); q.config.right.push('');
+        q.config.key = q.config.left.map(function (_, i) { return i; });
+        rerenderDraftView(el);
+        return;
+      }
+      const pairDel = t.closest('[data-wx-pair-del]');
+      if (pairDel) {
+        const qi = parseInt(pairDel.dataset.wxPairDel, 10);
+        const q = draft.questions[qi];
+        if (!q || (q.config.left || []).length <= 2) return;
+        q.config.left.pop(); q.config.right.pop();
+        q.config.key = q.config.left.map(function (_, i) { return i; });
+        rerenderDraftView(el);
+        return;
+      }
+      const cact = t.closest('[data-wx-cact]');
+      if (cact) {
+        const qi = parseInt(cact.dataset.wxQ, 10);
+        const act = cact.dataset.wxCact;
+        const q = draft.questions[qi];
+        if (!q) return;
+        const c = q.config;
+        if (act === 'single-other') c.allowOther = !c.allowOther;
+        else if (act === 'supp-on') c.suppOn = !c.suppOn;
+        else if (act === 'multi-all') {
+          c.allowAll = !c.allowAll;
+          if (c.allowAll) {
+            const n = (c.options || []).filter(function (x) { return String(x || '').trim(); }).length || (c.options || []).length;
+            if (n) c.max = n;
+            if (!c.min || c.min < 1) c.min = 1;
+          }
+        } else if (act === 'match-key') {
+          c.hasKey = !c.hasKey;
+          if (c.hasKey) {
+            const n = Math.max((c.left || []).length, 2);
+            c.key = []; for (let i = 0; i < n; i++) c.key.push(i);
+          }
+        } else if (act === 'match-wrong') c.allowWrong = !c.allowWrong;
+        else if (act === 'order-key') {
+          c.hasKey = !c.hasKey;
+          if (c.hasKey) c.keyOrder = (c.items || []).map(function (_, i) { return i; });
+        } else if (act === 'judge-key') {
+          c.keyOn = !c.keyOn;
+          if (!c.keyOn) c.fixedKey = false;
+          const n = (c.options || []).filter(function (x) { return String(x || '').trim(); }).length || 1;
+          if (c.keyIdx >= n) c.keyIdx = 0;
+        } else if (act === 'judge-fixed') { if (c.keyOn) c.fixedKey = !c.fixedKey; }
+        else if (act === 'vote-repeat') c.allowRepeat = !c.allowRepeat;
+        else if (act === 'vote-user') c.userJoins = !c.userJoins;
+        else if (act === 'vote-pct') c.showPct = !c.showPct;
+        else if (act === 'vote-reveal') c.revealStep = !c.revealStep;
+        else if (act === 'relay-repeat') c.allowRepeat = !c.allowRepeat;
+        else if (act === 'relay-order') c.fixedOrder = !c.fixedOrder;
+        else if (act === 'relay-user') c.userJoins = !c.userJoins;
+        rerenderDraftView(el);
+        return;
+      }
+      const poolChip = t.closest('[data-wx-pool]');
+      if (poolChip) {
+        const qi = parseInt(poolChip.dataset.wxPool, 10);
+        const field = poolChip.dataset.wxPoolfield || 'pools';
+        const path = poolChip.dataset.wxPath;
+        const q = draft.questions[qi];
+        if (!q) return;
+        if (!Array.isArray(q.config[field])) q.config[field] = [];
+        const arr = q.config[field];
+        const at = arr.indexOf(path);
+        let on;
+        if (at >= 0) { arr.splice(at, 1); on = false; } else { arr.push(path); on = true; }
+        poolChip.classList.toggle('on', on);
+        poolChip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        return;
+      }
+      const pickPool = t.closest('[data-wx-pickpool]');
+      if (pickPool) {
+        const qi = parseInt(pickPool.dataset.wxPickpool, 10);
+        const q = draft.questions[qi];
+        if (!q || !H.dropPick) return;
+        const target = pickPool.dataset.wxPooltarget || '';
+        const cur = target === 'supp' ? (q.config.suppPool || FALLBACK_POOL) : (function () {
+          const m = /^blank:(\d+)$/.exec(target);
+          if (m) { const b = (q.config.blanks || [])[parseInt(m[1], 10)]; return b ? b.pool : FALLBACK_POOL; }
+          return FALLBACK_POOL;
+        })();
+        const items = textPools().map(function (p) { return { value: p.path, label: p.group + ' · ' + p.label }; });
+        const v = await H.dropPick({ anchor: pickPool, items: items, current: cur });
+        if (!v || !root.isConnected) return;
+        if (target === 'supp') q.config.suppPool = v;
+        else {
+          const m = /^blank:(\d+)$/.exec(target);
+          if (m) {
+            const bi = parseInt(m[1], 10);
+            if (!Array.isArray(q.config.blanks)) q.config.blanks = [];
+            while (q.config.blanks.length <= bi) q.config.blanks.push({ pool: FALLBACK_POOL, count: 1 });
+            q.config.blanks[bi].pool = v;
+          }
+        }
+        rerenderDraftView(el);
+        return;
+      }
+      const pickRight = t.closest('[data-wx-pickright]');
+      if (pickRight) {
+        const qi = parseInt(pickRight.dataset.wxPickright, 10);
+        const idx = parseInt(pickRight.dataset.wxIdx, 10);
+        const q = draft.questions[qi];
+        if (!q || !H.dropPick) return;
+        const right = q.config.right || [];
+        const items = right.map(function (r, i) { return { value: String(i), label: String(r || '').trim() || ('右 ' + (i + 1)) }; });
+        const v = await H.dropPick({ anchor: pickRight, items: items, current: String(q.config.key && q.config.key[idx] != null ? q.config.key[idx] : idx) });
+        if (v == null || !root.isConnected) return;
+        const rIdx = parseInt(v, 10);
+        if (!isFinite(rIdx)) return;
+        const key = Array.isArray(q.config.key) ? q.config.key.slice() : [];
+        while (key.length < right.length) key.push(key.length);
+        for (let i = 0; i < key.length; i++) if (i !== idx && key[i] === rIdx) key[i] = key[idx] != null ? key[idx] : i;
+        key[idx] = rIdx;
+        q.config.key = key;
+        rerenderDraftView(el);
+        return;
+      }
+      const judgeKey = t.closest('[data-wx-judgekey]');
+      if (judgeKey) {
+        const qi = parseInt(judgeKey.dataset.wxJudgekey, 10);
+        const q = draft.questions[qi];
+        if (q) { q.config.keyIdx = parseInt(judgeKey.dataset.wxIdx, 10) || 0; rerenderDraftView(el); }
+        return;
+      }
+      const keyMove = t.closest('[data-wx-keyup],[data-wx-keydown]');
+      if (keyMove) {
+        const up = keyMove.hasAttribute('data-wx-keyup');
+        const qi = parseInt(up ? keyMove.dataset.wxKeyup : keyMove.dataset.wxKeydown, 10);
+        const pos = parseInt(keyMove.dataset.wxPos, 10);
+        const q = draft.questions[qi];
+        if (!q) return;
+        const ko = q.config.keyOrder || [];
+        const to = up ? pos - 1 : pos + 1;
+        if (to < 0 || to >= ko.length) return;
+        const tmp = ko[pos]; ko[pos] = ko[to]; ko[to] = tmp;
+        q.config.keyOrder = ko;
+        rerenderDraftView(el);
+        return;
+      }
+    });
+  }
+
+  /* ---------------- 校验并开始 ---------------- */
+  function validateDraft() {
+    if (!draft) return { error: '没有草稿' };
+    const contacts = (draft.contacts || []).filter(function (c) { return c.on && String(c.name || '').trim(); });
+    if (!contacts.length) return { error: '至少选择一个参与联系人' };
+    if (!draft.questions.length) return { error: '至少设置一道题' };
+    const questions = [];
+    for (let qi = 0; qi < draft.questions.length; qi++) {
+      const dq = draft.questions[qi];
+      const label = '第 ' + (qi + 1) + ' 题';
+      const type = TYPE_INFO[dq.type] ? dq.type : 'single';
+      const text = String(dq.text || '').trim();
+      if (!text) return { error: label + '还没填写题目' };
+      const cfg = normalizeConfig(type, dq.config);
+      function cleanArr(arr) { return (Array.isArray(arr) ? arr : []).map(function (x) { return String(x == null ? '' : x).trim(); }); }
+      if (type === 'single') {
+        cfg.options = cleanArr(cfg.options).filter(Boolean);
+        if (cfg.options.length < 2) return { error: label + '（单选）至少需要两个选项' };
+        cfg.otherText = String(cfg.otherText || '').trim() || '其他';
+        if (cfg.allowOther && cfg.options.indexOf(cfg.otherText) < 0) cfg.options.push(cfg.otherText);
+      } else if (type === 'multi') {
+        cfg.options = cleanArr(cfg.options).filter(Boolean);
+        if (cfg.options.length < 2) return { error: label + '（多选）至少需要两个选项' };
+        cfg.min = Math.max(1, parseInt(cfg.min, 10) || 1);
+        cfg.max = Math.max(1, parseInt(cfg.max, 10) || 1);
+        if (cfg.min > cfg.options.length) return { error: label + '（多选）最少选择不能超过选项数量（' + cfg.options.length + '）' };
+        if (cfg.max > cfg.options.length) cfg.max = cfg.options.length;
+        if (cfg.max < cfg.min) return { error: label + '（多选）最多选择不能小于最少选择' };
+      } else if (type === 'text') {
+        if (!cfg.pools.length) return { error: label + '（文字题）至少选择一个字卡分类' };
+        if (!collectCards(cfg.pools, false).length) return { error: label + '（文字题）所选字卡分类里没有可用字卡' };
+        cfg.count = Math.max(1, Math.min(3, parseInt(cfg.count, 10) || 1));
+      } else if (type === 'match') {
+        cfg.left = cleanArr(cfg.left);
+        cfg.right = cleanArr(cfg.right);
+        if (cfg.left.length !== cfg.right.length) return { error: label + '（连线）左右两组数量需要相同' };
+        if (cfg.left.length < 2) return { error: label + '（连线）至少需要两组内容' };
+        if (cfg.left.some(function (x) { return !x; }) || cfg.right.some(function (x) { return !x; })) return { error: label + '（连线）每一项都要填写内容' };
+        if (cfg.hasKey && !isPerm(cfg.key, cfg.left.length)) return { error: label + '（连线）预设配对不完整' };
+      } else if (type === 'order') {
+        cfg.items = cleanArr(cfg.items);
+        if (cfg.items.length < 2) return { error: label + '（排序）至少需要两个项目' };
+        if (cfg.items.some(function (x) { return !x; })) return { error: label + '（排序）每个项目都要填写内容' };
+        if (cfg.hasKey && !isPerm(cfg.keyOrder, cfg.items.length)) return { error: label + '（排序）标准顺序不完整' };
+      } else if (type === 'rquestion') {
+        if (!cfg.pools.length) return { error: label + '（反问）至少选择一个字卡分类' };
+        if (!collectCards(cfg.pools, false).length) return { error: label + '（反问）所选字卡分类里没有可用字卡' };
+        cfg.count = Math.max(1, Math.min(3, parseInt(cfg.count, 10) || 1));
+      } else if (type === 'blank') {
+        cfg.template = String(cfg.template || '');
+        const bc = blankCount(cfg.template);
+        if (bc < 1) return { error: label + '（填空）句子里至少需要一个 ____ 空格' };
+        if (!Array.isArray(cfg.blanks)) cfg.blanks = [];
+        while (cfg.blanks.length < bc) cfg.blanks.push({ pool: FALLBACK_POOL, count: 1 });
+        cfg.blanks = cfg.blanks.slice(0, bc);
+        for (let bi = 0; bi < cfg.blanks.length; bi++) {
+          const b = cfg.blanks[bi] || {};
+          b.pool = b.pool || FALLBACK_POOL;
+          b.count = Math.max(1, Math.min(3, parseInt(b.count, 10) || 1));
+          cfg.blanks[bi] = b;
+          if (!collectCards([b.pool], false).length) return { error: label + '（填空）空格 ' + (bi + 1) + ' 的字卡分类里没有可用字卡' };
+        }
+      } else if (type === 'judge') {
+        cfg.options = cleanArr(cfg.options).filter(Boolean);
+        if (cfg.options.length < 2) return { error: label + '（判断）至少需要两个判断选项' };
+        if (cfg.keyOn) cfg.keyIdx = Math.max(0, Math.min(cfg.options.length - 1, parseInt(cfg.keyIdx, 10) || 0));
+        else cfg.fixedKey = false;
+      } else if (type === 'vote') {
+        cfg.options = cleanArr(cfg.options).filter(Boolean);
+        if (cfg.options.length < 2) return { error: label + '（投票）至少需要两个投票选项' };
+        cfg.votesPerPerson = Math.max(1, Math.min(3, parseInt(cfg.votesPerPerson, 10) || 1));
+        if (!cfg.allowRepeat) cfg.votesPerPerson = Math.min(cfg.votesPerPerson, cfg.options.length);
+      } else if (type === 'relay') {
+        if (!cfg.pools.length) return { error: label + '（接龙）至少选择一个字卡分类' };
+        if (!collectCards(cfg.pools, false).length) return { error: label + '（接龙）所选字卡分类里没有可用字卡' };
+        cfg.roundsPerPerson = Math.max(1, Math.min(5, parseInt(cfg.roundsPerPerson, 10) || 1));
+      }
+      questions.push({ id: uid('q'), text: text.slice(0, 120), type: type, config: cfg });
+    }
+    const now = Date.now();
+    const dt = new Date(now);
+    const defaultTitle = '问心 · ' + (dt.getMonth() + 1) + '月' + dt.getDate() + '日';
+    const sess = {
+      id: uid('wx'),
+      title: String(draft.title || '').trim().slice(0, 40) || defaultTitle,
+      desc: String(draft.desc || '').trim().slice(0, 160),
+      createdAt: now, completedAt: 0, status: 'active', savedAt: 0,
+      mode: draft.mode === 'together' ? 'together' : 'oneByOne',
+      allowUserFirst: !!draft.allowUserFirst,
+      allowRetry: !!draft.allowRetry,
+      participants: contacts.map(function (c) { return { id: c.id, name: String(c.name || '').trim().slice(0, 16) || '联系人' }; }),
+      questions: questions,
+      answers: {}, userAnswers: {}, relay: {}, recent: {}, relayOrder: {}
+    };
+    return { session: sess };
+  }
+  function startQuiz(el) {
+    const res = validateDraft();
+    if (res.error) { H.toast(res.error, 2800); return; }
+    const sess = res.session;
+    DATA.sessions.unshift(sess);
+    saveData();
+    draft = null;
+    startAnswer(el, sess);
+  }
+
+  /* ---------------- 作答过程 ---------------- */
+  function startAnswer(el, s) {
+    cancelRun();
+    if (!s || !el) return;
+    const token = runToken; // cancelRun() 已经 ++
+    runAnswer(el, s, token);
+  }
+  async function runAnswer(el, s, token) {
+    for (;;) {
+      if (token !== runToken || !el.isConnected) return;
+      const step = nextStep(s);
+      if (!step) { finishSession(s); showRoom(el); return; }
+      if (step.kind === 'user') { drawUserStep(el, s, step, token); return; }
+      if (step.kind === 'relayUser') { drawRelayUserStep(el, s, step, token); return; }
+      const root = drawAnswerFrame(el, s, step);
+      if (step.kind === 'contact') await playContact(root, el, s, step, token);
+      else if (step.kind === 'batch') await playBatch(root, el, s, step, token);
+      else if (step.kind === 'relayContact') await playRelayContact(root, el, s, step, token);
+      if (token !== runToken) return;
+      if (!root.isConnected || root !== activeRoot) return;
+    }
+  }
+  function statusStripHtml(s, q, step, donePids) {
+    return '<div class="wx-people">' + (s.participants || []).map(function (p) {
+      let st = 'wait', label = '待作答';
+      if (donePids[p.id]) { st = 'done'; label = '已完成'; }
+      else if ((step.kind === 'contact' && step.pid === p.id) || (step.kind === 'batch' && step.pids.indexOf(p.id) >= 0)) { st = 'active'; label = '作答中'; }
+      return '<span class="wx-person ' + st + '">' +
+        '<span class="wx-person-av">' + avaHtml(p, 'md') + '<i class="wx-presence" aria-hidden="true"></i></span>' +
+        '<span class="wx-person-name">' + esc(p.name) + '</span>' +
+        '<em>' + label + '</em></span>';
+    }).join('') + '</div>';
+  }
+  function stageHeadHtml(p, label) {
+    return '<div class="wx-stage-head">' +
+      '<span class="wx-stage-spot">' + avaHtml(p, 'lg') + '<i class="wx-spot-ring" aria-hidden="true"></i></span>' +
+      '<div class="wx-stage-who"><b>' + esc(p.name) + '</b><span>' + esc(label || '正在作答…') + '</span></div></div>';
+  }
+  function singleBodyHtml(s, q, step, donePids) {
+    const done = (s.participants || []).filter(function (p) { return donePids[p.id]; });
+    const p = findParticipant(s, step.pid);
+    return statusStripHtml(s, q, step, donePids) +
+      (done.length ? '<div class="wx-done-list">' + done.map(function (dp) {
+        const a = (s.answers[q.id] || {})[dp.id];
+        return '<div class="wx-done-card"><div class="wx-dhead">' + avaHtml(dp, 'sm') + '<b>' + esc(dp.name) + '</b>' + behaviorTag(q, a) + '</div>' + cueHtml(q, a) + '</div>';
+      }).join('') + '</div>' : '') +
+      '<div class="wx-stage rp-card" id="wx-stage">' +
+        stageHeadHtml(p, '正在抽卡作答…') +
+        '<div class="wx-stage-body" data-wx-stagebody></div>' +
+      '</div>';
+  }
+  function batchBodyHtml(s, q, step, donePids) {
+    return statusStripHtml(s, q, step, donePids) +
+      '<div class="wx-batch">' + (s.participants || []).map(function (p) {
+        const done = !!donePids[p.id];
+        const a = done ? (s.answers[q.id] || {})[p.id] : null;
+        return '<div class="wx-pcard rp-card">' +
+          '<div class="wx-dhead"><span class="wx-pcard-av">' + avaHtml(p, 'sm') + '</span><b>' + esc(p.name) + '</b>' +
+            (done ? behaviorTag(q, a) : '<em class="wx-wait">抽卡中…</em>') + '</div>' +
+          (done ? cueHtml(q, a) : '<div class="wx-stage-body" data-wx-pstage="' + esc(p.id) + '"></div>') +
+        '</div>';
+      }).join('') + '</div>';
+  }
+  function relayChainHtml(st, q) {
+    if (!st.entries.length) return '<div class="wx-chain-empty">还没有人接龙，从「' + esc(q.text || '起始内容') + '」开始。</div>';
+    return '<ol class="wx-chain">' + st.entries.map(function (en, i) {
+      return '<li class="wx-chain-item' + (en.isUser ? ' me' : '') + '">' +
+        '<span class="wx-chain-no">' + (i + 1) + '</span>' +
+        '<span class="wx-chain-who">' + esc(en.name) + (en.isUser ? '（我）' : '') + '</span>' +
+        '<span class="wx-chain-text">' + esc(en.text) + '</span>' +
+      '</li>';
+    }).join('') + '</ol>';
+  }
+  function relayBodyHtml(s, q, st, step) {
+    const total = relayTotal(s, q);
+    const p = step.kind === 'relayContact' ? findParticipant(s, step.pid) : null;
+    return '<div class="wx-relay-theme"><span>起始</span>' + esc(q.text || '') + '</div>' +
+      '<div class="wx-progress-slim"><span>第 ' + Math.min(total, st.entries.length + 1) + ' / ' + total + ' 棒</span>' +
+        (q.config.userJoins ? '<em>你也参与</em>' : '') + '</div>' +
+      relayChainHtml(st, q) +
+      (p ? '<div class="wx-stage rp-card" id="wx-stage">' + stageHeadHtml(p, '正在抽一张接龙卡…') +
+        '<div class="wx-stage-body" data-wx-stagebody></div></div>' : '') +
+      (st.wrapped ? '<p class="wx-hint wx-wrapped">字卡已经用完一轮，后续会自动允许重复抽取。</p>' : '');
+  }
+  function drawAnswerFrame(el, s, step) {
+    const q = s.questions[step.qi];
+    const info = TYPE_INFO[q.type] || TYPE_INFO.single;
+    const total = s.questions.length;
+    const donePids = {};
+    if (q.type !== 'relay') {
+      const map = s.answers[q.id] || {};
+      Object.keys(map).forEach(function (pid) { donePids[pid] = 1; });
+    }
+    let body;
+    if (q.type === 'relay') {
+      body = relayBodyHtml(s, q, relayState(s, q), step);
+    } else if (step.kind === 'batch') {
+      body = batchBodyHtml(s, q, step, donePids);
+    } else {
+      body = singleBodyHtml(s, q, step, donePids);
+    }
+    const pct = Math.round((step.qi / Math.max(1, total)) * 100);
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-answer">' +
+      '<div class="wx-abar wx-live-head"><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(s.title || '互动室') + '</span>' +
+        '<span class="wx-step-pill">第 ' + (step.qi + 1) + ' / ' + total + ' 张</span></div>' +
+      '<div class="wx-progress"><span>第 ' + (step.qi + 1) + ' / ' + total + ' 张题卡 · ' + esc(info.name) + '</span><i><b style="width:' + pct + '%"></b></i></div>' +
+      '<div class="wx-question-card">' +
+        '<span class="wx-qtape" aria-hidden="true"></span>' +
+        '<span class="wx-qquote" aria-hidden="true">“</span>' +
+        '<p class="wx-question">' + esc(q.text || '') + '</p>' +
+        (q.type === 'order' && q.config.ruleText ? '<p class="wx-qmeta">排序依据：' + esc(q.config.ruleText) + '</p>' : '') +
+        (q.type === 'multi' ? '<p class="wx-qmeta">最少选 ' + esc(String(q.config.min)) + ' 项 · 最多选 ' + esc(String(q.config.max)) + ' 项' + (q.config.allowAll ? ' · 可全选' : '') + '</p>' : '') +
+        (q.type === 'vote' ? '<p class="wx-qmeta">每人 ' + esc(String(q.config.votesPerPerson || 1)) + ' 票' + (q.config.allowRepeat ? ' · 可重复选同一项' : '') + '</p>' : '') +
+        (q.type === 'relay' ? '<p class="wx-qmeta">共 ' + relayTotal(s, q) + ' 棒' + (q.config.userJoins ? ' · 你也参与' : '') + '</p>' : '') +
+      '</div>' + body +
+    '</div>';
+    const root = swap(el, html, false);
+    const back = root.querySelector('[data-wx-leave]');
+    if (back) back.addEventListener('click', function () { cancelRun(); showRoom(el); });
+    return root;
+  }
+
+  /* ---------------- 思考 / 选择动画 ---------------- */
+  function thinkDuration(behavior) {
+    if (reduceMotion()) return 160;
+    if (behavior === 'hesitate') return 1250;
+    if (behavior === 'earnest') return 1050;
+    if (behavior === 'naughty') return 780;
+    if (behavior === 'all') return 900;
+    return 720;
+  }
+  function thinkingLabel(q, behavior) {
+    if (behavior === 'hesitate') return '犹豫了一下…';
+    if (behavior === 'earnest') return '认真想一想…';
+    if (behavior === 'naughty') return '调皮一下…';
+    if (behavior === 'all') return '全选看看…';
+    if (q.type === 'vote') return '正在投票…';
+    if (q.type === 'relay') return '正在抽字卡…';
+    if (q.type === 'match') return '正在配对…';
+    if (q.type === 'order') return '正在排列…';
+    if (q.type === 'blank') return '正在填字卡…';
+    if (q.type === 'text' || q.type === 'rquestion') return '正在抽字卡…';
+    return '思考中…';
+  }
+  async function animateReveal(container, q, ans, behavior, token, root) {
+    if (!container) return false;
+    const dur = thinkDuration(behavior);
+    const choice = q.type === 'single' || q.type === 'multi' || q.type === 'judge' || q.type === 'vote';
+    if (choice) {
+      const opts = effectiveOptions(q);
+      const picks = Array.isArray(ans.picks) ? ans.picks : [];
+      container.innerHTML = '<div class="wx-anim-opts">' + opts.map(function (o, i) {
+        return '<span class="wx-anim-opt" data-wx-aopt="' + i + '"><i class="wx-optletter" aria-hidden="true">' + ('ABCDEFGHIJ'[i] || (i + 1)) + '</i><b>' + esc(o) + '</b></span>';
+      }).join('') + '</div>';
+      const nodes = Array.prototype.slice.call(container.querySelectorAll('[data-wx-aopt]'));
+      if (!reduceMotion() && nodes.length) {
+        const t0 = Date.now();
+        let stepI = 0;
+        while (Date.now() - t0 < dur) {
+          if (!alive(token, root)) return false;
+          nodes.forEach(function (n) { n.classList.remove('hot'); });
+          let idx;
+          if (behavior === 'naughty') idx = (stepI * 3 + Math.floor(Math.random() * nodes.length)) % nodes.length;
+          else if (behavior === 'hesitate') idx = Math.floor((Date.now() - t0) / 160) % nodes.length;
+          else idx = stepI % nodes.length;
+          nodes[idx].classList.add('hot');
+          stepI++;
+          const left = dur - (Date.now() - t0);
+          const waitMs = behavior === 'hesitate' ? 150 : behavior === 'earnest' ? 170 : 105;
+          const ok = await sleepAlive(Math.min(waitMs, Math.max(1, left)), token, root);
+          if (!ok) return false;
+        }
+      } else {
+        const ok = await sleepAlive(dur, token, root);
+        if (!ok) return false;
+      }
+      nodes.forEach(function (n, i) {
+        n.classList.remove('hot');
+        n.classList.toggle('picked', picks.indexOf(i) >= 0);
+      });
+      container.classList.add('settled');
+      await sleepAlive(reduceMotion() ? 40 : 190, token, root);
+      if (!alive(token, root)) return false;
+      container.innerHTML = '<div class="wx-reveal">' + cueHtml(q, ans) + '</div>';
+      return true;
+    }
+    container.innerHTML = '<div class="wx-thinking wx-th-' + q.type + '">' +
+      '<div class="wx-deck" aria-hidden="true"><i></i><i></i><i class="wx-deck-top"></i></div>' +
+      '<em>' + esc(thinkingLabel(q, behavior)) + '</em></div>';
+    const ok = await sleepAlive(dur, token, root);
+    if (!ok) return false;
+    container.innerHTML = '<div class="wx-reveal">' + cueHtml(q, ans) + '</div>';
+    return true;
+  }
+  async function playContact(root, el, s, step, token) {
+    const q = s.questions[step.qi];
+    const behavior = chooseBehavior(s, q, step.pid);
+    const ans = makeAnswer(s, q, behavior);
+    const body = root.querySelector('[data-wx-stagebody]');
+    const ok = await animateReveal(body, q, ans, behavior, token, root);
+    if (!ok) return;
+    if (!s.answers[q.id]) s.answers[q.id] = {};
+    s.answers[q.id][step.pid] = ans;
+    saveData();
+    await sleepAlive(reduceMotion() ? 80 : 520, token, root);
+  }
+  async function playBatch(root, el, s, step, token) {
+    const q = s.questions[step.qi];
+    if (!s.answers[q.id]) s.answers[q.id] = {};
+    const jobs = step.pids.map(function (pid) {
+      const behavior = chooseBehavior(s, q, pid);
+      const ans = makeAnswer(s, q, behavior);
+      return { pid: pid, behavior: behavior, ans: ans };
+    });
+    await Promise.all(jobs.map(async function (job) {
+      const body = root.querySelector('[data-wx-pstage="' + job.pid + '"]');
+      const ok = await animateReveal(body, q, job.ans, job.behavior, token, root);
+      if (!ok) return;
+      s.answers[q.id][job.pid] = job.ans;
+      saveData();
+    }));
+    if (!alive(token, root)) return;
+    await sleepAlive(reduceMotion() ? 80 : 560, token, root);
+  }
+  async function playRelayContact(root, el, s, step, token) {
+    const q = s.questions[step.qi];
+    const pid = step.pid;
+    const behavior = chooseBehavior(s, q, pid);
+    const text = drawRelayCard(s, q, behavior);
+    const body = root.querySelector('[data-wx-stagebody]');
+    if (!body) return;
+    body.innerHTML = '<div class="wx-thinking wx-th-relay"><div class="wx-deck" aria-hidden="true"><i></i><i></i><i class="wx-deck-top"></i></div><em>' + esc(thinkingLabel(q, behavior)) + '</em></div>';
+    const ok = await sleepAlive(thinkDuration(behavior), token, root);
+    if (!ok) return;
+    body.innerHTML = '<div class="wx-reveal"><div class="wx-cardline">' + esc(text) + '</div></div>';
+    const st = relayState(s, q);
+    const p = findParticipant(s, pid);
+    st.entries.push({ pid: pid, name: p.name, text: text, behavior: behavior, at: Date.now(), isUser: false });
+    saveData();
+    await sleepAlive(reduceMotion() ? 80 : 520, token, root);
+  }
+
+  /* ---------------- 用户先作答 / 用户投票 / 用户接龙 ---------------- */
+  function drawUserStep(el, s, step, token) {
+    cancelRun();
+    const q = s.questions[step.qi];
+    const info = TYPE_INFO[q.type] || TYPE_INFO.single;
+    const total = s.questions.length;
+    const isVote = q.type === 'vote';
+    const choice = q.type === 'single' || q.type === 'multi' || q.type === 'judge' || q.type === 'vote';
+    const opts = choice ? effectiveOptions(q) : [];
+    const allowRepeatVote = isVote && !!q.config.allowRepeat;
+    const userFirstOn = q.userFirst === true || (q.userFirst === undefined && !!s.allowUserFirst);
+    const k = isVote ? Math.max(1, Math.min(3, parseInt(q.config.votesPerPerson, 10) || 1)) : 1;
+    const minPick = isVote ? k : (q.type === 'multi' ? Math.max(1, parseInt(q.config.min, 10) || 1) : 1);
+    const maxPick = isVote ? k : (q.type === 'multi' ? Math.max(minPick, parseInt(q.config.max, 10) || 1) : 1);
+    const titleText = isVote ? (allowRepeatVote ? '我的投票（可重复选，共 ' + k + ' 票）' : '我的投票（选 ' + k + ' 项）')
+      : '我的回答' + (userFirstOn ? '（可跳过）' : '');
+    let pickerHtml = '';
+    if (choice) {
+      if (allowRepeatVote) {
+        pickerHtml = '<div class="wx-vote-pick">' + opts.map(function (o, i) {
+          return '<div class="wx-vprow"><span class="wx-vplabel">' + esc(o) + '</span>' +
+            '<span class="wx-vpctl"><button type="button" data-wx-udec="' + i + '" aria-label="减一票">−</button>' +
+            '<b data-wx-ucount="' + i + '">0</b>' +
+            '<button type="button" data-wx-uinc="' + i + '" aria-label="加一票">＋</button></span></div>';
+        }).join('') + '</div>';
+      } else {
+        pickerHtml = '<div class="wx-pickchips">' + opts.map(function (o, i) {
+          return '<button type="button" class="wx-pickchip" data-wx-upick="' + i + '" aria-pressed="false">' + esc(o) + '</button>';
+        }).join('') + '</div>';
+      }
+    } else {
+      pickerHtml = '<textarea class="id-input wx-ta" data-wx-utext maxlength="400" placeholder="写下你的回答…"></textarea>';
+    }
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-answer">' +
+      '<div class="wx-abar wx-live-head"><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(s.title || '互动室') + '</span>' +
+        '<span class="wx-step-pill">' + (isVote ? '我的投票' : '我先说') + '</span></div>' +
+      '<div class="wx-progress"><span>第 ' + (step.qi + 1) + ' / ' + total + ' 张题卡 · ' + esc(info.name) + '</span><i><b style="width:' + Math.round((step.qi / Math.max(1, total)) * 100) + '%"></b></i></div>' +
+      '<div class="wx-question-card"><span class="wx-qtape" aria-hidden="true"></span><span class="wx-qquote" aria-hidden="true">“</span><p class="wx-question">' + esc(q.text || '') + '</p></div>' +
+      '<div class="rp-card wx-userstep">' +
+        '<span class="wx-userstep-tape" aria-hidden="true"></span>' +
+        '<div class="wx-dhead">' + meAvaHtml() + '<b>' + esc(titleText) + '</b></div>' +
+        '<p class="wx-userhint">' + (isVote
+          ? (allowRepeatVote ? '一共 ' + k + ' 票，可以重复投给同一项。' : '请选择 ' + k + ' 项，再多投就超票了。')
+          : (userFirstOn ? '先写下你的回答；也可以跳过，让联系人先答。' : '你的回答只保存在本次问心里。')) + '</p>' +
+        pickerHtml +
+        '<div class="wx-usum" data-wx-usum>' + (allowRepeatVote ? '已投 0 / ' + k + ' 票' : (choice ? '已选 0 项' : '')) + '</div>' +
+        '<div class="wx-useracts">' +
+          '<button type="button" class="wx-btn-main wx-btn-sm" data-wx-uconfirm disabled>' + (isVote ? '投进票箱' : '放到桌上') + '</button>' +
+          (userFirstOn ? '<button type="button" class="wx-ghost-btn wx-ghost-sm" data-wx-uskip>跳过</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<p class="wx-footnote">' + (choice ? '你的选择只影响自己这部分记录，不会改变联系人按代码随机抽取的结果。' : '你的文字只保存在问心记录里，不会触发联系人理解或生成后续内容。') + '</p>' +
+    '</div>';
+    const root = swap(el, html, false);
+    const picked = [];
+    const counts = opts.map(function () { return 0; });
+    const confirmBtn = root.querySelector('[data-wx-uconfirm]');
+    const sumEl = root.querySelector('[data-wx-usum]');
+    const textarea = root.querySelector('[data-wx-utext]');
+    function totalVotes() { let n = 0; counts.forEach(function (c) { n += c; }); return n; }
+    function refresh() {
+      let ok = false;
+      if (choice) {
+        if (allowRepeatVote) {
+          const tv = totalVotes();
+          root.querySelectorAll('[data-wx-ucount]').forEach(function (b) { b.textContent = String(counts[parseInt(b.dataset.wxUcount, 10)] || 0); });
+          root.querySelectorAll('[data-wx-uinc]').forEach(function (b) {
+            const i = parseInt(b.dataset.wxUinc, 10);
+            b.disabled = tv >= k || counts[i] >= k;
+            b.classList.toggle('on', counts[i] > 0);
+          });
+          root.querySelectorAll('[data-wx-udec]').forEach(function (b) {
+            const i = parseInt(b.dataset.wxUdec, 10);
+            b.disabled = counts[i] <= 0;
+          });
+          if (sumEl) sumEl.textContent = '已投 ' + tv + ' / ' + k + ' 票';
+          ok = tv === k;
+        } else {
+          root.querySelectorAll('[data-wx-upick]').forEach(function (b) {
+            const i = parseInt(b.dataset.wxUpick, 10);
+            const on = picked.indexOf(i) >= 0;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+          if (sumEl) sumEl.textContent = '已选 ' + picked.length + ' 项' + (isVote ? ' / ' + k : (q.type === 'multi' ? '（' + minPick + '–' + maxPick + '）' : ''));
+          ok = isVote ? picked.length === k : (picked.length >= minPick && picked.length <= maxPick);
+        }
+      } else if (textarea) {
+        ok = !!textarea.value.trim();
+        if (sumEl) sumEl.textContent = textarea.value.trim() ? textarea.value.trim().length + ' 字' : '';
+      }
+      if (confirmBtn) confirmBtn.disabled = !ok;
+    }
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-leave]')) { cancelRun(); showRoom(el); return; }
+      if (t.closest('[data-wx-uskip]')) {
+        s.userAnswers[q.id] = { done: true, skipped: true, at: Date.now() };
+        saveData();
+        startAnswer(el, s);
+        return;
+      }
+      if (t.closest('[data-wx-uconfirm]')) {
+        if (confirmBtn && confirmBtn.disabled) return;
+        let ua;
+        if (choice) {
+          let picks;
+          if (allowRepeatVote) {
+            picks = [];
+            counts.forEach(function (c, i) { for (let j = 0; j < c; j++) picks.push(i); });
+          } else picks = picked.slice();
+          ua = { done: true, skipped: false, at: Date.now(), picks: picks };
+        } else {
+          const text = textarea ? textarea.value.trim() : '';
+          if (!text) { H.toast('先写一点内容'); return; }
+          ua = { done: true, skipped: false, at: Date.now(), text: text.slice(0, 400) };
+        }
+        s.userAnswers[q.id] = ua;
+        saveData();
+        startAnswer(el, s);
+        return;
+      }
+      const upick = t.closest('[data-wx-upick]');
+      if (upick) {
+        const i = parseInt(upick.dataset.wxUpick, 10);
+        if (isVote || q.type === 'single' || q.type === 'judge') {
+          if (maxPick === 1) { picked.length = 0; picked.push(i); }
+          else {
+            const at = picked.indexOf(i);
+            if (at >= 0) picked.splice(at, 1);
+            else if (picked.length < maxPick) picked.push(i);
+            else { H.toast('最多选 ' + maxPick + ' 项'); }
+          }
+        } else {
+          const at = picked.indexOf(i);
+          if (at >= 0) picked.splice(at, 1);
+          else if (picked.length < maxPick) picked.push(i);
+          else H.toast('最多选 ' + maxPick + ' 项');
+        }
+        refresh();
+        return;
+      }
+      const uinc = t.closest('[data-wx-uinc]');
+      if (uinc) {
+        const i = parseInt(uinc.dataset.wxUinc, 10);
+        if (totalVotes() < k && counts[i] < k) { counts[i]++; refresh(); }
+        return;
+      }
+      const udec = t.closest('[data-wx-udec]');
+      if (udec) {
+        const i = parseInt(udec.dataset.wxUdec, 10);
+        if (counts[i] > 0) { counts[i]--; refresh(); }
+        return;
+      }
+    });
+    if (textarea) textarea.addEventListener('input', refresh);
+    refresh();
+  }
+  function drawRelayUserStep(el, s, step, token) {
+    cancelRun();
+    const q = s.questions[step.qi];
+    const info = TYPE_INFO[q.type] || TYPE_INFO.relay;
+    const total = s.questions.length;
+    const st = relayState(s, q);
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-answer">' +
+      '<div class="wx-abar wx-live-head"><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(s.title || '互动室') + '</span>' +
+        '<span class="wx-step-pill">轮到我</span></div>' +
+      '<div class="wx-progress"><span>第 ' + (step.qi + 1) + ' / ' + total + ' 张题卡 · ' + esc(info.name) + '</span><i><b style="width:' + Math.round((step.qi / Math.max(1, total)) * 100) + '%"></b></i></div>' +
+      '<div class="wx-question-card"><span class="wx-qtape" aria-hidden="true"></span><span class="wx-qquote" aria-hidden="true">“</span><p class="wx-question">' + esc(q.text || '') + '</p>' +
+        '<p class="wx-qmeta">第 ' + Math.min(relayTotal(s, q), st.entries.length + 1) + ' / ' + relayTotal(s, q) + ' 棒 · 轮到你</p></div>' +
+      '<div class="wx-relay-theme"><span>起始</span>' + esc(q.text || '') + '</div>' +
+      relayChainHtml(st, q) +
+      '<div class="rp-card wx-userstep">' +
+        '<span class="wx-userstep-tape" aria-hidden="true"></span>' +
+        '<div class="wx-dhead">' + meAvaHtml() + '<b>轮到你接龙</b></div>' +
+        '<p class="wx-userhint">写一句接在后面的内容；写好后会存进本次接龙，并轮到联系人抽字卡。</p>' +
+        '<textarea class="id-input wx-ta" data-wx-utext maxlength="120" placeholder="写下你这一棒…"></textarea>' +
+        '<div class="wx-useracts"><button type="button" class="wx-btn-main wx-btn-sm" data-wx-uconfirm disabled>接上</button></div>' +
+      '</div>' +
+    '</div>';
+    const root = swap(el, html, false);
+    const ta = root.querySelector('[data-wx-utext]');
+    const okBtn = root.querySelector('[data-wx-uconfirm]');
+    root.addEventListener('click', function (e) {
+      if (e.target.closest('[data-wx-leave]')) { cancelRun(); showRoom(el); return; }
+      if (e.target.closest('[data-wx-uconfirm]')) {
+        const text = ta ? ta.value.trim() : '';
+        if (!text) { H.toast('先写一句再接上'); return; }
+        st.entries.push({ pid: 'me', name: meName(), text: text.slice(0, 200), isUser: true, at: Date.now() });
+        saveData();
+        startAnswer(el, s);
+      }
+    });
+    if (ta) ta.addEventListener('input', function () {
+      if (okBtn) okBtn.disabled = !ta.value.trim();
+    });
+  }
+
+  /* ---------------- 结果页 ---------------- */
+  function renderResultQuestion(s, q, qi) {
+    const info = TYPE_INFO[q.type] || TYPE_INFO.single;
+    let meta = '';
+    if (q.type === 'multi') meta = '最少选 ' + q.config.min + ' 项 · 最多选 ' + q.config.max + ' 项' + (q.config.allowAll ? ' · 允许全选' : '');
+    else if (q.type === 'order' && q.config.ruleText) meta = '排序依据：' + q.config.ruleText;
+    else if (q.type === 'judge' && q.config.keyOn) meta = '标准答案：' + (effectiveOptions(q)[q.config.keyIdx] || '');
+    else if (q.type === 'vote') meta = '每人 ' + (q.config.votesPerPerson || 1) + ' 票' + (q.config.allowRepeat ? ' · 可重复' : '') + (q.config.userJoins ? ' · 我也参与' : '');
+    else if (q.type === 'relay') meta = '共 ' + relayTotal(s, q) + ' 棒' + (q.config.userJoins ? ' · 我也参与' : '');
+    let inner = '<div class="wx-qsec-head"><span class="wx-qsec-no">题卡 ' + (qi + 1) + '</span><span class="wx-typebadge">' + typeIcon(q.type) + esc(info.name) + '</span></div>' +
+      '<p class="wx-question">' + esc(q.text || '') + '</p>' + (meta ? '<p class="wx-qmeta">' + esc(meta) + '</p>' : '');
+    if (q.type === 'relay') {
+      const st = relayState(s, q);
+      inner += '<div class="wx-relay-theme"><span>起始</span>' + esc(q.text || '') + '</div>' +
+        (st.entries.length ? '<ol class="wx-chain">' + st.entries.map(function (en, i) {
+          const bmap = BEHAVIOR_LABEL.relay || {};
+          return '<li class="wx-chain-item' + (en.isUser ? ' me' : '') + '">' +
+            '<span class="wx-chain-no">' + (i + 1) + '</span>' +
+            '<span class="wx-chain-who">' + esc(en.name) + (en.isUser ? '（我）' : '') + '</span>' +
+            '<span class="wx-chain-text">' + esc(en.text) + '</span>' +
+            (en.behavior && bmap[en.behavior] ? '<em class="wx-btag">' + esc(bmap[en.behavior]) + '</em>' : '') + '</li>';
+        }).join('') + '</ol>' : '<div class="wx-empty">还没有接龙内容。</div>') +
+        (st.wrapped ? '<p class="wx-cue-note">字卡不足时已自动允许重复抽取。</p>' : '');
+      return '<div class="rp-card wx-qsec">' + inner + '</div>';
+    }
+    const ua = s.userAnswers[q.id];
+    if ((q.userFirst === true || (q.userFirst === undefined && !!s.allowUserFirst)) && ua && ua.done && !ua.skipped) {
+      inner += '<div class="wx-resp wx-resp-me"><div class="wx-dhead">' + meAvaHtml() + '<b>我的回答</b><span class="wx-btag">先作答</span></div>' + userAnswerCueHtml(q, ua) + '</div>';
+    }
+    const map = s.answers[q.id] || {};
+    (s.participants || []).forEach(function (p) {
+      const a = map[p.id];
+      inner += '<div class="wx-resp"><div class="wx-dhead">' + avaHtml(p, 'sm') + '<b>' + esc(p.name) + '</b>' + (a ? behaviorTag(q, a) : '') + '</div>' +
+        (a ? cueHtml(q, a) : '<p class="wx-cue-note">没有作答记录。</p>') + '</div>';
+    });
+    if (q.type === 'vote') {
+      const t = tallyVote(s, q);
+      inner += '<div class="wx-resp wx-resp-tally"><div class="wx-dhead"><b>票数与占比</b></div>' + tallyHtml(q, t) + '</div>';
+      if (ua && ua.done && !ua.skipped && Array.isArray(ua.picks) && ua.picks.length) {
+        const opts = effectiveOptions(q);
+        inner += '<div class="wx-resp wx-resp-me"><div class="wx-dhead">' + meAvaHtml() + '<b>我的投票</b></div>' +
+          '<div class="wx-cue"><div class="wx-chips">' + ua.picks.map(function (i) { return '<span class="wx-chip picked">' + esc(opts[i] != null ? opts[i] : '') + '</span>'; }).join('') + '</div></div></div>';
+      }
+    }
+    if (q.type === 'rquestion') {
+      const txt = ua && typeof ua.text === 'string' ? ua.text : '';
+      inner += '<div class="wx-myanswer"><div class="wx-dhead">' + meAvaHtml() + '<b>我的回答</b><span class="wx-btag">只保存在问心</span></div>' +
+        '<textarea class="id-input wx-ta" data-wx-myans="' + esc(q.id) + '" maxlength="400" placeholder="写下你想回答的话…">' + esc(txt) + '</textarea>' +
+        '<div class="wx-useracts"><button type="button" class="id-btn wx-mini" data-wx-savemyans="' + esc(q.id) + '">保存我的回答</button></div>' +
+        '<p class="wx-hint">你的回答不会触发联系人继续生成或回应。</p></div>';
+    }
+    return '<div class="rp-card wx-qsec">' + inner + '</div>';
+  }
+  function showResult(el, s, keepScroll) {
+    cancelRun();
+    ensureSession(s);
+    if (!s.questions.length) { showHome(el); return; }
+    const modeLabel = s.mode === 'together' ? '同时开始' : '逐个作答';
+    const parts = (s.participants || []).map(function (p) { return p.name; }).join('、') || '未选联系人';
+    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-result">' +
+      '<button type="button" class="wx-back" data-wx-home>‹ 回房间</button>' +
+      '<section class="rp-card wx-res-head wx-recap-head">' +
+        '<span class="wx-recap-stamp">互动室留影</span>' +
+        '<h2 class="wx-res-title">' + esc(s.title || '问心') + '</h2>' +
+        (s.desc ? '<p class="wx-res-desc">' + esc(s.desc) + '</p>' : '') +
+        '<div class="wx-recap-people">' + avatarsStack(s, 4) + '<span class="wx-recap-names">' + esc(parts) + '</span></div>' +
+        '<div class="wx-res-meta">' + esc(s.completedAt ? H.dayLabel(s.completedAt) : '进行中') + ' · ' + esc(modeLabel) + ' · 共 ' + s.questions.length + ' 张题卡</div>' +
+        '<div class="wx-res-acts">' +
+          '<button type="button" class="wx-textlink" data-wx-save' + (s.savedAt ? ' disabled' : '') + '>' + (s.savedAt ? '✓ 已存入房间档案' : '存入房间档案') + '</button>' +
+          (s.allowRetry && s.status === 'done' ? '<button type="button" class="wx-textlink" data-wx-retry>重新开一次</button>' : '') +
+          '<button type="button" class="wx-textlink" data-wx-history>房间档案 <i>›</i></button>' +
+        '</div>' +
+      '</section>' +
+      s.questions.map(function (q, i) { return renderResultQuestion(s, q, i); }).join('') +
+      '<p class="wx-footnote">结果只保存在问心内，不会自动发送到普通聊天。所有答案来自题目选项、预设规则或已有字卡，不接 AI 生成。</p>' +
+      '<div class="wx-startbar"><button type="button" class="wx-btn-main" data-wx-home>回房间</button></div>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll);
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-home]')) { showRoom(el); return; }
+      if (t.closest('[data-wx-history]')) { showHistory(el); return; }
+      const save = t.closest('[data-wx-save]');
+      if (save) {
+        if (!s.savedAt) {
+          s.savedAt = Date.now();
+          saveData();
+          H.toast('已保存到问心历史记录');
+          showResult(el, s, true);
+        }
+        return;
+      }
+      const retry = t.closest('[data-wx-retry]');
+      if (retry) {
+        const yes = H.confirm ? await H.confirm('重新作答', '会清空这次的全部答案和结果，按同一套题目重新抽取。', '重新作答') : false;
+        if (!yes) return;
+        resetSession(s);
+        saveData();
+        startAnswer(el, s);
+        return;
+      }
+      const savmy = t.closest('[data-wx-savemyans]');
+      if (savmy) {
+        const qid = savmy.dataset.wxSavemyans;
+        const ta = root.querySelector('[data-wx-myans="' + qid + '"]');
+        const q = s.questions.filter(function (x) { return x.id === qid; })[0];
+        if (q && ta) {
+          const prev = s.userAnswers[qid] || {};
+          s.userAnswers[qid] = Object.assign({}, prev, { text: ta.value.slice(0, 400), done: true, at: Date.now() });
+          saveData();
+          H.toast('已保存我的回答');
+        }
+        return;
+      }
+    });
+    root.addEventListener('change', function (e) {
+      const ta = e.target && e.target.closest ? e.target.closest('[data-wx-myans]') : null;
+      if (!ta) return;
+      const qid = ta.dataset.wxMyans;
+      const prev = s.userAnswers[qid] || {};
+      s.userAnswers[qid] = Object.assign({}, prev, { text: ta.value.slice(0, 400), done: true, at: Date.now() });
+      saveData();
+    });
+    animateTally(root);
+  }
+
+  /* ---------------- 注册桌面应用 ---------------- */
+  H.register('wenxin', {
+    title: '问心',
+    build: function (el) { draft = null; composeMode = false; showHome(el); }
+  });
+
+  /* 供调试 / 测试查看数据结构（不暴露写入口） */
+  H.wenxin = {
+    get data() { return DATA; },
+    get draft() { return draft; }
+  };
+})();

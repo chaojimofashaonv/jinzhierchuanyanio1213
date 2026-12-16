@@ -1,0 +1,152 @@
+/* yanio · 梦角手机里的原生桌面页外壳（相册 / 浏览器 / 收藏 / 通话 / 动态草稿）
+   内容本身直接复用桌面 src/home/*.js 与对应 CSS，这里只给手机 iframe 补容器和纸卡页头。 */
+
+/* 所有原生桌面页在手机里的通用铺满容器 */
+.phone-native{
+  flex:1;min-height:0;width:100%;position:relative;
+  display:flex;flex-direction:column;
+  --sans:var(--font);
+  --serif:var(--font-serif);
+}
+.phone-native-moments{background:#fff;color:#0f1419}
+.phone-native-moments .x-shell{flex:1;min-height:0;height:auto;border-radius:0}
+body[data-app="moments"] .x-top{padding-right:46px}
+
+.phone-paper-app{
+  flex:1;min-height:0;display:flex;flex-direction:column;
+  color:var(--ink);
+  background:
+    radial-gradient(120% 70% at 24% -12%, #ffffff 0%, rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,#f7f7f7 0%,#efefef 100%);
+}
+.phone-paper-bar{
+  position:relative;z-index:2;flex:none;
+  display:flex;align-items:center;gap:10px;
+  min-height:56px;padding:calc(6px + var(--safe-t, env(safe-area-inset-top, 0px))) 14px 6px;
+  border-bottom:1px solid rgba(38,36,31,.06);
+  background:rgba(255,255,255,.76);
+  -webkit-backdrop-filter:blur(16px) saturate(1.05);
+  backdrop-filter:blur(16px) saturate(1.05);
+}
+.phone-paper-bar .app-back{
+  width:36px;height:36px;flex:none;border-radius:50%;
+  display:grid;place-items:center;color:#39362f;
+  background:#fdfcf9;
+  border:1px solid rgba(38,36,31,.09);
+  box-shadow:0 3px 8px -6px rgba(0,0,0,.40);
+}
+.phone-paper-bar .app-back:active{transform:scale(.93);background:#f1f0eb}
+.phone-paper-bar .app-back svg{width:18px;height:18px}
+.phone-paper-title{
+  font-family:var(--font-serif);font-size:16px;font-weight:600;
+  letter-spacing:.12em;color:var(--ink);
+}
+.phone-native-paper{
+  flex:1;min-height:0;overflow-y:auto;
+  padding:16px 18px calc(34px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  scrollbar-width:none;
+  --sans:var(--font);
+  --serif:var(--font-serif);
+}
+.phone-native-paper::-webkit-scrollbar{display:none}
+.phone-native-paper .rp-sec{margin-top:0}
+.phone-native-paper .viewer-pov-acts{margin-top:9px;flex-wrap:wrap}
+
+/* 通话里的返回条：对齐桌面 calls.css 的 44px 细导航条 */
+.phone-native-calls-wrap{
+  flex:1;min-height:0;display:flex;flex-direction:column;background:#f2f2f7;
+}
+.phone-calls-bar{
+  flex:none;display:flex;align-items:center;
+  min-height:44px;padding:calc(2px + var(--safe-t, env(safe-area-inset-top, 0px))) 10px 2px;
+  background:rgba(249,249,249,.92);
+  -webkit-backdrop-filter:blur(20px) saturate(1.4);
+  backdrop-filter:blur(20px) saturate(1.4);
+  border-bottom:1px solid rgba(60,60,67,.16);
+}
+.phone-calls-bar .app-back{
+  width:36px;height:36px;border-radius:50%;
+  display:grid;place-items:center;background:none;border:0;box-shadow:none;
+  color:#007aff;
+}
+.phone-calls-bar .app-back:active{background:rgba(0,122,255,.08)}
+.phone-calls-bar .app-back svg{width:23px;height:23px}
+.phone-native-calls{
+  flex:1;min-height:0;display:flex;flex-direction:column;background:#f2f2f7;
+}
+.phone-native-calls .calls-app{height:auto;flex:1;min-height:0}
+
+/* 动态 · 联系人手机里的未发布草稿 */
+.x-pov-drafts{position:relative}
+.x-pov-draft-n{
+  position:absolute;top:0;right:0;min-width:14px;height:14px;padding:0 3px;
+  border-radius:999px;background:var(--x-blue);color:#fff;
+  font:600 8px/14px var(--sans);text-align:center;font-style:normal;
+}
+.x-pov-draft-layer{
+  position:absolute;inset:0;z-index:30;
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.x-pov-draft-backdrop{
+  position:absolute;inset:0;background:rgba(15,20,25,.32);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.x-pov-draft-card{
+  position:relative;width:min(100% - 24px,360px);max-height:68%;
+  margin-bottom:calc(14px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  display:flex;flex-direction:column;border-radius:20px;overflow:hidden;
+  background:var(--x-bg);color:var(--x-text);
+  border:1px solid var(--x-line);
+  box-shadow:0 24px 60px -30px rgba(0,0,0,.55);
+}
+.x-pov-draft-head{
+  flex:none;display:flex;align-items:center;gap:8px;
+  padding:12px 14px;border-bottom:1px solid var(--x-line);
+}
+.x-pov-draft-head b{flex:1;font-size:14px;font-weight:700}
+.x-pov-draft-head span{font-size:10.5px;color:var(--x-dim)}
+.x-pov-draft-head button{
+  width:28px;height:28px;border-radius:50%;font-size:15px;color:var(--x-dim);
+}
+.x-pov-draft-list{overflow-y:auto;padding:4px 14px 12px;scrollbar-width:none}
+.x-pov-draft-list::-webkit-scrollbar{display:none}
+.x-pov-draft-item{padding:10px 0;border-bottom:1px dashed var(--x-line)}
+.x-pov-draft-item:last-child{border-bottom:0}
+.x-pov-draft-meta{
+  display:flex;justify-content:space-between;gap:8px;
+  font-size:9.5px;letter-spacing:.05em;color:var(--x-blue);
+}
+.x-pov-draft-meta time{color:var(--x-dim)}
+.x-pov-draft-item p{margin:5px 0 0;font-size:13.5px;line-height:1.55;word-break:break-word}
+.x-pov-draft-empty{padding:20px 4px;text-align:center;font-size:12px;color:var(--x-dim)}
+
+/* ---------------- 从桌面 panel.css 抽出的手机端共用部分 ---------------- */
+/* 下拉选择浮层（H.dropPick）：代替浏览器原生 select */
+.ddp{position:fixed;inset:0;z-index:88}
+.ddp-list{
+  position:absolute;min-width:120px;max-height:min(240px,50vh);overflow-y:auto;
+  padding:6px;border-radius:14px;scrollbar-width:none;
+  background:#fbfaf6;border:1px solid rgba(38,36,31,.08);
+  box-shadow:0 20px 48px -24px rgba(20,24,30,.45);
+  animation:ddpIn .16s ease both;
+}
+.ddp-list::-webkit-scrollbar{display:none}
+@keyframes ddpIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.ddp-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;padding:8px 11px;border-radius:10px;text-align:left;cursor:pointer;
+  font-size:12px;color:var(--ink);font-family:inherit;
+}
+.ddp-item + .ddp-item{margin-top:1px}
+.ddp-item:active{background:rgba(38,36,31,.08)}
+.ddp-item.on{background:rgba(38,36,31,.06);font-weight:600}
+.ddp-item .ddp-tick{font-style:normal;font-size:11px;color:var(--ink-2)}
+@media (hover:hover){
+  .ddp-item:hover{background:rgba(38,36,31,.05)}
+  .ddp-item.on:hover{background:rgba(38,36,31,.08)}
+}
+.text-back{
+  display:inline-flex;align-items:center;gap:4px;
+  margin:0 0 12px;color:var(--ink-3);font-size:12px;letter-spacing:.05em;
+}
+.text-back svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

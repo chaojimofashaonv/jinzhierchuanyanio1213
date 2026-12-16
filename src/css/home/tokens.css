@@ -41,6 +41,7 @@ svg{display:block}
   }
   .home{
     width:390px;
+    height:min(844px, calc(100vh - 62px));
     height:min(844px, calc(100dvh - 62px));
     border:0;
     border-radius:38px;

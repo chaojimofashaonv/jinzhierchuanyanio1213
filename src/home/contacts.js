@@ -153,8 +153,8 @@
     if (!isFinite(b) || b < a) b = a;
     return a + Math.random() * (b - a);
   }
-  function cardFor(text) {
-    if (typeof H.smsCardFor === 'function') return H.smsCardFor(text);
+  function cardFor(channel) {
+    if (typeof H.smsCardFor === 'function') return H.smsCardFor(channel || 'dm');
     return '嗯，我在。';
   }
   function cardText(x) {
@@ -168,7 +168,9 @@
     t.msgs.push(m);
     H.save();
     emit('yanio:contact-message', {
-      id: t.id, name: t.name,
+      id: t.id, name: t.name, at: m.at,
+      kind: m.kind || '', sticker: m.sticker ? 1 : 0,
+      img: String(m.img || m.src || '').trim(),
       text: m.text || (m.kind === 'image' ? '[图片]' : '')
     });
   }
@@ -206,9 +208,9 @@
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
       for (let i = 0; i < n; i++) {
-        let line = cardFor(i === 0 ? text : '');
+        let line = cardFor('dm');
         let guard = 0;
-        while (lines.some(function (x) { return cardText(x) === cardText(line); }) && guard++ < 6) line = cardFor('');
+        while (lines.some(function (x) { return cardText(x) === cardText(line); }) && guard++ < 6) line = cardFor('dm');
         lines.push(line);
       }
       deliver(thread, lines, 0, hooks);
@@ -225,7 +227,7 @@
     if (hooks.onTyping) hooks.onTyping(true);
     setTimeout(function () {
       if (hooks.onTyping) hooks.onTyping(false);
-      push(t, cardFor(''));
+      push(t, cardFor(t.ch === 'dm' ? 'dm' : 'sms'));
       if (hooks.onMessage) hooks.onMessage();
     }, 700 + Math.random() * 900);
     return true;
@@ -277,7 +279,7 @@
       const g = Math.max(1, Number(cc.idle) || 3) * 3600e3;
       if (l && Date.now() - (Number(l.at) || 0) < g) return;
       if (Math.random() * 100 >= (Number(cc.pct) || 0)) return;
-      push(tt, cardFor(''));
+      push(tt, cardFor(tt.ch === 'dm' ? 'dm' : 'sms'));
     }, (lo + Math.random() * (hi - lo)) * 1000);
   }
 

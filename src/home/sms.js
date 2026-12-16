@@ -5,10 +5,19 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc, hm = H.hm;
+  /* 联系人手机里直接跑同一份短信页（宿主 src/phone/home-host.js 声明 pov='ta'）：
+     气泡左右 / 发出账号 / 已读口径按联系人视角镜像，数据字段口径不变。 */
+  const POV = !!(H && H.pov === 'ta');
 
   const ENV_IC = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
     '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/>' +
     '<path d="M4.5 7.5 12 13l7.5-5.5"/></svg>';
+
+  /* 拍一拍矢量图：一只手掌 */
+  const POKE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M9 12.5V6.2a1.15 1.15 0 0 1 2.3 0v4.6M11.3 10.8V4.6a1.15 1.15 0 0 1 2.3 0v6.2M13.6 11V6.4a1.15 1.15 0 0 1 2.3 0v5.4"/>' +
+    '<path d="M15.9 10.5a1.15 1.15 0 0 1 2.3 0v4.9c0 3.2-2.1 5.4-5.3 5.4h-1.2c-1.9 0-3-.8-4-2.4l-2.4-3.8a1.2 1.2 0 0 1 2-1.3L9 16"/>' +
+    '</svg>';
 
   function contact() {
     if (H.contact) return H.contact('sms');
@@ -76,7 +85,7 @@
         if (x.system) return;
         const t = String(x.text || x.title || '').replace(/\s+/g, ' ').trim();
         if (!t) return;
-        out.push({ text: t, src: x.src ? String(x.src) : '' });
+        out.push({ text: t, src: x.src ? String(x.src) : '', fromPath: path });
       });
     });
     const seen = {};
@@ -96,7 +105,25 @@
     }).map(function (p) { return p.path; });
   }
 
-  function cardFor() {
+  /* TA 发 emoji 时按回复设置里的「大表情」概率决定带不带气泡；短信 / 私信各读各的渠道值 */
+  function emojiBigChance(channel) {
+    try {
+      if (window.Y && window.Y.reply) {
+        const c = window.Y.reply.load();
+        const rc = window.Y.reply.cfgFor ? window.Y.reply.cfgFor(channel || 'sms', c) : c;
+        if (rc && rc.media && rc.media.on === false) return 0;
+        const v = rc && rc.media ? Number(rc.media.bigEmoji) : 30;
+        if (isFinite(v)) return Math.max(0, Math.min(100, v));
+      }
+    } catch (e) {}
+    return 30;
+  }
+  const EMOJI_ONLY_RE = /^[\p{Extended_Pictographic}\u200D\uFE0F\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]+$/u;
+  function isEmojiText(t) {
+    const v = String(t || '').replace(/\s+/g, '');
+    return !!v && v.length <= 24 && EMOJI_ONLY_RE.test(v) && /\p{Extended_Pictographic}/u.test(v);
+  }
+  function cardFor(channel) {
     let pool = cardPool(CARD_PATHS);
     if (!pool.length) {
       pool = cardPool(builtinReplyPaths()).map(function (it) { return it.text; });
@@ -104,21 +131,31 @@
     if (!pool.length) pool = FALLBACK_LINES.slice();
     const it = pool[Math.floor(Math.random() * pool.length)];
     if (typeof it === 'string') return it;
-    if (it.src) return { kind: 'image', src: it.src, text: it.text };
+    if (it.src) {
+      const out = { kind: 'image', src: it.src, text: it.text };
+      if (it.fromPath === 'import.表情包') out.sticker = 1;
+      return out;
+    }
+    const fromEmoji = it.fromPath === 'import.emoji' || (it.fromPath === 'import.表情包' && isEmojiText(it.text));
+    if (fromEmoji) {
+      const out = { kind: 'emoji', text: it.text };
+      if (Math.random() * 100 < emojiBigChance(channel)) out.big = 1;
+      return out;
+    }
     return it.text;
   }
   function cardText(x) {
     return typeof x === 'string' ? x : String((x && x.text) || '');
   }
-  /* 动态私信也取同一套字卡 */
-  H.smsCardFor = cardFor;
+  /* 动态私信也取同一套字卡（传渠道让大表情概率各自听对应回复设置） */
+  H.smsCardFor = function (channel) { return cardFor(channel || 'sms'); };
 
-  function cfg() {
+  function cfg(channel) {
     try {
       if (window.Y && window.Y.reply) {
         const c = window.Y.reply.load();
-        /* 分开设置时读短信渠道自己的整套 */
-        if (window.Y.reply.cfgFor) return window.Y.reply.cfgFor('sms', c);
+        /* 分开设置时读该渠道自己的整套 */
+        if (window.Y.reply.cfgFor) return window.Y.reply.cfgFor(channel || 'sms', c);
         return c;
       }
     } catch (e) {}
@@ -198,7 +235,7 @@
       const firstInGroup = !prev || prev.from !== m.from || dayChange || at - prevAt > 2 * 60000;
       const tail = !next || next.from !== m.from || dayText(nextAt) !== day || nextAt - at > 2 * 60000;
       const r = {
-        m: m, at: at, mine: m.from === 'me',
+        m: m, at: at, mine: POV ? m.from === 'them' : m.from === 'me',
         showTime: dayChange || gap, dayChange: dayChange,
         firstInGroup: firstInGroup, tail: tail
       };
@@ -206,13 +243,26 @@
       /* 小标写真实按键人：from:them 是我用梦角手机发的→标我的昵称；
          from:me 是梦角偷用我手机发的→标梦角昵称（同一个被用账号的另一方） */
       const viaMark = (m) => m.viaPhone
-        ? '<div class="sms-via ' + (m.from === 'me' ? 'me' : 'them') + '">由 ' +
+        ? '<div class="sms-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') + '">由 ' +
           esc(m.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户')) + ' 发送</div>'
         : '';
       /* 已加载区间的第一行带一个时间，翻到顶部也知道这些是哪会儿的 */
       if (r.showTime || i === 0) {
         html += '<div class="sms-time">' +
           esc((r.dayChange || i === 0) ? day + ' ' + hm(r.at) : hm(r.at)) + '</div>';
+      }
+      /* 拍一拍：居中一行系统话，动作原文按发送时的格式现拼；不套气泡 */
+      if (r.m.kind === 'poke') {
+        const R = window.Y && window.Y.reply;
+        let line = '';
+        if (R && R.pokeSay) {
+          line = R.pokeSay(r.m.from, r.m.text || '', { me: a.c.me || '用户', peer: a.c.name || '联系人' }, r.m.pokeFmt || 'std', r.m.pokeTpl || '');
+        } else {
+          line = (r.m.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' 拍了拍你';
+          if (r.m.text) line = (r.m.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' ' + r.m.text;
+        }
+        html += '<div class="sms-poke-line' + isNew + '" data-i="' + ai + '">' + esc(line) + '</div>';
+        return;
       }
       /* 旧的贴纸消息：有文字的按普通消息显示（不再放大），图片贴纸直接不显示 */
       if (r.m.kind === 'sticker') {
@@ -245,6 +295,15 @@
         html += viaMark(r.m);
         return;
       }
+      /* 大透明 emoji：不套气泡，整条就是一颗大表情（小气泡 emoji 就是普通文字消息） */
+      if (r.m.kind === 'emoji' && r.m.big) {
+        html += '<div class="sms-row ' + (r.mine ? 'me' : 'them') +
+          (r.firstInGroup ? ' first' : '') + isNew + '" data-i="' + ai + '">' +
+          '<div class="sms-bigemoji">' + esc(r.m.text) + '</div>' +
+        '</div>';
+        html += viaMark(r.m);
+        return;
+      }
       /* 文字里认出网址：文字照旧，下面补一张可点的链接卡；整条只发了网址就只留卡片 */
       const L = window.Y && window.Y.links;
       const url = L ? L.first(r.m.text || '') : '';
@@ -267,11 +326,12 @@
     });
     /* iMessage 在最后一条发出的消息下方标「已送达」 */
     const last = part[part.length - 1];
-    if (last && last.from === 'me') html += '<div class="sms-receipt">已送达</div>';
+    if (last && (POV ? last.from === 'them' : last.from === 'me')) html += '<div class="sms-receipt">已送达</div>';
+    if (POV) html += povDraftsHtml();
     a.log.innerHTML = html || ('<div class="sms-empty">' +
       '<span class="sms-empty-ic">' + ENV_IC + '</span>' +
       '<b>还没有短信</b>' +
-      '<span>给' + esc(a.c.name) + '发第一条短信吧。</span>' +
+      '<span>给' + esc(POV ? (a.c.me || '用户') : (a.c.name || '联系人')) + '发第一条短信吧。</span>' +
       '</div>');
     if (toBottom) {
       /* 图片 / GIF 是异步解码的：刚渲染完时高度还没撑开，滚底落在旧高度上。
@@ -363,7 +423,11 @@
       H.save();
       try {
         window.dispatchEvent(new CustomEvent('yanio:contact-message', {
-          detail: { id: t.id, name: t.name, text: msg.text }
+          detail: {
+            id: t.id, name: t.name, text: msg.text, at: msg.at,
+            kind: msg.kind || '', sticker: msg.sticker ? 1 : 0,
+            img: String(msg.img || msg.src || '').trim()
+          }
         }));
       } catch (e) {}
       if (active && active.thread === t) active.forceBottom = true;
@@ -391,13 +455,51 @@
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
       for (let i = 0; i < n; i++) {
-        let line = cardFor();
+        let line = cardFor('sms');
         let guard = 0;
-        while (lines.some(function (x) { return cardText(x) === cardText(line); }) && guard++ < 6) line = cardFor();
+        while (lines.some(function (x) { return cardText(x) === cardText(line); }) && guard++ < 6) line = cardFor('sms');
         lines.push(line);
       }
       deliver(t, lines, 0);
     }, wait);
+  }
+
+  /* 落一条拍一拍：和聊天同口径（动作原文 + 发送那一刻的格式/模板入库），
+     TA 按短信节奏回话。系统话居中一行，不从字卡库取回话内容。 */
+  function sendPokeMsg(action, fmt, tpl, t){
+    t = t || (active && active.thread);
+    if (!t) return;
+    const fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
+    const f = fmts.indexOf(fmt) >= 0 ? fmt : 'std';
+    const msg = { from: POV ? 'them' : 'me', kind: 'poke', text: String(action || '').trim(), pokeFmt: f, at: Date.now() };
+    if (POV) msg.viaPhone = 1;
+    if (f === 'tpl' && tpl) msg.pokeTpl = String(tpl).slice(0, 120);
+    t.msgs.push(msg);
+    H.save();
+    if (active && active.thread === t) active.forceBottom = true;
+    paintActive();
+    if (!POV) replyTo('拍了拍你', t);
+  }
+
+  /* 联系人手机里「未发出的短信」草稿（联系人视角保留旧手机功能） */
+  function povDraftsHtml() {
+    if (!POV) return '';
+    let list = [];
+    try { if (window.Y && Y.phoneData && Y.phoneData.drafts) list = Y.phoneData.drafts('sms') || []; } catch (e) {}
+    if (!list.length) return '';
+    const when = function (ts) {
+      try { if (window.Y && Y.util && Y.util.dateLabel) return Y.util.dateLabel(ts); } catch (e) {}
+      return hm(ts);
+    };
+    return '<div class="psms-drafts">' +
+      '<div class="psms-drafts-head"><b>未发出的短信</b><em>' + list.length + ' 条</em></div>' +
+      list.slice(0, 8).map(function (w) {
+        return '<div class="psms-draft">' +
+          '<div class="psms-draft-meta"><span>' + esc(w.cat || '草稿') + '</span><time>' + esc(when(w.at)) + '</time></div>' +
+          '<p>' + esc(w.text || '') + '</p>' +
+        '</div>';
+      }).join('') +
+    '</div>';
   }
 
   /* ---------------- 页面 ---------------- */
@@ -422,14 +524,19 @@
         '<div class="sms-emojis" id="sms-emojis" hidden>' +
           '<header class="se-head">' +
             '<button class="se-mode" type="button" id="se-mode" aria-pressed="true">发送后关闭</button>' +
-            '<b>表 情</b>' +
+            '<b>表情</b>' +
             '<button class="se-x" type="button" id="se-close" aria-label="关闭表情">×</button>' +
           '</header>' +
           '<div class="se-body">' +
             '<nav class="se-packs" id="se-packs" aria-label="表情分组"></nav>' +
             '<div class="se-main">' +
+              '<div class="se-books" id="se-books" role="tablist" aria-label="字卡来源">' +
+                '<button class="se-book" type="button" data-book="preset" role="tab">系统预设字卡</button>' +
+                '<button class="se-book" type="button" data-book="added" role="tab">自行添加字卡</button>' +
+              '</div>' +
               '<div class="se-title">' +
-                '<div class="se-title-row"><b id="se-title"></b><span id="se-count"></span></div>' +
+                '<div class="se-title-row"><b id="se-title"></b><span id="se-count"></span>' +
+                  '<button class="se-style" type="button" id="se-style" aria-pressed="false">小气泡</button></div>' +
                 '<div class="se-groups" id="se-groups" hidden></div>' +
               '</div>' +
               '<div class="se-grid" id="se-grid"></div>' +
@@ -451,6 +558,7 @@
           '<button class="sms-plus" id="sms-plus" type="button" aria-label="表情" aria-expanded="false">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>' +
           '</button>' +
+          '<button class="sms-poke" id="sms-poke" type="button" aria-label="拍一拍" title="拍一拍">' + POKE_IC + '</button>' +
           '<input class="sms-input" id="sms-text" type="search" maxlength="200" enterkeyhint="send" placeholder="iMessage">' +
           '<button class="sms-send" type="submit" aria-label="发送" disabled>' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.5V6.4M6.5 11.8 12 6.3l5.5 5.5"/></svg>' +
@@ -473,12 +581,16 @@
     const seGpickList = $('#se-gpick-list', el);
     const seGpickQ = $('#se-gpick-q', el);
     const seMode = $('#se-mode', el);
+    const seStyle = $('#se-style', el);
+    const seBooks = $('#se-books', el);
     const plus = $('#sms-plus', el);
     let emojiCats = [];
     let emojiFlat = [];
     let emojiActive = 0;
     let emojiGroup = 'all';
+    let emojiBook = 'preset';
     let emojiAutoClose = true;
+    let emojiBig = false;
 
     function readEmojiAutoClose() {
       try {
@@ -505,6 +617,35 @@
         ? '发送后自动关闭面板，点击切换为保持打开'
         : '发送后保持面板打开手动关闭，点击切换为自动关闭');
       seMode.title = emojiAutoClose ? '发送后关闭面板（点击切换为保持打开）' : '发送后保持面板打开（点击切换为自动关闭）';
+    }
+
+    /* 发送样式偏好（小气泡 / 大透明 emoji）：和聊天页共用 yanio.prefs.v1 的 emojiBig */
+    function readEmojiBig() {
+      try {
+        const st = window.Y && window.Y.store;
+        const p = st && st.prefs ? (st.prefs() || {}) : {};
+        return !!p.emojiBig;
+      } catch (e) { return false; }
+    }
+    function saveEmojiBig(on) {
+      try {
+        const st = window.Y && window.Y.store;
+        if (!st || !st.savePrefs) return;
+        const p = st.prefs() || {};
+        if (on) p.emojiBig = 1;
+        else delete p.emojiBig;
+        st.savePrefs(p);
+      } catch (e) {}
+    }
+    function updateEmojiStyle() {
+      if (!seStyle) return;
+      seStyle.textContent = emojiBig ? '大表情' : '小气泡';
+      seStyle.classList.toggle('on', emojiBig);
+      seStyle.setAttribute('aria-pressed', emojiBig ? 'true' : 'false');
+      seStyle.setAttribute('aria-label', emojiBig
+        ? '发送样式：大透明表情，点击切换为小气泡'
+        : '发送样式：小气泡，点击切换为大透明表情');
+      seStyle.title = emojiBig ? '当前：大透明表情（点击切回小气泡）' : '当前：小气泡（点击切换大透明表情）';
     }
 
     function syncSend() { send.disabled = !input.value.trim(); }
@@ -537,7 +678,7 @@
         try { if (M.invalidate) M.invalidate(); } catch (e) {}
         EMOJI_CATS.forEach(function (cat) {
           let cards = [];
-          try { cards = M.pool(c.id, cat.path) || []; } catch (e) { cards = []; }
+          try { cards = M.pool(c.id, cat.path, emojiBook) || []; } catch (e) { cards = []; }
           cards.forEach(function (card) {
             if (!card) return;
             const text = String(card.text || card.title || card.name || '').trim();
@@ -642,14 +783,25 @@
       if (seGpickQ) seGpickQ.value = '';
     }
 
+    function paintEmojiBooks() {
+      if (!seBooks) return;
+      Array.prototype.forEach.call(seBooks.querySelectorAll('[data-book]'), function (b) {
+        const on = b.dataset.book === emojiBook;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+
     function drawEmoji() {
       const cat = emojiCats[emojiActive];
+      paintEmojiBooks();
       packsEl.innerHTML = emojiCats.map(function (c, i) {
         return '<button type="button" class="se-pack' + (i === emojiActive ? ' on' : '') + '" data-pack="' + i + '">' +
           '<b>' + esc(c.name) + '</b><span>' + c.count + '</span></button>';
       }).join('');
 
       emojiFlat = [];
+      if (seStyle) seStyle.hidden = true;
       if (!cat) {
         seTitle.textContent = '表情';
         seCount.textContent = '';
@@ -662,6 +814,16 @@
       seTitle.textContent = cat.name;
       seCount.textContent = cat.count + ' 张';
       renderEmojiGroups(cat, groups);
+      /* 只有当前分类里真的有 emoji 才显示「小气泡 / 大表情」切换（和聊天页同一口径） */
+      if (seStyle) {
+        const hasEmoji = cat.groups.some(function (g) {
+          return g.items.some(function (it) {
+            return !it.src && (it.kind === 'emoji' || it.kind === 'sticker');
+          });
+        });
+        seStyle.hidden = !(hasEmoji && cat.count > 0);
+      }
+      updateEmojiStyle();
       if (!cat.count) {
         gridEl.innerHTML = emojiEmpty(cat.key);
         return;
@@ -728,11 +890,14 @@
       plus.classList.add('open');
       plus.setAttribute('aria-expanded', 'true');
       input.blur();
+      emojiBook = 'preset';
       emojiCats = buildEmojiCats();
       emojiActive = emojiDefaultCat();
       emojiGroup = 'all';
       emojiAutoClose = readEmojiAutoClose();
+      emojiBig = readEmojiBig();
       updateEmojiMode();
+      updateEmojiStyle();
       closeEmojiGpick();
       drawEmoji();
       if (active) active.forceBottom = true;
@@ -742,23 +907,30 @@
     function sendEmoji(item) {
       if (!item) return;
       if (item.src) {
-        t.msgs.push({ from: 'me', kind: 'image', img: item.src, text: item.text || '表情包', at: Date.now() });
+        const im = { from: POV ? 'them' : 'me', kind: 'image', img: item.src, text: item.text || '表情包', at: Date.now() };
+        if (POV) im.viaPhone = 1;
+        t.msgs.push(im);
         H.save();
         if (active) active.forceBottom = true;
         paintActive();
-        replyTo('表情', t);
+        if (!POV) replyTo('表情', t);
         return;
       }
       const text = String(item.text || '').trim();
       if (!text) return;
-      t.msgs.push({ from: 'me', text: text, at: Date.now() });
+      /* 小气泡＝普通文字消息（和以前一样）；大表情＝kind:'emoji' + big，渲染成不带气泡的大表情。
+         只有 emoji / 纯文字表情包卡受切换影响，颜文字等普通字卡保持原样。 */
+      const msg = { from: POV ? 'them' : 'me', text: text, at: Date.now() };
+      if (POV) msg.viaPhone = 1;
+      if (emojiBig && (item.kind === 'emoji' || item.kind === 'sticker')) { msg.kind = 'emoji'; msg.big = 1; }
+      t.msgs.push(msg);
       H.save();
-      if (H.social && H.social.onUserMessage) {
+      if (!POV && H.social && H.social.onUserMessage) {
         try { H.social.onUserMessage('sms', t.msgs[t.msgs.length - 1], t.msgs); } catch (e) {}
       }
       if (active) active.forceBottom = true;
       paintActive();
-      replyTo(text, t);
+      if (!POV) replyTo(text, t);
     }
 
     let stkMenu = null;
@@ -874,11 +1046,42 @@
     syncTyping();
 
     plus.addEventListener('click', function () { openEmoji(sheet.hidden); });
+    /* 拍一拍：短信没有联系人头像可点，用输入栏矢量「拍」键打开共用浮层 */
+    const pokeBtn = $('#sms-poke', el);
+    if (pokeBtn) pokeBtn.addEventListener('click', function () {
+      if (H.openPoke) {
+        openEmoji(false);
+        const cc = contact();
+        H.openPoke({
+          skin: 'sms',
+          me: POV ? (cc.name || '联系人') : (cc.me || '用户'),
+          peer: POV ? (cc.me || '用户') : (cc.name || '联系人'),
+          send: function (action, fmt, tpl) { sendPokeMsg(action, fmt, tpl, t); }
+        });
+      } else if (H.toast) H.toast('拍一拍还没准备好');
+    });
     $('#se-close', el).addEventListener('click', function () { openEmoji(false); });
     if (seMode) seMode.addEventListener('click', function () {
       emojiAutoClose = !emojiAutoClose;
       saveEmojiAutoClose(emojiAutoClose);
       updateEmojiMode();
+    });
+    if (seBooks) seBooks.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-book]');
+      if (!b) return;
+      const book = b.dataset.book === 'added' ? 'added' : 'preset';
+      if (book === emojiBook) return;
+      emojiBook = book;
+      emojiActive = 0;
+      emojiGroup = 'all';
+      emojiCats = buildEmojiCats();
+      emojiActive = emojiDefaultCat();
+      drawEmoji();
+    });
+    if (seStyle) seStyle.addEventListener('click', function () {
+      emojiBig = !emojiBig;
+      saveEmojiBig(emojiBig);
+      updateEmojiStyle();
     });
     packsEl.addEventListener('click', function (e) {
       const b = e.target.closest('[data-pack]');
@@ -933,15 +1136,19 @@
       if (!sheet.hidden) openEmoji(false);
       input.value = '';
       syncSend();
-      t.msgs.push({ from: 'me', text: v, at: Date.now() });
+      const msg = { from: POV ? 'them' : 'me', text: v, at: Date.now() };
+      if (POV) msg.viaPhone = 1;
+      t.msgs.push(msg);
       H.save();
-      if (H.social && H.social.onUserMessage) {
+      if (!POV && H.social && H.social.onUserMessage) {
         try { H.social.onUserMessage('sms', t.msgs[t.msgs.length - 1], t.msgs); } catch (e) {}
       }
       if (active) active.forceBottom = true;
       paintActive();
-      replyTo(v, t);
-      if (H.relay && H.relay.autoSms) H.relay.autoSms('短信', v);
+      if (!POV) {
+        replyTo(v, t);
+        if (H.relay && H.relay.autoSms) H.relay.autoSms('短信', v);
+      }
       input.focus();
     });
 

@@ -1,7 +1,7 @@
 /* ---------------- 底栏 ---------------- */
 .composer-wrap{
   position:absolute;left:0;right:0;bottom:0;z-index:20;
-  padding:14px 16px calc(16px + env(safe-area-inset-bottom));
+  padding:14px 16px calc(16px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   background:none;border:0;box-shadow:none;
   -webkit-backdrop-filter:none;backdrop-filter:none;
   pointer-events:none;
@@ -86,7 +86,7 @@
 
 /* ---------------- 录音浮层 ---------------- */
 .rec-hud{
-  position:absolute;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));
+  position:absolute;left:50%;bottom:calc(92px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   z-index:66;transform:translateX(-50%);
   pointer-events:none;
   animation:recIn .18s ease both;

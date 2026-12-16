@@ -19,6 +19,9 @@
   select{font-size:16px !important}
   /* 图片长按不要弹系统的「存储图像」菜单（相册 / 相机有自己的长按逻辑） */
   .home img,.panel img,.post-ava-img img,.avatar img{-webkit-touch-callout:none}
+  /* 桌面横向翻页交给 pager.js：只让浏览器接管纵向滚动，
+     横向手势不再被某些内核当成页面拖动而半路 pointercancel */
+  .home-apps{touch-action:pan-y}
 }
 
 /* 键盘弹起：面板整体对齐到「当前可视区」——底部让出键盘（--kb），
@@ -30,13 +33,18 @@
    Dock 跟着内容走、不做 sticky：吸底会压在上一行应用名上。 */
 @media (max-height:640px){
   .home-ui{
-    overflow-y:auto;overscroll-behavior:contain;
+    /* 分页轨道宽 200%，整页纵向滚时必须裁掉横向溢出，
+       否则矮屏 / 横屏上 .home-ui 会多出一截可左右拖动的空白 */
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;scrollbar-width:none;
   }
   .home-ui::-webkit-scrollbar{width:0;height:0;display:none}
-  .home-wall{margin-top:12px}
-  .apps{margin-top:16px}
+  .apps-page{padding-top:12px;padding-bottom:6px;gap:6px}
   .dock{margin-top:14px}
+  /* 整页滚动时让分页轨道按内容自然撑开，不被 flex:1 压成一屏 */
+  .home-apps{flex:none;min-height:auto;overflow:visible}
+  .apps-track{height:auto}
+  .apps-page{height:auto;overflow:visible}
 }
 
 /* 面板里的长列表：真机统一惯性滚动，内层滚到底不带着整页回弹 */

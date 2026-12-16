@@ -1,6 +1,92 @@
+- 2026-12-16 补全 v0.1.18 公告：补问心房间大厅、雪迹重做、装修透明度与三张小组件、表情拍一拍皮肤、POV 拍一拍、手机夜间与保活诊断等；同步 version.json notes/history 与 notice.js，改 notice/version/三入口；build 20261216aa；check-site 绿。
+- 2026-12-16 触碰头像改读聊天真实头像（含 mref 解析），未设置显示默认人形矢量；去掉触碰全部动画与过渡；改 home/touch.js、css/home/touch.css；check-site 绿。
+- 2026-12-16 触碰再清 10 项：记录搜索/删除动作快照高亮/旧留言迁移/留言与动作编辑弹层无障碍/清空重置按钮冷却/间隔0文案/离线标记/面板栏 inert/目录映射缓存/自定义动作首字图标；改 touch、cards、css、AGENTS/FILEMAP/公告、构建；check-site 绿，Chrome 实测。
+- 2026-12-16 雪迹写字与雪面重做：手写字体栈、逐字倾斜缩放与基线游走、标点收窄、按笔势揭示；重做雪槽滤镜；雪面加雪丘雪光、闪点与飘雪；改 home/xueji.js、xueji.css；check-site 绿，Chrome 实测。
+- 2026-12-16 查手机聊天 POV 拍一拍模板提示改为实际称呼（{我}用户/{TA}联系人），避免与视角相反；改 chat/poke.js；check-site 绿。
+- 2026-12-16 联系人收藏卡装修预览改固定高度，收藏太多直接裁掉不撑高；改 css/home/decor.css；check-site 绿。
+- 2026-12-16 去桌面小组件/应用/底栏外投影（圆角露脏影），只留描边内高光，夜间同步；改 css/home 六份，build 20261216y。
+- 2026-12-16 桌面装修补上传图标图片透明度：面板与点图标菜单按图标单独调 `icon.ops` 滑杆、实时预览并持久化；改 home/decor.js、AGENTS；check-site 绿。
+- 2026-12-16 第二页三张小组件接入装修：预览/背景图/不透明度/白纱/玻璃色，夜间同步；改 home/decor.js、home/{decor,page2,night}.css；check-site 绿，Chrome 实测。
+- 2026-12-16 雪迹优化：随机设置/联系人自选/去重+9线型、雪地列表/删空/拥挤提示、记录搜索导出存相册、预览去滤镜；改 xueji.js/css、公告；check-site 绿。
+- 2026-12-16 查手机聊天补 POV 拍一拍：翻边后头像开面板、以联系人身份拍用户（from:ta+viaPhone），预览/存库/刷新念法一致；改 chat/{poke,core}.js；check-site 绿，Chrome 实测。
+- 2026-12-16 触碰 2-11 项清完：触碰留言独立分类32张；动作最多5个+跨组移除；自定义模板编辑/覆盖确认；按钮间隔+概率可设；离线补算含申请/已读；跨年日期、搜索命中数、inert、缓存；改 materials/touch/cards/css/公告/构建；check-site 绿，Chrome 实测。
+- 2026-12-16 查手机拍一拍修：POV 私信 meName 遮蔽报错、切应用重写 phone-body 后浮层脱离文档、浮层只盖手机屏、底距改 safe-b；改 home/{poke,moments}.js、poke.css；check-site 绿，Chrome 实测手机三端。
+- 2026-12-16 问心改房间大厅：邀请联系人随机同意/婉拒，满一人入座才可开始；十种玩法移入分类页，旧数据兼容；改 wenxin.js/css 等；check-site 绿。
+- 2026-12-16 公告「版本与更新」改成独立面板（独立卡片/版号/构建/状态/历史与按钮），头部点击打开；构建号读入口 meta；改 notice.js/css、storage/control；check-site 绿，Chrome 实测 320/390 与夜间正常。
+- 2026-12-16 公告灵感区说明改为「除以上特别注明的来源与借鉴外，其余内容为我自己想的，本项目自行实现」；改 home/notice.js；check-site 绿。
+- 2026-12-16 触碰补两处：申请面板首选项取常用分组避免选中动作藏在别的分组；清空记录重置主动冷却起点防离线补算复活；改 touch、公告/构建；check-site 绿。
+- 2026-12-16 公告「灵感借鉴」改回「灵感」，补「除注明来源或借鉴外其余内容与灵感均为独立设计」；改 home/notice.js、AGENTS；check-site 绿。
+- 2026-12-16 触碰缺陷清零：动作分组筛选/混合图标徽章/自定义核心短语+同名覆盖+模板快照/批量提示刷新/离线补算/跨年日期/清空重置/弹层焦点/清死代码；改 touch、cards、css、AGENTS/FILEMAP/公告、构建；check-site 绿，Chrome 实测。
+- 2026-12-16 雪迹：预设图案增至 40 种；联系人画画 40% 用代码随机线条（波浪/圈/螺旋/折线/涂鸦）；改 xueji.js/css、notice；check-site 绿。
+- 2026-12-16 公告「灵感」改「灵感借鉴」，补雪迹涂鸦机制致谢 @FelixFelicis，问心致谢改「功能」、感谢文案改「老师们」；改 home/notice.js、AGENTS；check-site 绿。
+- 2026-12-16 表情包/拍一拍按页分皮肤：短信 iOS 蓝白分段/横排分类/分组列表，私信 X 下划线 tab/蓝 pill/暗黑跟随；改 css/home/{sms,moments,poke}.css、phone/native-night.css、home/{poke,sms,moments}.js；check-site 绿，Chrome 实测。
+- 2026-12-16 修两页在内容溢出/滚动时错位：我的主页卡矢量头像/图标放大、卡加长，pager 同步两页上部总高，中部卡底边与两页宫格行在所有窗口高度对齐；改 home/pager.js、css/home/{page2,widgets}.css；check-site 绿，无头 Chrome 多尺寸实测。
+- 2026-12-16 雪迹可追加也可新开：首页写字/画画与联系人留迹追加当前雪地，首页/画布可新开雪地；改 home/xueji.js、xueji.css、构建 r；check-site 绿。
+- 2026-12-16 灵感区补问心单选/多选选答案机制灵感来源：小红书 @FelixFelicis 的「帮我决定」「多人决定」；改 home/notice.js；check-site 绿。
+- 2026-12-16 触碰系统预设动作字卡扩到 36 张：新增挥挥手/击个掌/别头发/盖毯子/撑伞/递颗糖等 24 张（小互动/亲近/照顾），同步字卡库分类与动作图标分类；改 materials、touch、公告/构建；check-site 绿，Chrome 实测 36 张。
+- 2026-12-16 触碰补缺陷：主页加「让 TA 碰碰我」；无留言卡也能纯动作触碰/申请；自定义动作卡可填三模板；通知直达该次回放；三类动作图标动效；时间线日期分组/搜索/分批；改 touch/cards/css、公告/构建；check-site 绿，Chrome 实测过。
+- 2026-12-16 手机缺陷清零：相册缓存随退出/外部 storage 失效并重载手机数据；天气夜间深色；TA 手机桌面通话名走 POV 昵称；父页与 phoneUI 直调都能拦住通话中关闭/切视图（call-state 上报）；手动态夜间页内切浅色可覆盖；补短信夜间链接卡/表情空态等残留；删死 ava；手机去掉 panel.css，ddp/text-back 抽进 native-pages；构建号 20261216n；check-site 全绿，无头 Chrome 7 项断言与 10 应用 0 报错。
+- 2026-12-16 修桌面第二页收藏卡下方灰影：`.p2-favs` 外投影被页面滚动容器底边硬切，改为只留内高光/内描边（夜间同步）；恢复向日葵原光晕投影；改 css/home/page2.css；check-site 绿，无头 Chrome 明暗实测。
+- 2026-12-16 第二页顶部主页小组件标题「我的空间」改为「我的主页」；改 index.html；check-site 绿。
+- 2026-12-16 桌面分页拖动跟手、松手吸附；两页统一留白/列距/行距，首尾与宫格对齐；改 home/pager.js、css/home/{shell,widgets,page2,mobile}.css，build 20261216m；check-site 绿，无头 Chrome 实测鼠标/触屏半拖、点击、滚动与短屏对齐。
+- 2026-12-16 公告灵感区标题改回「灵感」，感谢文案改为「感谢以上老师和分享的字卡网站，都是非常伟大的老师」；改 home/notice.js；check-site 绿。
+- 2026-12-16 公告再加分类筛选（新增/优化/修复+计数）、说明区手风琴与灵感致谢、首读改「我已阅读并知晓」不强制滑到底、localStorage 记住折叠/展开；改 home/notice.js、css/home/notice.css、version.json、AGENTS；check-site 绿，无头实测通过。
+- 2026-12-16 触碰细节：动作字卡弹层本次优先排序并区分申请/婉拒文案；关弹层同步后台更新；多选状态同步；跨标签页素材刷新；空态去动画；改 touch.js/css、构建；check-site 绿。
+- 2026-12-16 手机夜间与原生页收尾：手机夜间同时挂 body.night 并引入 home/night.css + 新增 native-night.css（纸卡/相册/收藏/浏览器/短信/动态/通话全跟随）；桌面通话记录在 TA 手机镜像说话人/气泡，修通话 Esc/关闭/横条拦截，话费与通话合并缓存失效；相册分类删除持久 + albumDeleted 清理；清掉旧手机应用样式（app-chat/moments/calls/album/browser/favs）并压缩 app-sms/app-camera/night.css；改 `src/css/phone/*`、`src/phone/home-host.js`、`src/home/calls.js`、`src/phone/home-host.js`、`views/phone/index.html`、`FILEMAP.md`、构建号 20261216k；check-site 全绿，无头 Chrome 实测夜间样式/相册持久/通话镜像与保护/全部应用 0 报错。
+- 2026-12-16 手机端补修：控制中心顶部下拉加 touch 兜底、上滑加 touch-action 防 pointercancel；后台预热 iframe 失败不再用错误层盖住桌面（仅当前打开时显示重试）；改 control.js/css、index.html；check-site 绿，Chrome 实测。
+- 2026-12-16 公告 UI 优化：本次更新默认折叠前 4 条可展开、头部加跳到版本与更新、版本记录每版默认折叠前 3 条；改 home/notice.js、css/home/notice.css、version.json；check-site 绿，无头实测通过。
+- 2026-12-16 触碰主页面重做为「TA 怎么碰我」：大卡片回放每次动作字卡与留言，可翻更早/更近与全部动作；下方 TA 碰我时间线，动作卡页加筛选；改 touch、FILEMAP、公告/构建；check-site 绿，Chrome 实测过。
+- 2026-12-16 保活优化：隐藏后补播改 5s→15s→60s 退避、回前台停表重置，手势升级补 touchend/click；信息诊断新增「后台保活」实时区（策略/开关/AudioContext/音频元素/volume/audioSession/RTC/最近起播/下次补播）并写入现场报告；改 `home/control.js`、`version.json`、`notice.js`、三入口；check-site 全绿。
+- 2026-12-16 手机端跨内核修复：矮屏桌面裁横向溢出；分页/锁屏手势加 touch-action 与滚动、按钮保护；dvh 补回退；iframe 同步父页安全区（--safe-*）；改 shared/mobile.js、home/pager.js、phone/ui.js、多份 css；check-site 绿，Chrome 多尺寸实测。
+- 2026-12-16 触碰动作入字卡库独立分类「触碰动作」（可开关/自建），一次可多动作混合；触碰「字卡」页改动作查看，首页/记录可看全部动作字卡；改 materials/touch/css、FILEMAP/AGENTS、公告与构建；check-site 绿，Chrome 实测过。
+- 2026-12-16 触碰性能：缓存身份/字卡库、冷却前不扫库、搜索防抖；去盒阴影动画与模糊；改 touch.js/css 等，build=20261216g；check-site 绿。
+- 2026-12-16 修动态截图卡头像按原始身份和来源取，查手机动态与换头像同步；改 moments.js、notice/version、三入口，build 20261216f；check-site 绿。
+- 2026-12-16 补公告向日葵/主页卡私信/原生页扩展与通知路由修复；修 `phone/home-host.js` 正则退格字符、`home/control.js` 通知点击绕过雪迹/触碰路由；改 `version.json`/`notice.js`；check-site 全绿。
+- 2026-12-16 向日葵组件从「光花头」重画成盆栽贴纸（陶土盆+泥土+茎+两叶+双层花瓣+种子纹花盘，无笑脸），点击改为只转花盘并冒阳光光点，文案补 2 句；白描边走 SVG feMorphology 滤镜，去掉 CSS 多层 drop-shadow；改 index/page2.js/page2.css；check-site 绿，Chrome 隔离渲染核对。
+- 2026-12-16 查手机剩余应用全部改用桌面原生页：收藏/相册/浏览器/通话复用原生 JS+CSS（POV 适配+数据适配：taFav/手机相册/搜索记录/通话与话费身份对调、通话浮层 #call、相册字卡+1与转发/存图）；补动态手机相册/搜索/隐私隔离/草稿/点赞通知、短信草稿、转发聊天、聊天页构建号；改 `phone/home-host.js`、`home/{moments,sms,favorites,album,browser,calls}.js`、`phone/apps/*`、`views/phone/index.html`、CSS、`version.json`、`notice.js`、文档；check-site 全绿，无头 Chrome 实测全部应用。
+- 2026-12-16 后台保活加「混音优先 / 后台优先」策略开关（默认混音：静音 WebAudio+ambient，不抢其他 App 声音；后台优先：`<audio>`+MediaSession+playback，锁屏更稳但会暂停其他 App 音频）；旧档自动归到混音优先；改 `home/control.js`、`version.json`、`notice.js`、三入口、`AGENTS.md`；build 升 20261216d；check-site 全绿。
+- 2026-12-16 第二页重设计：主页卡加简介与私信信封按钮（直达动态私信）、中间新增向日葵小组件（矢量花 + 点按换句旋转）、整页轨道改 flex:1 内滚防底部栏被顶出；改 index/page2.js/page2.css/moments/shell/widgets/mobile、build 20261216d；check-site 全绿，无头 Chrome 实测两页 + 私信跳转 + 底部栏。
+- 2026-12-16 心跳再补细节：感知记录排除转发副本与梦角手机代发（viaPhone / fwd，自己发的消息不绕路触发自己的心跳）；感知曲线纵轴扩到 50–170 防 168 BPM 压顶；补 tab 无障碍关联；改 `home/heartbeat.js`；check-site 全绿，逻辑单测通过。
+- 2026-12-16 补全 v0.1.18 公告：补第二页、触碰、心跳、问心互动室、音效与通话等改动，同步 version.json/notice.js，build 升 20261216d；check-site 绿。
+- 2026-12-16 心跳清理三处细节：感知记录跳过用户端已软隐藏的 TA 动态（不泄露隐藏内容）、切页签滚回顶部不再裁到页头、聊天 / 手机浮层在前时不做后台重渲染；改 `home/heartbeat.js`；check-site 全绿。
+- 2026-12-16 修「心跳 · TA 感知的你」触发机制与 TA 心跳对齐：你的心跳只由 TA 的动作带动（TA 发来的聊天 / 短信 / 私信、TA 的动态与评论、被 TA 察觉翻手机），自己发的消息不再触发感知心率；改 `home/heartbeat.js`、`FILEMAP.md`；check-site 全绿。
+- 2026-12-16 桌面第二页小组件：整页分页（第一页留言卡/天气日历/8 应用；第二页动态主页卡 + 2×2 应用雪迹/问心/触碰/心跳 + 联系人最新收藏卡），主页卡点击进动态「我」，收藏卡读 taFav 并直达查手机收藏；改 index/pager/core/moments/phone ui+boot、新增 page2.js/css、build 20261216c；check-site 全绿。
+- 2026-12-16 动态：默认头像改用中性人形矢量（同通讯录口径），「正在关注」改为真实联系人数量；改 home/moments.js、css/home/moments.css；check-site 全绿。
+- 2026-12-16 重设计「问心」桌面矢量图标：把挤在一起的心+问号改为对话气泡里一颗独立的心形，气泡代表互动问答、心形对应「问心」，26px 下轮廓分开更清晰；改 `index.html` 的 `#i-wenxin`；check-site 全绿，无头 Chrome 对比预览确认。
+- 2026-12-16 音效优化：新增水滴 / 气泡 / 双音 / 木琴内置音，四类来音默认区分；同事件 450ms 节流防叠音，播放新自定义音频先停旧音频；音效页分「对方发来 / 我发出·操作 / 快捷操作」并加复制聊天音色与恢复默认；改 `home/control.js`；check-site 全绿。
+- 2026-12-16 修后台保活抢其他 App 视频声音：默认改回纯静音 WebAudio（不建 `<audio>` / MediaSession、不用 playback 音频会话），关掉保活彻底释放音频元素 / AudioContext / 媒体卡，并去掉静音自动补开、保活只认手动开关；自定义音频仍走 `<audio>`；顺修媒体卡暂停后 5 秒自启、自定义回退残留 playback、自定义引用失效误判、RTC 重建竞态与设置页开关状态同步；再补默认切自定义时停掉静音 WebAudio 防叠音、自定义音频异步读完补播、立即检查不再误开保活、当前状态文案与公告记录对齐；另修关闭保活后自定义异步 play 失败仍回退起播的竞态、RTC 构造异常不重试；build 升 20261216c；改 `home/control.js`、`version.json`、`notice.js`、三入口、`AGENTS.md`；check-site 全绿。
+- 2026-12-16 问心改为直接进互动室玩（去掉问卷式首页/新建/结果页）：点开即圆桌房间，卡片盒挑十种题卡→当场写题卡→联系人当场抽卡作答→结果收进桌上记录可重抽；房间布置/档案/新房间收入顶部；题卡按创建时记录 `userFirst`，避免事后开关影响旧卡；改 `home/wenxin.js`、`css/home/wenxin.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，无头 Chrome 32 项断言全过（十题型/多联系人投票/接龙/续答/重抽/档案/320 宽度）、0 报错。
+- 2026-12-16 桌面第二页新增「心跳」：搬来查手机「健康」的 TA 心率模型（同源同种子：今日心跳 / 最心动一刻 / 24h 曲线 / 波动记录），新增「TA 感知的你」显示 TA 认为用户此刻的心率数字、实际推算与偏差、双线感知曲线与感知记录；不写新存储键，读聊天 / 桌面 / 手机数据，同一天刷新稳定；新增 `home/heartbeat.js`、`css/home/heartbeat.css`，改 `index.html`、`home/pager.js`、`FILEMAP.md`；check-site 全绿。
+- 2026-12-16 触碰增强：新增底部「字卡图鉴」翻全部系统预设 / 自行添加字卡，搜索、只看 TA 选过、标记「TA 选过 / 我选过」；首页与记录标出「联系人选的卡」，点卡看详情/最近动作并可一键用这张申请；加头部触碰光环、新消息弹出与抽卡预览动效；改 `home/touch.js`、`css/home/touch.css`、`FILEMAP.md`；check-site 全绿，无头 Chrome 33 项断言通过。
+- 2026-12-16 桌面第二页新增「触碰」：联系人随机触碰 / 双向申请同意或拒绝，内置温和动作 + 字卡库系统预设 / 自行添加文字卡，概率冷却设置、记录筛选、角标与通知路由；新增 `home/touch.js`、`css/home/touch.css`，改 `index.html`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿。
+- 2026-12-16 音效设置把「TA 发来消息」拆成聊天 / 短信 / 动态私信 / 动态互动（发圈与评论回复）四个独立提示音，旧 partnerMsg 配置自动迁移复用；改 `home/control.js`、`AGENTS.md`；check-site 全绿。
+- 2026-12-16 修查手机手机页闪退/误报网络：手机启动等待加 3s 上限，打开后回传 phone-ready 清重试并自动收掉晚到失败提示，启动出错显示真实原因；build 升 20261216b 强刷旧缓存；改 `phone/boot.js`、`views/phone/index.html`、`index.html`、`version.json`、`home/notice.js`；check-site 全绿，无头 Chrome 冷加载实测查手机正常。
+- 2026-12-16 问心 UI 重做为「互动室」：大厅圆桌场景/入场头像/题卡/牌堆抽卡与翻牌揭晓/桌边发言气泡/房间留影/房间档案，暖纸色房间氛围与夜间档；功能与 `yanio.wenxin.v1` 数据结构不变；改 `home/wenxin.js`、`css/home/wenxin.css`；check-site 全绿，无头 Chrome 43+5+多题/回归断言全过、320/390 无横向溢出、0 报错。
+- 2026-12-16 字卡库「自行添加字卡→顶部栏」补图标选择：在线状态可选 10 个预设状态点图标，心情可选预设 emoji（也可手动输入），添加时写入 tone/emoji；改 `home/cards.js`、`css/home/{cards,night}.css`；check-site 全绿，WebKit 实测自定义状态点/心情 emoji 保存正确。
+- 2026-12-16 通话优化：结束摘要与通话扣费落库、低余额倒计时/30s/10s提示、表情分5组记最近且TA会跟换回应、语音也显示我的表情、自定义充值/记住档位并修通话中充值计费起点、浏览器返回/刷新/路由守卫、清理收起旧代码、存储标签与TA手机同步话费与扣费；改 `home/{calls,back,storage}.js`、`calls*.css`、`phone/apps/{calls,shared}.js`、`shared/util.js`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，无头 Chrome 40 项断言全过（含 320×568 / 844×390）。
+- 2026-12-16 修查手机点击无反应：存档便签遮罩原来整屏拦截点击（被挡住时点桌面图标只关便签/点卡片空白无反应）；改成遮罩不拦点击、只便签本体可点，点外面收起并照常触发原按钮；顺带修分页栏轻拖/连滑后吞点击；改 `home/{storage,pager}.js`、`css/home/data.css`、`AGENTS.md`；无头 Chrome 实测便签在场点查手机直接打开。
+- 2026-12-16：修桌面图标右上角未读角标被裁切：.home-apps 加 padding-top:6px（margin-top 等量减 6px）给绝对定位角标留出上方空间；shell.css，check-site.py 全绿。
+- 2026-12-16 修「更换我的状态」：只读预览里禁用状态面板（此前点字卡无反应、只能打字）；字卡 id 统一按字符串匹配修数字 id 自定义卡；写盘失败记控制台；改 chat/status.js、css/chat/{settings,topbar}.css；check-site 全绿，WebKit 实测。
+- 2026-12-16：收桌面小组件到应用宫格之间的空白：.home-apps margin-top 由 clamp(20,3.8vh,36) 收至 clamp(10,1.8vh,18)，矮屏 16→12；shell.css/widgets.css，check-site.py 全绿。
+- 2026-12-16 发版 v0.1.18 / build 20261216a：公告补今天更新（桌面第二页问心/雪迹、拍一拍与表情面板、通话话费、通知与存档便签、控制中心、真机适配及修复）；改 `version.json`、`home/notice.js`、三入口；check-site 全绿。
+- 2026-12-16 联系人动态新增概率延时隐藏/删除（用户端消失、TA 手机仍看得见）；设置→动态新增概率与延迟；手机动态/短信改为直接跑桌面原生页（home-host 宿主 + pov 联系人视角），不再另写一套；改 `shared/moments-config.js`、`home/{social,moments,sms,settings,poke}.js`、`phone/{home-host,apps/moments,apps/sms}.js`、`views/phone/index.html`、`css/phone/{app-moments,app-sms}.css`；check-site 全绿，无头 Chrome 实测。
+- 2026-12-16 短信 / 私信输入栏拍一拍矢量手掌图标去掉左上角两条短划线；改 `home/{sms,moments}.js`；check-site 通过。
+- 2026-12-16 前台通知横幅支持图片/表情包缩略图：聊天与短信/私信事件补 kind/img，横幅图标换图；改 home/{control,contacts,sms,relay}.js、control.css；check-site 绿，无头 Chrome 验证通过。
+- 2026-12-16 四项修复收尾：修拍一拍格式按钮样式与模板草稿丢失；切后台前推进聊天/短信/私信已读水位并前台即时记账，防已读消息延迟弹通知；纪念日弹层矮屏可滚；改 poke/badges/control/moments/widgets；check-site 全绿。
+- 2026-12-16 存档便签正文补提醒：手机浏览器长期未访问或存储空间不足时可能自动清除本地数据；改 `home/storage.js`；check-site 全绿。
+- 2026-12-16：修桌面换页后在矮窗口（视口高 <702px）第二行应用名被裁切：给 .home-apps/.home-widgets/.home-dots 加 flex:none，阻止滚动容器里的列向 flex 收缩；自测 check-site.py 全绿，短窗口两行标签完整可滚。
+- 2026-12-16 通话：点按发送改名模拟发送、表情扩到 40 个、去掉收起且 Esc 不可挂断（仅红色挂断关闭）、新增用户/联系人模拟话费按秒扣费与充值弹层（`yanio.call.credit.v1`），TA 手机通讯录显示话费；改 `home/{calls,back}.js`、`calls.css`、`calls-overlay.css`、`phone/apps/calls.js`、`app-calls.css`、`shared/util.js`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿。
+- 2026-12-16 存档便签去掉「存」字印章（丑），正文补提醒「手机浏览器也可能会自动清除长期未访问的本地数据」；改 `home/storage.js`、`css/home/data.css`；check-site 语法通过（仅余他人 calls.js 未登记键）。
+- 2026-12-16 大表情边界修复：短信面板切换大表情后颜文字/普通字卡不再被当大表情（补 kind 判断）；私信转发/偷拿手机转发保留 big；关闭整条媒体后短信/私信不再按 bigEmoji 发大表情；改 `home/{sms,moments}.js`、`shared/reply.js`；check-site 全绿，无头 Chrome 回归通过。
+- 2026-12-16 修聊天顶栏联系人状态点亮边被裁缺角：去掉 `.peer-meta` / `.peer-status` 的 overflow:hidden，改由 `.st-chat`/`.st-mood-text` 自己省略（pov 同修）；改 `css/chat/{topbar,pov}.css`；check-site 全绿。
+- 2026-12-16 联系人 emoji 大小样式补齐：短信/私信回话抽到 emoji 字卡时按回复设置 `media.bigEmoji`（分渠道读各自值）决定大透明或气泡小表情；转发保留 emoji+big；手机短信原生页同步渲染大表情；改 `home/{sms,contacts,relay}.js`、`phone/apps/sms.js`、`css/phone/app-sms.css`；check-site 全绿，无头 Chrome 实测设置落盘 55% 与生成分布、短信/私信切换发送大表情、0 报错。
+- 2026-12-16 雪迹字卡拆三来源：字卡库系统预设聊天 / 字卡库自行添加聊天（排除图片/表情包/语音）/ 雪迹单独文字库（39 内置+自增，可在设置查看），设置各自开关与计数、旧 `cardSource` 迁移 `cardSources`；改 `home/xueji.js`、`css/home/xueji.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿，浏览器实测三类计数（198/16/39）与开关生效。
+- 2026-12-16 私信会话去掉顶部「只保存在本地设备」提示（其他聊天页本来就没有），改到存档便签正文说明「聊天、短信、私信等内容只保存在本地设备」；改 `home/moments.js`、`css/home/moments.css`、`home/storage.js`；check-site 全绿。
+- 2026-12-16 新增桌面第二页与问心：分页容器+圆点+左右滑动，第二页放问心；新增 `home/wenxin.js`+`wenxin.css`（独立首页/新建/作答动画/结果/历史，十种题型，多联系人逐个或同时、投票汇总、接龙链、用户先作答/参与、行为权重与补充概率、localStorage 续答），不改存储键与脚本顺序；改 `index.html`、`home/pager.js`、`home/wenxin.js`、`css/home/{wenxin,shell,night,widgets,mobile}.css`、`AGENTS.md`、`FILEMAP.md`；check-site 全绿。
 - 2026-12-16 修全站点击无反应：开屏层 hide() 把「IndexedDB 兜底未读回」误判成关键脚本失败直接 fail 永久锁死；改成就绪轮询等待（10s 超时才挡回），看门狗加 pending 守卫不抢跑、重试 1→10；改 index.html；check-site 全绿，无头 Chrome 实测干净环境开屏正常放人、设置→形象→头像库跳转与上传头像真实点击全通过。
 # yanio 协作日志
 
+- 2026-12-16 四项修复：①表情包页补「系统预设/自行添加」两本书 tab——`M.pool(id,path,book)` 加可选来源参数，聊天/短信/私信三端面板各加 tab，打开默认系统预设；②短信/私信补矢量拍一拍按钮，桌面新增共用浮层 `home/poke.js`+`poke.css`（`H.openPoke`），落 `kind:'poke'` 消息并触发 TA 回话、渲染居中系统话，私信摘要标 `[拍一拍]`；③后台通知已读仍弹——`control.js` 读 `yanio.x.ui.v1` 已读水位（chatReadAt/smsReadAt/dmRead）过滤 storage 与 contact-message 通知，contacts.js 事件补 `at`；④纪念日组件补 `input[type=date]` 快捷输入并与自制月历双向同步。改 `shared/materials.js`、`chat/{stickers}.js`、`home/{sms,moments,control,contacts,widgets}.js`、三端 CSS、`index.html`、`FILEMAP.md`；check-site 全绿，无头 Chrome 12 项断言全 PASS（含通知反向对照）、0 报错。
 - 2026-12-16 emoji 大表情三端打通：TA 发 emoji 按 `reply.media.bigEmoji` 概率发大透明表情（默认 30%，设置→回复可改）；短信/私信表情面板补聊天同款「小气泡/大表情」切换（共用 prefs.emojiBig），两端渲染补不带气泡大表情，转发保留 big；改 `shared/reply.js`、`chat/core.js`、`home/{settings,sms,moments,relay}.js`、`css/home/{sms,moments}.css`；check-site 全绿，浏览器实测短信/私信发送与渲染、设置落盘。
 - 2026-12-16 版本记录去掉其他站点名：拍一拍条目不再提「序字卡」，`notice.js` 与 `version.json` 同步；改 `home/notice.js`、`version.json`；check-site 全绿。
 - 2026-12-16 存档便签补细节：稍后再说真延期 3 天（`yanio.backup.v1.snoozeUntil`）、导入备份也刷新时间、便签焦点与 Tab 焦点锁定、计数排除默认种子；改 `home/storage.js`、`css/home/data.css`、`AGENTS.md`；check-site 全绿。

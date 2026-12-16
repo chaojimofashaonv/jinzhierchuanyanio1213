@@ -126,6 +126,16 @@
   transition:background .16s ease,color .16s ease;
 }
 .st-del:hover{background:rgba(170,64,58,.1);color:#a5524c}
+.st-edit{
+  flex:none;width:26px;height:26px;border-radius:50%;
+  color:var(--ink-3);font-size:13px;line-height:1;
+  transition:background .16s ease,color .16s ease;
+}
+.st-edit:hover{background:rgba(176,138,126,.14);color:#8f6c61}
+.act-edit-card{max-width:460px}
+.act-edit-list{display:flex;flex-direction:column;gap:9px}
+.act-edit-field{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--ink-3)}
+.act-edit-field .id-input{height:34px;font-size:12px;width:100%}
 .st-emoji-input{flex:0 0 54px;text-align:center}
 
 /* 底部操作 */
@@ -154,6 +164,39 @@
 .add-card .rp-line.col{margin-top:10px}
 .add-card .img-tools{margin-top:9px}
 .add-card .img-tools[hidden]{display:none}
+.add-card .act-tpl{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.add-card .act-tpl[hidden]{display:none}
+.add-card .act-tpl input.id-input{height:32px;font-size:11px;min-width:0}
+/* 添加状态 / 心情时可选图标：状态点与预设 emoji 变成可点按钮 */
+.add-picker{margin-top:8px}
+.add-picker-lab{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin-bottom:6px;font-size:10px;letter-spacing:.06em;color:var(--ink-3);
+}
+.add-picker-lab em{font-style:normal;font-size:9.5px;opacity:.8}
+.add-icons{display:flex;flex-wrap:wrap;gap:6px}
+.add-icon{
+  width:30px;height:30px;flex:none;border-radius:50%;
+  display:grid;place-items:center;
+  background:#fff;border:1px solid rgba(38,36,31,.12);
+  transition:border-color .16s ease,box-shadow .16s ease,transform .12s ease;
+}
+.add-icon:active{transform:scale(.94)}
+.add-icon.on{border-color:#26241f;box-shadow:0 0 0 2px rgba(38,36,31,.14)}
+.add-icon .st-dot{margin:0}
+.add-emoji-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:5px;
+  max-height:106px;overflow-y:auto;padding:2px 1px 4px;scrollbar-width:none;
+}
+.add-emoji-grid::-webkit-scrollbar{display:none}
+.add-emoji-btn{
+  height:30px;border-radius:10px;display:grid;place-items:center;
+  font-size:15px;line-height:1;
+  background:#fff;border:1px solid rgba(38,36,31,.1);
+  transition:border-color .16s ease,box-shadow .16s ease,transform .12s ease;
+}
+.add-emoji-btn:active{transform:scale(.94)}
+.add-emoji-btn.on{border-color:#26241f;box-shadow:0 0 0 2px rgba(38,36,31,.14)}
 
 /* 全屏批量添加：一行一张字卡，大 textarea 方便整段粘贴 */
 .rp-top-r{display:flex;align-items:center;gap:8px}
@@ -216,7 +259,7 @@
 }
 .pv-card footer{
   flex:none;display:flex;align-items:center;gap:8px;justify-content:flex-end;
-  padding:11px 18px calc(11px + env(safe-area-inset-bottom));
+  padding:11px 18px calc(11px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   border-top:1px dashed rgba(38,36,31,.12);
 }
 .pv-card footer .rp-hint{flex:1;min-width:0;margin:0}

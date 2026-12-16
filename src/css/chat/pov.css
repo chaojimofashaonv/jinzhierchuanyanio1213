@@ -41,7 +41,7 @@ body.pov-ta .pov-status i.st-dot{
 .pov-sheet-card{
   position:relative;width:100%;max-height:64%;
   display:flex;flex-direction:column;
-  padding:14px 16px calc(20px + env(safe-area-inset-bottom));
+  padding:14px 16px calc(20px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   border-radius:24px 24px 0 0;
   background:linear-gradient(160deg,rgba(255,255,255,.985),rgba(246,243,236,.97));
   border:1px solid rgba(255,255,255,.9);
@@ -72,11 +72,11 @@ body.pov-ta .pov-status i.st-dot{
 .pov-drafts-empty{padding:18px 2px;font-size:11px;line-height:1.7;color:rgba(38,36,31,.45)}
 
 /* 顶栏下方：我的在线状态 + 心情（和聊天状态同一套点/字卡样式） */
-body.pov-ta .pov-status{cursor:pointer;max-width:100%;overflow:hidden;font-size:10px;letter-spacing:.04em}
-body.pov-ta .pov-status .st-chat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pov-ta .pov-status{cursor:pointer;max-width:100%;font-size:10px;letter-spacing:.04em}
+body.pov-ta .pov-status .st-chat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.pov-ta .pov-status .st-mood{display:inline-flex;align-items:center;gap:3px;min-width:0}
 body.pov-ta .pov-status .st-emoji{font-size:10px;line-height:1}
-body.pov-ta .pov-status .st-mood-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.pov-ta .pov-status .st-mood-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* POV 状态用纸面深墨色（聊天页是浅色纸面） */
 body.pov-ta .pov-status{color:rgba(38,36,31,.56)}

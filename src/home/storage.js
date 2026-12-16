@@ -18,6 +18,8 @@
     'yanio.decor.v1': '桌面装修',
     'yanio.prefs.v1': '偏好',
     'yanio.system.v1': '控制中心设置',
+    'yanio.call.credit.v1': '通话话费',
+    'yanio.call.prefs.v1': '通话偏好（表情最近 / 充值记住）',
     'yanio.backup.v1': '备份记录'
   };
 
@@ -385,7 +387,7 @@
     if (panel && !panel.hidden) return true;
     return !!document.querySelector(
       '.ctrl-layer.on,.ctrl-ask,.w-sheet,.dc-layer,.dc-mini-layer,.decor-bar,.u-cf,.ask-mask,' +
-      '.view-frame:not([hidden]),.notice-layer:not([hidden]),.nh-layer:not([hidden]),' +
+      '.view-frame:not([hidden]),.notice-layer:not([hidden]),.nv-layer:not([hidden]),.nh-layer:not([hidden]),' +
       '.call-layer:not([hidden]),.upgp:not([hidden])'
     );
   }
@@ -393,11 +395,21 @@
   let remindLayer = null;
   let remindReturnFocus = null;
 
+  /* 便签只拦自己这张纸：点到外面的桌面按钮时收起便签，
+     但不吞掉这次点击，下面的应用照常打开 */
+  function onRemindOutside(e) {
+    if (!remindLayer || remindLayer.hidden) return;
+    const note = remindLayer.querySelector('.br-note');
+    if (note && note.contains(e.target)) return;
+    closeRemind();
+  }
+
   function closeRemind() {
     if (!remindLayer || remindLayer.hidden) return;
     remindLayer.hidden = true;
     snoozeRemind();
     document.removeEventListener('keydown', onRemindKey);
+    document.removeEventListener('click', onRemindOutside, true);
     const back = remindReturnFocus;
     remindReturnFocus = null;
     if (back && back !== document.body && document.contains(back) && typeof back.focus === 'function') {
@@ -442,14 +454,13 @@
           '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>' +
         '</button>' +
         '<div class="br-head">' +
-          '<span class="br-stamp" aria-hidden="true">存</span>' +
           '<div class="br-head-txt">' +
             '<div class="br-kicker">SAVE NOTE · 存档便签</div>' +
             '<div class="br-title" id="br-title">给这段日子留个底</div>' +
           '</div>' +
         '</div>' +
         '<div class="br-when" id="br-when"></div>' +
-        '<p class="br-body" id="br-body">这些内容只留在当前浏览器里；清理缓存、换设备或重装后会跟着消失。导出一份 JSON 收好，回来时还能原样接着用。</p>' +
+        '<p class="br-body" id="br-body">聊天、短信、私信等内容只保存在本地设备，也只留在当前浏览器里；清理缓存、换设备或重装后会跟着消失。手机浏览器在长期未访问或存储空间不足时，也可能会自动清除本地数据。导出一份 JSON 收好，回来时还能原样接着用。</p>' +
         '<div class="br-have" id="br-have" hidden></div>' +
         '<div class="br-acts">' +
           '<button type="button" class="br-go" id="br-go">现在导出备份</button>' +
@@ -509,7 +520,7 @@
     const later = el.querySelector('#br-later');
     if (title) title.textContent = '给这段日子留个底';
     if (when) when.textContent = backupWhenText(at);
-    if (body) body.textContent = '这些内容只留在当前浏览器里；清理缓存、换设备或重装后会跟着消失。导出一份 JSON 收好，回来时还能原样接着用。';
+    if (body) body.textContent = '聊天、短信、私信等内容只保存在本地设备，也只留在当前浏览器里；清理缓存、换设备或重装后会跟着消失。手机浏览器在长期未访问或存储空间不足时，也可能会自动清除本地数据。导出一份 JSON 收好，回来时还能原样接着用。';
     if (go) { go.disabled = false; go.textContent = '现在导出备份'; go.classList.remove('done'); }
     if (later) later.textContent = '3 天后再提醒';
     const have = el.querySelector('#br-have');
@@ -523,6 +534,7 @@
     const note = el.querySelector('.br-note');
     if (note) { try { note.focus({ preventScroll: true }); } catch (e) { note.focus(); } }
     document.addEventListener('keydown', onRemindKey);
+    document.addEventListener('click', onRemindOutside, true);
   }
 
   function checkBackupRemind(tries) {

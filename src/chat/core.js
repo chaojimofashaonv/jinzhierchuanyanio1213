@@ -537,7 +537,10 @@
     if(roll(m.emoji)){
       const emo = cardOr('import.emoji', pickOne(EMOJIS));
       if(!emo) return null;
-      return { kind: 'emoji', text: emo };
+      const out = { kind: 'emoji', text: emo };
+      /* 按设置的「大表情」概率发成不带气泡的大透明 emoji */
+      if(roll(m.bigEmoji)) out.big = 1;
+      return out;
     }
     return null;
   }
@@ -1408,6 +1411,12 @@
       var p = pokeFmtOf(replyCfg());
       var f = fmt || p.fmt;
       var t = tpl != null ? tpl : p.tpl;
+      if(POV){
+        /* 联系人手机里拍用户：存联系人账号（from:ta）+ viaPhone，不触发我的自动回话 */
+        pushPokeMessage('ta', action, f, t, true);
+        setTimeout(povCaught, 1200);
+        return;
+      }
       pushPokeMessage('me', action, f, t);
       /* 拍完 TA 走同一套回复队列，按回复设置回话 */
       setTimeout(function(){
@@ -1918,11 +1927,12 @@
 
   /* 落一条拍一拍：系统话居中一行（与序字卡同口径），动作原文入库、刷新后还在。
      记录发送那一刻的格式与模板，之后改设置不会把已经拍出去的那句重新排版。 */
-  function pushPokeMessage(from, action, fmt, tpl){
+  function pushPokeMessage(from, action, fmt, tpl, viaPhone){
     const ts = Date.now();
     const fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
     const f = fmts.indexOf(fmt) >= 0 ? fmt : 'std';
     const item = { kind: 'poke', text: String(action == null ? '' : action).trim(), pokeFmt: f, at: ts };
+    if(viaPhone) item.viaPhone = 1;
     if(f === 'tpl' && tpl) item.pokeTpl = String(tpl).slice(0, 120);
     const stick = nearBottom();
     dropEmpty();

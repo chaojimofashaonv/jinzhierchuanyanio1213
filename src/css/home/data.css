@@ -109,16 +109,19 @@
 
 /* ---------------- 存档便签（进站提醒用，底部纸签） ----------------
    有用户数据且超过 7 天没导出（或从没导出过）时，从桌面底部停出一张
-   信笺纸：左侧留出装订线、右上角压「存」字印章，列出本机现有内容，
+   信笺纸：左侧留出装订线，列出本机现有内容，
    主按钮当场导出；不用居中弹窗。只做位移入场，不做透明度动画。 */
 .br-mask{
   position:absolute;inset:0;z-index:360;
   display:flex;align-items:flex-end;justify-content:center;
   padding:18px 14px calc(18px + var(--safe-b));
   background:linear-gradient(180deg,rgba(20,24,30,.06) 0%,rgba(20,24,30,.3) 100%);
+  /* 便签只拦自己这一张纸：外面的桌面按钮照常点（点外面会自动收起便签并继续触发原按钮） */
+  pointer-events:none;
 }
 .br-note{
   position:relative;width:min(356px,100%);max-height:100%;overflow-y:auto;
+  pointer-events:auto;
   padding:17px 18px 12px 42px;color:var(--ink);text-align:left;
   outline:none;
   background:
@@ -139,14 +142,6 @@
 .br-x:active{transform:scale(.9);background:rgba(38,36,31,.07);color:var(--ink)}
 .br-head{display:flex;align-items:center;gap:12px;padding-right:20px}
 .br-head-txt{min-width:0;flex:1}
-.br-stamp{
-  flex:none;width:38px;height:38px;border-radius:6px;
-  display:grid;place-items:center;transform:rotate(-3deg);
-  font-family:var(--serif);font-size:18px;font-weight:600;line-height:1;
-  color:#b47383;background:rgba(180,115,131,.05);
-  border:1.5px solid rgba(180,115,131,.55);
-  box-shadow:inset 0 0 0 2px #fffdf8,inset 0 0 0 3px rgba(180,115,131,.22);
-}
 .br-kicker{
   font-size:7.5px;font-weight:500;letter-spacing:.24em;color:var(--ink-3);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -201,11 +196,6 @@ body.night .br-note{
     linear-gradient(180deg,#20222a 0%,#181a20 100%);
   border-color:rgba(255,255,255,.09);
   box-shadow:0 32px 68px -34px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);
-}
-body.night .br-stamp{
-  color:#d29aa8;background:rgba(210,154,168,.06);
-  border-color:rgba(210,154,168,.5);
-  box-shadow:inset 0 0 0 2px #1e2027,inset 0 0 0 3px rgba(210,154,168,.2);
 }
 body.night .br-have{background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.11)}
 body.night .br-go{background:#ece9e1;border-color:#ece9e1;color:#1a1b20}

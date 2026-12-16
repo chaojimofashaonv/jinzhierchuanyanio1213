@@ -128,7 +128,7 @@
     -webkit-backdrop-filter:blur(16px) saturate(.95);backdrop-filter:blur(16px) saturate(.95);
   }
   .my-lock{
-    width:390px;height:min(844px,calc(100dvh - 62px));
+    width:390px;height:min(844px,calc(100vh - 62px));height:min(844px,calc(100dvh - 62px));
     border-radius:38px;
     box-shadow:
       0 30px 80px -34px rgba(18,22,30,.5),

@@ -129,7 +129,7 @@
       try { if(M.invalidate) M.invalidate(); } catch(e) {}
       CATS.forEach(function(cat){
         let cards = [];
-        try { cards = M.pool(id, cat.path) || []; } catch(e) { cards = []; }
+        try { cards = M.pool(id, cat.path, curBook) || []; } catch(e) { cards = []; }
         cards.forEach(function(card){
           if(!card) return;
           const text = String(card.text || card.title || card.name || '').trim();
@@ -175,10 +175,12 @@
 
   let sheet = null, packsEl = null, gridEl = null, titleEl = null, countEl = null;
   let groupsEl = null, styleBtn = null, modeBtn = null, gpickEl = null, gpickListEl = null, gpickQEl = null;
+  let booksEl = null;
   let cats = [];
   let flat = [];
   let active = 0;
   let activeGroup = 'all';
+  let curBook = 'preset';
   let emojiBig = false;
   let autoClose = true;
 
@@ -199,6 +201,10 @@
       '<div class="stk-body">' +
         '<nav class="stk-packs" aria-label="表情分类"></nav>' +
         '<div class="stk-main">' +
+          '<div class="stk-books" role="tablist" aria-label="字卡来源">' +
+            '<button type="button" class="stk-book" data-book="preset" role="tab">系统预设字卡</button>' +
+            '<button type="button" class="stk-book" data-book="added" role="tab">自行添加字卡</button>' +
+          '</div>' +
           '<div class="stk-title">' +
             '<div class="stk-title-row">' +
               '<b></b><span class="stk-count"></span>' +
@@ -227,6 +233,7 @@
     titleEl = sheet.querySelector('.stk-title b');
     countEl = sheet.querySelector('.stk-count');
     groupsEl = sheet.querySelector('.stk-groups');
+    booksEl = sheet.querySelector('.stk-books');
     styleBtn = sheet.querySelector('.stk-style');
     modeBtn = sheet.querySelector('.stk-mode');
     gpickEl = sheet.querySelector('.stk-gpick');
@@ -241,6 +248,20 @@
       active = i;
       activeGroup = 'all';
       closeGpick();
+      draw();
+    });
+
+    booksEl.addEventListener('click', function(e){
+      const b = e.target.closest('[data-book]');
+      if(!b) return;
+      const book = b.dataset.book === 'added' ? 'added' : 'preset';
+      if(book === curBook) return;
+      curBook = book;
+      active = 0;
+      activeGroup = 'all';
+      closeGpick();
+      cats = buildCats();
+      active = defaultCat();
       draw();
     });
 
@@ -405,6 +426,13 @@
 
   function draw(){
     const cat = cats[active];
+    if(booksEl){
+      Array.prototype.forEach.call(booksEl.querySelectorAll('[data-book]'), function(b){
+        const on = b.dataset.book === curBook;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
     packsEl.innerHTML = cats.map(function(c, i){
       return '<button type="button" class="stk-pack' + (i === active ? ' on' : '') + '" data-pack="' + i + '">' +
         '<b>' + esc(c.name) + '</b><span>' + c.count + '</span></button>';
@@ -490,6 +518,7 @@
     emojiBig = readBigPref();
     autoClose = readAutoClosePref();
     updateModeBtn();
+    curBook = 'preset';
     cats = buildCats();
     active = defaultCat();
     activeGroup = 'all';

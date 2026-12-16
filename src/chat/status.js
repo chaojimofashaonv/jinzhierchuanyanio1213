@@ -74,8 +74,12 @@
     } catch(e) { return fallback; }
   }
   function writeJSON(key, value){
-    if(PREVIEW) return;
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch(e) {}
+    if(PREVIEW) return false;
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch(e){
+      try { console.warn('[yanio] 状态写入失败', key, e); } catch(err) {}
+      return false;
+    }
   }
   function customList(key){
     var list = readJSON(key, []);
@@ -104,7 +108,7 @@
       var text = String(c.text).trim().slice(0, 12);
       if(!text || seen[text]) return;
       var card = {
-        id: c.id || ('cus-chat-' + i),
+        id: String(c.id || ('cus-chat-' + i)),
         text: text,
         tone: c.tone || 'online',
         weight: typeof c.weight === 'number' ? c.weight : 5,
@@ -126,7 +130,7 @@
       var emoji = String(c.emoji || '💬').trim().slice(0, 4) || '💬';
       if(!text || seen[emoji + '|' + text]) return;
       var card = {
-        id: c.id || ('cus-mood-' + i),
+        id: String(c.id || ('cus-mood-' + i)),
         text: text,
         emoji: emoji,
         group: c.group || '自定义',
@@ -140,8 +144,9 @@
   }
 
   function findCard(list, id){
-    if(!id) return null;
-    for(var i = 0; i < list.length; i++){ if(list[i].id === id) return list[i]; }
+    if(id == null || id === '') return null;
+    var key = String(id);
+    for(var i = 0; i < list.length; i++){ if(String(list[i].id) === key) return list[i]; }
     return null;
   }
   function pickChat(list){
@@ -198,27 +203,29 @@
     var all = readJSON(STATE_KEY, {}) || {};
     var me = all[ME_ID] && typeof all[ME_ID] === 'object' ? all[ME_ID] : {};
     me.chat = {
-      id: card.id || '',
+      id: String(card.id || ''),
       text: String(card.text || '在线').slice(0, 24),
       tone: card.tone || 'online',
       at: Date.now(), until: 0, by: card.by || 'me'
     };
     all[ME_ID] = me;
-    writeJSON(STATE_KEY, all);
+    var ok = writeJSON(STATE_KEY, all);
     notifyMe();
+    return ok;
   }
   function setMeMood(card){
     var all = readJSON(STATE_KEY, {}) || {};
     var me = all[ME_ID] && typeof all[ME_ID] === 'object' ? all[ME_ID] : {};
     me.mood = {
-      id: card.id || '',
+      id: String(card.id || ''),
       text: String(card.text || '').slice(0, 24),
       emoji: cleanEmoji(card.emoji),
       at: Date.now(), until: 0, by: card.by || 'me'
     };
     all[ME_ID] = me;
-    writeJSON(STATE_KEY, all);
+    var ok = writeJSON(STATE_KEY, all);
     notifyMe();
+    return ok;
   }
   function setMe(chat, mood){
     var all = readJSON(STATE_KEY, {}) || {};
@@ -316,6 +323,7 @@
     noteShown = key;
   }
   function showRequest(){
+    if(PREVIEW) return;
     if(!requestSheet) requestSheet = buildRequest();
     requestSheet.hidden = false;
   }
@@ -503,6 +511,7 @@
   }
 
   function openSheet(){
+    if(PREVIEW) return;
     if(!sheet) sheet = buildSheet();
     var info = ensure();
     var vChat = sheet.querySelector('#st-v-chat');
@@ -596,14 +605,14 @@
     var chatChips = meSheet.querySelector('#st-chat-chips');
     if(chatChips){
       chatChips.innerHTML = allChatCards().map(function(c){
-        return '<button class="st-chip' + (info.chat.id === c.id ? ' on' : '') + '" type="button" data-st-chat-card="' + escHtml(c.id) + '">' +
+        return '<button class="st-chip' + (String(info.chat.id) === String(c.id) ? ' on' : '') + '" type="button" data-st-chat-card="' + escHtml(c.id) + '">' +
           '<i class="st-dot tone-' + escHtml(c.tone || 'online') + '"></i><span>' + escHtml(c.text) + '</span></button>';
       }).join('');
     }
     var moodChips = meSheet.querySelector('#st-mood-chips');
     if(moodChips){
       moodChips.innerHTML = allMoodCards().map(function(m){
-        return '<button class="st-chip mood' + (info.mood.id === m.id ? ' on' : '') + '" type="button" data-st-mood-card="' + escHtml(m.id) + '">' +
+        return '<button class="st-chip mood' + (String(info.mood.id) === String(m.id) ? ' on' : '') + '" type="button" data-st-mood-card="' + escHtml(m.id) + '">' +
           '<span class="st-chip-emoji">' + escHtml(m.emoji) + '</span><span>' + escHtml(m.text) + '</span></button>';
       }).join('');
     }
@@ -616,6 +625,7 @@
   }
 
   function openMeSheet(){
+    if(PREVIEW) return;
     if(!meSheet) meSheet = buildMeSheet();
     renderMeSheet();
     meSheet.hidden = false;
@@ -647,7 +657,7 @@
     return el;
   }
 
-  if(status){
+  if(status && !PREVIEW){
     status.addEventListener('click', openSheet);
     status.addEventListener('keydown', function(e){
       if(e.key === 'Enter' || e.key === ' '){
@@ -658,6 +668,7 @@
   }
   /* 点击顶栏联系人头像：查看梦角状态 / 更换我的状态 */
   (function bindPeerAvatar(){
+    if(PREVIEW) return;
     var ava = document.querySelector('.topbar .peer .avatar');
     if(!ava) return;
     ava.setAttribute('role', 'button');

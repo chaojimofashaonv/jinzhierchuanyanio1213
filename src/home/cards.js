@@ -35,6 +35,23 @@
       STATUS_MOOD_PRESETS.push({ id: 'sys-mood-' + gi + '-' + mi, text: m[1], emoji: m[0], group: group[0], system: true });
     });
   });
+  /* 自行添加状态 / 心情时可选的状态点图标与心情 emoji（取自系统预设） */
+  const ADD_TONES = [
+    { tone: 'online', label: '在线' },
+    { tone: 'justnow', label: '刚刚在线' },
+    { tone: 'connecting', label: '正在上线' },
+    { tone: 'busy', label: '忙碌' },
+    { tone: 'dnd', label: '请勿打扰' },
+    { tone: 'away', label: '暂时离开' },
+    { tone: 'later', label: '稍后回复' },
+    { tone: 'rest', label: '休息中' },
+    { tone: 'invisible', label: '隐身' },
+    { tone: 'offline', label: '离线' }
+  ];
+  const ADD_EMOJIS = [];
+  STATUS_MOOD_PRESETS.forEach(p => {
+    if(p.emoji && ADD_EMOJIS.indexOf(p.emoji) < 0) ADD_EMOJIS.push(p.emoji);
+  });
 
   function statusRead(key){
     try {
@@ -127,9 +144,15 @@
     let query = '';
     let addOpen = false;
     let SD = statusDisabledState();
+    /* 添加状态 / 心情时选中的图标（状态点 tone / 心情 emoji） */
+    let addTone = 'online';
+    let addMoodPick = '😊';
     /* 添加面板里选中的分组（跟随分类）；分组管理弹层当前分类 */
     let addGrp = '';
     let gmPath = '';
+    let editingAct = null;
+    let editingMsg = null;
+    let cardEditReturnFocus = null;
     /* 批量管理：勾选键 = path::(id 或 t:文本) */
     let batchOn = false;
     let batchSel = {};
@@ -400,19 +423,59 @@
     }
 
     function addTopHtml(){
+      const toneBtns = ADD_TONES.map(function(t){
+        const on = addTone === t.tone;
+        return '<button class="add-icon' + (on ? ' on' : '') + '" type="button" data-addtone="' + esc(t.tone) +
+          '" aria-label="' + esc(t.label) + '" title="' + esc(t.label) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+          '<i class="st-dot tone-' + esc(t.tone) + '"></i></button>';
+      }).join('');
+      const emojiBtns = ADD_EMOJIS.map(function(em){
+        const on = addMoodPick === em;
+        return '<button class="add-emoji-btn' + (on ? ' on' : '') + '" type="button" data-addemoji="' + esc(em) +
+          '" aria-label="' + esc(em) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(em) + '</button>';
+      }).join('');
       return '<div class="rp-card add-card">' +
         '<div class="rp-top"><span class="rp-name">添加字卡</span><span class="rp-badge">状态 / 心情</span></div>' +
         '<div class="rp-fields">' +
           '<div class="add-row"><input type="search" class="id-input" id="add-chat" maxlength="12" placeholder="例如：开会中">' +
           '<button class="id-btn" type="button" data-add="chat">添加状态</button></div>' +
+          '<div class="add-picker">' +
+            '<div class="add-picker-lab"><span>状态图标</span><em id="add-tone-name">' + esc(toneLabel()) + '</em></div>' +
+            '<div class="add-icons" role="group" aria-label="选择状态图标">' + toneBtns + '</div>' +
+          '</div>' +
         '</div>' +
         '<div class="rp-line col">' +
           '<span class="rp-k">心情<small>一个 emoji + 一个词</small></span>' +
           '<div class="add-row"><input type="search" class="id-input st-emoji-input" id="add-emoji" maxlength="4" placeholder="😊">' +
           '<input type="search" class="id-input" id="add-mood" maxlength="8" placeholder="例如：放空">' +
           '<button class="id-btn" type="button" data-add="mood">添加</button></div>' +
+          '<div class="add-picker">' +
+            '<div class="add-picker-lab"><span>心情图标</span><em>点选预设 emoji，也可直接输入</em></div>' +
+            '<div class="add-emoji-grid" role="group" aria-label="选择心情图标">' + emojiBtns + '</div>' +
+          '</div>' +
         '</div>' +
         '</div>';
+    }
+
+    function toneLabel(){
+      for(let i = 0; i < ADD_TONES.length; i++){
+        if(ADD_TONES[i].tone === addTone) return ADD_TONES[i].label;
+      }
+      return '在线';
+    }
+    function syncAddPickers(){
+      wrap.querySelectorAll('[data-addtone]').forEach(function(b){
+        const on = b.dataset.addtone === addTone;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      wrap.querySelectorAll('[data-addemoji]').forEach(function(b){
+        const on = b.dataset.addemoji === addMoodPick;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      const tn = $('#add-tone-name', wrap);
+      if(tn) tn.textContent = toneLabel();
     }
 
     function statusWanted(kind){
@@ -496,7 +559,11 @@
       const chk = (batchOn && added)
         ? '<input type="checkbox" class="lib-check" data-bkey="' + esc(bkey) + '"' + (batchSel[bkey] ? ' checked' : '') + ' aria-label="选中这张字卡">'
         : '';
+      const editBtn = (added && (path === 'import.触碰动作' || path === 'import.触碰留言'))
+        ? '<button class="st-edit" type="button" data-editcard="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="' + (path === 'import.触碰留言' ? '编辑留言' : '编辑动作模板') + '">✎</button>'
+        : '';
       const action = switchHtml(!off, 'data-libpc="1" data-path="' + esc(path) + '" data-paths="' + esc(paths.join('|')) + '" data-text="' + esc(text) + '"', off ? '启用这张字卡' : '关闭这张字卡') +
+        editBtn +
         (added ? '<button class="st-del" type="button" data-delphone="1" data-path="' + esc(path) + '" data-id="' + esc(it && it.id || '') + '" data-text="' + esc(text) + '" aria-label="删除这张字卡">×</button>' : '');
       return '<div class="rp-card lib-card' + (off ? ' off' : '') + '">' + chk + thumb +
         (group ? '<span class="st-badge lib-group">' + esc(group) + '</span>' : '') +
@@ -626,14 +693,24 @@
       let curV = '';
       if(cats.some(function(c){ return c.path === catFilter; })) curV = catFilter + (addGrp ? '|' + addGrp : '');
       else curV = cats[0].path;
+      const isActCat = curV.split('|')[0] === 'import.触碰动作';
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加聊天字卡</span>' +
         '<span class="rp-top-r"><button class="id-btn fs-btn" type="button" data-add-full>全屏批量</button>' +
         '<span class="rp-badge">文字 / 图片</span></span></div>' +
         '<div class="rp-fields">' +
           '<button class="id-input" type="button" id="add-card-cat" data-v="' + esc(curV) + '">' +
             esc(cardPickLabel(curV)) + '</button>' +
-          '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="写一张字卡…"></textarea>' +
-          '<div class="add-row"><span class="rp-hint add-note">选到「└ 分组」就把字卡加进分组；「分组管理…」可新建 / 改名 / 删除。</span>' +
+          '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="' + (isActCat ? '写动作名，如 捏捏脸…' : '写一张字卡…') + '"></textarea>' +
+          (isActCat ? '<div class="act-tpl" data-act-tpl>' +
+            '<span class="rp-hint add-note">动作模板（可选，留空则按动作名拼句）：</span>' +
+            '<input class="id-input" id="add-act-user" maxlength="80" placeholder="对我的说法，如 轻轻捏了捏你的脸">' +
+            '<input class="id-input" id="add-act-peer" maxlength="80" placeholder="对TA的说法，可用 {peer}，如 轻轻捏了捏{peer}的脸">' +
+            '<input class="id-input" id="add-act-ask" maxlength="80" placeholder="申请问法，如 可以捏一下你的脸吗？">' +
+            '<input class="id-input" id="add-act-core" maxlength="80" placeholder="申请核心短语（组合时用），如 捏一下你的脸">' +
+          '</div>' : '') +
+          '<div class="add-row"><span class="rp-hint add-note">' + (isActCat
+            ? '选到「└ 分组」就把动作字卡加进分组；下方模板字段留空也能用。'
+            : '选到「└ 分组」就把字卡加进分组；「分组管理…」可新建 / 改名 / 删除。') + '</span>' +
           '<button class="id-btn" type="button" data-add="cards">添加</button></div>' +
         '</div>' +
         '<div class="add-row img-tools" data-img-tools hidden>' +
@@ -796,6 +873,7 @@
       let inner = grp === 'cards' ? cardsHtml() : grp === 'top' ? topHtml() : phoneHtml();
       if(batchOn && src === 'added' && grp !== 'top') inner = batchBarHtml(currentPaths()) + inner;
       body.innerHTML = inner;
+      if(grp === 'top') syncAddPickers();
       const lc = $('#lib-count', wrap);
       if(lc) lc.textContent = renderTotal + ' 张';
       if(src === 'added'){
@@ -835,7 +913,7 @@
       if(!text) return;
       if(statusChatCards().some(function(c){ return c.text === text; })){ H.toast('已经有这张字卡了'); return; }
       const list = statusRead(STATUS_CHAT_KEY);
-      list.push({ id: statusUid(), text: text, tone: 'online', weight: 5, system: false });
+      list.push({ id: statusUid(), text: text, tone: addTone || 'online', weight: 5, system: false });
       statusWrite(STATUS_CHAT_KEY, list);
       notifyStatus();
       draw();
@@ -846,7 +924,8 @@
       const input = $('#add-mood', wrap);
       const text = input ? input.value.trim().slice(0, 8) : '';
       if(!text) return;
-      const emoji = ($('#add-emoji', wrap).value.trim() || '💬').slice(0, 4) || '💬';
+      const emojiInput = $('#add-emoji', wrap);
+      const emoji = ((emojiInput && emojiInput.value.trim()) || addMoodPick || '💬').slice(0, 4) || '💬';
       if(statusMoodCards().some(function(c){ return c.text === text && c.emoji === emoji; })){ H.toast('已经有这张字卡了'); return; }
       const list = statusRead(STATUS_MOOD_KEY);
       list.push({ id: statusUid(), text: text, emoji: emoji, system: false });
@@ -883,7 +962,11 @@
       const ta = $('#fs-add-text', wrap);
       const n = ta ? ta.value.split('\n').filter(function(x){ return x.trim(); }).length : 0;
       const c = $('#fs-add-count', wrap);
-      if(c) c.textContent = n ? '已写 ' + n + ' 行 · 每行一张' : '一行一张，空行忽略';
+      const isAct = fsPick().path === 'import.触碰动作';
+      const tipAct = '动作卡可用 动作名|对我的|对TA的|申请问法|核心短语';
+      if(c) c.textContent = n
+        ? ('已写 ' + n + ' 行 · 每行一张' + (isAct ? ' · ' + tipAct : ''))
+        : (isAct ? '一行一张 · ' + tipAct : '一行一张，空行忽略');
     }
     function openFullAdd(){
       if(!MAT) return;
@@ -916,13 +999,43 @@
       if(!pick || !pick.path || !ta) return;
       const lines = ta.value.split('\n').map(function(x){ return x.trim().slice(0, 180); }).filter(Boolean);
       if(!lines.length){ H.toast('先写几张字卡，一行一张'); ta.focus(); return; }
+      if(pick.path === 'import.触碰动作'){
+        const builtinLabels = {};
+        (MAT.builtin(pick.path) || []).forEach(function(it){ builtinLabels[cardText(it)] = 1; });
+        const overrides = [];
+        lines.forEach(function(t){
+          const label = String(t.split(/\s*[|｜]\s*/)[0] || '').trim();
+          if(label && builtinLabels[label] && overrides.indexOf(label) < 0) overrides.push(label);
+        });
+        if(overrides.length && H.confirm){
+          let go = false;
+          try {
+            go = await H.confirm('覆盖系统预设动作', '这些动作会覆盖系统预设模板：' + overrides.join('、') + '。确定继续吗？', '覆盖');
+          } catch(e) { go = false; }
+          if(!go) return;
+        }
+      }
       const seen = {};
       MAT.imported(mid, pick.path).forEach(function(it){ seen[cardText(it)] = 1; });
       const batch = [];
+      const isActPath = pick.path === 'import.触碰动作';
       lines.forEach(function(t){
-        if(seen[t]) return;
-        seen[t] = 1;
-        const item = { text: t };
+        let item;
+        if(isActPath){
+          const parts = t.split(/\s*[|｜]\s*/);
+          const label = String(parts[0] || '').trim();
+          if(!label || seen[label]) return;
+          seen[label] = 1;
+          item = { text: label };
+          if(parts[1]) item.touchToUser = parts[1].slice(0, 120);
+          if(parts[2]) item.touchToPeer = parts[2].slice(0, 120);
+          if(parts[3]) item.ask = parts[3].slice(0, 120);
+          if(parts[4]) item.askCore = parts[4].slice(0, 120);
+        } else {
+          if(seen[t]) return;
+          seen[t] = 1;
+          item = { text: t };
+        }
         if(pick.group) item.group = pick.group;
         batch.push({ path: pick.path, item: item });
       });
@@ -961,11 +1074,34 @@
       if(!text){ H.toast('先写一张字卡'); ta.focus(); return; }
       const path = pick.path;
       if(MAT.imported(mid, path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
-      const item = { text: text };
-      if(pick.group) item.group = pick.group;
-      MAT.addText(mid, path, item);
-      draw();
-      H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
+      const doAdd = function(){
+        const item = { text: text };
+        if(pick.group) item.group = pick.group;
+        if(path === 'import.触碰动作'){
+          const readTpl = function(id){
+            const el = $('#' + id, wrap);
+            return el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+          };
+          const tplUser = readTpl('add-act-user');
+          const tplPeer = readTpl('add-act-peer');
+          const tplAsk = readTpl('add-act-ask');
+          const tplCore = readTpl('add-act-core');
+          if(tplUser) item.touchToUser = tplUser;
+          if(tplPeer) item.touchToPeer = tplPeer;
+          if(tplAsk) item.ask = tplAsk;
+          if(tplCore) item.askCore = tplCore;
+        }
+        MAT.addText(mid, path, item);
+        draw();
+        H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
+      };
+      const isOverride = path === 'import.触碰动作' && (MAT.builtin(path) || []).some(function(it){ return cardText(it) === text; });
+      if(isOverride && H.confirm){
+        H.confirm('覆盖系统预设动作', '「' + text + '」是系统预设动作，确定用这张卡覆盖它的模板吗？', '覆盖')
+          .then(function(ok){ if(ok) doAdd(); }, function(){});
+        return;
+      }
+      doAdd();
     }
 
     /* 本地上传：表情包 / 图片。图存 IndexedDB，字卡里只留 mref 地址。 */
@@ -1025,6 +1161,169 @@
       MAT.removeText(mid, path, entry.id || id, cardText(entry));
       draw();
       H.toast('已删除这张字卡');
+    }
+
+    /* ---------------- 编辑动作 / 留言字卡 ---------------- */
+    function setCardModalBg(ov, on){
+      Array.prototype.forEach.call(wrap.children, function(ch){
+        if(ch === ov) return;
+        if(on){ ch.setAttribute('aria-hidden', 'true'); if('inert' in ch) ch.inert = true; }
+        else { ch.removeAttribute('aria-hidden'); if('inert' in ch) ch.inert = false; }
+      });
+    }
+    function restoreCardFocus(){
+      const el = cardEditReturnFocus;
+      cardEditReturnFocus = null;
+      if(!el) return;
+      setTimeout(function(){
+        if(el.isConnected){ try { el.focus(); } catch(e) {} }
+      }, 0);
+    }
+    function bindCardModal(ov, hideFn){
+      setCardModalBg(ov, true);
+      ov.addEventListener('keydown', function(ev){
+        if(ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); hideFn(); return; }
+        if(ev.key === 'Tab'){
+          const nodes = Array.prototype.filter.call(
+            ov.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [href]'),
+            function(el){ return el.offsetParent !== null; }
+          );
+          if(!nodes.length){ ev.preventDefault(); return; }
+          const first = nodes[0], last = nodes[nodes.length - 1], active = document.activeElement;
+          if(!ov.contains(active)){ ev.preventDefault(); first.focus(); return; }
+          if(ev.shiftKey && active === first){ ev.preventDefault(); last.focus(); return; }
+          if(!ev.shiftKey && active === last){ ev.preventDefault(); first.focus(); return; }
+        }
+      });
+    }
+    function removeActEditModal(){
+      const prevFocus = cardEditReturnFocus;
+      wrap.querySelectorAll('.lib-modal .act-edit-card, .lib-modal .msg-edit-card').forEach(function(m){
+        setCardModalBg(m.parentElement, false);
+        m.parentElement.remove();
+      });
+      editingAct = null;
+      editingMsg = null;
+      cardEditReturnFocus = null;
+      if(prevFocus){
+        setTimeout(function(){
+          if(prevFocus.isConnected){ try { prevFocus.focus(); } catch(e) {} }
+        }, 0);
+      }
+    }
+    function hideActEdit(){ removeActEditModal(); }
+    function hideMsgEdit(){ removeActEditModal(); }
+    function prepareCardEditModal(){
+      const prev = document.activeElement;
+      removeActEditModal();
+      if(prev && prev !== document.body && typeof prev.focus === 'function' && prev.isConnected) cardEditReturnFocus = prev;
+      else if(!cardEditReturnFocus) {
+        const ae = document.activeElement;
+        if(ae && ae !== document.body && typeof ae.focus === 'function') cardEditReturnFocus = ae;
+      }
+    }
+    function openActEdit(path, id, text){
+      if(!MAT) return;
+      const list = MAT.imported(mid, path);
+      const it = list.find(function(x){ return (id && x.id === id) || (!id && cardText(x) === text); });
+      if(!it) return;
+      prepareCardEditModal();
+      editingAct = { path: path, id: it.id || id || '', text: cardText(it) };
+      const val = function(k){ return it[k] != null ? String(it[k]) : ''; };
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card act-edit-card">' +
+        '<header><b>编辑动作字卡</b><span>同名会覆盖系统预设 · 留空模板则按动作名拼句</span></header>' +
+        '<div class="pv-list act-edit-list">' +
+          '<label class="act-edit-field"><span>动作名</span><input class="id-input" id="edit-act-text" maxlength="80" value="' + esc(cardText(it)) + '"></label>' +
+          '<label class="act-edit-field"><span>对我的说法</span><input class="id-input" id="edit-act-user" maxlength="80" value="' + esc(val('touchToUser')) + '" placeholder="如 轻轻捏了捏你的脸"></label>' +
+          '<label class="act-edit-field"><span>对TA的说法（可用 {peer}）</span><input class="id-input" id="edit-act-peer" maxlength="80" value="' + esc(val('touchToPeer')) + '" placeholder="如 轻轻捏了捏{peer}的脸"></label>' +
+          '<label class="act-edit-field"><span>申请核心短语（组合时用）</span><input class="id-input" id="edit-act-core" maxlength="80" value="' + esc(val('askCore')) + '" placeholder="如 捏一下你的脸"></label>' +
+          '<label class="act-edit-field"><span>申请问法</span><input class="id-input" id="edit-act-ask" maxlength="80" value="' + esc(val('ask')) + '" placeholder="如 可以捏一下你的脸吗？"></label>' +
+        '</div>' +
+        '<footer><span class="rp-hint">清空模板字段会回退到动作名拼句</span>' +
+        '<button class="id-btn" type="button" data-act-edit-cancel>取消</button>' +
+        '<button class="id-btn pv-ok" type="button" data-act-edit-save>保存</button></footer>' +
+        '</div>';
+      wrap.appendChild(ov);
+      bindCardModal(ov, hideActEdit);
+      const first = $('#edit-act-text', ov) || $('#edit-act-text', wrap);
+      if(first) first.focus();
+    }
+    function saveActEdit(){
+      if(!MAT || !editingAct) return;
+      const path = editingAct.path;
+      const list = MAT.imported(mid, path);
+      const current = list.find(function(x){ return (editingAct.id && x.id === editingAct.id) || cardText(x) === editingAct.text; });
+      if(!current){ H.toast('这张字卡已经不在了'); hideActEdit(); return; }
+      const val = function(sel){
+        const el = $(sel, wrap);
+        return el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      };
+      const text = val('#edit-act-text');
+      if(!text){ H.toast('动作名不能为空'); return; }
+      const dup = list.some(function(x){ return x !== current && cardText(x) === text; });
+      if(dup){ H.toast('「' + text + '」已经有一张同名动作字卡了'); return; }
+      const patch = {
+        text: text,
+        touchToUser: val('#edit-act-user') || undefined,
+        touchToPeer: val('#edit-act-peer') || undefined,
+        askCore: val('#edit-act-core') || undefined,
+        ask: val('#edit-act-ask') || undefined
+      };
+      const isOverride = (MAT.builtin(path) || []).some(function(it){ return cardText(it) === text; });
+      const doSave = function(){
+        const ok = MAT.updateText ? MAT.updateText(mid, path, current.id || editingAct.id, editingAct.text, patch) : false;
+        if(!ok){ H.toast('保存失败，请稍后再试'); return; }
+        removeActEditModal();
+        draw();
+        H.toast(isOverride ? '已保存，并会覆盖同名系统预设' : '已保存动作模板');
+      };
+      if(isOverride && text !== editingAct.text && H.confirm){
+        H.confirm('覆盖系统预设动作', '「' + text + '」是系统预设动作，确定用这个模板覆盖它吗？', '覆盖')
+          .then(function(ok){ if(ok) doSave(); }, function(){});
+        return;
+      }
+      doSave();
+    }
+    function openMsgEdit(path, id, text){
+      if(!MAT) return;
+      const list = MAT.imported(mid, path);
+      const it = list.find(function(x){ return (id && x.id === id) || (!id && cardText(x) === text); });
+      if(!it) return;
+      prepareCardEditModal();
+      editingMsg = { path: path, id: it.id || id || '', text: cardText(it) };
+      const ov = document.createElement('div');
+      ov.className = 'lib-modal';
+      ov.innerHTML = '<div class="pv-card act-edit-card msg-edit-card">' +
+        '<header><b>编辑留言字卡</b><span>「触碰留言」分类 · 只影响之后抽取</span></header>' +
+        '<div class="pv-list act-edit-list">' +
+          '<label class="act-edit-field"><span>留言内容</span><input class="id-input" id="edit-msg-text" maxlength="80" value="' + esc(cardText(it)) + '"></label>' +
+        '</div>' +
+        '<footer><span class="rp-hint">旧记录里已保存的留言文字不会跟着变</span>' +
+        '<button class="id-btn" type="button" data-msg-edit-cancel>取消</button>' +
+        '<button class="id-btn pv-ok" type="button" data-msg-edit-save>保存</button></footer>' +
+        '</div>';
+      wrap.appendChild(ov);
+      bindCardModal(ov, hideMsgEdit);
+      const first = $('#edit-msg-text', ov) || $('#edit-msg-text', wrap);
+      if(first) first.focus();
+    }
+    function saveMsgEdit(){
+      if(!MAT || !editingMsg) return;
+      const list = MAT.imported(mid, editingMsg.path);
+      const current = list.find(function(x){ return (editingMsg.id && x.id === editingMsg.id) || cardText(x) === editingMsg.text; });
+      if(!current){ H.toast('这张字卡已经不在了'); hideMsgEdit(); return; }
+      const el = $('#edit-msg-text', wrap);
+      const text = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      if(!text){ H.toast('留言内容不能为空'); return; }
+      const dup = list.some(function(x){ return x !== current && cardText(x) === text; });
+      if(dup){ H.toast('「' + text + '」已经有一张一样的留言字卡了'); return; }
+      const ok = MAT.updateText ? MAT.updateText(mid, editingMsg.path, current.id || editingMsg.id, editingMsg.text, { text: text }) : false;
+      if(!ok){ H.toast('保存失败，请稍后再试'); return; }
+      removeActEditModal();
+      draw();
+      H.toast('已保存留言字卡');
     }
 
     /* ---------------- 清空自行添加 ---------------- */
@@ -1415,6 +1714,7 @@
       /* 弹层蒙版：点空白处关闭（导入进行中不允许关） */
       if(e.target.classList && e.target.classList.contains('lib-modal')){
         if(e.target.querySelector('.gm-card')) gmPath = '';
+        if(e.target.querySelector('.act-edit-card')) hideActEdit();
         if(!committing) hidePreview();
         return;
       }
@@ -1465,6 +1765,7 @@
           /* 全屏里的选择同步回小面板，两边保持一致 */
           const small = $('#add-card-cat', wrap);
           if(small){ small.dataset.v = v; small.textContent = cardPickLabel(v); }
+          fsCount();
         });
         return;
       }
@@ -1684,6 +1985,16 @@
       if(ds){ removeStatus(ds.dataset.kind, ds.dataset.delstatus); return; }
       const dp = e.target.closest('[data-delphone]');
       if(dp){ removePhone(dp.dataset.path, dp.dataset.id, dp.dataset.text); return; }
+      const ec = e.target.closest('[data-editcard]');
+      if(ec){
+        if(ec.dataset.path === 'import.触碰留言') openMsgEdit(ec.dataset.path, ec.dataset.id, ec.dataset.text);
+        else openActEdit(ec.dataset.path, ec.dataset.id, ec.dataset.text);
+        return;
+      }
+      if(e.target.closest('[data-act-edit-cancel]')){ hideActEdit(); return; }
+      if(e.target.closest('[data-act-edit-save]')){ saveActEdit(); return; }
+      if(e.target.closest('[data-msg-edit-cancel]')){ hideMsgEdit(); return; }
+      if(e.target.closest('[data-msg-edit-save]')){ saveMsgEdit(); return; }
 
       const gm = e.target.closest('[data-gname]');
       if(gm){
@@ -1717,6 +2028,20 @@
         else if(add.dataset.add === 'links') importLinks(add.dataset.linkScope || 'cards');
         return;
       }
+      const toneBtn = e.target.closest('[data-addtone]');
+      if(toneBtn){
+        addTone = toneBtn.dataset.addtone || 'online';
+        syncAddPickers();
+        return;
+      }
+      const emojiBtn = e.target.closest('[data-addemoji]');
+      if(emojiBtn){
+        addMoodPick = emojiBtn.dataset.addemoji || '😊';
+        const eInp = $('#add-emoji', wrap);
+        if(eInp) eInp.value = addMoodPick;
+        syncAddPickers();
+        return;
+      }
       if(e.target.closest('[data-import-json]')) importJson();
       if(e.target.closest('[data-clear-custom]')) clearCustomCards();
     });
@@ -1725,6 +2050,10 @@
       if(e.target.id === 'lib-q'){
         query = e.target.value.trim().toLowerCase();
         draw();
+      }
+      if(e.target.id === 'add-emoji'){
+        addMoodPick = e.target.value.trim() || '😊';
+        syncAddPickers();
       }
       if(e.target.id === 'fs-add-text') fsCount();
     });

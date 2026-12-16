@@ -74,7 +74,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 
 | 键 | 用途 |
 |---|---|
-| `yanio.glass.home.v1` | 桌面状态（动态/相册/短信/通话/搜索；动态可选 `by/byId/comments/likes`、`vis:'contacts'` 仅联系人可见、`shot`（TA 截的聊天/短信/私信截图卡片，含 `look` 美化快照：壁纸/气泡/字体/头像形状）；相册含 `photoCats` 与照片 `cat` 分类字段；小组件可选 `widgets`（`wall.me/peer` 照片、`anniv.start` 纪念日、`weather.name/lat/lon` 城市），旧数据自动补空） |
+| `yanio.glass.home.v1` | 桌面状态（动态/相册/短信/通话/搜索；动态可选 `by/byId/comments/likes`、`vis:'contacts'` 仅联系人可见、`hidden/hiddenMode/hiddenAt`（联系人动态延时隐藏/删除的软隐藏，用户侧不显示、联系人手机仍可见）、`shot`（TA 截的聊天/短信/私信截图卡片，含 `look` 美化快照：壁纸/气泡/字体/头像形状）；相册含 `photoCats` 与照片 `cat` 分类字段；小组件可选 `widgets`（`wall.me/peer` 照片、`anniv.start` 纪念日、`weather.name/lat/lon` 城市），旧数据自动补空） |
 | `yanio.chat.v1` | 聊天消息与角色档案（聊天视图、手机、桌面收藏共用；消息 `kind:'poke'` 存拍一拍动作原文，可选 `pokeFmt`/`pokeTpl` 记发送时的念法） |
 | `yanio.chat.style.v1` | 聊天外观（昵称/背景/气泡/头像；可选 `smsName` 旧通讯录昵称、`avaLib` 头像库、`nickLib` 昵称库、`swap` 自动轮换概率/间隔；`idPool` 为 `shared` 共用池（默认）/ `split` 独立库，`idViews.{sms,moments}` 各存一套当前昵称头像与 `nickLib`/`avaLib`，root 字段在独立库下即聊天那一套） |
 | `yanio.chat.cleared.v1` | 聊天是否被清空过 |
@@ -84,20 +84,25 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | `yanio.status.mood.cards.v1` | 联系人和我的心情字卡 |
 | `yanio.status.disabled.v1` | 被停用的状态 / 心情字卡 |
 | `yanio.status.state.v1` | 双方当前状态（`ta` / `me`） |
+| `yanio.call.credit.v1` | 通话模拟话费（`me` / `ta` 各一份，单位分；初始各 500＝¥5，通话按秒同时扣费、¥1/分钟；余额 0 不能拨出或自动中断，可模拟充值继续） |
+| `yanio.call.prefs.v1` | 通话偏好（最近用过的表情 `recentExpr`、上次充值对象 `rechargeWho` 与档位 `rechargePack`） |
 | `yanio.status.cfg.v1` | 梦角换我状态的直接 / 申请概率与冷却（桌面设置「监视」） |
-| `yanio.phone.v1.<charId>` | TA 的手机数据 |
+| `yanio.phone.v1.<charId>` | TA 的手机数据（原生相册视图可选 `photoCats` / `albumDeleted` / `albumCats` 记分类与隐藏的派生图；原生通话可选 `callsHidden` 隐藏来自桌面的通话记录；旧字段保持兼容） |
 | `yanio.phone.shots.v1.<charId>` | TA 手机里的聊天截图（SVG 图片 + 时间 + 来源；查手机→相册→「截图」合并显示） |
 | `yanio.materials.v1.<charId>` | 素材库（文字/图片元数据；查手机侧只留 `unsent/search/moments/photos` 四类，其余应用走真实数据；小库照旧写 localStorage，超过 1MB 或配额写不下时整份落 IndexedDB `yanio-materials`，原键只留 36 字节标记） |
 | `yanio.camera.v1` | 相机合照贴纸（图片引用 + 位置 + 大小；可选 `keepPlaced` 是否保留画面贴纸，默认清空） |
-| `yanio.decor.v1` | 桌面装修（壁纸 / 小组件背景 / 应用图标 / 玻璃与文字颜色） |
-| `yanio.system.v1` | 控制中心设置（音效总开关/音量/按事件 `sound.ev.*`：TA 发来、我发出、点按、拨号按键、语音来电、视频来电，各含 `on/preset/custom`（拨号按键实际走 DTMF 双音）；后台保活 `keep.on/at`（切后台静音 WebAudio）；通知弹窗 `notify.on/banner/msg/call/social/sound/dur`（可选 `migrated` 旧档默认开启迁移、`keepAuto` 手机自动保活已决定、`asked` 自动权限询问已做过）；MiniMax `voice.on/key/group/host/model/voice/speed/pitch/emotion/emo(auto|neutral|happy|sad)/q(hd|lite)/voices`；夜间模式 `night.on/level`；免打扰 `dnd.on/mode(ask/auto/off)/nightOn/by/askedDay`；我的锁屏 `lock`（壁纸/压暗 `dim`/模糊 `blur`/时钟字体与字号/文案/通知/左右快捷键 `quickL/quickR`/4 位密码 `pass`/旧默认字体迁移标记 `uiV2`）；诊断错误记录） |
+| `yanio.decor.v1` | 桌面装修（壁纸 / 小组件背景 / 应用图标 / 玻璃与文字颜色；`icon.ops.<app>` 记上传图标图片各自的不透明度 0–100，缺省 100） |
+| `yanio.system.v1` | 控制中心设置（音效总开关/音量/按事件 `sound.ev.*`：聊天消息、短信、动态私信、动态互动（联系人发动态或回复动态）、我发出、点按、拨号按键、语音来电、视频来电，各含 `on/preset/custom`（拨号按键实际走 DTMF 双音）；后台保活 `keep.on/at/custom/mode`（`mode`: `mix`=混音优先默认，静音 WebAudio、不抢音频焦点；`bg`=后台优先，`<audio>`+MediaSession+playback，锁屏更稳但会暂停其他 App 音频；自定义音频始终走 `<audio>`+playback；关掉即释放）；通知弹窗 `notify.on/banner/msg/call/social/sound/dur`（可选 `migrated` 旧档默认开启迁移、`keepAuto` 旧版自动保活兼容字段、`asked` 自动权限询问已做过）；MiniMax `voice.on/key/group/host/model/voice/speed/pitch/emotion/emo(auto|neutral|happy|sad)/q(hd|lite)/voices`；夜间模式 `night.on/level`；免打扰 `dnd.on/mode(ask/auto/off)/nightOn/by/askedDay`；我的锁屏 `lock`（壁纸/压暗 `dim`/模糊 `blur`/时钟字体与字号/文案/通知/左右快捷键 `quickL/quickR`/4 位密码 `pass`/旧默认字体迁移标记 `uiV2`）；诊断错误记录） |
 | `yanio.prefs.v1` | 壁纸/主题等偏好 |
 | `yanio.backup.v1` | 最近一次成功导出/导入备份的时间戳（`at`；进站时据此提醒超过 7 天未备份；可选 `snoozeUntil` 点「3 天后再提醒」后 3 天内不再提醒） |
-| `yanio.x.ui.v1` | 动态（X 页）外观、喜欢/书签/已读、动态昵称 `name`（仅 UI，默认 yanio） |
+| `yanio.x.ui.v1` | 动态（X 页）外观、喜欢/书签/已读、动态昵称 `name`（仅 UI，默认 yanio）；联系人手机视角的点赞/书签/已读单独记在 `pov`（不改用户自己的状态） |
 | `yanio.relay.v1` | 主动消息 / 监视转发设置（概率、闲置、延迟、冷却） |
 | `yanio.x.social.v1` | 动态社交待触发队列与下一条发圈时间（联系人发帖 / 点赞 / 评论 / 截图，按 due 补齐；`lastShotAt` 记截图冷却） |
 | `yanio.x.social.cfg.v1` | 动态设置（发圈节奏 / 点赞 / 评论 / emoji 概率；`privateAccount` 私密账号、`defaultVisibility` 默认可见范围、`shotEnabled/shotChatProb/shotSmsProb/shotDmProb` 截图开关与概率、`shotCooldownMin/shotDailyMax/shotMinSec/shotMaxSec` 节奏、`shotAlbumEnabled/shotAlbumProb` 截图存 TA 相册开关与概率） |
 | `yanio.beta.v1` | 内测资格（`unlocked` / `at`）与公告已读版号（`seenVersion` / `seenAt`）；版号变化会重新弹公告 |
+| `yanio.wenxin.v1` | 问心互动室记录（`roomId` 当前房间；`sessions` 每间房：标题/说明/题卡题目与题型设置/`invites` 邀请名单（`id/name/status`: `idle` 未邀请 / `accepted` 已同意 / `rejected` 婉拒，`builtin/at/decidedAt`）/`participants` 只含 accepted 的已入座联系人/每位联系人答案与回答行为/用户先作答与投票/接龙内容/行为权重与补充概率；旧会话无 `invites` 时原 `participants` 视为已同意；本地存储，刷新可续答，默认不发聊天） |
+| `yanio.snow.v1` | 雪迹（`settings` 联系人主动/回应开关、动画、雪花背景、冷却、字数上限、`cardSources.{preset,custom,snow}` 三类字卡来源、`art.{linePct,cats,selfPick,recent.{pats,fams,cards}}` 随机机制与最近去重；`customCards` 雪迹单独文字库自增字卡；`canvases`/`currentCanvasId` 多块雪地；`works` 作品（creator/type/结构化 objects：text/drawing/stroke 的 x/y/size/rotation/pathData/assetId/aux/decorations）；`messages` 收到/发出的作品消息与已读；`events` 随机事件状态与去重；`state.lastActiveAt/lastReplyAt` 冷却） |
+| `yanio.touch.v1` | 触碰（`settings` 联系人主动开关 / 主动冷却 `activeCool` / 同意我的申请概率 `acceptPct` / 先申请再碰概率 `requestPct` / 「让 TA 碰碰我」按钮间隔 `manualCool`（分钟，0=不限）/ 成功概率 `manualPct`（%）/ 字卡来源 `cards.{preset,custom}`；`records` 触碰与申请记录：`kind(touch/request)`、`from(contact/user)`、`action`（首个动作，兼容旧记录）、`actions`（多个动作 id 数组）、`actionSnaps`（自行添加动作的模板快照，删卡后旧记录仍可显示）、`backfill`（离线补算标记）、`card`、`cardSource`、`status(done/pending/accepted/rejected)`、`at/decidedAt/due`、`read`、`reply`；`state.lastActiveAt` 主动冷却 / `lastManualAt` 按钮冷却） |
 | IndexedDB `yanio-media` | 导入的图片二进制 |
 | IndexedDB `yanio-materials` | 大字卡库/素材库兜底（内容与 `yanio.materials.v1.<charId>` 同构） |
 | IndexedDB `yanio-chat` | 聊天记录兜底（`yanio.chat.v1` 写不进 localStorage 时整份存这里，键 `doc`；键名与数据结构不变，可写时仍走 localStorage） |
@@ -107,6 +112,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | 键 | 用途 |
 |---|---|
 | `yanio.beta.pull` | sessionStorage：本次会话已拉取的构建号 |
+| `yanio.notice.ui` | localStorage：公告 UI 展开状态（本次更新分类 / 展开收起 / 说明手风琴），丢失只回到默认折叠 |
 | `yanio.beta.remind.<build>` | 按构建号记「稍后提醒」，弹过就不再弹 |
 | `yanio.diag.probe` | 写入后立刻删除，只检测 localStorage 是否可用 |
 | `yanio.media.<name>` | 图片 localStorage 兜底（正常走 IndexedDB `yanio-media`） |
@@ -132,7 +138,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 - 动态私信支持图片 / GIF 真发送、已读回执、搜索；短信同步显示图片 / GIF；没有陌生账号 / Requests。
 - 查手机原有 9 个应用 + 2026-12-15 新增第 10 个「健康」（TA 的心率：今日曲线与事件峰值由聊天 / 短信 / 私信 / 通话 / 动态 / 被察觉叠加，同一天稳定；锁屏心率胶囊可点开半屏心率页，模型不写新存储键），且都是桌面对应页的对面视角：聊天直接嵌原生聊天页 `?pov=ta`，保留原生底栏，可用梦角手机给自己发消息（数据带 `viaPhone`：梦女聊天/短信/私信里仍算联系人账号并标「由联系人发送」，梦角手机里算用户发的并标「由用户发送」；有概率被抓包），右上角「草稿」抽屉从字卡库抽取；手机短信补原生 iMessage 输入栏；短信 / 动态 / 通话分别用原生 iMessage / 黑X / iOS 电话；相册收梦女发过的图并可「字卡 +1」；相机黑屏自动转模拟（也能走桌面原相机兜底、导入图片），照片只进梦角相册；锁屏可「申请看手机」或「偷偷进入」；应用内不显示手机状态栏。
 - 聊天顶栏点联系人头像可看双方在线状态 / 心情；我的状态可用梦角的状态 / 心情字卡或手动输入更换；梦角每回一条消息后按桌面设置「监视」的概率直接换我的状态或弹窗申请。
-- 桌面顶栏中间的小横条（或在顶部下滑）拉下控制中心，12 格：音效 / 来电铃声 / 后台保活 / 通知弹窗 / MiniMax 语音 / 桌面美化 / 手机锁屏 / 信息诊断 / 夜间模式 / 全屏模式 / 免打扰 / 数据；功能页沿用设置页的纸卡排版。音效与铃声按事件分开（TA 发来 / 我发出 / 点按 / 拨号按键 / 语音来电 / 视频来电），每个事件可选内置音或上传音频（拨号按键走 iOS 式双音，只给开关和试听）；保活是切后台时的近无声 WebAudio（不是点亮屏幕）；MiniMax 可直连官方 t2a_v2，聊天长按 TA 的消息可「朗读」；免打扰按 23:00–07:00 三档（每晚问我 / 到点自动 / 不用了），夜里拦 TA 主动消息与主动发圈；夜间模式是整站深色（桌面 / 聊天 / 手机）。桌面「数据」已改为「统计」，存储与导入导出在控制中心「数据」；「手机锁屏」是设计我自己的锁屏：设计页带手机比例实时预览，可选壁纸/压暗/模糊、时钟字体字号、文案、通知、左右快捷键与 4 位密码（忘记可用内测口令强制解锁），可全屏预览或「立刻锁屏」后回桌面。
+- 桌面顶栏中间的小横条（或在顶部下滑）拉下控制中心，12 格：音效 / 来电铃声 / 后台保活 / 通知弹窗 / MiniMax 语音 / 桌面美化 / 手机锁屏 / 信息诊断 / 夜间模式 / 全屏模式 / 免打扰 / 数据；功能页沿用设置页的纸卡排版。音效与铃声按事件分开（聊天消息 / 短信 / 动态私信 / 动态互动 / 我发出 / 点按 / 拨号按键 / 语音来电 / 视频来电），每个事件可选内置音或上传音频（拨号按键走 iOS 式双音，只给开关和试听）；保活默认「混音优先」是近无声 WebAudio（不抢别的 App 音频焦点，可与其他 App 视频并行，iPhone 锁屏后可能被系统挂起）；可选「后台优先」走 `<audio>`+MediaSession+playback，锁屏更稳但会暂停其他 App 音频；上传自定义音频在两种模式下都走 `<audio>`；关掉即彻底释放，且不会再被自动打开；MiniMax 可直连官方 t2a_v2，聊天长按 TA 的消息可「朗读」；免打扰按 23:00–07:00 三档（每晚问我 / 到点自动 / 不用了），夜里拦 TA 主动消息与主动发圈；夜间模式是整站深色（桌面 / 聊天 / 手机）。桌面「数据」已改为「统计」，存储与导入导出在控制中心「数据」；「手机锁屏」是设计我自己的锁屏：设计页带手机比例实时预览，可选壁纸/压暗/模糊、时钟字体字号、文案、通知、左右快捷键与 4 位密码（忘记可用内测口令强制解锁），可全屏预览或「立刻锁屏」后回桌面。
 - 内测公告：首次进入要输内测口令（56764398，前端软门槛）；解锁后按版本弹一张纸白公告（作者署名在顶部；本次内测 / 使用须知（禁止许愿·二传链接·二传密码）/ 未成年人 / 灵感 / 网络已有想法（附「本网站不是小手机」说明）/ 版号更新），关掉后顶栏留「内测公告」胶囊可再打开。版号 v0.1.0 存 `version.json`，开屏自动检查、发现新版胶囊变「新版」并提示，一键带构建号刷新拉取。
 
 ## 协作日志

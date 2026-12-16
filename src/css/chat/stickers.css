@@ -5,7 +5,7 @@
    ============================================================ */
 .stk-sheet{
   position:absolute;left:10px;right:10px;
-  bottom:calc(100px + env(safe-area-inset-bottom));
+  bottom:calc(100px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   z-index:66;
   height:min(46%,400px);
   display:flex;flex-direction:column;
@@ -82,6 +82,19 @@
 
 /* 右侧网格 */
 .stk-main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
+/* 两本书：系统预设字卡 / 自行添加字卡 */
+.stk-books{
+  flex:none;display:flex;gap:6px;padding:9px 12px 0;
+}
+.stk-book{
+  flex:1 1 0;min-width:0;height:28px;padding:0 6px;border-radius:999px;
+  border:1px solid rgba(38,36,31,.1);background:rgba(255,255,255,.62);
+  color:rgba(38,36,31,.6);font-size:10px;letter-spacing:.02em;line-height:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.stk-book:active{transform:scale(.97)}
+.stk-book.on{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6;font-weight:600}
 .stk-title{
   flex:none;display:flex;flex-direction:column;gap:5px;
   padding:8px 12px 4px;

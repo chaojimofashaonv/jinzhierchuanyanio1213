@@ -1,0 +1,417 @@
+/* yanio · 梦角手机：夜间模式下的原生桌面页补丁
+   views/phone 同时挂 html.night 与 body.night，并引入 home/night.css，
+   纸卡 / 相册 / 收藏等桌面规则已由它接管；这里只补手机外壳：
+   纸卡容器、原生浏览器 / 通话 / 短信 / 动态主题、以及 home/night 没覆盖到的边角。 */
+
+html.night .phone-paper-app{
+  color:var(--ink);
+  background:
+    radial-gradient(110% 60% at 24% -12%,rgba(255,255,255,.035) 0%,rgba(255,255,255,0) 62%),
+    linear-gradient(180deg,#121317 0%,#0b0c0e 100%);
+}
+html.night .phone-paper-bar{
+  background:rgba(16,17,21,.86);
+  border-bottom-color:rgba(255,255,255,.07);
+}
+html.night .phone-paper-bar .app-back{
+  background:#23252c;color:#ece9e1;
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 3px 8px -6px rgba(0,0,0,.7);
+}
+html.night .phone-paper-bar .app-back:active{background:#2a2c34}
+html.night .phone-paper-title{color:var(--ink)}
+html.night .id-empty{
+  background:#1b1d23;
+  border-color:rgba(255,255,255,.07);
+  color:var(--ink-3);
+}
+
+/* ---------------- 相册 ---------------- */
+html.night .album-cat-row,
+html.night .album-empty{
+  background:#1b1d23;
+  border-color:rgba(255,255,255,.07);
+}
+html.night .album-cat-row span{color:var(--ink)}
+html.night .album-cat-row em{color:var(--ink-3)}
+html.night .album-chip{
+  background:rgba(255,255,255,.06);
+  border-color:rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+html.night .album-chip.on{background:#ece9e1;border-color:#ece9e1;color:#17181d}
+html.night .photo{
+  background:#1b1d23;
+  border-color:rgba(255,255,255,.07);
+  box-shadow:0 18px 36px -32px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);
+}
+html.night .photo.on{box-shadow:0 0 0 2px #ece9e1,0 18px 36px -32px rgba(0,0,0,.8)}
+html.night .photo-check{background:rgba(30,32,38,.72);border-color:rgba(255,255,255,.55)}
+html.night .photo.on .photo-check{background:#ece9e1;border-color:#ece9e1}
+html.night .photo.on .photo-check::after{color:#17181d}
+html.night .viewer img,
+html.night .viewer-video{border-color:rgba(255,255,255,.08)}
+html.night .viewer-edit span{color:var(--ink-3)}
+
+/* ---------------- 收藏 ---------------- */
+html.night .favc-tag::before{box-shadow:0 0 0 3px rgba(236,233,225,.08)}
+html.night .favc-star:hover{background:rgba(236,233,225,.08)}
+html.night .favc-foot,
+html.night .fav-foot{border-color:rgba(236,233,225,.1)}
+html.night .favc-seal{
+  background:linear-gradient(145deg,#a77a5e,#845442);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 6px rgba(0,0,0,.4);
+}
+
+/* ---------------- 浏览器 ---------------- */
+html.night .hist-share,
+html.night .web-icon{
+  background:rgba(255,255,255,.06);
+  border-color:rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+html.night .hist-share:hover{background:rgba(255,255,255,.11)}
+html.night .web-share,
+html.night .wc-input button,
+html.night .watch-open{color:var(--ink-2)}
+html.night .web-top{
+  background:linear-gradient(180deg,rgba(11,12,14,.98) 72%,rgba(11,12,14,0));
+}
+html.night .web-screen{
+  background:linear-gradient(180deg,#1b1d23,#141519);
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 18px 36px -30px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
+}
+html.night .web-frame,
+html.night .web-load{background:#111}
+html.night .web-spin{
+  border-color:rgba(236,233,225,.12);
+  border-top-color:rgba(236,233,225,.6);
+}
+html.night .web-share,
+html.night .wc-input button{
+  background:#ece9e1;color:#17181d;
+}
+html.night .b-local{background:#0b0c0e}
+html.night .b-local-scroll{background:#1b1d23;color:var(--ink)}
+html.night .b-local-head{border-bottom-color:rgba(255,255,255,.08)}
+html.night .b-local-res{border-bottom-color:rgba(255,255,255,.08)}
+html.night .w-card.bili,
+html.night .bili{color:var(--ink)}
+html.night .watch-chat{
+  background:rgba(255,255,255,.05);
+  border-color:rgba(255,255,255,.07);
+  box-shadow:0 18px 36px -32px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);
+}
+html.night .wc-head,
+html.night .wc-input{border-color:rgba(236,233,225,.1)}
+html.night .wc-input input{
+  background:#20222a;border-color:rgba(255,255,255,.08);color:var(--ink);
+}
+html.night .wc-input input::placeholder{color:rgba(236,233,225,.3)}
+html.night .wc-input input:focus{background:#262832;border-color:rgba(236,233,225,.25)}
+html.night .share-sheet,
+html.night .share-panel,
+html.night .share-card{background:rgba(24,26,32,.98);color:var(--ink)}
+
+/* ---------------- 通话（桌面 calls.css 的 iOS 浅色 → 深色） ---------------- */
+html.night .phone-native-calls-wrap,
+html.night .phone-native-calls,
+html.night .phone-native-calls .calls-app,
+html.night .calls-scroll,
+html.night .dial{background:#0b0c0e;color:var(--ink)}
+html.night .phone-native-calls .calls-app{color:var(--ink)}
+html.night .phone-calls-bar{
+  background:rgba(16,17,21,.92);
+  border-bottom-color:rgba(255,255,255,.08);
+}
+html.night .phone-calls-bar .app-back{color:#0a84ff}
+html.night .phone-calls-bar .app-back:active{background:rgba(10,132,255,.14)}
+html.night .calls-title,
+html.night .rcell-main b,
+html.night .contact-name,
+html.night .contact-row-name,
+html.night .contact-me-input,
+html.night .contact-line span,
+html.night .credit-row-main b,
+html.night .credit-num,
+html.night .calls-empty b,
+html.night .dial-num,
+html.night .dial-del,
+html.night .dial-key b{color:var(--ink)}
+html.night .rcell.miss .rcell-main b,
+html.night .rcell.miss .rcell-main small{color:#ff453a}
+html.night .rcell-main small,
+html.night .rcell-time,
+html.night .calls-foot,
+html.night .calls-empty,
+html.night .contact-row-sub,
+html.night .contact-row-chev,
+html.night .contact-sec,
+html.night .dial-sub,
+html.night .contact-me-k,
+html.night .contact-me-hint,
+html.night .contact-line b,
+html.night .contact-line-input,
+html.night .credit-row-main small,
+html.night .contact-line .credit-num,
+html.night .dial-key span,
+html.night .calls-tab{color:var(--ink-3)}
+html.night .contact-line-input::placeholder,
+html.night .contact-me-input::placeholder{color:rgba(236,233,225,.3)}
+html.night .contact-line-input:focus,
+html.night .contact-me-input:focus{color:var(--ink)}
+html.night .calls-group,
+html.night .contact-list,
+html.night .contact-me,
+html.night .contact-group,
+html.night .credit-list,
+html.night .calls-edit-foot button{background:#1c1d1f}
+html.night .calls-edit-foot button:active{background:#2a1514}
+html.night .rcell-wrap,
+html.night .contact-line,
+html.night .credit-row,
+html.night .calls-group > * + *{border-bottom-color:rgba(255,255,255,.07)}
+html.night .rcell:active,
+html.night .contact-row:active{background:rgba(255,255,255,.06)}
+html.night .calls-edit,
+html.night .contact-back,
+html.night .rcell-log,
+html.night .credit-btn,
+html.night .dial-fill,
+html.night .qbtn span,
+html.night .calls-tab.on{color:#0a84ff}
+html.night .credit-btn{background:rgba(10,132,255,.14)}
+html.night .credit-btn:active{background:rgba(10,132,255,.24)}
+html.night .credit-num.low{color:#ff9f0a}
+html.night .credit-num.empty{color:#ff453a}
+html.night .contact-row-ava,
+html.night .contact-me-ava,
+html.night .contact-ava{
+  color:#c7c7cc;
+  background:linear-gradient(150deg,#3a3b3f,#2a2b2e);
+}
+html.night .qbtn svg{background:#2c2d30}
+html.night .qbtn:active svg{background:#38393d}
+html.night .dial-key{background:rgba(255,255,255,.13)}
+html.night .dial-key:active{background:rgba(255,255,255,.24)}
+html.night .dial-num.empty{color:var(--ink-3)}
+html.night .calls-empty-ic{background:#2c2d30;color:#8e8e93}
+html.night .calls-tabbar{
+  background:rgba(16,17,21,.94);
+  border-top-color:rgba(255,255,255,.08);
+}
+html.night .calls-edit-foot button{color:#ff453a}
+
+/* ---------------- 动态：联系人手机里跟随夜间模式（覆盖 X 自己的浅色变量） ---------------- */
+html.night .phone-native-moments{
+  --x-bg:#000000;
+  --x-text:#e7e9ea;
+  --x-dim:#71767b;
+  --x-line:#2f3336;
+  --x-hover:rgba(255,255,255,.03);
+  --x-press:rgba(255,255,255,.08);
+  --x-head:rgba(0,0,0,.8);
+  --x-chip:rgba(255,255,255,.07);
+  --x-btn:#eff3f4;
+  --x-btn-fg:#0f1419;
+  --x-btn-hover:#d7dbdc;
+  --x-ava:#16181c;
+  --x-bubble:#16181c;
+  --x-bubble-fg:#e7e9ea;
+  --x-menu:#000000;
+  --x-shadow:0 12px 28px rgba(0,0,0,.7);
+  --x-blue:#1d9bf0;
+  --x-like:#f91880;
+  --x-repost:#00ba7c;
+  color-scheme:dark;
+  background:#000;
+  color:var(--x-text);
+}
+
+/* ---------------- 短信：复用桌面原生 sms.css 的浅色面 → 深色 ---------------- */
+html.night .phone-sms-native,
+html.night .phone-native-sms,
+html.night .phone-native-sms .sms-app{background:#0b0c0e;color:#f1f1ee}
+html.night .psms-top{
+  background:rgba(16,17,21,.94);
+  border-bottom-color:rgba(255,255,255,.08);
+}
+html.night .psms-back{color:#0a84ff}
+html.night .psms-back:active{background:rgba(10,132,255,.14)}
+html.night .psms-top .sms-nav-name{color:var(--ink)}
+html.night .phone-native-sms .sms-log{background:#0b0c0e;color:#f1f1ee}
+html.night .phone-native-sms .sms-time,
+html.night .phone-native-sms .sms-receipt,
+html.night .phone-native-sms .sms-poke-line{color:rgba(235,235,245,.55)}
+html.night .phone-native-sms .sms-more{
+  background:#1c1d1f;border-color:rgba(255,255,255,.08);color:rgba(235,235,245,.6);
+}
+html.night .phone-native-sms .sms-bubble.them{background:#262728;color:#f1f1ee}
+html.night .phone-native-sms .sms-bubble.me{background:#0a84ff;color:#fff}
+html.night .phone-native-sms .sms-bubble.tail.them::before{border-left-color:#262728}
+html.night .phone-native-sms .sms-bubble.tail.them::after,
+html.night .phone-native-sms .sms-bubble.tail.me::after{background:#0b0c0e}
+html.night .phone-native-sms .sms-bubble.lcard-bubble.them,
+html.night .phone-native-sms .sms-bubble.lcard-bubble.me{background:none;color:inherit}
+html.night .phone-native-sms .sms-typing{background:#0b0c0e}
+html.night .phone-native-sms .sms-typing-bubble{background:#262728}
+html.night .phone-native-sms .sms-compose{
+  background:rgba(16,17,21,.94);
+  border-top-color:rgba(255,255,255,.08);
+}
+html.night .phone-native-sms .sms-input,
+html.night .phone-native-sms .sms-compose input,
+html.night .phone-native-sms .sms-compose textarea{
+  background:#1c1d1f;border-color:rgba(255,255,255,.1);color:#f1f1ee;
+}
+html.night .phone-native-sms .sms-input::placeholder{color:rgba(235,235,245,.3)}
+html.night .phone-native-sms .sms-plus,
+html.night .phone-native-sms .sms-poke{background:#2c2d30;color:#a8a8a3}
+html.night .phone-native-sms .sms-plus.open{background:#0a84ff;color:#fff}
+html.night .phone-native-sms .sms-emojis{
+  background:#1c1c1e;
+  border-top-color:rgba(84,84,88,.65);
+}
+html.night .phone-native-sms .sms-emojis::before{background:#48484a}
+html.night .phone-native-sms .se-head{
+  background:rgba(28,28,30,.92);
+  border-bottom-color:rgba(84,84,88,.55);
+}
+html.night .phone-native-sms .se-head b,
+html.night .phone-native-sms .se-title b,
+html.night .phone-native-sms .se-gpick-head b{color:#f1f1ee}
+html.night .phone-native-sms .se-mode{background:transparent;border-color:transparent;color:#0a84ff}
+html.night .phone-native-sms .se-mode.on{
+  background:rgba(10,132,255,.16);border-color:transparent;color:#0a84ff;
+}
+html.night .phone-native-sms .se-books{background:rgba(118,118,128,.24)}
+html.night .phone-native-sms .se-book{background:transparent;border-color:transparent;color:#d1d1d6}
+html.night .phone-native-sms .se-book.on{background:#48484a;border-color:transparent;color:#fff}
+html.night .phone-native-sms .se-pack{background:rgba(118,118,128,.24);color:#f1f1ee}
+html.night .phone-native-sms .se-pack.on{background:#0a84ff;color:#fff}
+html.night .phone-native-sms .se-pack span{color:rgba(235,235,245,.62)}
+html.night .phone-native-sms .se-pack.on span{color:rgba(255,255,255,.78)}
+html.night .phone-native-sms .se-style{
+  background:rgba(118,118,128,.24);border-color:transparent;color:#d1d1d6;
+}
+html.night .phone-native-sms .se-style.on{background:#0a84ff;border-color:#0a84ff;color:#fff}
+html.night .phone-native-sms .se-gchip{background:rgba(118,118,128,.24);border-color:transparent;color:#d1d1d6}
+html.night .phone-native-sms .se-gchip.on{background:#0a84ff;border-color:#0a84ff;color:#fff}
+html.night .phone-native-sms .se-gchip.se-gmore{
+  background:transparent;border-color:rgba(10,132,255,.5);color:#0a84ff;
+}
+html.night .phone-native-sms .se-item{
+  background:#2c2c2e;border-color:rgba(255,255,255,.06);color:#f1f1ee;
+}
+html.night .phone-native-sms .se-item:active{background:#3a3a3c}
+html.night .phone-native-sms .se-packs{
+  background:transparent;border-bottom-color:rgba(84,84,88,.55);
+}
+html.night .phone-native-sms .se-title-row span,
+html.night .phone-native-sms .se-grow-ct,
+html.night .phone-native-sms .se-gtitle b,
+html.night .phone-native-sms .se-gtitle span{color:rgba(235,235,245,.55)}
+html.night .phone-native-sms .se-gpick{background:#1c1c1e}
+html.night .phone-native-sms .se-gpick-head{border-bottom-color:rgba(84,84,88,.55)}
+html.night .phone-native-sms .se-grow{
+  border-bottom-color:rgba(84,84,88,.55);color:#f1f1ee;
+}
+html.night .phone-native-sms .se-grow.on{color:#0a84ff}
+html.night .phone-native-sms .stk-menu{background:rgba(28,29,32,.98);border-color:rgba(255,255,255,.1)}
+html.night .phone-native-sms .stk-menu::after{background:rgba(28,29,32,.98);border-color:rgba(255,255,255,.1)}
+html.night .phone-native-sms .stk-menu button{color:#f1f1ee}
+html.night .phone-native-sms .psms-drafts,
+html.night .phone-native-sms .psms-draft{
+  background:rgba(28,29,32,.82);border-color:rgba(255,255,255,.1);color:#f1f1ee;
+}
+html.night .phone-native-sms .psms-drafts-head b{color:#f1f1ee}
+html.night .phone-native-sms .psms-drafts-head em,
+html.night .phone-native-sms .psms-draft-meta,
+html.night .phone-native-sms .psms-draft-meta span{color:rgba(235,235,245,.55)}
+html.night .phone-native-sms .psms-draft p{color:#f1f1ee}
+
+/* ---------------- 天气：夜间压成深色卡 ---------------- */
+html.night .pw{
+  color:#f1f1ee;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(255,255,255,.06), transparent 58%),
+    linear-gradient(165deg,#1b1e27 0%,#101216 100%);
+  border-color:rgba(255,255,255,.1);
+}
+html.night .pw::before{opacity:.18}
+html.night .pw-head,
+html.night .pw-cond span,
+html.night .pw-grid span{color:rgba(235,235,245,.55)}
+html.night .pw-phrase{color:rgba(235,235,245,.72)}
+html.night .pw-grid > div{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1)}
+html.night .pw-roll{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14);color:#f1f1ee}
+
+/* ---------------- 短信：夜间剩余浅色边角 ---------------- */
+html.night .phone-native-sms .lcard{
+  background:#262728;color:#f1f1ee;border-color:rgba(255,255,255,.08);
+}
+html.night .phone-native-sms .lcard-desc,
+html.night .phone-native-sms .lcard-site{color:rgba(235,235,245,.58)}
+html.night .phone-native-sms .sms-empty{color:rgba(235,235,245,.55)}
+html.night .phone-native-sms .sms-empty-ic{background:#2c2d30;color:#8e8e93}
+html.night .phone-native-sms .sms-empty b{color:#f1f1ee}
+html.night .phone-native-sms .sms-via{color:rgba(235,235,245,.45)}
+html.night .phone-native-sms .sms-via b{color:rgba(235,235,245,.65)}
+html.night .phone-native-sms .sms-media-ph{background:#262728;color:rgba(235,235,245,.55)}
+html.night .phone-native-sms .sms-bubble.tail.them::before{border-left-color:#262728}
+html.night .phone-native-sms .sms-bubble.tail.me::before{border-right-color:#0a84ff}
+html.night .phone-native-sms .se-empty,
+html.night .phone-native-sms .se-foot{color:rgba(235,235,245,.55)}
+html.night .phone-native-sms .se-foot{
+  background:#1c1c1e;border-top-color:rgba(84,84,88,.55);
+}
+html.night .phone-native-sms .se-empty b{color:#f1f1ee}
+html.night .phone-native-sms .se-x,
+html.night .phone-native-sms .se-gpick-x{background:#3a3a3c;color:#8e8e93}
+html.night .phone-native-sms .se-txt.kao{color:rgba(235,235,245,.65)}
+html.night .phone-native-sms .se-gpick-q{
+  background:#2c2c2e;border-color:rgba(255,255,255,.1);color:#f1f1ee;
+}
+html.night .phone-native-sms .se-gpick-q:focus{background:#2c2c2e;border-color:#0a84ff}
+html.night .phone-native-sms .sms-poke-line{color:rgba(235,235,245,.55)}
+
+/* ---------------- 动态：手机夜间下允许页内手动切回浅色 ---------------- */
+html.night .phone-native-moments.x-force-light{
+  --x-bg:#ffffff;
+  --x-text:#0f1419;
+  --x-dim:#536471;
+  --x-line:#eff3f4;
+  --x-hover:rgba(15,20,25,.03);
+  --x-press:rgba(15,20,25,.07);
+  --x-head:rgba(255,255,255,.86);
+  --x-chip:rgba(15,20,25,.05);
+  --x-btn:#1d9bf0;
+  --x-btn-fg:#ffffff;
+  --x-btn-hover:#1a8cd8;
+  --x-ava:#e8eef0;
+  --x-bubble:#eff3f4;
+  --x-bubble-fg:#0f1419;
+  --x-menu:#ffffff;
+  --x-shadow:0 12px 28px rgba(15,20,25,.16);
+  --x-blue:#1d9bf0;
+  --x-like:#f91880;
+  --x-repost:#00ba7c;
+  color-scheme:light;
+  background:#fff;
+  color:var(--x-text);
+}
+
+/* ---------------- 下拉选择浮层：夜间深色 ---------------- */
+html.night .ddp-list{
+  background:#1b1d23;border-color:rgba(255,255,255,.08);
+  box-shadow:0 20px 48px -24px rgba(0,0,0,.8);
+}
+html.night .ddp-item{color:var(--ink)}
+html.night .ddp-item:active{background:rgba(255,255,255,.08)}
+html.night .ddp-item.on{background:rgba(255,255,255,.06)}
+html.night .ddp-item .ddp-tick{color:var(--ink-2)}
+@media (hover:hover){
+  html.night .ddp-item:hover{background:rgba(255,255,255,.05)}
+  html.night .ddp-item.on:hover{background:rgba(255,255,255,.08)}
+}

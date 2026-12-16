@@ -99,7 +99,7 @@ h1,h2,h3,p{margin:0}
   .app{
     width:auto;
     max-width:calc(100vw - 40px);
-    height:min(844px,calc(100dvh - 48px));
+    height:min(844px,calc(100vh - 48px));height:min(844px,calc(100dvh - 48px));
     aspect-ratio:390 / 844;
     margin:0;
     border:1px solid var(--line);
@@ -172,7 +172,7 @@ h1,h2,h3,p{margin:0}
 .sheet-root::before{content:"";position:absolute;inset:0;background:rgba(24,23,21,.34);backdrop-filter:blur(6px);animation:fadeIn .22s ease both}
 .sheet{
   position:relative;z-index:1;
-  width:100%;max-width:440px;max-height:82dvh;
+  width:100%;max-width:440px;max-height:82vh;max-height:82dvh;
   display:flex;flex-direction:column;
   background:var(--paper);
   border-radius:24px 24px 0 0;

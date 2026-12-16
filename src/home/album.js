@@ -5,9 +5,15 @@
   const esc = H.esc, uid = H.uid, dayLabel = H.dayLabel;
   const ALL = '__all__', NONE = '__none__';
 
-  function cats(){ return Array.isArray(H.S.photoCats) ? H.S.photoCats : []; }
+  /* 联系人手机里直接跑桌面同一份原生相册页（H.pov==='ta'）：数据换成 TA 手机相册适配 */
+  const POV = !!(H && H.pov === 'ta');
+  const PA = POV && H.povAlbum ? H.povAlbum : null;
+  function photos(){ return PA ? PA.photos() : H.S.photos; }
+  function setPhotos(arr){ if (PA) PA.setPhotos(arr); else H.S.photos = arr; }
+  function cats(){ return PA ? PA.cats() : (Array.isArray(H.S.photoCats) ? H.S.photoCats : []); }
+  function setCats(arr){ if (PA) PA.setCats(arr); else H.S.photoCats = arr; }
   function catOf(p){ return p && typeof p.cat === 'string' ? p.cat : ''; }
-  function save(){ H.save(); }
+  function save(){ if (PA) PA.save(); else H.save(); }
 
   /* 手机分享过来的大图是 mref：桌面启动后又写进 IndexedDB 的，异步补一下 */
   function photoImg(p, extra){
@@ -67,7 +73,7 @@
     let sel = {};
 
     function listFor(key){
-      const all = H.S.photos;
+      const all = photos();
       if(key === ALL) return all.slice();
       if(key === NONE) return all.filter(function(p){ return !catOf(p); });
       return all.filter(function(p){ return catOf(p) === key; });
@@ -87,7 +93,8 @@
             '<button class="id-btn" type="button" id="a-cats">分类</button>' +
             '<button class="id-btn" type="button" id="a-links">链接导入</button>' +
             '<label class="id-btn">添加照片<input type="file" accept="image/*" id="a-file" class="x-file-off" tabindex="-1" aria-hidden="true"></label>' +
-            (batch || H.S.photos.length
+            (POV && PA ? '<button class="id-btn" type="button" id="a-card">字卡 +1</button>' : '') +
+            (batch || photos().length
               ? '<button class="id-btn' + (batch ? ' dark' : '') + '" type="button" id="a-batch">' + (batch ? '退出批量' : '批量管理') + '</button>'
               : '') +
           '</div></div>' +
@@ -98,7 +105,7 @@
     function extraHtml(){
       if(mode === 'cats'){
         const rows = cats().map(function(c){
-          const n = H.S.photos.filter(function(p){ return catOf(p) === c; }).length;
+          const n = photos().filter(function(p){ return catOf(p) === c; }).length;
           return '<div class="album-cat-row"><span>' + esc(c) + '</span><em>' + n + ' 张</em>' +
             '<button class="st-del" type="button" data-delcat="' + esc(c) + '" aria-label="删除分类">×</button></div>';
         }).join('');
@@ -186,6 +193,17 @@
         if(batch) mode = '';
         draw();
       });
+      const card = $('#a-card', el);
+      if(card && PA) card.addEventListener('click', function(){
+        const cat = PA.addCard();
+        if(!cat) { H.toast('字卡库还没准备好'); return; }
+        mode = '';
+        batch = false;
+        sel = {};
+        filter = ALL;
+        draw();
+        H.toast('从字卡里加了一张照片 · ' + cat);
+      });
       const f = $('#a-file', el);
       if(f) f.addEventListener('change', function(e){
         const file = e.target.files && e.target.files[0];
@@ -202,7 +220,7 @@
             const M = window.Y && window.Y.store && window.Y.store.media;
             if(M) src = await M.put('photo-' + id, src);
           } catch(err){}
-          H.S.photos.unshift({ id: id, src: src, cap: '新照片', cat: cat, at: Date.now() });
+          photos().unshift({ id: id, src: src, cap: '新照片', cat: cat, at: Date.now() });
           save();
           draw();
           H.toast('已添加照片');
@@ -218,7 +236,7 @@
         const name = input ? input.value.trim().slice(0, 12) : '';
         if(!name){ H.toast('先写一个分类名'); if(input) input.focus(); return; }
         if(cats().indexOf(name) >= 0){ H.toast('已经有这个分类了'); return; }
-        H.S.photoCats.push(name);
+        cats().push(name);
         save();
         filter = name;
         mode = '';
@@ -247,8 +265,8 @@
           const name = b.dataset.delcat;
           H.confirm('删除分类', '删除分类「' + name + '」？照片会回到未分类。').then(function(ok){
             if(!ok) return;
-            H.S.photoCats = cats().filter(function(c){ return c !== name; });
-            H.S.photos.forEach(function(p){ if(catOf(p) === name) delete p.cat; });
+            setCats(cats().filter(function(c){ return c !== name; }));
+            photos().forEach(function(p){ if(catOf(p) === name) delete p.cat; });
             save();
             if(filter === name) filter = ALL;
             draw();
@@ -265,12 +283,12 @@
         if(!urls.length){ H.toast('没有识别到图片链接'); return; }
         const cat = sel ? (sel.dataset.v || '') : '';
         const seen = {};
-        H.S.photos.forEach(function(p){ if(p && p.src) seen[p.src] = 1; });
+        photos().forEach(function(p){ if(p && p.src) seen[p.src] = 1; });
         let added = 0;
         urls.forEach(function(u, i){
           if(seen[u]) return;
           seen[u] = 1;
-          H.S.photos.unshift({ id: uid('p'), src: u, cap: urlName(u), cat: cat, at: Date.now() - i });
+          photos().unshift({ id: uid('p'), src: u, cap: urlName(u), cat: cat, at: Date.now() - i });
           added++;
         });
         save();
@@ -331,7 +349,7 @@
         H.dropPick({ anchor: mv, items: items, current: null }).then(function(v){
           if(v === null) return;
           let moved = 0;
-          H.S.photos.forEach(function(p){
+          photos().forEach(function(p){
             if(!sel[p.id]) return;
             if(v) p.cat = v; else delete p.cat;
             moved++;
@@ -348,12 +366,12 @@
         if(!ids.length){ H.toast('先选照片'); return; }
         H.confirm('批量删除', '删除选中的 ' + ids.length + ' 张照片？删除后不可恢复。').then(function(ok){
           if(!ok) return;
-          const gone = H.S.photos.filter(function(p){ return sel[p.id]; });
-          H.S.photos = H.S.photos.filter(function(p){ return !sel[p.id]; });
+          const gone = photos().filter(function(p){ return sel[p.id]; });
+          setPhotos(photos().filter(function(p){ return !sel[p.id]; }));
           dropMedia(gone);
           sel = {};
           save();
-          if(!H.S.photos.length) batch = false;
+          if(!photos().length) batch = false;
           draw();
           H.toast('已删除 ' + gone.length + ' 张照片');
         });
@@ -405,7 +423,7 @@
           if(M) ref = await M.put('photo-' + id, out);
         } catch(e){}
         const tag = filterKey ? ' · 滤镜' : ' · 裁切 ' + ratioKey;
-        H.S.photos.unshift({ id: id, src: ref, cap: (p.cap || '照片') + tag, cat: catOf(p), at: Date.now() });
+        photos().unshift({ id: id, src: ref, cap: (p.cap || '照片') + tag, cat: catOf(p), at: Date.now() });
         save();
         openPhoto(id);
         H.toast('已另存一张');
@@ -413,12 +431,12 @@
       img.src = src;
     }
     function openPhoto(id){
-      const p = H.S.photos.find(function(x){ return x.id === id; });
+      const p = photos().find(function(x){ return x.id === id; });
       if(!p) return;
       const isVideo = p.kind === 'video';
       let cur = catOf(p);
       el.innerHTML = '<div class="rp-sec rp-page pg-album">' +
-        '<button class="text-back" id="v-back"><svg viewBox="0 0 24 24"><use href="#i-chev"/></svg>相册</button>' +
+        '<button class="text-back" id="v-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>相册</button>' +
         '<div class="viewer">' +
           (isVideo
             ? '<video class="viewer-video" src="' + esc(H.photoSrc(p)) + '" controls autoplay playsinline></video>'
@@ -437,10 +455,20 @@
               '<button class="id-btn" type="button" data-vc="16:9">横版</button>' +
             '</div>') +
           '<div class="viewer-tools"><button class="id-input" type="button" id="v-cat">' + esc(cur || '未分类') + '</button>' +
-          '<button class="id-btn danger" id="v-del" type="button">删除照片</button></div></div>' +
-        '</div>';
+          '<button class="id-btn danger" id="v-del" type="button">删除照片</button></div>' +
+          (POV && PA ? '<div class="viewer-tools viewer-pov-acts">' +
+            '<button class="id-btn" type="button" data-pov-fwd>转发给我</button>' +
+            '<button class="id-btn" type="button" data-pov-mine>存进我的相册</button>' +
+            '<button class="id-btn" type="button" data-pov-dl>保存图片</button></div>' : '') +
+        '</div></div>';
       $('#v-back', el).addEventListener('click', draw);
       hydratePhotos(el);
+      const pfwd = el.querySelector('[data-pov-fwd]');
+      if(pfwd && PA) pfwd.addEventListener('click', function(){ PA.forward(p); });
+      const pmine = el.querySelector('[data-pov-mine]');
+      if(pmine && PA) pmine.addEventListener('click', function(){ PA.saveToMy(p); });
+      const pdl = el.querySelector('[data-pov-dl]');
+      if(pdl && PA) pdl.addEventListener('click', function(){ PA.download(p); });
       const edit = $('#v-edit', el);
       if(edit) edit.addEventListener('click', function(e){
         const b = e.target.closest('[data-vf],[data-vc]');
@@ -465,7 +493,7 @@
       if(del) del.addEventListener('click', function(){
         H.confirm('删除照片', '删除这张照片？').then(function(ok){
           if(!ok) return;
-          H.S.photos = H.S.photos.filter(function(x){ return x.id !== p.id; });
+          setPhotos(photos().filter(function(x){ return x.id !== p.id; }));
           save();
           dropMedia([p]);
           draw();

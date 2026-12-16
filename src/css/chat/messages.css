@@ -4,7 +4,7 @@
      顶部内边距 = 顶栏高 60 + 原来的 36 空档，没滚动时首条消息仍在顶栏下方。 */
   position:absolute;top:0;left:0;right:0;bottom:0;z-index:4;
   overflow-y:auto;overflow-x:hidden;
-  padding:calc(96px + env(safe-area-inset-top)) 18px calc(106px + env(safe-area-inset-bottom));
+  padding:calc(96px + var(--safe-t, env(safe-area-inset-top, 0px))) 18px calc(106px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   overscroll-behavior:contain;
   scrollbar-width:none;
   -webkit-overflow-scrolling:touch;
@@ -326,7 +326,7 @@
 
 /* ---------------- 回到最新 ---------------- */
 .jump{
-  position:absolute;right:16px;bottom:calc(94px + env(safe-area-inset-bottom));
+  position:absolute;right:16px;bottom:calc(94px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   z-index:19;
   display:flex;align-items:center;justify-content:center;
   width:34px;height:34px;padding:0;border-radius:50%;

@@ -5,7 +5,7 @@
      所以宽度上限用 vw 卡死（见 .peer 的 max-width），不靠挤压两侧。 */
   display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
   align-items:center;gap:10px;
-  padding:calc(12px + env(safe-area-inset-top)) 16px 10px;
+  padding:calc(12px + var(--safe-t, env(safe-area-inset-top, 0px))) 16px 10px;
   pointer-events:none;
   transition:background .22s ease,border-color .22s ease;
 }
@@ -124,7 +124,7 @@ html.night .topbar .peer .avatar{
   backdrop-filter:blur(14px) saturate(1.1);
 }
 html.night .topbar .peer .avatar svg{color:rgba(38,36,31,.5)}
-.peer-meta{min-width:0;overflow:hidden;text-align:left}
+.peer-meta{min-width:0;text-align:left}
 .peer-name{
   width:max-content;max-width:100%;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -158,11 +158,14 @@ html.night .topbar .peer .avatar svg{color:rgba(38,36,31,.5)}
 @keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
 
 /* ---------------- 联系人状态（聊天状态 + 心情） ---------------- */
-.peer-status{cursor:pointer;max-width:100%;overflow:hidden;font-size:10px;letter-spacing:.04em}
+/* 不在这里 overflow:hidden：状态点自带 7px 柔光，裁到左沿会被切出硬边缺角。
+   长文字交给 .st-chat / .st-mood-text 自己省略。 */
+.peer-status{cursor:pointer;max-width:100%;font-size:10px;letter-spacing:.04em}
 .peer-status:focus-visible{outline:1px solid rgba(255,255,255,.5);outline-offset:3px;border-radius:6px}
+.peer-status .st-chat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .peer-status .st-mood{display:inline-flex;align-items:center;gap:3px;min-width:0}
 .peer-status .st-emoji{font-size:10px;line-height:1}
-.peer-status .st-mood-text{overflow:hidden;text-overflow:ellipsis}
+.peer-status .st-mood-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 i.st-dot{width:6px;height:6px;flex:none;border-radius:50%;background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9)}
 i.st-dot.tone-online{background:#aee3b4;box-shadow:0 0 7px rgba(174,227,180,.9)}
 i.st-dot.tone-justnow{background:transparent;box-shadow:inset 0 0 0 1.5px #aee3b4}
@@ -176,7 +179,7 @@ i.st-dot.tone-rest{background:transparent;box-shadow:inset -2px -1px 0 0 #d8dcd0
 /* st-typing 只是「联系人在输入」的标记：顶栏状态行本身不变色、不改字 */
 
 /* 状态详情面板 —— 默认浅色纸面（与聊天设置同一套语言），夜间深色在 night.css */
-.st-sheet{position:absolute;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:0 14px calc(18px + env(safe-area-inset-bottom));border-radius:inherit;overflow:hidden}
+.st-sheet{position:absolute;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:0 14px calc(18px + var(--safe-b, env(safe-area-inset-bottom, 0px)));border-radius:inherit;overflow:hidden}
 .st-sheet[hidden]{display:none}
 .st-backdrop{position:absolute;inset:0;background:rgba(18,18,20,.2);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
 .st-panel{
@@ -229,6 +232,7 @@ i.st-dot.tone-rest{background:transparent;box-shadow:inset -2px -1px 0 0 #d8dcd0
   background:#fff;border:1px solid rgba(18,18,20,.1);
   color:rgba(38,36,31,.74);font-size:11.5px;line-height:1.3;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  cursor:pointer;
 }
 .st-chip:active{transform:scale(.97)}
 .st-chip.on{background:#26241f;border-color:#26241f;color:#f7f5ef}

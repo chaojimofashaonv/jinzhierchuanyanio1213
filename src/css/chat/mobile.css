@@ -27,4 +27,20 @@
 
 /* 键盘弹起：输入栏抬到键盘上方，消息区同步让出这块高度 */
 .composer-wrap{bottom:var(--kb,0px)}
-.chat{padding-bottom:calc(106px + env(safe-area-inset-bottom) + var(--kb,0px))}
+.chat{padding-bottom:calc(106px + var(--safe-b, env(safe-area-inset-bottom, 0px)) + var(--kb,0px))}
+
+/* 横屏手机的刘海在左右两侧：顶栏 / 消息区 / 输入栏避开安全区 */
+@media (orientation:landscape) and (max-height:560px){
+  .topbar{
+    padding-left:calc(16px + var(--safe-l, env(safe-area-inset-left, 0px)));
+    padding-right:calc(16px + var(--safe-r, env(safe-area-inset-right, 0px)));
+  }
+  .chat{
+    padding-left:calc(18px + var(--safe-l, env(safe-area-inset-left, 0px)));
+    padding-right:calc(18px + var(--safe-r, env(safe-area-inset-right, 0px)));
+  }
+  .composer-wrap{
+    padding-left:calc(16px + var(--safe-l, env(safe-area-inset-left, 0px)));
+    padding-right:calc(16px + var(--safe-r, env(safe-area-inset-right, 0px)));
+  }
+}

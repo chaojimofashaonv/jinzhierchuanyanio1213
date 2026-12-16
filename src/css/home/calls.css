@@ -259,6 +259,38 @@
 .contact-line-input::placeholder{color:rgba(60,60,67,.35)}
 .contact-line-input:focus{color:#000;text-decoration:underline;text-decoration-color:rgba(0,122,255,.4);text-underline-offset:3px}
 
+/* ---------------- 话费（模拟余额 + 充值） ---------------- */
+.credit-list{margin:0 16px;background:#fff;border-radius:12px;overflow:hidden}
+.credit-row{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 12px 11px 16px;
+  border-bottom:1px solid rgba(60,60,67,.14);
+}
+.credit-row:last-child{border-bottom:0}
+.credit-row-main{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.credit-row-main b{
+  font-size:16px;font-weight:500;color:#000;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.credit-row-main small{margin-top:1px;font-size:11px;color:rgba(60,60,67,.55)}
+.credit-num{
+  flex:none;font-size:15px;font-weight:600;color:#000;
+  font-variant-numeric:tabular-nums;
+}
+.credit-num.low{color:#ff9500}
+.credit-num.empty{color:#ff3b30}
+.credit-btn{
+  flex:none;height:28px;padding:0 12px;border-radius:999px;
+  background:rgba(0,122,255,.1);color:#007aff;
+  font-family:var(--sans);font-size:13px;font-weight:600;
+  transition:background .14s ease,transform .12s ease;
+}
+.credit-btn:active{background:rgba(0,122,255,.2);transform:scale(.96)}
+.contact-credit-end{display:inline-flex;align-items:center;gap:8px}
+.contact-line .credit-num{font-size:15px;font-weight:600;color:rgba(60,60,67,.85)}
+.contact-line .credit-num.low{color:#ff9500}
+.contact-line .credit-num.empty{color:#ff3b30}
+
 /* ---------------- 拨号 ---------------- */
 .dial{
   flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;

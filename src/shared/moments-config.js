@@ -17,6 +17,12 @@ window.Y = window.Y || {};
     maxPublishIntervalMin: 480,
     publishCooldownMin: 60,
 
+    /* 联系人自己发的动态：有概率在过一阵后从「用户这边」隐藏 / 删除；
+       联系人手机里仍然看得到（软隐藏，不丢内容） */
+    hideProbability: 30,
+    hideAfterMin: 10,
+    hideAfterMax: 240,
+
     useKaomojiProb: 20,
     useEmojiProb: 20,
 
@@ -62,6 +68,9 @@ window.Y = window.Y || {};
     minPublishIntervalMin: [1, 1440],
     maxPublishIntervalMin: [1, 1440],
     publishCooldownMin: [0, 1440],
+    hideProbability: [0, 100],
+    hideAfterMin: [1, 1440],
+    hideAfterMax: [1, 1440],
     useKaomojiProb: [0, 100],
     useEmojiProb: [0, 100],
     likeProbability: [0, 100],
@@ -108,6 +117,7 @@ window.Y = window.Y || {};
     if (out.maxPublishIntervalMin < out.minPublishIntervalMin) {
       out.maxPublishIntervalMin = out.minPublishIntervalMin;
     }
+    if (out.hideAfterMax < out.hideAfterMin) out.hideAfterMax = out.hideAfterMin;
     if (out.likeMaxSec < out.likeMinSec) out.likeMaxSec = out.likeMinSec;
     if (out.commentMaxSec < out.commentMinSec) out.commentMaxSec = out.commentMinSec;
     if (out.replyMaxSec < out.replyMinSec) out.replyMaxSec = out.replyMinSec;

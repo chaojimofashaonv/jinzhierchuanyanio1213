@@ -73,7 +73,7 @@
 .chat.ms-on .msg{cursor:pointer}
 
 .ms-bar{
-  position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));z-index:24;
+  position:absolute;left:50%;bottom:calc(84px + var(--safe-b, env(safe-area-inset-bottom, 0px)));z-index:24;
   transform:translateX(-50%);
   display:flex;align-items:center;gap:10px;
   padding:8px 10px 8px 14px;
@@ -133,7 +133,7 @@
 }
 
 /* 引用条占了高度：给消息区多留一点底部空间，最后一条不被挡住 */
-.app.quoting .chat{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.app.quoting .chat{padding-bottom:calc(150px + var(--safe-b, env(safe-area-inset-bottom, 0px)))}
 
 @media (max-width:400px){
   .ma-card button{width:52px;font-size:10px}

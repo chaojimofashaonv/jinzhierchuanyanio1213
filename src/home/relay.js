@@ -124,6 +124,7 @@
     };
     if (item.card && typeof item.card === 'object') p.card = item.card;
     if (item.alt) p.alt = String(item.alt);
+    if (item.big) p.big = 1;
     return p;
   }
   /* 这条消息里有没有可以转发的内容 */
@@ -177,6 +178,7 @@
     } else if (kind === 'emoji') {
       m.kind = 'emoji';
       m.text = p.text;
+      if (p.big) m.big = 1;
     } else {
       m.kind = 'text';
       m.text = quoteText(source, p.text);
@@ -215,8 +217,9 @@
       m.kind = 'text';
       m.text = p.url || p.text || (p.card && p.card.quote) || '';
     } else if (kind === 'emoji') {
-      m.kind = 'text';
+      m.kind = 'emoji';
       m.text = p.text;
+      if (p.big) m.big = 1;
     } else {
       m.kind = 'text';
       m.text = quoteText(source, p.text);
@@ -227,6 +230,8 @@
       window.dispatchEvent(new CustomEvent('yanio:contact-message', {
         detail: {
           id: t.id, name: t.name, fwd: true,
+          kind: m.kind || '', sticker: m.sticker ? 1 : 0,
+          img: String(m.img || m.src || '').trim(),
           text: m.text || (m.kind === 'image' ? '[图片]' : m.kind === 'sticker' ? '[表情]' : m.kind === 'voice' ? '[语音]' : '')
         }
       }));

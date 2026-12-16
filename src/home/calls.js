@@ -6,12 +6,32 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc, uid = H.uid, pad = H.pad, hm = H.hm;
+  /* 联系人手机里直接跑桌面同一份原生通话页（H.pov==='ta'）：机主＝联系人、对面＝用户 */
+  const POV = !!(H && H.pov === 'ta');
 
   const MAX_DIAL = 15;
 
   function contact() {
-    if (H.contact) return H.contact('sms');
-    return { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
+    const raw = H.contact ? H.contact('sms') : { id: 'ta', name: '联系人', me: '用户', digits: '520', number: '520' };
+    if (!POV) return raw;
+    let v = null;
+    try { if (H.identity && H.identity.get) v = H.identity.get('sms'); } catch (e) {}
+    if (!v) return raw;
+    return {
+      id: String(raw.id || 'ta'),
+      name: String(v.peer || '用户').trim() || '用户',
+      me: String(v.me || '联系人').trim() || '联系人',
+      digits: raw.digits || '520',
+      number: raw.number || '520'
+    };
+  }
+  function callsList() {
+    if (POV && H.povCalls) return H.povCalls();
+    return H.S.calls || [];
+  }
+  function saveCalls() {
+    if (POV && H.povSaveCalls) { H.povSaveCalls(); return; }
+    H.save();
   }
   /* 通讯录（短信）场景的昵称 / 头像：和桌面设置「形象 → 通讯录（短信）」共用同一份 */
   function smsIdent() {
@@ -79,7 +99,8 @@
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
   }
 
-  /* ---------------- 表情 ---------------- */
+  /* ---------------- 表情 ----------------
+     视频 / 语音通话共用一套表情，常用 + 情绪 + 小动作共 40 个。 */
   const EXPR = [
     { id: 'calm', emoji: '😌', label: '平静' },
     { id: 'happy', emoji: '😊', label: '开心' },
@@ -91,22 +112,91 @@
     { id: 'play', emoji: '😏', label: '调皮' },
     { id: 'tired', emoji: '😴', label: '困倦' },
     { id: 'sad', emoji: '😔', label: '低落' },
-    { id: 'laugh', emoji: '😄', label: '笑' },
-    { id: 'think', emoji: '🤔', label: '在想' }
+    { id: 'laugh', emoji: '😄', label: '大笑' },
+    { id: 'think', emoji: '🤔', label: '在想' },
+    { id: 'cry', emoji: '😭', label: '大哭' },
+    { id: 'angry', emoji: '😠', label: '生气' },
+    { id: 'pout', emoji: '😤', label: '不服' },
+    { id: 'awkward', emoji: '😅', label: '尴尬' },
+    { id: 'confused', emoji: '😕', label: '疑惑' },
+    { id: 'sleepy', emoji: '🥱', label: '犯困' },
+    { id: 'wink', emoji: '😉', label: '眨眼' },
+    { id: 'cool', emoji: '😎', label: '耍酷' },
+    { id: 'nervous', emoji: '😬', label: '紧张' },
+    { id: 'star', emoji: '🤩', label: '崇拜' },
+    { id: 'kiss', emoji: '😘', label: '亲亲' },
+    { id: 'hug', emoji: '🤗', label: '抱抱' },
+    { id: 'dizzy', emoji: '😵', label: '晕乎乎' },
+    { id: 'sick', emoji: '🤒', label: '不舒服' },
+    { id: 'yummy', emoji: '😋', label: '馋了' },
+    { id: 'speechless', emoji: '😑', label: '无语' },
+    { id: 'excited', emoji: '🤪', label: '兴奋' },
+    { id: 'scared', emoji: '😱', label: '害怕' },
+    { id: 'pray', emoji: '🙏', label: '拜托' },
+    { id: 'clap', emoji: '👏', label: '鼓掌' },
+    { id: 'thumbs', emoji: '👍', label: '点赞' },
+    { id: 'heartbreak', emoji: '💔', label: '心碎' },
+    { id: 'sparkle', emoji: '✨', label: '发光' },
+    { id: 'rose', emoji: '🌹', label: '送花' },
+    { id: 'music', emoji: '🎵', label: '听歌' },
+    { id: 'coffee', emoji: '☕', label: '想喝' },
+    { id: 'cat', emoji: '🐱', label: '猫猫' },
+    { id: 'ok', emoji: '👌', label: '好的' }
   ];
+  const EXPR_GROUPS = [
+    { id: 'all', label: '全部' },
+    { id: 'recent', label: '最近' },
+    { id: 'common', label: '常用', ids: ['calm', 'happy', 'shy', 'love', 'miss', 'surprise', 'soft', 'play', 'tired', 'sad', 'laugh', 'think'] },
+    { id: 'mood', label: '情绪', ids: ['cry', 'angry', 'pout', 'awkward', 'confused', 'nervous', 'star', 'dizzy', 'sick', 'speechless', 'excited', 'scared', 'heartbreak', 'sparkle'] },
+    { id: 'action', label: '动作', ids: ['sleepy', 'wink', 'cool', 'kiss', 'hug', 'yummy', 'pray', 'clap', 'thumbs', 'rose', 'music', 'coffee', 'cat', 'ok'] }
+  ];
+  const EXPR_GROUP_OF = {};
+  EXPR_GROUPS.forEach(function (g) {
+    if (!g.ids) return;
+    g.ids.forEach(function (id) { EXPR_GROUP_OF[id] = g.id; });
+  });
   const EXPR_MAP = {};
   EXPR.forEach(function (e) { EXPR_MAP[e.id] = e; });
   function exprOf(id) { return EXPR_MAP[id] || EXPR[0]; }
   function randomExpr() { return EXPR[Math.floor(Math.random() * EXPR.length)]; }
+  function exprItemsHtml(list) {
+    return list.map(function (x) {
+      return '<button class="expr-item" type="button" data-expr="' + x.id + '">' +
+        '<b>' + x.emoji + '</b><span>' + x.label + '</span></button>';
+    }).join('');
+  }
+  function exprGridHtml(tab, currentId) {
+    tab = tab || 'all';
+    let list = EXPR;
+    if (tab === 'recent') {
+      const recent = readCallPrefs().recentExpr;
+      list = recent.map(function (id) { return EXPR_MAP[id]; }).filter(Boolean);
+      if (!list.length) return '<p class="expr-empty">还没有用过表情，选一个试试。</p>';
+    } else if (tab !== 'all') {
+      list = EXPR.filter(function (x) { return (EXPR_GROUP_OF[x.id] || 'common') === tab; });
+    }
+    let html = exprItemsHtml(list);
+    if (currentId) {
+      html = html.replace('class="expr-item" type="button" data-expr="' + currentId + '"',
+        'class="expr-item on" type="button" data-expr="' + currentId + '"');
+    }
+    return html;
+  }
   function exprForLine(text) {
     const s = String(text || '');
     if (/晚安|睡|困|梦/.test(s)) return 'tired';
     if (/想你|喜欢|爱|心动|贴贴/.test(s)) return 'love';
+    if (/亲亲|么么|mua/i.test(s)) return 'kiss';
+    if (/抱抱|拥抱/.test(s)) return 'hug';
     if (/害羞|脸红/.test(s)) return 'shy';
-    if (/难过|累|不开心|哭|委屈|生气/.test(s)) return 'sad';
-    if (/吃|饭|饿|咖啡/.test(s)) return 'happy';
+    if (/生气|讨厌|哼/.test(s)) return 'angry';
+    if (/难过|累|不开心|哭|委屈/.test(s)) return 'sad';
+    if (/害怕|吓|怕/.test(s)) return 'scared';
+    if (/吃|饭|饿|好吃/.test(s)) return 'happy';
+    if (/咖啡|奶茶/.test(s)) return 'coffee';
     if (/笑|开心|高兴|好听/.test(s)) return 'laugh';
     if (/冷|雪|雨|风|暖|夜/.test(s)) return 'soft';
+    if (/拜托|求求|谢谢/.test(s)) return 'pray';
     if (/[?？]|怎么|为什么|吗/.test(s)) return 'think';
     return randomExpr().id;
   }
@@ -147,6 +237,279 @@
     return ['嗯，我在。', '然后呢？', '你说。', '我听着。', '今天怎么样？', '不用急，慢慢说。', '好。', '我在。'];
   }
 
+  /* ---------------- 模拟话费 ----------------
+     用户和联系人各有一份手机话费余额（单位：分），通话按秒同时扣费；
+     余额用完会自动中断，双方都停在这一档——要先模拟充值才能继续拨 / 继续通话。 */
+  const CREDIT_KEY = 'yanio.call.credit.v1';
+  const CALL_PREFS_KEY = 'yanio.call.prefs.v1';
+  const CREDIT_INIT = 500;            // 每人初始 ¥5.00
+  const CREDIT_RATE = 100;            // ¥1.00 / 分钟，按秒折算
+  const CREDIT_PACKS = [1000, 3000, 5000, 10000]; // 模拟充值：¥10 / 30 / 50 / 100
+  let creditCache = null;
+  let callPrefsCache = null;
+
+  function readCallPrefs() {
+    if (callPrefsCache) return callPrefsCache;
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(CALL_PREFS_KEY) || 'null'); } catch (e) {}
+    const out = { recentExpr: [], rechargeWho: '', rechargePack: 0 };
+    if (raw && typeof raw === 'object') {
+      if (Array.isArray(raw.recentExpr)) {
+        out.recentExpr = raw.recentExpr.filter(function (id, i, arr) {
+          return EXPR_MAP[id] && arr.indexOf(id) === i;
+        }).slice(0, 8);
+      }
+      if (raw.rechargeWho === 'me' || raw.rechargeWho === 'ta') out.rechargeWho = raw.rechargeWho;
+      if (isFinite(Number(raw.rechargePack)) && Number(raw.rechargePack) > 0) {
+        out.rechargePack = Math.round(Number(raw.rechargePack));
+      }
+    }
+    callPrefsCache = out;
+    return out;
+  }
+  function saveCallPrefs() {
+    const p = readCallPrefs();
+    try {
+      localStorage.setItem(CALL_PREFS_KEY, JSON.stringify({
+        recentExpr: p.recentExpr.slice(0, 8),
+        rechargeWho: p.rechargeWho || '',
+        rechargePack: Number(p.rechargePack) || 0
+      }));
+    } catch (e) {}
+  }
+  function noteRecentExpr(id) {
+    if (!EXPR_MAP[id]) return;
+    const p = readCallPrefs();
+    const recent = [id].concat(p.recentExpr.filter(function (x) { return x !== id; }));
+    p.recentExpr = recent.slice(0, 8);
+    saveCallPrefs();
+  }
+
+  function readCredit() {
+    if (creditCache) return creditCache;
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(CREDIT_KEY) || 'null'); } catch (e) {}
+    const out = { me: CREDIT_INIT, ta: CREDIT_INIT };
+    if (raw && typeof raw === 'object') {
+      ['me', 'ta'].forEach(function (k) {
+        const n = Number(raw[k]);
+        if (isFinite(n) && n >= 0) out[k] = Math.round(n);
+      });
+    }
+    /* 联系人手机视角：机主（me）对应存储里的 ta（联系人），对面（ta）对应用户 raw me */
+    const res = POV ? { me: out.ta, ta: out.me } : out;
+    creditCache = res;
+    return res;
+  }
+  function saveCredit() {
+    const c = readCredit();
+    c.me = Math.max(0, Math.round(Number(c.me) || 0));
+    c.ta = Math.max(0, Math.round(Number(c.ta) || 0));
+    const raw = POV ? { me: c.ta, ta: c.me } : { me: c.me, ta: c.ta };
+    try { localStorage.setItem(CREDIT_KEY, JSON.stringify(raw)); } catch (e) {}
+  }
+  function yuan(cents) {
+    return '¥' + (Math.max(0, Number(cents) || 0) / 100).toFixed(2);
+  }
+  function whoLabel(who) {
+    if (who === 'ta') return String(smsNameRaw() || contact().name || '联系人');
+    return '我';
+  }
+  function creditOf(who) {
+    const c = readCredit();
+    return who === 'ta' ? c.ta : c.me;
+  }
+  /* 当前应显示 / 扣到的余额：通话中按已接通时长实时折算 */
+  function creditNow() {
+    if (call && call.bill) {
+      const r = billRemaining();
+      return { me: r.me, ta: r.ta };
+    }
+    const c = readCredit();
+    return { me: c.me, ta: c.ta };
+  }
+  function paintCredit() {
+    const cur = creditNow();
+    document.querySelectorAll('[data-credit-val]').forEach(function (el) {
+      const k = el.dataset.creditVal === 'ta' ? 'ta' : 'me';
+      const n = cur[k];
+      el.textContent = yuan(n);
+      el.classList.toggle('low', n <= 100);
+      el.classList.toggle('empty', n <= 0.4);
+    });
+    if (creditModal && !creditModal.hidden) refreshRechargeModal();
+  }
+  function addCredit(who, cents) {
+    const k = who === 'ta' ? 'ta' : 'me';
+    const amount = Math.max(0, Math.round(Number(cents) || 0));
+    if (!amount) return 0;
+    const c = readCredit();
+    c[k] = Math.max(0, Math.round((Number(c[k]) || 0) + amount));
+    saveCredit();
+    /* 通话中充值：同步抬高这一通的计费起点，实时余额立刻变多 */
+    if (call && call.bill) {
+      call.bill.start[k] = Math.max(0, Number(call.bill.start[k]) || 0) + amount;
+      const remNow = billRemaining();
+      if (Math.min(remNow.me, remNow.ta) > 100) {
+        call.warned30 = false;
+        call.warned10 = false;
+      }
+    }
+    paintCredit();
+    return c[k];
+  }
+
+  /* ---------------- 模拟充话费弹层 ---------------- */
+  let creditModal = null;
+  let rechargeWho = 'me';
+  let rechargeReturnFocus = null;
+  function ensureRechargeModal() {
+    if (creditModal) return creditModal;
+    const el = document.createElement('div');
+    el.className = 'call-recharge-layer';
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="call-recharge" role="dialog" aria-modal="true" aria-labelledby="cr-title">' +
+        '<button class="cr-close" type="button" data-cr-close aria-label="关闭">×</button>' +
+        '<span class="cr-kicker">模拟充话费</span>' +
+        '<h3 class="cr-title" id="cr-title">充话费</h3>' +
+        '<div class="cr-who" role="group" aria-label="充值对象">' +
+          '<button type="button" data-cr-who="me">我</button>' +
+          '<button type="button" data-cr-who="ta">联系人</button>' +
+        '</div>' +
+        '<p class="cr-sub" id="cr-sub">当前余额 ¥5.00</p>' +
+        '<div class="cr-packs">' +
+          CREDIT_PACKS.map(function (c) {
+            return '<button class="cr-pack" type="button" data-cr-pack="' + c + '">' +
+              '<b>' + yuan(c).replace('.00', '') + '</b><small>+ ' + yuan(c) + '</small>' +
+              '<em class="cr-used">上次</em></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="cr-custom">' +
+          '<span>自定义</span>' +
+          '<input id="cr-custom-input" type="number" inputmode="decimal" min="0.01" max="9999" step="0.01" placeholder="输入金额" aria-label="自定义充值金额">' +
+          '<button type="button" data-cr-custom>充值</button>' +
+        '</div>' +
+        '<p class="cr-tip">只是模拟充值，不会产生真实扣款。通话按秒扣费，双方各 ¥1.00 / 分钟；余额为 0 时无法继续通话。</p>' +
+      '</div>';
+    (document.getElementById('phone-screen') || H.overlayRoot || document.body).appendChild(el);
+    function doRecharge(amount) {
+      addCredit(rechargeWho, amount);
+      H.toast('已为' + whoLabel(rechargeWho) + '模拟充值 ' + yuan(amount));
+      const p = readCallPrefs();
+      p.rechargeWho = rechargeWho;
+      p.rechargePack = amount;
+      saveCallPrefs();
+      refreshRechargeModal();
+    }
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-cr-close]') || e.target === el) { closeRecharge(); return; }
+      const whoBtn = e.target.closest('[data-cr-who]');
+      if (whoBtn) {
+        rechargeWho = whoBtn.dataset.crWho === 'ta' ? 'ta' : 'me';
+        const p = readCallPrefs();
+        p.rechargeWho = rechargeWho;
+        saveCallPrefs();
+        refreshRechargeModal();
+        return;
+      }
+      const pack = e.target.closest('[data-cr-pack]');
+      if (pack) {
+        const amount = Number(pack.dataset.crPack) || 0;
+        if (!amount) return;
+        doRecharge(amount);
+        return;
+      }
+      if (e.target.closest('[data-cr-custom]')) {
+        const input = el.querySelector('#cr-custom-input');
+        const raw = input ? String(input.value || '').trim() : '';
+        const val = Number(raw);
+        if (!isFinite(val) || val <= 0) { H.toast('请输入大于 0 的充值金额'); if (input) input.focus(); return; }
+        const cents = Math.round(val * 100);
+        if (cents > 999999) { H.toast('单次模拟充值最多 ¥9999.99'); if (input) input.focus(); return; }
+        if (input) input.value = '';
+        doRecharge(cents);
+      }
+    });
+    /* 焦点留在弹层里 + 自定义金额回车提交 */
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.id === 'cr-custom-input') {
+        e.preventDefault();
+        const b = el.querySelector('[data-cr-custom]');
+        if (b) b.click();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = Array.prototype.slice.call(el.querySelectorAll('button, input')).filter(function (n) {
+        return !n.disabled && !n.hidden && n.offsetParent !== null;
+      });
+      if (!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault(); first.focus();
+      }
+    });
+    creditModal = el;
+    return el;
+  }
+  function refreshRechargeModal() {
+    if (!creditModal) return;
+    const cur = creditNow();
+    const prefs = readCallPrefs();
+    creditModal.querySelectorAll('[data-cr-who]').forEach(function (b) {
+      const k = b.dataset.crWho === 'ta' ? 'ta' : 'me';
+      b.classList.toggle('on', k === rechargeWho);
+      if (k === 'ta') b.textContent = whoLabel('ta');
+    });
+    const title = creditModal.querySelector('#cr-title');
+    if (title) title.textContent = '为' + whoLabel(rechargeWho) + '充话费';
+    const sub = creditModal.querySelector('#cr-sub');
+    if (sub) sub.textContent = '当前余额 ' + yuan(cur[rechargeWho]) + ' · 通话按秒扣费';
+    creditModal.querySelectorAll('[data-cr-pack]').forEach(function (b) {
+      const n = Number(b.dataset.crPack) || 0;
+      b.classList.toggle('used', !!prefs.rechargePack && n === prefs.rechargePack);
+    });
+    const custom = creditModal.querySelector('.cr-custom');
+    const input = creditModal.querySelector('#cr-custom-input');
+    const customLast = !!prefs.rechargePack && CREDIT_PACKS.indexOf(prefs.rechargePack) < 0;
+    if (custom) custom.classList.toggle('used', customLast);
+    if (input && !input.value) {
+      input.placeholder = customLast ? '上次 ¥' + (prefs.rechargePack / 100).toFixed(2) : '输入金额';
+    }
+  }
+  function openRecharge(who, returnEl) {
+    const prefs = readCallPrefs();
+    if (who === 'ta' || who === 'me') rechargeWho = who;
+    else rechargeWho = prefs.rechargeWho === 'ta' ? 'ta' : 'me';
+    prefs.rechargeWho = rechargeWho;
+    saveCallPrefs();
+    const el = ensureRechargeModal();
+    const wasHidden = el.hidden;
+    if (wasHidden) {
+      const active = document.activeElement;
+      rechargeReturnFocus = (returnEl && returnEl.focus) ? returnEl
+        : (active && active !== document.body ? active : null);
+    }
+    refreshRechargeModal();
+    el.hidden = false;
+    document.body.classList.add('recharge-open');
+    const btn = el.querySelector('.cr-pack.used') || el.querySelector('[data-cr-pack]');
+    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+    return el;
+  }
+  function closeRecharge() {
+    if (!creditModal) return;
+    creditModal.hidden = true;
+    document.body.classList.remove('recharge-open');
+    const rf = rechargeReturnFocus;
+    rechargeReturnFocus = null;
+    if (rf && rf.focus && document.contains(rf)) {
+      try { rf.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+
   /* ---------------- 图标 ---------------- */
   const IC = {
     phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 3.8l3.1 3.1-1.6 3c1.4 3 3.3 4.9 6.4 6.4l3-1.6 3.1 3.1-2.2 2.8c-6.2.8-12.6-5.6-13.4-11.8z"/></svg>',
@@ -162,8 +525,7 @@
     keypad: '<svg class="ic-fill" viewBox="0 0 24 24" aria-hidden="true"><g><circle cx="8" cy="5.6" r="1.5"/><circle cx="12" cy="5.6" r="1.5"/><circle cx="16" cy="5.6" r="1.5"/><circle cx="8" cy="10.4" r="1.5"/><circle cx="12" cy="10.4" r="1.5"/><circle cx="16" cy="10.4" r="1.5"/><circle cx="8" cy="15.2" r="1.5"/><circle cx="12" cy="15.2" r="1.5"/><circle cx="16" cy="15.2" r="1.5"/><circle cx="12" cy="20" r="1.5"/></g></svg>',
     in: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 7.5l-9 9"/><path d="M7.5 9.6v6.9h6.9"/></svg>',
     out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 16.5l9-9"/><path d="M9.6 7.5h6.9v6.9"/></svg>',
-    sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></svg>',
-    cdown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15l6-5.5"/></svg>'
+    sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3v-3h-3z"/></svg>'
   };
 
   /* ---------------- 通话面板 ---------------- */
@@ -174,6 +536,10 @@
   let editing = false;
 
   function buildCalls(el) {
+    /* 每次进入页面重新读话费 / 偏好与通话合并列表，避免拿到别的页面改盘前的旧缓存 */
+    creditCache = null;
+    callPrefsCache = null;
+    if (H.povCallsRefresh) { try { H.povCallsRefresh(); } catch (e) {} }
     /* 改名后要重新取一次，所以用 let */
     let c = contact();
     el.innerHTML =
@@ -192,7 +558,7 @@
     let contactAvaWho = null;
 
     function drawRecent() {
-      const list = (H.S.calls || []).slice().sort(function (a, b) {
+      const list = callsList().slice().sort(function (a, b) {
         return (b.at || 0) - (a.at || 0);
       });
       if (!list.length) editing = false;
@@ -259,6 +625,19 @@
                 '<small class="contact-me-hint">点左侧头像可更换 · 通讯录（短信）这一套里我的名字</small>' +
               '</div>' +
             '</div>' +
+            '<div class="contact-sec">话费</div>' +
+            '<div class="credit-list">' +
+              '<div class="credit-row">' +
+                '<span class="credit-row-main"><b>我的话费</b><small>¥1.00 / 分钟 · 按秒扣费</small></span>' +
+                '<b class="credit-num" data-credit-val="me">' + yuan(creditOf('me')) + '</b>' +
+                '<button class="credit-btn" type="button" data-recharge="me">充值</button>' +
+              '</div>' +
+              '<div class="credit-row">' +
+                '<span class="credit-row-main"><b class="credit-name">' + esc(c.name) + '的话费</b><small>通话时双方同时扣费</small></span>' +
+                '<b class="credit-num" data-credit-val="ta">' + yuan(creditOf('ta')) + '</b>' +
+                '<button class="credit-btn" type="button" data-recharge="ta">充值</button>' +
+              '</div>' +
+            '</div>' +
             '<div class="contact-sec">联系人</div>' +
             '<div class="contact-list">' +
               '<button class="contact-row" type="button" data-open-contact>' +
@@ -293,9 +672,10 @@
               '<input class="contact-line-input" id="contact-sms-name" type="search" maxlength="16" value="' + esc(smsNameRaw()) + '" placeholder="联系人" aria-label="通讯录昵称" enterkeyhint="done">' +
             '</label>' +
             '<div class="contact-line"><span>手机</span><b>' + esc(c.number) + '</b></div>' +
+            '<div class="contact-line"><span>话费</span><span class="contact-credit-end"><b class="credit-num" data-credit-val="ta">' + yuan(creditOf('ta')) + '</b><button class="credit-btn" type="button" data-recharge="ta">充值</button></span></div>' +
           '</div>' +
           '<p class="calls-foot">点头像可以更换「通讯录（短信）」这一套的头像；通讯录昵称只改这一套里的称呼，留空恢复为「联系人」；动态私信请到设置「形象 → 动态及私信」里改。</p>' +
-          '<p class="calls-foot">通话里不能打字；按住说话或切到点按发送，' + esc(c.name) + '会用主字卡回你。</p>' +
+          '<p class="calls-foot">通话里不能打字；按住说话或切到模拟发送，' + esc(c.name) + '会用主字卡回你。</p>' +
           '<input type="file" accept="image/*" id="contact-ava-file" class="x-file-off" tabindex="-1" aria-hidden="true">' +
         '</div>';
     }
@@ -342,27 +722,27 @@
 
     /* 删除一条 / 清空：记录就存桌面状态里，删完立刻落盘 */
     function removeCall(id) {
-      const list = H.S.calls || [];
+      const list = callsList();
       const key = String(id);
       const i = list.findIndex(function (x) {
         return x && (String(x.id) === key || ('at-' + x.at) === key);
       });
       if (i < 0) return false;
       list.splice(i, 1);
-      H.save();
+      saveCalls();
       if (!list.length) editing = false;
       drawRecent();
       H.toast('已删除这条通话记录');
       return true;
     }
     function clearCalls() {
-      const list = H.S.calls || [];
+      const list = callsList();
       if (!list.length) return;
       H.confirm('清空通话记录', '删除全部 ' + list.length + ' 条通话记录？删除后不能恢复。', '清空').then(function (ok) {
         if (!ok) return;
         list.length = 0;
         editing = false;
-        H.save();
+        saveCalls();
         drawRecent();
         H.toast('已清空通话记录');
       });
@@ -386,6 +766,11 @@
     });
 
     pane.addEventListener('click', function (e) {
+      const rc = e.target.closest('[data-recharge]');
+      if (rc) {
+        openRecharge(rc.dataset.recharge === 'ta' ? 'ta' : 'me', rc);
+        return;
+      }
       if (e.target.closest('[data-cedit]')) {
         editing = !editing;
         drawRecent();
@@ -421,7 +806,7 @@
       }
       const logBtn = e.target.closest('[data-log]');
       if (logBtn) {
-        const rec = (H.S.calls || []).find(function (x) { return x && x.id === logBtn.dataset.log; });
+        const rec = callsList().find(function (x) { return x && x.id === logBtn.dataset.log; });
         if (rec) openCallLog(rec, false);
         return;
       }
@@ -535,13 +920,15 @@
   /* ---------------- 通话浮层 ---------------- */
   const layer = $('#call');
   let call = null;
-  let callMin = false, callPill = null;
+  let callHistoryGuard = false;
+  let callEndCut = '';
+  let exprPopTimer = null;
   let callTimer = null, speechTimer = null, speakOff = null;
   let recordTimer = null, recordTick = null, startTimer = null;
 
   /* ---------------- 按住说话：真实录音 ----------------
      和聊天里的语音输入同一套思路：按住时用 MediaRecorder 录麦克风，
-     松开存进 IndexedDB（mref），点气泡回放原声；点按发送仍走模拟声，
+     松开存进 IndexedDB（mref），点气泡回放原声；模拟发送仍走模拟声，
      没有麦克风 / 权限被拒绝时按住也自动退回模拟声。 */
   const MAX_TALK_MS = 8000;
   const callMic = { stream: null, denied: false, pending: null };
@@ -634,6 +1021,10 @@
     const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
     return pad(Math.floor(s / 60)) + ':' + pad(s % 60);
   }
+  function secClock(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    return pad(Math.floor(sec / 60)) + ':' + pad(sec % 60);
+  }
 
   function cbtn(act, label, inner) {
     return '<button class="cbtn" type="button" data-cact="' + act + '">' +
@@ -643,12 +1034,12 @@
   function callHtml(c) {
     const at = exprOf(call.taExpr);
     const me = exprOf(call.myExpr);
-    const exprItems = EXPR.map(function (x) {
-      return '<button class="expr-item' + (x.id === call.myExpr ? ' on' : '') + '" type="button" data-expr="' + x.id + '">' +
-        '<b>' + x.emoji + '</b><span>' + x.label + '</span></button>';
+    const curTab = call.exprTab || 'all';
+    const exprTabs = EXPR_GROUPS.map(function (g) {
+      return '<button class="expr-tab' + (g.id === curTab ? ' on' : '') + '" type="button" role="tab" aria-selected="' +
+        (g.id === curTab ? 'true' : 'false') + '" data-expr-tab="' + g.id + '">' + g.label + '</button>';
     }).join('');
     return '<div class="call-screen" id="call-screen" data-mode="' + call.mode + '" data-speaking="false" data-msgs="false">' +
-      '<button class="call-min" type="button" data-cact="min" aria-label="收起通话" title="收起通话">' + IC.cdown + '</button>' +
       '<div class="call-stage">' +
         '<div class="remote-wrap">' +
           '<div class="remote-ava">' +
@@ -660,6 +1051,10 @@
             '<b class="call-name" id="call-name">' + esc(c.name) + '</b>' +
             '<span class="call-status" id="call-status">正在呼叫…</span>' +
             '<time class="call-time" id="call-time">00:00</time>' +
+            '<div class="call-credit" id="call-credit">' +
+              '<button class="call-credit-chip" type="button" data-call-credit="me" aria-label="我的话费，点击模拟充值"><span>我</span><b data-credit-val="me">' + yuan(creditOf('me')) + '</b></button>' +
+              '<button class="call-credit-chip" type="button" data-call-credit="ta" aria-label="' + esc(c.name) + '的话费，点击模拟充值"><span>' + esc(c.name) + '</span><b data-credit-val="ta">' + yuan(creditOf('ta')) + '</b></button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
         '<div class="call-self" id="call-self" data-cam="on">' +
@@ -681,15 +1076,16 @@
         '<div class="call-talk-col">' +
           '<div class="talk-mode" role="group" aria-label="说话方式">' +
             '<button type="button" data-talkmode="hold">按住说话</button>' +
-            '<button type="button" data-talkmode="tap">点按发送</button>' +
+            '<button type="button" data-talkmode="tap">模拟发送</button>' +
           '</div>' +
           '<button class="talk-btn" id="call-talk" type="button">按住说话</button>' +
         '</div>' +
         '<div class="call-hang-row"><button class="hang" type="button" data-cact="hang" aria-label="挂断">' + IC.hang + '</button></div>' +
       '</div>' +
       '<div class="call-expr" id="call-expr" hidden>' +
-        '<h4>换成我的表情</h4>' +
-        '<div class="expr-grid">' + exprItems + '</div>' +
+        '<h4>换成我的表情 · ' + EXPR.length + ' 个</h4>' +
+        '<div class="expr-tabs" role="tablist" aria-label="表情分组">' + exprTabs + '</div>' +
+        '<div class="expr-grid" id="call-expr-grid">' + exprGridHtml(curTab, call.myExpr) + '</div>' +
       '</div>' +
     '</div>';
   }
@@ -709,7 +1105,7 @@
     scr.dataset.mode = call.mode;
 
     const st = $('#call-status');
-    if (st) st.textContent = call.connected ? '通话中' : '正在呼叫…';
+    if (st) st.textContent = statusText();
     const tm = $('#call-time');
     if (tm) tm.textContent = call.connected ? clockText(call.start) : '00:00';
 
@@ -734,13 +1130,6 @@
     const sw = layer.querySelector('#call-screen [data-cact="switch"] .cbtn-lb');
     if (sw) sw.textContent = call.mode === 'video' ? '语音' : '视频';
 
-    if (callPill) {
-      const pt = callPill.querySelector('[data-cpill-time]');
-      if (pt) pt.textContent = call.connected ? clockText(call.start) : '00:00';
-      const pe = callPill.querySelector('.cp-tx em');
-      if (pe) pe.textContent = call.connected ? '通话中' : '正在呼叫…';
-    }
-
     layer.querySelectorAll('#call-screen [data-talkmode]').forEach(function (b) {
       b.classList.toggle('on', b.dataset.talkmode === (call.talkMode || 'hold'));
     });
@@ -753,26 +1142,74 @@
         talk.textContent = call.talkMode === 'tap' ? '点击说话' : '按住说话';
       }
     }
+    paintCredit();
+  }
+
+  function billRemaining() {
+    if (!call || !call.bill) return { elapsedMs: 0, cost: 0, me: 0, ta: 0 };
+    const elapsedMs = Math.max(0, Date.now() - call.bill.startAt);
+    const cost = elapsedMs * CREDIT_RATE / 60000;
+    return {
+      elapsedMs: elapsedMs,
+      cost: cost,
+      me: Math.max(0, call.bill.start.me - cost),
+      ta: Math.max(0, call.bill.start.ta - cost)
+    };
+  }
+  function commitBill() {
+    if (!call || !call.bill) return;
+    const rem = billRemaining();
+    const c = readCredit();
+    c.me = Math.max(0, Math.round(rem.me));
+    c.ta = Math.max(0, Math.round(rem.ta));
+    saveCredit();
+  }
+  function statusText() {
+    if (!call) return '';
+    if (!call.connected) return '正在呼叫…';
+    if (call.bill) {
+      const rem = billRemaining();
+      const low = Math.min(rem.me, rem.ta);
+      if (low <= 100) {
+        const secs = Math.max(1, Math.ceil(low * 60 / CREDIT_RATE - 0.001));
+        return '余额不足，约 ' + secs + ' 秒后自动中断';
+      }
+    }
+    return '通话中';
   }
 
   function startCall(mode) {
-    if (call) return;
+    if (call) return false;
+    const cred = readCredit();
+    if (cred.me <= 0) {
+      H.toast('我的话费不足，请先模拟充值');
+      openRecharge('me');
+      return false;
+    }
+    if (cred.ta <= 0) {
+      H.toast(whoLabel('ta') + '的话费不足，请先模拟充值');
+      openRecharge('ta');
+      return false;
+    }
     stopVoice();
     releaseCallMic();
     callMic.denied = false;   // 新一通电话重新给麦克风一次机会（用户可能刚在系统里放行）
-    callMin = false;
-    removeCallPill();
     const c = contact();
     call = {
       mode: mode === 'video' ? 'video' : 'voice',
       c: c,
       connected: false,
       start: 0,
+      bill: null,
+      billSec: 0,
+      warned30: false,
+      warned10: false,
       muted: false,
       speaker: false,
       cam: true,
       myExpr: 'calm',
       taExpr: randomExpr().id,
+      exprTab: 'all',
       recording: false,
       recAt: 0,
       rec: null,
@@ -782,20 +1219,26 @@
       bag: [],
       line: ''
     };
+    callEndCut = '';
     layer.innerHTML = callHtml(c);
     layer.hidden = false;
     document.body.classList.add('in-call');
+    postCallState(true);
+    armCallHistory();
     sync();
     if (window.YanioSystem && window.YanioSystem.ringStart) {
       try { window.YanioSystem.ringStart(call.mode === 'video'); } catch (e) {}
     }
     startTimer = setTimeout(connect, 1500);
+    return true;
   }
 
   function connect() {
     if (!call || call.connected) return;
     call.connected = true;
     call.start = Date.now();
+    call.bill = { startAt: call.start, start: { me: creditOf('me'), ta: creditOf('ta') } };
+    call.billSec = 0;
     if (window.YanioSystem && window.YanioSystem.ringStop) {
       try { window.YanioSystem.ringStop(); } catch (e) {}
     }
@@ -805,56 +1248,31 @@
       if (!call || !call.connected) return;
       const tm = $('#call-time');
       if (tm) tm.textContent = clockText(call.start);
-      if (callPill) sync();
+      if (call.bill) {
+        const rem = billRemaining();
+        const bs = Math.floor(rem.elapsedMs / 1000);
+        if (bs !== call.billSec) { call.billSec = bs; commitBill(); }
+        paintCredit();
+        const st = $('#call-status');
+        if (st) st.textContent = statusText();
+        if (rem.me <= 0.01 || rem.ta <= 0.01) {
+          const brokeMe = rem.me <= 0.01;
+          const brokeTa = rem.ta <= 0.01;
+          endCall(brokeMe && brokeTa ? 'both' : brokeMe ? 'me' : 'ta');
+          return;
+        }
+        const leftSecs = Math.max(0, Math.ceil(Math.min(rem.me, rem.ta) * 60 / CREDIT_RATE));
+        if (leftSecs <= 30 && !call.warned30) {
+          call.warned30 = true;
+          H.toast('话费不足，约 30 秒后自动中断');
+        }
+        if (leftSecs <= 10 && !call.warned10) {
+          call.warned10 = true;
+          H.toast('话费不足，约 10 秒后自动中断');
+        }
+      }
     }, 500);
     scheduleAuto(1200);
-  }
-
-  /* ---------------- 收起成小条 / 展开回来 ----------------
-     通话浮层盖住整个桌面时以前只能挂断才能回去；顶部补一个收起键，
-     收起后桌面顶部留一枚通话小条：可以继续通话、回到通话或直接挂断。 */
-  function removeCallPill() {
-    if (callPill && callPill.parentNode) callPill.parentNode.removeChild(callPill);
-    callPill = null;
-  }
-  function showCallPill() {
-    if (!call || callPill) return;
-    const home = document.getElementById('home') || document.body;
-    const el = document.createElement('div');
-    el.className = 'call-pill';
-    el.innerHTML =
-      '<button class="cp-main" type="button" data-cpill-open aria-label="回到通话">' +
-        '<span class="cp-dot" aria-hidden="true"></span>' +
-        '<span class="cp-tx"><b>' + esc(call.c.name) + '</b>' +
-          '<em>' + (call.connected ? '通话中' : '正在呼叫…') + '</em></span>' +
-        '<time data-cpill-time>' + (call.connected ? clockText(call.start) : '00:00') + '</time>' +
-      '</button>' +
-      '<button class="cp-hang" type="button" data-cpill-hang aria-label="挂断">' + IC.hang + '</button>';
-    el.addEventListener('click', function (e) {
-      if (e.target.closest('[data-cpill-hang]')) { endCall(); return; }
-      if (e.target.closest('[data-cpill-open]')) restoreCall();
-    });
-    home.appendChild(el);
-    callPill = el;
-  }
-  function minimizeCall() {
-    if (!call) return;
-    if (call.recording) stopTalk();
-    else releaseCallMic();
-    const sheet = layer.querySelector('#call-expr');
-    if (sheet) sheet.hidden = true;
-    callMin = true;
-    layer.hidden = true;
-    document.body.classList.remove('in-call');
-    showCallPill();
-  }
-  function restoreCall() {
-    if (!call) return;
-    callMin = false;
-    removeCallPill();
-    layer.hidden = false;
-    document.body.classList.add('in-call');
-    sync();
   }
 
   function scheduleAuto(delay) {
@@ -909,10 +1327,12 @@
     const box = liveBox();
     if (!box) return;
     const stick = liveAtBottom(box);
+    const side = from === 'me' ? 'me' : 'ta';
+    const isVoice = !!(data && (data.dur != null || data.audio));
     const row = document.createElement('div');
-    row.className = 'cl-row ' + (from === 'me' ? 'me' : 'ta');
-    const b = document.createElement(from === 'me' ? 'button' : 'div');
-    if (from === 'me') {
+    row.className = 'cl-row ' + side;
+    const b = document.createElement(isVoice ? 'button' : 'div');
+    if (isVoice) {
       const secs = Math.max(1, Math.round(Number(data && data.dur) || 1));
       b.type = 'button';
       b.className = 'cl-bubble voice';
@@ -978,7 +1398,7 @@
       if (t) t.textContent = (call.talkMode === 'tap' ? '点击 发送 ' : '松开 发送 ') + '0:' + pad(Math.min(59, sec));
     }, 250);
 
-    /* 点按发送保持模拟声；只有按住说话去开真实录音 */
+    /* 模拟发送保持模拟声；只有按住说话去开真实录音 */
     if (call.talkMode === 'tap') return;
     ensureCallMic().then(function (ok) {
       if (!call || call.rec !== recState || !call.recording) return;
@@ -1080,10 +1500,39 @@
       b.classList.toggle('on', b.dataset.expr === call.myExpr);
     });
   }
+  function pulseRemote() {
+    const face = $('#remote-face');
+    if (!face) return;
+    face.classList.remove('pop');
+    void face.offsetWidth;
+    face.classList.add('pop');
+    clearTimeout(exprPopTimer);
+    exprPopTimer = setTimeout(function () {
+      const f = $('#remote-face');
+      if (f) f.classList.remove('pop');
+    }, 620);
+  }
+  /* 我选表情之后 TA 的反馈：大概率跟着换同款，偶尔换成随机表情并回一句话 */
+  function reactToMyExpr(id) {
+    if (!call) return;
+    const cur = call;
+    setTimeout(function () {
+      if (call !== cur || !cur.connected) return;
+      const mirror = Math.random() < 0.65;
+      cur.taExpr = mirror ? id : randomExpr().id;
+      sync();
+      pulseRemote();
+      if (Math.random() < 0.3) {
+        setTimeout(function () {
+          if (call === cur && cur.connected) say();
+        }, 900 + Math.random() * 700);
+      }
+    }, 420 + Math.random() * 520);
+  }
 
   /* ---------------- 语音气泡回放 ----------------
      真实录下来的按住说话带 audio（mref / dataURL），点一下播放原声；
-     点按发送和旧记录没有音频，继续用同样长度的合成声回放。 */
+     模拟发送和旧记录没有音频，继续用同样长度的合成声回放。 */
   let voicePlay = null;
   function stopVoice() {
     if (!voicePlay) return;
@@ -1162,9 +1611,11 @@
   function openCallLog(rec, fresh) {
     if (!rec || call) return;
     stopVoice();
-    const c = contact();
     const modeText = rec.mode === 'video' ? '视频通话' : '语音通话';
     const typ = rec.type === 'in' ? '已接' : rec.type === 'miss' ? '未接来电' : '已拨';
+    const costCents = Math.max(0, Number(rec.cost) || 0);
+    const freshCut = fresh ? callEndCut : '';
+    if (fresh) callEndCut = '';
     const list = Array.isArray(rec.transcript) ? rec.transcript : [];
     let rows = '';
     if (!list.length) {
@@ -1172,9 +1623,11 @@
     } else {
       list.forEach(function (x) {
         const time = hms(x.at);
-        if (x.from === 'me') {
+        const side = x.from === 'me' ? 'me' : 'ta';
+        const isVoice = x.dur != null || !!x.audio;
+        if (isVoice) {
           const secs = Math.max(1, Math.round(Number(x.dur) || 1));
-          rows += '<div class="cl-row me">' +
+          rows += '<div class="cl-row ' + side + '">' +
               '<button type="button" class="cl-bubble voice" data-voice="' + secs + '"' +
                 (x.audio ? ' data-audio="' + esc(x.audio) + '"' : '') +
                 ' aria-label="播放语音 0:' + pad(secs) + '">' +
@@ -1182,19 +1635,36 @@
               '<time>' + esc(time) + '</time>' +
             '</div>';
         } else {
-          rows += '<div class="cl-row ta">' +
+          rows += '<div class="cl-row ' + side + '">' +
               '<div class="cl-bubble">' + esc(x.text || '') + '</div>' +
               '<time>' + esc(time) + '</time>' +
             '</div>';
         }
       });
     }
+    const cname = rec.name || contact().name;
+    const summary = fresh
+      ? '<div class="cl-summary">' +
+          (freshCut ? '<p class="cl-cut-note">' + esc(freshCut) + '</p>' : '') +
+          '<div class="cl-sum-grid">' +
+            '<div class="cl-sum-cell"><span>通话时长</span><b>' + esc(secClock(rec.sec || 0)) + '</b></div>' +
+            '<div class="cl-sum-cell"><span>本次扣费</span><b>' + esc(yuan(costCents)) + '</b></div>' +
+            '<div class="cl-sum-cell"><span>我的话费</span><b class="credit-num" data-credit-val="me">' + yuan(creditOf('me')) + '</b></div>' +
+            '<div class="cl-sum-cell"><span>' + esc(cname) + '话费</span><b class="credit-num" data-credit-val="ta">' + yuan(creditOf('ta')) + '</b></div>' +
+          '</div>' +
+          '<div class="cl-sum-actions">' +
+            '<button type="button" class="cl-sum-btn primary" data-log-recharge="me">充值我的话费</button>' +
+            '<button type="button" class="cl-sum-btn" data-log-recharge="ta">为' + esc(cname) + '充值</button>' +
+          '</div>' +
+        '</div>'
+      : '';
     layer.innerHTML =
       '<div class="call-log">' +
         '<div class="call-log-head">' +
           '<button type="button" class="cl-close" data-log-close aria-label="关闭通话记录">×</button>' +
           '<b>' + (fresh ? '通话结束' : '通话记录') + '</b>' +
-          '<span>' + esc(modeText) + ' · ' + esc(durText(rec.sec || 0)) + '</span>' +
+          '<span>' + esc(modeText) + ' · ' + esc(durText(rec.sec || 0)) +
+            (costCents ? ' · 话费 ' + esc(yuan(costCents)) : '') + '</span>' +
         '</div>' +
         '<div class="call-log-card">' +
           '<div class="cl-person">' +
@@ -1203,11 +1673,13 @@
               '<span>' + esc(typ) + ' · ' + esc(whenText(rec.at)) + '</span></div>' +
             '<button type="button" class="cl-redial" data-log-call="' + esc(rec.name) + '" data-mode="' + esc(rec.mode || 'voice') + '">' + IC.phone + '回拨</button>' +
           '</div>' +
+          summary +
           '<div class="cl-list">' + rows + '</div>' +
         '</div>' +
       '</div>';
     layer.hidden = false;
     document.body.classList.add('in-call');
+    paintCredit();
     const close = layer.querySelector('[data-log-close]');
     if (close) close.focus();
   }
@@ -1220,14 +1692,22 @@
     document.body.classList.remove('in-call');
   }
 
-  function endCall() {
+  function endCall(cutReason) {
     if (!call) return;
     const connected = !!call.connected;
+    let costCents = 0;
+    if (call.bill) {
+      costCents = Math.max(0, Math.round(billRemaining().cost));
+      commitBill();
+    }
     const sec = call.start ? Math.max(0, Math.floor((Date.now() - call.start) / 1000)) : 0;
     const name = call.c.name;
     const mode = call.mode;
     const transcript = call.transcript.slice();
     const at = Date.now();
+    const cutText = cutReason
+      ? (cutReason === 'both' ? '双方话费都用完了，通话已中断' : (cutReason === 'ta' ? whoLabel('ta') : '我') + '的话费不足，通话已中断')
+      : '';
     clearInterval(callTimer); callTimer = null;
     clearTimeout(speechTimer); speechTimer = null;
     clearTimeout(speakOff); speakOff = null;
@@ -1241,27 +1721,30 @@
       try { window.YanioSystem.ringStop(); } catch (e) {}
     }
     call = null;
-    callMin = false;
-    removeCallPill();
+    postCallState(false);
+    releaseCallHistory();
+    callEndCut = cutText;
     layer.innerHTML = '';
     layer.hidden = true;
     document.body.classList.remove('in-call');
     lastTab = 'recent';
-    /* 还没接通就挂掉的（点错号码、按 Esc 退出）不算一通电话，
+    /* 还没接通就挂掉的（点错号码、取消呼叫）不算一通电话，
        不往最近通话里留「已拨 0:00」这种假记录 */
     const rec = { id: uid('k'), name: name, type: 'out', at: at, sec: sec, mode: mode, transcript: transcript };
     if (connected || transcript.length) {
-      H.S.calls.unshift(rec);
-      H.save();
-      H.toast(sec ? '通话结束 · ' + durText(sec) : '通话结束');
+      rec.cost = costCents;
+      callsList().unshift(rec);
+      saveCalls();
+      H.toast(cutText || (sec ? '通话结束 · ' + durText(sec) : '通话结束'));
     } else {
-      H.toast('已取消通话');
+      callEndCut = '';
+      H.toast(cutText || '已取消通话');
       if (H.current === 'calls' && H.panelBody) buildCalls(H.panelBody);
       return;
     }
     if (H.current === 'calls' && H.panelBody) buildCalls(H.panelBody);
-    /* 刚打完的这一通：直接把通话里的消息摊开给用户看 */
-    if (transcript.length) {
+    /* 刚打完的这一通：先摊开结束摘要（时长 / 扣费 / 余额 / 充值）和通话消息 */
+    if (connected) {
       setTimeout(function () {
         if (!call && layer.hidden) openCallLog(rec, true);
       }, 320);
@@ -1280,6 +1763,16 @@
     }
     if (e.target.closest('[data-log-close]')) {
       closeCallLog();
+      return;
+    }
+    const cc = e.target.closest('[data-call-credit]');
+    if (cc) {
+      openRecharge(cc.dataset.callCredit === 'ta' ? 'ta' : 'me', cc);
+      return;
+    }
+    const lr = e.target.closest('[data-log-recharge]');
+    if (lr) {
+      openRecharge(lr.dataset.logRecharge === 'ta' ? 'ta' : 'me', lr);
       return;
     }
     const redial = e.target.closest('[data-log-call]');
@@ -1303,6 +1796,19 @@
       return;
     }
 
+    const et = e.target.closest('[data-expr-tab]');
+    if (et && call) {
+      call.exprTab = et.dataset.exprTab || 'all';
+      layer.querySelectorAll('#call-expr [data-expr-tab]').forEach(function (tb) {
+        const on = tb.dataset.exprTab === call.exprTab;
+        tb.classList.toggle('on', on);
+        tb.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      const grid = layer.querySelector('#call-expr-grid');
+      if (grid) grid.innerHTML = exprGridHtml(call.exprTab, call.myExpr);
+      updateExprPick();
+      return;
+    }
     const sheet = layer.querySelector('#call-expr');
     if (sheet && !sheet.hidden && !e.target.closest('#call-expr') && !e.target.closest('[data-cact="expr"]')) {
       sheet.hidden = true;
@@ -1310,7 +1816,6 @@
     const b = e.target.closest('[data-cact]');
     if (b) {
       const act = b.dataset.cact;
-      if (act === 'min') { minimizeCall(); return; }
       if (act === 'hang') { endCall(); return; }
       if (!call) return;
       if (act === 'mute') { call.muted = !call.muted; sync(); return; }
@@ -1338,8 +1843,17 @@
     const ex = e.target.closest('[data-expr]');
     if (ex && call) {
       call.myExpr = ex.dataset.expr;
+      noteRecentExpr(call.myExpr);
       sync();
+      const se = $('#self-emoji');
+      if (se) {
+        se.classList.remove('pop');
+        void se.offsetWidth;
+        se.classList.add('pop');
+        setTimeout(function () { if (se.isConnected) se.classList.remove('pop'); }, 620);
+      }
       if (sheet) sheet.hidden = true;
+      reactToMyExpr(call.myExpr);
     }
   });
 
@@ -1359,6 +1873,111 @@
   window.addEventListener('pointercancel', function () {
     if (call && call.recording && call.talkMode === 'hold') stopTalk();
   });
+
+  /* 充值弹层自己接 Esc；捕获阶段拦下，免得桌面返回键把面板一起关了。
+     通话中 Esc 也拦下并提示，手机 / 桌面都不能把通话丢下。 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (creditModal && !creditModal.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeRecharge();
+      return;
+    }
+    if (call) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (H.toast) H.toast('通话中，请先点击挂断');
+    }
+  }, true);
+  /* 其它窗口改了话费 / 通话偏好：缓存作废，页面开着就立刻刷新数字 */
+  window.addEventListener('storage', function (e) {
+    if (!e) return;
+    if (e.key === CREDIT_KEY) {
+      creditCache = null;
+      try { paintCredit(); } catch (err) {}
+    }
+    if (e.key === CALL_PREFS_KEY) callPrefsCache = null;
+  });
+
+  /* 告诉父页（手机 iframe 场景）当前是否在通话中，父页据此拦住关手机 / 切视图 */
+  function postCallState(on) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'yanio:call-state', inCall: !!on }, '*');
+      }
+    } catch (e) {}
+  }
+
+  /* ---------------- 通话中的离开保护 ----------------
+     真实手机通话感：通话 / 呼叫期间浏览器返回、刷新、桌面路由都不能把通话丢下，
+     只能点红色挂断键；页面真被关掉前也把当前计费落盘。 */
+  function armCallHistory() {
+    if (callHistoryGuard) return;
+    try {
+      history.pushState({ yanioCall: 1 }, '', location.href);
+      callHistoryGuard = true;
+    } catch (e) {}
+  }
+  function releaseCallHistory() {
+    if (!callHistoryGuard) return;
+    callHistoryGuard = false;
+    try {
+      if (history.state && history.state.yanioCall) history.back();
+    } catch (e) {}
+  }
+  window.addEventListener('popstate', function () {
+    if (call) {
+      if (H.toast) H.toast('通话中，请先点击挂断');
+      try { history.pushState({ yanioCall: 1 }, '', location.href); } catch (e) {}
+    } else {
+      callHistoryGuard = false;
+    }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (!call) return;
+    e.preventDefault();
+    e.returnValue = '正在通话中，确定离开吗？';
+    return e.returnValue;
+  });
+  window.addEventListener('pagehide', function () {
+    if (call && call.bill) commitBill();
+  });
+  const _openApp = H.openApp;
+  H.openApp = function (id) {
+    if (call) {
+      if (H.toast) H.toast('通话中，请先点击挂断');
+      return;
+    }
+    return _openApp.apply(H, arguments);
+  };
+  const _closePanel = H.closePanel;
+  H.closePanel = function () {
+    if (call) {
+      if (H.toast) H.toast('通话中，请先点击挂断');
+      return;
+    }
+    return _closePanel.apply(H, arguments);
+  };
+  H.isInCall = function () { return !!call; };
+  document.addEventListener('click', function (e) {
+    if (!call) return;
+    const t = e.target && e.target.closest ? e.target : null;
+    /* 手机里的 body 也带 data-app（当前应用名），只拦真正的应用入口，别把挂断键一起拦了 */
+    const appHit = t && t.closest('[data-app]');
+    if (t && (
+      (appHit && appHit !== document.body && appHit !== document.documentElement) ||
+      t.closest('#panel-back') ||
+      t.closest('[data-close-phone]') ||
+      t.closest('#phone-close') ||
+      t.closest('#phone-home-bar') ||
+      t.closest('[data-app-back]')
+    )) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (H.toast) H.toast('通话中，请先点击挂断');
+    }
+  }, true);
 
   H.endCall = endCall;
   H.closeCallLog = closeCallLog;

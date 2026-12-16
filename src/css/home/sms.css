@@ -250,7 +250,39 @@
 }
 .se-mode:active{transform:scale(.95)}
 .se-mode.on{background:#000;border-color:#000;color:#fff}
+/* emoji 发送样式切换（和聊天页 stk-style 同款，配色跟短信面板） */
+.se-style{
+  margin-left:auto;flex:none;
+  height:22px;padding:0 8px;border-radius:999px;
+  font-size:9.5px;line-height:1;letter-spacing:.02em;
+  color:rgba(60,60,67,.58);
+  background:rgba(255,255,255,.7);
+  border:1px solid rgba(60,60,67,.08);
+  white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.se-style:active{transform:scale(.95)}
+.se-style.on{background:#000;border-color:#000;color:#fff}
+.se-style[hidden]{display:none}
+/* 大透明 emoji：不套气泡，整条就是一颗大表情 */
+.sms-bigemoji{
+  padding:2px 6px 4px;
+  font-size:62px;line-height:1;letter-spacing:0;
+  filter:drop-shadow(0 10px 16px rgba(0,0,0,.28));
+  user-select:none;
+}
 .se-body{flex:1;min-height:0;display:flex}
+/* 两本书：系统预设字卡 / 自行添加字卡 */
+.se-books{flex:none;display:flex;gap:6px;padding:9px 10px 0}
+.se-book{
+  flex:1 1 0;min-width:0;height:28px;padding:0 6px;border-radius:999px;
+  border:1px solid rgba(60,60,67,.1);background:rgba(255,255,255,.7);
+  color:rgba(60,60,67,.62);font-size:10px;letter-spacing:.02em;line-height:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.se-book:active{transform:scale(.97)}
+.se-book.on{background:#000;border-color:#000;color:#fff;font-weight:600}
 .se-packs{
   flex:none;width:82px;overflow-y:auto;
   padding:8px 6px 12px;border-right:1px solid rgba(60,60,67,.07);
@@ -381,6 +413,27 @@
   stroke-width:2.1;stroke-linecap:round;
 }
 .sms-plus.open{transform:rotate(45deg);background:#007aff;color:#fff}
+/* 拍一拍按钮（矢量手掌）：和 ＋ 同形制，深色点按反馈 */
+.sms-poke{
+  width:30px;height:30px;flex:none;border-radius:50%;
+  display:grid;place-items:center;
+  background:#e9e9eb;color:#6c6c70;
+  transition:transform .14s ease,background .16s ease,color .16s ease;
+}
+.sms-poke svg{
+  width:17px;height:17px;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.sms-poke:active{transform:scale(.88);background:#007aff;color:#fff}
+
+/* 拍一拍系统话：居中一行灰字 */
+.sms-poke-line{
+  margin:7px auto;padding:3px 11px;border-radius:999px;
+  max-width:82%;text-align:center;
+  font-size:11px;line-height:1.5;color:rgba(60,60,67,.6);
+}
+.sms-poke-line.new{animation:smsPokeIn .3s ease}
+@keyframes smsPokeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* ---------------- 正在输入 ---------------- */
 .sms-typing{
@@ -482,3 +535,124 @@
 .sms-via.them{text-align:left;padding-left:2px}
 .sms-via.me{text-align:right;padding-right:2px}
 .sms-via b{font-weight:600;color:rgba(60,60,67,.68)}
+
+/* ============================================================
+   短信表情面板：iOS 信息（iMessage）皮肤
+   和聊天纸感浮层区分开：浅灰抽拉抽屉、顶部横向分类、
+   分段控件选字卡来源、唯一强调色用系统蓝，白色圆角格。
+   ============================================================ */
+.sms-emojis{
+  position:relative;
+  height:min(390px,48vh);
+  background:#f2f2f7;
+  border-top:1px solid rgba(60,60,67,.22);
+  border-radius:14px 14px 0 0;
+  box-shadow:0 -12px 30px -24px rgba(0,0,0,.35);
+}
+.sms-emojis::before{
+  content:"";position:absolute;left:50%;top:6px;
+  width:36px;height:4px;margin-left:-18px;border-radius:999px;
+  background:#c7c7cc;pointer-events:none;
+}
+.se-head{
+  height:44px;padding-top:8px;
+  background:rgba(249,249,249,.72);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  border-bottom:1px solid rgba(60,60,67,.12);
+}
+.se-head b{font-family:var(--sans);font-size:15px;font-weight:600;letter-spacing:0;color:#000}
+.se-x{right:10px;top:9px;width:28px;height:28px;font-size:18px;background:#e9e9eb;color:#8e8e93}
+.se-mode{
+  left:10px;top:12px;height:22px;padding:0 9px;border-radius:999px;
+  font-size:10px;letter-spacing:0;
+  background:transparent;border-color:transparent;color:#007aff;
+}
+.se-mode.on{background:rgba(0,122,255,.12);border-color:transparent;color:#007aff;font-weight:600}
+
+/* 分类横排（区别于聊天左侧竖栏） */
+.se-body{flex-direction:column}
+.se-packs{
+  width:auto;flex:none;display:flex;gap:6px;
+  overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;
+  padding:8px 12px;
+  border-right:0;border-bottom:1px solid rgba(60,60,67,.1);
+  background:transparent;scrollbar-width:none;
+}
+.se-packs::-webkit-scrollbar{display:none}
+.se-pack{
+  width:auto;flex:0 0 auto;flex-direction:row;align-items:center;gap:4px;
+  padding:6px 11px;border-radius:999px;
+  background:rgba(118,118,128,.12);color:#3c3c43;
+  transition:background .16s ease,color .16s ease,transform .12s ease;
+}
+.se-pack b{font-size:12px;font-weight:600}
+.se-pack span{font-size:10px;color:rgba(60,60,67,.55)}
+.se-pack.on{background:#007aff;color:#fff;box-shadow:none}
+.se-pack.on span{color:rgba(255,255,255,.78)}
+.se-pack:active{transform:scale(.96)}
+.se-main{flex:1;min-height:0}
+
+/* 两本书：iOS 分段控件 */
+.se-books{
+  flex:none;display:flex;gap:0;margin:10px 12px 2px;padding:2px;
+  background:rgba(118,118,128,.12);border-radius:9px;
+}
+.se-book{
+  flex:1 1 0;min-width:0;height:28px;padding:0 6px;border:0;border-radius:7px;
+  background:transparent;color:#3c3c43;font-size:11.5px;font-weight:500;letter-spacing:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.se-book.on{
+  background:#fff;border-color:transparent;color:#000;font-weight:600;
+  box-shadow:0 2px 5px -2px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.04);
+}
+.se-title{padding:10px 12px 4px}
+.se-title b{font-size:13px;font-weight:600;color:#000}
+.se-title-row span{font-size:11px;color:#8e8e93}
+.se-style{
+  height:22px;padding:0 9px;border-radius:999px;
+  border:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.8);
+  color:#3c3c43;font-size:10px;letter-spacing:0;
+}
+.se-style.on{background:#007aff;border-color:#007aff;color:#fff}
+.se-groups{gap:5px}
+.se-gchip{
+  height:24px;padding:0 10px;border-radius:999px;
+  border:1px solid transparent;background:rgba(118,118,128,.12);
+  color:#3c3c43;font-size:11px;letter-spacing:0;
+}
+.se-gchip.on{background:#007aff;border-color:#007aff;color:#fff;font-weight:600}
+.se-gchip.se-gmore{background:transparent;border:1px dashed rgba(0,122,255,.4);color:#007aff}
+
+.se-grid{
+  grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:7px;
+  padding:8px 12px 14px;
+}
+.se-gtitle{border-bottom-color:rgba(60,60,67,.12)}
+.se-gtitle b{color:rgba(60,60,67,.58)}
+.se-gtitle span{color:#8e8e93}
+.se-item{
+  border-radius:14px;background:#fff;border:1px solid rgba(60,60,67,.08);
+  box-shadow:0 2px 6px -4px rgba(0,0,0,.25);
+}
+.se-item:active{transform:scale(.94);background:#e5e5ea}
+.se-txt.kao{color:#3c3c43}
+.se-empty{color:#8e8e93}
+.se-empty b{color:#1c1c1e}
+.se-foot{
+  background:#f2f2f7;border-top:1px solid rgba(60,60,67,.1);
+  color:#8e8e93;letter-spacing:0;
+}
+.se-gpick{background:#f2f2f7}
+.se-gpick-head{border-bottom-color:rgba(60,60,67,.12)}
+.se-gpick-head b{font-size:13px;color:#000}
+.se-gpick-x{background:#e9e9eb;color:#8e8e93}
+.se-gpick-q{
+  height:34px;border-radius:10px;background:#fff;
+  border:1px solid rgba(60,60,67,.12);color:#000;font-size:13px;
+}
+.se-gpick-q:focus{background:#fff;border-color:#007aff}
+.se-grow{border-bottom-color:rgba(60,60,67,.12);color:#000;font-size:13px}
+.se-grow.on{color:#007aff;font-weight:600}
+.se-grow-ct{color:#8e8e93;font-size:11px}
+.se-gempty{color:#8e8e93}

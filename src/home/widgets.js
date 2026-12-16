@@ -705,6 +705,10 @@
       '<div class="w-sheet-head"><b>纪念日</b>' +
         '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
       '<p class="w-sheet-note">选在一起的那一天，桌面日历会显示一起走过的天数。</p>' +
+      '<div class="w-anniv-quick">' +
+        '<label for="w-anniv-input">直接输入日期</label>' +
+        '<input type="date" id="w-anniv-input" class="w-anniv-date" value="' + esc(start) + '">' +
+      '</div>' +
       '<div class="dp" id="w-dp"></div>' +
       '<div class="w-sheet-btns">' +
         '<button class="w-btn ghost" type="button" data-wclear>清除</button>' +
@@ -743,7 +747,28 @@
         return;
       }
       const day = e.target.closest('[data-dp-day]');
-      if (day) { st.picked = day.dataset.dpDay; renderDp(); }
+      if (day) {
+        st.picked = day.dataset.dpDay;
+        const dateInput = el.querySelector('#w-anniv-input');
+        if (dateInput) dateInput.value = st.picked;
+        renderDp();
+      }
+    });
+    /* 快捷输入：直接填日期（type=date 自带 picker），同步到月历选中态；
+       点月历的日期也会回写这个输入框，两处永远一致。 */
+    const annivInput = el.querySelector('#w-anniv-input');
+    if (annivInput) annivInput.addEventListener('change', function () {
+      const v = String(annivInput.value || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        st.picked = v;
+        const parts = v.split('-');
+        st.y = Number(parts[0]);
+        st.m = Number(parts[1]) - 1;
+        renderDp();
+      } else if (!v) {
+        st.picked = '';
+        renderDp();
+      }
     });
     renderDp();
     el.querySelector('[data-wsave]').addEventListener('click', function () {

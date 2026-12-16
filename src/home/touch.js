@@ -1,0 +1,2282 @@
+/* yanio · 桌面：触碰
+   桌面第二页的轻互动应用：联系人会随机来碰你，或向你申请一次触碰；
+   你也可以挑动作和一张留言字卡向联系人申请，由联系人决定同意或婉拒。
+   动作字卡放在字卡库「触碰动作」独立分类里，可单独开关 / 自行添加；
+   一次触碰可混合多个动作字卡。留言字卡只读字卡库文字卡（不含图片 / 表情包 / 语音），
+   不调用 AI、不生成库外内容；数据写 yanio.touch.v1。 */
+(function () {
+  "use strict";
+  const H = window.Home;
+  if (!H) return;
+  const esc = H.esc;
+  const uid = H.uid;
+  const baseDayLabel = typeof H.dayLabel === 'function'
+    ? H.dayLabel
+    : function (ts) { const d = new Date(ts); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
+  function dayLabel(ts) {
+    const d = new Date(Number(ts) || 0), now = new Date();
+    if (d.getFullYear() !== now.getFullYear()) return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    return baseDayLabel(ts);
+  }
+  const Y = window.Y || {};
+  const KEY = 'yanio.touch.v1';
+  const MAX_RECORDS = 300;
+  const CARD_MAX = 80;
+  const MAX_ACTIONS = 5;
+  const TOUCH_ACT_PATH = 'import.触碰动作';
+  const TOUCH_MSG_PATH = 'import.触碰留言';
+
+  /* 内置动作：都是公开场合也自然的亲近动作，不含越界内容。
+     对应字卡库系统预设「触碰动作」分类（import.触碰动作），可单独开关。 */
+  const ACTIONS = [
+    { id: 'pat', label: '摸摸头', touchToUser: '轻轻摸了摸你的头', touchToPeer: '轻轻摸了摸{peer}的头', ask: '可以摸摸你的头吗？', askCore: '摸摸你的头' },
+    { id: 'hand', label: '牵牵手', touchToUser: '牵了牵你的手', touchToPeer: '牵了牵{peer}的手', ask: '可以牵一下你的手吗？', askCore: '牵一下你的手' },
+    { id: 'hug', label: '抱一下', touchToUser: '轻轻抱了你一下', touchToPeer: '轻轻抱了抱{peer}', ask: '可以抱你一下吗？', askCore: '抱你一下' },
+    { id: 'cheek', label: '戳脸颊', touchToUser: '轻轻戳了戳你的脸颊', touchToPeer: '轻轻戳了戳{peer}的脸颊', ask: '可以戳一下你的脸颊吗？', askCore: '戳一下你的脸颊' },
+    { id: 'shoulder', label: '拍拍肩', touchToUser: '拍了拍你的肩膀', touchToPeer: '拍了拍{peer}的肩膀', ask: '可以拍拍你的肩吗？', askCore: '拍拍你的肩' },
+    { id: 'lean', label: '靠肩膀', touchToUser: '靠了靠你的肩膀', touchToPeer: '靠了靠{peer}的肩膀', ask: '可以靠一下你的肩膀吗？', askCore: '靠一下你的肩膀' },
+    { id: 'hair', label: '揉头发', touchToUser: '揉了揉你的头发', touchToPeer: '揉了揉{peer}的头发', ask: '可以揉揉你的头发吗？', askCore: '揉揉你的头发' },
+    { id: 'fingertip', label: '碰指尖', touchToUser: '碰了碰你的指尖', touchToPeer: '碰了碰{peer}的指尖', ask: '可以碰一下你的指尖吗？', askCore: '碰一下你的指尖' },
+    { id: 'collar', label: '理衣领', touchToUser: '帮你理了理衣领', touchToPeer: '帮{peer}理了理衣领', ask: '可以帮你理一下衣领吗？', askCore: '帮你理一下衣领' },
+    { id: 'coat', label: '披外套', touchToUser: '给你披上了外套', touchToPeer: '给{peer}披上了外套', ask: '可以给你披件外套吗？', askCore: '给你披件外套' },
+    { id: 'tea', label: '递热饮', touchToUser: '递给你一杯热饮', touchToPeer: '递给{peer}一杯热饮', ask: '可以递给你一杯热饮吗？', askCore: '递给你一杯热饮' },
+    { id: 'pinky', label: '拉勾', touchToUser: '和你拉了拉勾', touchToPeer: '和{peer}拉了拉勾', ask: '可以和你拉勾吗？', askCore: '和你拉勾' },
+    /* 扩展预设 24 张：小互动 / 亲近 / 照顾，全部是温和、日常可发生的动作 */
+    { id: 'wave', label: '挥挥手', touchToUser: '朝你挥了挥手', touchToPeer: '朝{peer}挥了挥手', ask: '可以朝你挥挥手吗？', askCore: '朝你挥挥手' },
+    { id: 'highfive', label: '击个掌', touchToUser: '和你击了个掌', touchToPeer: '和{peer}击了个掌', ask: '可以和你击个掌吗？', askCore: '和你击个掌' },
+    { id: 'fistbump', label: '碰碰拳', touchToUser: '和你轻轻碰了碰拳', touchToPeer: '和{peer}轻轻碰了碰拳', ask: '可以和你碰个拳吗？', askCore: '和你碰个拳' },
+    { id: 'bonk', label: '弹脑门', touchToUser: '轻轻弹了一下你的脑门', touchToPeer: '轻轻弹了一下{peer}的脑门', ask: '可以弹一下你的脑门吗？', askCore: '弹一下你的脑门' },
+    { id: 'nose', label: '刮鼻子', touchToUser: '轻轻刮了一下你的鼻尖', touchToPeer: '轻轻刮了一下{peer}的鼻尖', ask: '可以刮一下你的鼻子吗？', askCore: '刮一下你的鼻子' },
+    { id: 'photo', label: '拍合照', touchToUser: '举起手机和你拍了张合照', touchToPeer: '举起手机和{peer}拍了张合照', ask: '可以一起拍张照吗？', askCore: '一起拍张照' },
+    { id: 'whisper', label: '说悄悄话', touchToUser: '凑到你耳边说了句悄悄话', touchToPeer: '凑到{peer}耳边说了句悄悄话', ask: '可以和你说句悄悄话吗？', askCore: '和你说句悄悄话' },
+    { id: 'thumb', label: '竖拇指', touchToUser: '朝你竖了个大拇指', touchToPeer: '朝{peer}竖了个大拇指', ask: '可以朝你竖个大拇指吗？', askCore: '朝你竖个大拇指' },
+    { id: 'sleeve', label: '拽袖口', touchToUser: '轻轻拽了拽你的袖口', touchToPeer: '轻轻拽了拽{peer}的袖口', ask: '可以拽一下你的袖口吗？', askCore: '拽一下你的袖口' },
+    { id: 'hairpin', label: '别头发', touchToUser: '帮你把碎发别到了耳后', touchToPeer: '帮{peer}把碎发别到了耳后', ask: '可以帮你把碎发别到耳后吗？', askCore: '帮你把碎发别到耳后' },
+    { id: 'ear', label: '揉耳朵', touchToUser: '轻轻揉了揉你的耳朵', touchToPeer: '轻轻揉了揉{peer}的耳朵', ask: '可以揉揉你的耳朵吗？', askCore: '揉揉你的耳朵' },
+    { id: 'face', label: '捧捧脸', touchToUser: '轻轻捧了捧你的脸', touchToPeer: '轻轻捧了捧{peer}的脸', ask: '可以捧一下你的脸吗？', askCore: '捧一下你的脸' },
+    { id: 'back', label: '拍拍背', touchToUser: '轻轻拍了拍你的背', touchToPeer: '轻轻拍了拍{peer}的背', ask: '可以拍拍你的背吗？', askCore: '拍拍你的背' },
+    { id: 'arm', label: '挽手臂', touchToUser: '轻轻挽住了你的手臂', touchToPeer: '轻轻挽住了{peer}的手臂', ask: '可以挽一下你的手臂吗？', askCore: '挽一下你的手臂' },
+    { id: 'blanket', label: '盖毯子', touchToUser: '给你披上了一条毯子', touchToPeer: '给{peer}披上了一条毯子', ask: '可以给你盖条毯子吗？', askCore: '给你盖条毯子' },
+    { id: 'scarf', label: '围围巾', touchToUser: '帮你把围巾拢好了', touchToPeer: '帮{peer}把围巾拢好了', ask: '可以帮你把围巾拢好吗？', askCore: '帮你把围巾拢好' },
+    { id: 'umbrella', label: '撑伞', touchToUser: '把伞往你那边倾了倾', touchToPeer: '把伞往{peer}那边倾了倾', ask: '可以替你撑一会儿伞吗？', askCore: '替你撑一会儿伞' },
+    { id: 'candy', label: '递颗糖', touchToUser: '往你手心里放了一颗糖', touchToPeer: '往{peer}手心里放了一颗糖', ask: '可以给你一颗糖吗？', askCore: '给你一颗糖' },
+    { id: 'water', label: '递温水', touchToUser: '给你递了一杯温水', touchToPeer: '给{peer}递了一杯温水', ask: '可以给你递杯温水吗？', askCore: '给你递杯温水' },
+    { id: 'snack', label: '分零食', touchToUser: '把零食分了你一半', touchToPeer: '把零食分了{peer}一半', ask: '可以分你一半零食吗？', askCore: '分你一半零食' },
+    { id: 'earphone', label: '分耳机', touchToUser: '分了一只耳机给你', touchToPeer: '分了{peer}一只耳机', ask: '可以分你一只耳机吗？', askCore: '分你一只耳机' },
+    { id: 'note', label: '递纸条', touchToUser: '悄悄递给你一张小纸条', touchToPeer: '悄悄递给{peer}一张小纸条', ask: '可以递给你一张小纸条吗？', askCore: '递给你一张小纸条' },
+    { id: 'flower', label: '递束花', touchToUser: '递给你一小束花', touchToPeer: '递给{peer}一小束花', ask: '可以送你一小束花吗？', askCore: '送你一小束花' },
+    { id: 'forehead', label: '试额头', touchToUser: '伸手试了试你额头的温度', touchToPeer: '伸手试了试{peer}额头的温度', ask: '可以摸摸你的额头吗？', askCore: '试试你额头的温度' }
+  ];
+  const ACCEPT_REPLIES = ['好呀。', '嗯，可以。', '来吧。', '就一下哦。', '可以。'];
+  const REJECT_REPLIES = ['这次先不要啦。', '等会儿再说吧。', '现在不太方便。', '下次吧。', '先不了。'];
+  /* 三类动作的轻动效图标：拍抚 / 牵手拥抱 / 照顾递物 */
+  const ACTION_GLYPHS = {
+    pat: '<path d="M4.8 14.2c1.8-2.9 4.4-4.4 7.2-4.4s5.4 1.5 7.2 4.4"/><path d="M8.4 11V7.4a1.3 1.3 0 0 1 2.6 0V11"/><path d="M11 10.4V5.8a1.3 1.3 0 0 1 2.6 0v4.4"/><path d="M13.6 9.8V7.2a1.3 1.3 0 0 1 2.6 0v4.8"/>',
+    hold: '<path d="M4.5 12 8 8.5a2 2 0 0 1 2.8 0l1.2 1.2"/><path d="M19.5 12 16 8.5a2 2 0 0 0-2.8 0l-1.2 1.2"/><path d="M8 15.5h8"/><path d="m10 17.5 2-2 2 2"/>',
+    care: '<path d="M7 10.5h10l-1 7.5H8l-1-7.5Z"/><path d="M9.5 10.5V9a2.5 2.5 0 0 1 5 0v1.5"/><path d="M12 4.2v1.8"/><path d="M10 5c.5.8 1.1 1.2 2 1.2s1.5-.4 2-1.2"/>',
+    touch: '<path d="M10.5 13.2V5.8a1.6 1.6 0 0 1 3.2 0v5.3"/><path d="M13.7 11.1V9.9a1.5 1.5 0 0 1 3 0v1.9"/><path d="M16.7 11.7v-.8a1.5 1.5 0 0 1 3 0v3.6c0 3.4-2.4 5.9-5.8 5.9h-1c-2 0-3.4-.7-4.6-2.4l-2.5-3.6a1.5 1.5 0 0 1 2.3-1.9l1 1.1"/>'
+  };
+  function actionKind(id) {
+    if (['pat', 'shoulder', 'hair', 'cheek', 'ear', 'bonk', 'nose', 'face', 'back', 'hairpin', 'forehead'].indexOf(id) >= 0) return 'pat';
+    if (['hand', 'hug', 'lean', 'fingertip', 'pinky', 'wave', 'highfive', 'fistbump', 'sleeve', 'arm', 'thumb', 'whisper'].indexOf(id) >= 0) return 'hold';
+    if (['collar', 'coat', 'tea', 'blanket', 'scarf', 'umbrella', 'candy', 'water', 'snack', 'earphone', 'note', 'flower', 'photo'].indexOf(id) >= 0) return 'care';
+    return 'touch';
+  }
+  function actionKindOf(a) {
+    if (!a) return 'touch';
+    const k = actionKind(a.id);
+    if (a.custom && !a.overridden && k === 'touch') {
+      const g = String(a.group || '');
+      if (g.indexOf('照顾') >= 0) return 'care';
+      if (g.indexOf('亲近') >= 0 || g.indexOf('小互动') >= 0) return 'hold';
+      if (g.indexOf('拍抚') >= 0) return 'pat';
+    }
+    return k;
+  }
+
+  function defaults() {
+    return {
+      v: 1,
+      settings: {
+        activeOn: true,
+        activeCool: 30,
+        acceptPct: 75,
+        requestPct: 45,
+        manualCool: 1,
+        manualPct: 80,
+        cards: { preset: true, custom: true }
+      },
+      records: [],
+      state: { lastActiveAt: 0, lastManualAt: 0 }
+    };
+  }
+  function clampNum(v, def, min, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return def;
+    return Math.max(min, Math.min(max, n));
+  }
+  function deriveAskCore(v) {
+    let t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    t = t.replace(/[。.!！?？]+$/g, '').trim();
+    t = t.replace(/^(能不能|可不可以|可以|能让我|让我|我想|能|想)\s*/, '');
+    t = t.replace(/(好不好|行不行|可不可以|可以吗|行吗|好吗|要不要)[?？]?$/, '').trim();
+    t = t.replace(/吗[?？]?$/, '').trim();
+    return t;
+  }
+  function actionGroupOf(id) {
+    if (['wave', 'highfive', 'fistbump', 'bonk', 'nose', 'photo', 'whisper', 'thumb'].indexOf(id) >= 0) return '小互动';
+    if (['sleeve', 'hairpin', 'ear', 'face', 'back', 'arm'].indexOf(id) >= 0) return '亲近';
+    if (['blanket', 'scarf', 'umbrella', 'candy', 'water', 'snack', 'earphone', 'note', 'flower', 'forehead'].indexOf(id) >= 0) return '照顾';
+    return '常用';
+  }
+  function actionGroupOrder(actions) {
+    const order = ['常用', '小互动', '亲近', '照顾', '自行添加'];
+    const present = {};
+    (actions || []).forEach(function (a) {
+      const g = (a && a.group) ? String(a.group) : '常用';
+      present[g] = 1;
+    });
+    const out = order.filter(function (g) { return present[g]; });
+    Object.keys(present).forEach(function (g) { if (out.indexOf(g) < 0) out.push(g); });
+    return out;
+  }
+  function findCustomItem(text) {
+    const M = Y.materials;
+    if (!M || typeof M.imported !== 'function') return null;
+    const target = validCardText(text);
+    if (!target) return null;
+    try {
+      const list = M.imported(materialId(), TOUCH_ACT_PATH) || [];
+      for (let i = 0; i < list.length; i++) {
+        if (validCardText(cardTextOf(list[i])) === target) return list[i];
+      }
+    } catch (e) {}
+    return null;
+  }
+  function actionOf(id) {
+    const key = String(id == null ? '' : id);
+    for (let i = 0; i < ACTIONS.length; i++) {
+      if (ACTIONS[i].id !== key) continue;
+      const base = ACTIONS[i];
+      const it = findCustomItem(base.label);
+      if (it && !touchActionDisabled(it)) {
+        const ov = customActionFromItem(it, base);
+        if (ov) return ov;
+      }
+      return base;
+    }
+    if (key.indexOf('t:') === 0) {
+      const text = key.slice(2);
+      const it = findCustomItem(text);
+      if (it) {
+        const a = customActionFromItem(it);
+        if (a) return a;
+      }
+      const a = customActionFromText(text);
+      if (a) return a;
+    }
+    return ACTIONS[0];
+  }
+  function fillPeer(text, peer) {
+    return String(text || '').replace(/\{peer\}/g, peer || 'TA');
+  }
+  function stripAskCore(a) {
+    if (a && a.askCore) return a.askCore;
+    return deriveAskCore((a && a.ask) || (a && a.label) || '') || ((a && a.label) || '');
+  }
+  function actionTemplateText(v) {
+    const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 120) return '';
+    if (/^(mref:|data:image\/|blob:|https?:\/\/)/i.test(t)) return '';
+    return t;
+  }
+  /* 自行添加的动作字卡：可带 touchToUser / touchToPeer / ask 模板字段；
+     没填模板时退回用卡面文字本身拼句（同样可混合） */
+  function customActionFromItem(item, base) {
+    const obj = (item && typeof item === 'object') ? item : {};
+    const rawText = base ? base.label : validCardText(cardTextOf(item));
+    if (!rawText) return null;
+    const label = base ? base.label : (rawText.length > 14 ? rawText.slice(0, 14) + '…' : rawText);
+    const toUser = actionTemplateText(obj.touchToUser) || (base ? base.touchToUser : rawText);
+    const toPeer = actionTemplateText(obj.touchToPeer) || (base ? base.touchToPeer : toUser.replace(/你/g, '{peer}'));
+    const givenAsk = actionTemplateText(obj.ask) || (base ? base.ask : '');
+    let core = actionTemplateText(obj.askCore) || (base ? base.askCore : '');
+    if (!core) core = deriveAskCore(givenAsk || rawText);
+    if (!core) core = base ? base.askCore : rawText;
+    const ask = givenAsk || ('可以' + core + '吗？');
+    return {
+      id: base ? base.id : 't:' + rawText,
+      label: label,
+      touchToUser: toUser,
+      touchToPeer: toPeer,
+      ask: ask,
+      askCore: core,
+      custom: true
+    };
+  }
+  function customActionFromText(text) {
+    return customActionFromItem({ text: text }, null);
+  }
+  function touchActionDisabled(item) {
+    const M = Y.materials;
+    if (!M || typeof M.isCardDisabled !== 'function') return false;
+    try { return !!M.isCardDisabled(materialId(), TOUCH_ACT_PATH, item); } catch (e) { return false; }
+  }
+  /* 动作字卡目录：内置 12 张（跟随字卡库开关）+ 自行添加到「触碰动作」分类的卡 */
+  function actionCatalog() {
+    if (actionCache) return actionCache;
+    const M = Y.materials;
+    const out = [];
+    let builtinLib = [];
+    if (M && typeof M.builtin === 'function') {
+      try { builtinLib = M.builtin(TOUCH_ACT_PATH) || []; } catch (e) { builtinLib = []; }
+    }
+    ACTIONS.forEach(function (a) {
+      let libItem = null;
+      for (let i = 0; i < builtinLib.length; i++) {
+        const it = builtinLib[i];
+        if (it && ((it.actionId && it.actionId === a.id) || cardTextOf(it) === a.label)) { libItem = it; break; }
+      }
+      const enabled = libItem ? !touchActionDisabled(libItem) : true;
+      out.push(Object.assign({}, a, { enabled: enabled, from: 'preset', group: actionGroupOf(a.id) }));
+    });
+    if (M && typeof M.imported === 'function') {
+      let added = [];
+      try { added = M.imported(materialId(), TOUCH_ACT_PATH) || []; } catch (e) { added = []; }
+      const seen = {};
+      added.forEach(function (it) {
+        const text = validCardText(cardTextOf(it));
+        if (!text || seen[text]) return;
+        seen[text] = 1;
+        const customEnabled = !touchActionDisabled(it);
+        /* 与系统预设同名：视为用自行添加的模板覆盖同名动作 */
+        let idx = -1;
+        for (let j = 0; j < out.length; j++) {
+          if (out[j].label === text) { idx = j; break; }
+        }
+        if (idx >= 0) {
+          if (customEnabled) {
+            const base = out[idx];
+            const ov = customActionFromItem(it, base);
+            if (ov) {
+              out[idx] = Object.assign({}, base, {
+                touchToUser: ov.touchToUser,
+                touchToPeer: ov.touchToPeer,
+                ask: ov.ask,
+                askCore: ov.askCore,
+                custom: true,
+                from: 'custom',
+                overridden: true,
+                enabled: true
+              });
+            }
+          }
+          return;
+        }
+        const a = customActionFromItem(it);
+        if (!a) return;
+        a.enabled = customEnabled;
+        a.from = 'custom';
+        a.group = actionTemplateText(it.group) || '自行添加';
+        out.push(a);
+      });
+    }
+    actionCache = out;
+    actionMapCache = null;
+    return out;
+  }
+  function actionCatalogMap() {
+    if (actionMapCache) return actionMapCache;
+    const map = {};
+    actionCatalog().forEach(function (a) { map[a.id] = a; });
+    actionMapCache = map;
+    return map;
+  }
+  function enabledActions() {
+    return actionCatalog().filter(function (a) { return a.enabled !== false; });
+  }
+  function canonicalActionId(key) {
+    const raw = String(key == null ? '' : key).trim();
+    if (!raw) return '';
+    if (raw.indexOf('t:') === 0) {
+      const t = validCardText(raw.slice(2));
+      return t ? 't:' + t : '';
+    }
+    for (let i = 0; i < ACTIONS.length; i++) if (ACTIONS[i].id === raw) return raw;
+    return actionOf(raw).id;
+  }
+  function actionsOf(r) {
+    let list = [];
+    if (r && Array.isArray(r.actions) && r.actions.length) list = r.actions;
+    else if (r && r.action) list = [r.action];
+    const out = [];
+    list.forEach(function (x) {
+      const id = canonicalActionId(x);
+      if (id && out.indexOf(id) < 0) out.push(id);
+    });
+    if (!out.length) out.push(ACTIONS[0].id);
+    return out;
+  }
+  function actionSnapshots(actions) {
+    const out = {};
+    (actions || []).forEach(function (a) {
+      if (!a || !a.custom) return;
+      out[a.id] = {
+        label: a.label,
+        touchToUser: a.touchToUser,
+        touchToPeer: a.touchToPeer,
+        ask: a.ask,
+        askCore: a.askCore,
+        group: a.group || ''
+      };
+    });
+    return Object.keys(out).length ? out : null;
+  }
+  function actionFromSnapshot(id, snap) {
+    if (!snap || typeof snap !== 'object') return null;
+    const fallback = String(id || '').replace(/^t:/, '');
+    const label = actionTemplateText(snap.label) || fallback;
+    const core = actionTemplateText(snap.askCore) || deriveAskCore(actionTemplateText(snap.ask) || label) || label;
+    return {
+      id: id,
+      label: label.length > 14 ? label.slice(0, 14) + '…' : label,
+      touchToUser: actionTemplateText(snap.touchToUser) || label,
+      touchToPeer: actionTemplateText(snap.touchToPeer) || label.replace(/你/g, '{peer}'),
+      ask: actionTemplateText(snap.ask) || ('可以' + core + '吗？'),
+      askCore: core,
+      custom: true,
+      group: actionTemplateText(snap.group) || '自行添加'
+    };
+  }
+  function recActions(r) {
+    const snaps = r && r.actionSnaps && typeof r.actionSnaps === 'object' && !Array.isArray(r.actionSnaps) ? r.actionSnaps : null;
+    const map = actionCatalogMap();
+    return actionsOf(r).map(function (id) {
+      if (snaps && Object.prototype.hasOwnProperty.call(snaps, id)) {
+        const a = actionFromSnapshot(id, snaps[id]);
+        if (a) return a;
+      }
+      return map[id] || actionOf(id);
+    });
+  }
+  /* 多个动作混合：触碰句用「，又」连接，申请句合成一句「可以……、……吗？」 */
+  function touchLine(actions, key, peer) {
+    const list = actions && actions.length ? actions : [ACTIONS[0]];
+    const parts = list.map(function (a) {
+      const v = a && a[key] != null ? String(a[key]) : '';
+      return key === 'touchToPeer' ? fillPeer(v, peer) : v;
+    }).filter(Boolean);
+    if (parts.length) return parts.join('，又');
+    const fb = ACTIONS[0][key] || '';
+    return key === 'touchToPeer' ? fillPeer(fb, peer) : fb;
+  }
+  function askLine(actions) {
+    const list = actions && actions.length ? actions : [ACTIONS[0]];
+    if (list.length === 1 && list[0].ask) return list[0].ask;
+    return '可以' + list.map(stripAskCore).join('、') + '吗？';
+  }
+  function pickActionSet(list) {
+    const pool = shuffle((list || []).slice());
+    if (!pool.length) return [];
+    const r = Math.random();
+    const n = r < 0.55 ? 1 : (r < 0.9 ? 2 : 3);
+    return pool.slice(0, Math.max(1, Math.min(pool.length, n)));
+  }
+  function pick(arr) {
+    if (!arr || !arr.length) return null;
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+  function rint(min, max) {
+    return Math.floor(min + Math.random() * (max - min + 1));
+  }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  function normalize(raw) {
+    const def = defaults();
+    const d = raw && typeof raw === 'object' ? raw : {};
+    const out = def;
+    const s = d.settings && typeof d.settings === 'object' ? d.settings : {};
+    out.settings.activeOn = s.activeOn !== false;
+    out.settings.activeCool = Math.round(clampNum(s.activeCool, 30, 1, 1440));
+    out.settings.acceptPct = Math.round(clampNum(s.acceptPct, 75, 0, 100));
+    out.settings.requestPct = Math.round(clampNum(s.requestPct, 45, 0, 100));
+    out.settings.manualCool = Math.round(clampNum(s.manualCool, 1, 0, 1440));
+    out.settings.manualPct = Math.round(clampNum(s.manualPct, 80, 0, 100));
+    const cs = s.cards && typeof s.cards === 'object' ? s.cards : {};
+    out.settings.cards = { preset: cs.preset !== false, custom: cs.custom !== false };
+    if (Array.isArray(d.records)) {
+      const seen = {};
+      d.records.forEach(function (r, i) {
+        if (!r || typeof r !== 'object') return;
+        const id = String(r.id || ('tc-' + i + '-' + Math.random().toString(36).slice(2, 6)));
+        if (seen[id]) return;
+        seen[id] = 1;
+        const kind = r.kind === 'request' ? 'request' : 'touch';
+        const from = r.from === 'user' ? 'user' : 'contact';
+        let status;
+        if (kind === 'touch') status = 'done';
+        else status = (r.status === 'accepted' || r.status === 'rejected' || r.status === 'pending') ? r.status : 'pending';
+        const rawActs = Array.isArray(r.actions) && r.actions.length ? r.actions : (r.action != null ? [r.action] : []);
+        const acts = [];
+        rawActs.forEach(function (x) {
+          const key = String(x == null ? '' : x).trim();
+          if (!key) return;
+          const a = actionOf(key);
+          if (a && acts.indexOf(a.id) < 0) acts.push(a.id);
+        });
+        if (!acts.length) acts.push(ACTIONS[0].id);
+        const card = String(r.card == null ? (r.text || '') : r.card).trim().slice(0, 160);
+        let snaps = null;
+        if (r.actionSnaps && typeof r.actionSnaps === 'object' && !Array.isArray(r.actionSnaps)) {
+          const src = r.actionSnaps;
+          const keys = Object.keys(src);
+          if (keys.length) {
+            snaps = {};
+            keys.forEach(function (k) {
+              const v = src[k];
+              if (!v || typeof v !== 'object') return;
+              snaps[String(k).slice(0, 100)] = {
+                label: String(v.label || '').slice(0, 80),
+                touchToUser: String(v.touchToUser || '').slice(0, 120),
+                touchToPeer: String(v.touchToPeer || '').slice(0, 120),
+                ask: String(v.ask || '').slice(0, 120),
+                askCore: String(v.askCore || '').slice(0, 120),
+                group: String(v.group || '').slice(0, 24)
+              };
+            });
+            if (!Object.keys(snaps).length) snaps = null;
+          }
+        }
+        const recOut = {
+          id: id, kind: kind, from: from, action: acts[0], actions: acts,
+          card: card,
+          cardSource: r.cardSource === 'custom' ? 'custom' : 'preset',
+          status: status,
+          at: Number(r.at) || Date.now(),
+          decidedAt: Number(r.decidedAt) || 0,
+          due: Number(r.due) || 0,
+          read: typeof r.read === 'boolean' ? r.read : from === 'user',
+          reply: String(r.reply || '').slice(0, 80)
+        };
+        if (snaps) recOut.actionSnaps = snaps;
+        if (r.backfill) recOut.backfill = true;
+        out.records.push(recOut);
+      });
+      out.records.sort(function (a, b) { return b.at - a.at; });
+      if (out.records.length > MAX_RECORDS) out.records.length = MAX_RECORDS;
+    }
+    if (d.state && typeof d.state === 'object') {
+      out.state.lastActiveAt = Number(d.state.lastActiveAt) || 0;
+      out.state.lastManualAt = Number(d.state.lastManualAt) || 0;
+    }
+    return out;
+  }
+
+  /* ---------------- 数据读写 ---------------- */
+  let DATA = defaults();
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw) DATA = normalize(raw);
+  } catch (e) {}
+  function save() {
+    try {
+      if (Y.store && Y.store.saveRaw) { Y.store.saveRaw(KEY, DATA); return; }
+      localStorage.setItem(KEY, JSON.stringify(DATA));
+    } catch (e) {}
+  }
+  function trimRecords() {
+    if (DATA.records.length > MAX_RECORDS) DATA.records.length = MAX_RECORDS;
+  }
+
+  /* 聊天档案只解析一次；身份与素材库 id 都从这里取，
+     避免每次渲染 / 字卡池都反复 JSON.parse 整份聊天记录 */
+  let profileCache = null;
+  let identityCache = null;
+  let libCache = { preset: null, custom: null };
+  let actionCache = null;
+  let actionMapCache = null;
+  function chatProfile() {
+    if (profileCache) return profileCache;
+    let p = { id: 'ta', name: '', me: '' };
+    try {
+      const c = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      if (c && c.profile) {
+        p = {
+          id: c.profile.id || 'ta',
+          name: c.profile.name ? String(c.profile.name) : '',
+          me: String(c.profile.me == null ? '' : c.profile.me)
+        };
+      }
+    } catch (e) {}
+    profileCache = p;
+    return p;
+  }
+  function invalidateIdentity() {
+    profileCache = null;
+    identityCache = null;
+    actionCache = null;
+    actionMapCache = null;
+  }
+  function invalidateLibCache() {
+    libCache = { preset: null, custom: null };
+    actionCache = null;
+    actionMapCache = null;
+  }
+  function materialId() {
+    return chatProfile().id || 'ta';
+  }
+  /* 头像可能是 IndexedDB 的 mref 引用：读出来统一换成可直接给 img 的地址 */
+  function resolveAvatar(v) {
+    if (!v) return '';
+    const s = String(v);
+    if (s.indexOf('mref:') === 0) {
+      try {
+        const m = Y.store && Y.store.media;
+        return m && m.src ? (m.src(s) || '') : '';
+      } catch (e) { return ''; }
+    }
+    return /^(data:image\/|blob:|https?:\/\/)/i.test(s) ? s : '';
+  }
+  function identity() {
+    if (identityCache) return identityCache;
+    let me = '用户', peer = '联系人', meAv = '', peerAv = '';
+    try {
+      const ID = Y.store && Y.store.identity;
+      const v = ID && ID.get ? ID.get('chat') : null;
+      if (v) {
+        if (v.me) me = String(v.me);
+        if (v.peer) peer = String(v.peer);
+        meAv = v.meAvatar || '';
+        peerAv = v.peerAvatar || '';
+      }
+      if (!meAv || !peerAv) {
+        const raw = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || 'null');
+        if (raw) {
+          if (!meAv && raw.meAvatar) meAv = raw.meAvatar;
+          if (!peerAv && raw.peerAvatar) peerAv = raw.peerAvatar;
+        }
+      }
+    } catch (e) {}
+    const cp = chatProfile();
+    if (cp.name && (!peer || peer === '联系人')) peer = cp.name;
+    const m = cp.me;
+    if (me === '用户' && m && m !== '我' && m !== '序') me = m;
+    identityCache = {
+      me: me, peer: peer,
+      meAv: resolveAvatar(meAv),
+      peerAv: resolveAvatar(peerAv)
+    };
+    return identityCache;
+  }
+  function defaultAvaSvg() {
+    try {
+      if (Y.util && typeof Y.util.personIcon === 'function') return Y.util.personIcon();
+    } catch (e) {}
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
+  }
+  function avaHtml(idn, fromContact) {
+    const img = fromContact ? idn.peerAv : idn.meAv;
+    const cls = fromContact ? 'peer' : 'me';
+    if (img) return '<span class="tc-ava tc-ava-' + cls + ' tc-ava-img"><img src="' + esc(img) + '" alt=""></span>';
+    return '<span class="tc-ava tc-ava-' + cls + ' tc-ava-def" aria-hidden="true">' + defaultAvaSvg() + '</span>';
+  }
+
+  /* ---------------- 字卡池 ----------------
+     两个来源：字卡库 · 系统预设字卡 / 字卡库 · 自行添加字卡（只取文字卡） */
+  function libraryMsgPaths() {
+    return [TOUCH_MSG_PATH];
+  }
+  function cardTextOf(item) {
+    if (item == null) return '';
+    if (typeof item === 'string') return item.trim();
+    return String(item.text || item.title || item.name || '').trim();
+  }
+  function validCardText(text) {
+    const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!t || t.length > CARD_MAX) return '';
+    /* 图片地址 / 媒体引用不当文字字卡抽出来 */
+    if (/^(mref:|data:image\/|blob:|https?:\/\/)/i.test(t)) return '';
+    return t;
+  }
+  function libraryPresetCards() {
+    if (libCache.preset) return libCache.preset;
+    const M = Y.materials;
+    if (!M || !M.pool) return [];
+    const id = materialId();
+    const out = [];
+    const seen = {};
+    libraryMsgPaths().forEach(function (path) {
+      let list = [];
+      try { list = M.pool(id, path, 'preset') || []; } catch (e) { list = []; }
+      list.forEach(function (item, i) {
+        const text = validCardText(cardTextOf(item));
+        if (!text || seen[text]) return;
+        seen[text] = 1;
+        out.push({
+          id: 'touch:preset:' + path + '#b' + i + ':' + (item && item.id ? item.id : ''),
+          text: text,
+          from: 'preset'
+        });
+      });
+    });
+    libCache.preset = out;
+    return out;
+  }
+  function libraryCustomCards() {
+    if (libCache.custom) return libCache.custom;
+    const M = Y.materials;
+    if (!M || !M.pool) return [];
+    const id = materialId();
+    const out = [];
+    const seen = {};
+    libraryMsgPaths().forEach(function (path) {
+      let list = [];
+      try { list = M.pool(id, path, 'added') || []; } catch (e) { list = []; }
+      list.forEach(function (item, i) {
+        const text = validCardText(cardTextOf(item));
+        if (!text || seen[text]) return;
+        seen[text] = 1;
+        out.push({
+          id: 'touch:custom:' + path + '#i' + i + ':' + (item && item.id ? item.id : ''),
+          text: text,
+          from: 'custom'
+        });
+      });
+    });
+    libCache.custom = out;
+    return out;
+  }
+  function poolCards(source) {
+    const cs = DATA.settings.cards || { preset: true, custom: true };
+    const out = [];
+    const seen = {};
+    const add = function (list) {
+      list.forEach(function (c) {
+        if (seen[c.text]) return;
+        seen[c.text] = 1;
+        out.push(c);
+      });
+    };
+    if ((!source || source === 'all' || source === 'preset') && cs.preset !== false) add(libraryPresetCards());
+    if ((!source || source === 'all' || source === 'custom') && cs.custom !== false) add(libraryCustomCards());
+    return out;
+  }
+  function sourceEnabled(source) {
+    const cs = DATA.settings.cards || { preset: true, custom: true };
+    return source === 'custom' ? cs.custom !== false : cs.preset !== false;
+  }
+  function legacyMsgPaths() {
+    const M = Y.materials;
+    const out = [];
+    if (M && M.categories) {
+      try {
+        M.categories('chat').forEach(function (c) {
+          if (c && c.path && out.indexOf(c.path) < 0) out.push(c.path);
+        });
+      } catch (e) {}
+    }
+    ['import.主字卡', 'import.颜文字', 'import.emoji', 'import.拍一拍'].forEach(function (p) {
+      if (out.indexOf(p) < 0) out.push(p);
+    });
+    return out;
+  }
+  function legacyMsgCards() {
+    const M = Y.materials;
+    if (!M || typeof M.imported !== 'function') return [];
+    const id = materialId();
+    const existing = {};
+    try {
+      (M.imported(id, TOUCH_MSG_PATH) || []).forEach(function (it) {
+        const t = validCardText(cardTextOf(it));
+        if (t) existing[t] = 1;
+      });
+    } catch (e) {}
+    const out = [];
+    const seen = {};
+    legacyMsgPaths().forEach(function (path) {
+      let list = [];
+      try { list = M.imported(id, path) || []; } catch (e) { list = []; }
+      list.forEach(function (it) {
+        const t = validCardText(cardTextOf(it));
+        if (!t || existing[t] || seen[t]) return;
+        seen[t] = 1;
+        const g = (it && typeof it === 'object' && it.group) ? String(it.group).slice(0, 20) : '旧留言';
+        out.push({ path: path, item: { text: t, group: g } });
+      });
+    });
+    return out;
+  }
+  /* ---------------- 未读 / 角标 ---------------- */
+  function badgeCount() {
+    let n = 0;
+    DATA.records.forEach(function (r) {
+      if (r.from !== 'contact') return;
+      if (!r.read) n++;
+      else if (r.kind === 'request' && r.status === 'pending') n++;
+    });
+    return n;
+  }
+  function updateBadge() {
+    const appEl = document.querySelector('.app[data-app="touch"]');
+    if (!appEl) return;
+    const host = appEl.querySelector('.app-ic') || appEl;
+    let b = host.querySelector('.app-badge');
+    if (!b) { b = document.createElement('b'); b.className = 'app-badge'; b.hidden = true; host.appendChild(b); }
+    const n = badgeCount();
+    b.hidden = n === 0;
+    b.textContent = n === 0 ? '' : (n > 99 ? '99+' : String(n));
+  }
+  function isVisible() {
+    if (!H.panel || H.panel.hidden || H.current !== 'touch' || document.hidden) return false;
+    const vc = document.getElementById('view-chat');
+    const vp = document.getElementById('view-phone');
+    if ((vc && !vc.hidden) || (vp && !vp.hidden)) return false;
+    return true;
+  }
+  function markRead() {
+    if (!isVisible()) return;
+    let changed = false;
+    DATA.records.forEach(function (r) {
+      if (r.from === 'contact' && !r.read) { r.read = true; changed = true; }
+    });
+    if (changed) { save(); updateBadge(); }
+  }
+
+  /* ---------------- 通知 / 路由 ---------------- */
+  function notifyUser(rec, body, toastMsg) {
+    const idn = identity();
+    if (isVisible()) {
+      if (H.toast) H.toast(toastMsg || body);
+      return;
+    }
+    const sys = Y.system;
+    if (sys && typeof sys.notify === 'function') {
+      try {
+        sys.notify('msg', idn.peer || '联系人', String(body || '').slice(0, 160), {
+          route: 'touch',
+          dmId: rec.id,
+          action: function () { openRecord(rec.id); }
+        });
+        return;
+      } catch (e) {}
+    }
+    if (H.toast) H.toast(toastMsg || body);
+  }
+  function notifyContact(rec) {
+    const idn = identity();
+    const acts = recActions(rec);
+    const who = idn.peer || '联系人';
+    const card = rec.card ? '：“' + rec.card + '”' : '';
+    if (rec.kind === 'request') {
+      notifyUser(rec,
+        who + ' 想问问：' + askLine(acts) + card,
+        who + ' 想申请触碰你');
+    } else {
+      notifyUser(rec,
+        who + ' ' + touchLine(acts, 'touchToUser') + card,
+        who + ' 轻轻碰了碰你');
+    }
+  }
+  function notifyDecision(rec) {
+    const idn = identity();
+    const who = idn.peer || '联系人';
+    const ok = rec.status === 'accepted';
+    const card = rec.card ? '：“' + rec.card + '”' : '';
+    if (ok) {
+      notifyUser(rec,
+        who + ' 同意了你的触碰申请' + card,
+        who + ' 同意了你的触碰申请');
+    } else {
+      notifyUser(rec,
+        who + ' 婉拒了这次触碰申请' + (rec.reply ? '：“' + rec.reply + '”' : '。'),
+        who + ' 婉拒了这次触碰申请');
+    }
+  }
+  function patchNotifyRoute() {
+    const ctl = window.YanioControl;
+    if (!ctl || typeof ctl.routeNotify !== 'function' || ctl.routeNotify.__tcTouch) return;
+    const orig = ctl.routeNotify;
+    const wrapped = function (route, dmId) {
+      if (route === 'touch') {
+        try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
+        try { openRecord(dmId); } catch (e) {}
+        return;
+      }
+      return orig.apply(this, arguments);
+    };
+    wrapped.__tcTouch = true;
+    ctl.routeNotify = wrapped;
+  }
+
+  /* ---------------- 随机主动 / 申请回应 ---------------- */
+  function createContactRecord(isReq, now, actPool) {
+    const actions = actPool || enabledActions();
+    if (!actions.length) return null;
+    const cards = poolCards('all');
+    const chosen = pickActionSet(actions);
+    if (!chosen.length) return null;
+    const card = cards.length ? pick(cards) : null;
+    const snaps = actionSnapshots(chosen);
+    const rec = {
+      id: uid('tc'), kind: isReq ? 'request' : 'touch', from: 'contact',
+      action: chosen[0].id, actions: chosen.map(function (a) { return a.id; }),
+      card: card ? card.text.slice(0, 160) : '',
+      cardSource: card ? card.from : 'preset',
+      status: isReq ? 'pending' : 'done',
+      at: now, decidedAt: 0, due: 0, read: false, reply: ''
+    };
+    if (snaps) rec.actionSnaps = snaps;
+    DATA.records.unshift(rec);
+    trimRecords();
+    if (ui) {
+      ui.newId = rec.id;
+      if (rec.kind === 'touch') ui.stageId = rec.id;
+      setTimeout(function () { if (ui && ui.newId === rec.id) ui.newId = ''; }, 1500);
+    }
+    return rec;
+  }
+  /* 主页面「让 TA 碰碰我」：立刻让联系人直接碰你一次，不受冷却与概率限制 */
+  function manualCooldownLeft(now) {
+    const cool = Math.max(0, Number(DATA.settings.manualCool) || 0) * 60000;
+    if (!cool) return 0;
+    const last = Number(DATA.state.lastManualAt) || 0;
+    if (!last) return 0;
+    const left = cool - ((now || Date.now()) - last);
+    return left > 0 ? left : 0;
+  }
+  function manualHintText() {
+    const left = manualCooldownLeft(Date.now());
+    const pct = Math.round(clampNum(DATA.settings.manualPct, 80, 0, 100));
+    if (left > 0) {
+      const sec = Math.ceil(left / 1000);
+      const mm = Math.floor(sec / 60), ss = sec % 60;
+      return '冷却中 · ' + (mm > 0 ? mm + ' 分 ' : '') + ss + ' 秒后可再试';
+    }
+    const coolMin = Math.max(0, Number(DATA.settings.manualCool) || 0);
+    if (!coolMin) return '成功概率 ' + pct + '% · 不限冷却间隔';
+    return '成功概率 ' + pct + '% · 点击后进入 ' + coolMin + ' 分钟间隔';
+  }
+  function updateManualCta() {
+    if (!appRoot || !ui) return;
+    const btn = appRoot.querySelector('[data-tc-touchnow]');
+    if (!btn) return;
+    const hint = btn.querySelector('em');
+    const left = manualCooldownLeft(Date.now());
+    if (hint) hint.textContent = manualHintText();
+    btn.classList.toggle('cooling', left > 0);
+    btn.setAttribute('aria-disabled', left > 0 ? 'true' : 'false');
+  }
+  /* 主页面「让 TA 碰碰我」：按用户设置的间隔与随机概率触发 */
+  function contactTouchNow() {
+    const actions = enabledActions();
+    if (!actions.length) {
+      if (H.toast) H.toast('没有可用的动作字卡，去字卡库开启或添加');
+      return;
+    }
+    const now = Date.now();
+    const left = manualCooldownLeft(now);
+    if (left > 0) {
+      const sec = Math.ceil(left / 1000);
+      const mm = Math.floor(sec / 60), ss = sec % 60;
+      if (H.toast) H.toast('还没到时间，' + (mm > 0 ? mm + ' 分 ' : '') + ss + ' 秒后再试');
+      return;
+    }
+    DATA.state.lastManualAt = now;
+    const pct = clampNum(DATA.settings.manualPct, 80, 0, 100);
+    const ok = pct >= 100 ? true : (pct <= 0 ? false : Math.random() * 100 < pct);
+    if (!ok) {
+      save();
+      if (H.toast) H.toast('TA 这次没过来，等会儿再试试');
+      updateManualCta();
+      return;
+    }
+    const rec = createContactRecord(false, now, actions);
+    if (!rec) return;
+    DATA.state.lastActiveAt = now;
+    save();
+    updateBadge();
+    if (H.toast) H.toast('TA 碰了碰你');
+    renderApp();
+  }
+  function activeTick() {
+    if (!DATA.settings.activeOn) return;
+    const now = Date.now();
+    const cool = Math.max(1, Number(DATA.settings.activeCool) || 30) * 60000;
+    const actions = enabledActions();
+    if (!actions.length) return;
+    const hasPending = DATA.records.some(function (r) {
+      return r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
+    });
+    const last = Number(DATA.state.lastActiveAt) || 0;
+    if (last && now - last >= cool) {
+      const missed = Math.floor((now - last) / cool);
+      if (missed > 1) {
+        /* 补算离线期间错过的主动触碰：最多 8 次；历史补算标为已读，仅最新一条未读；
+           最新一次可按「先申请再碰」概率成为待回应申请，已有待回应申请时只补直接触碰 */
+        const cap = 8;
+        const count = Math.min(missed, cap);
+        const base = missed > cap ? now - (count - 1) * cool : last;
+        const pct = clampNum(DATA.settings.requestPct, 45, 0, 100);
+        let latest = null;
+        for (let i = 0; i < count; i++) {
+          const ts = missed > cap ? base + i * cool : base + (i + 1) * cool;
+          const isLast = i === count - 1;
+          const makeReq = isLast && !hasPending && Math.random() * 100 < pct;
+          const rec = createContactRecord(makeReq, Math.min(ts, now), actions);
+          if (rec) {
+            rec.backfill = true;
+            if (!isLast) rec.read = true;
+            latest = rec;
+          }
+        }
+        DATA.state.lastActiveAt = missed > cap ? now : last + missed * cool;
+        save();
+        updateBadge();
+        if (latest) notifyContact(latest);
+        refreshIfVisible();
+        return;
+      }
+    }
+    if (hasPending) return;
+    if (now - last < cool) return;
+    DATA.state.lastActiveAt = now;
+    const isReq = Math.random() * 100 < clampNum(DATA.settings.requestPct, 45, 0, 100);
+    const rec = createContactRecord(isReq, now, actions);
+    if (!rec) return;
+    save();
+    updateBadge();
+    notifyContact(rec);
+    refreshIfVisible();
+  }
+  function schedulePendingTimers() {
+    const now = Date.now();
+    DATA.records.forEach(function (r) {
+      if (r.kind !== 'request' || r.from !== 'user' || r.status !== 'pending') return;
+      const wait = Math.max(200, Math.min(30000, (Number(r.due) || now + 4000) - now + 120));
+      setTimeout(function () { processDecisions(); }, wait);
+    });
+  }
+  function processDecisions() {
+    const now = Date.now();
+    let changed = false;
+    let notifyList = [];
+    DATA.records.forEach(function (r) {
+      if (r.kind !== 'request' || r.from !== 'user' || r.status !== 'pending') return;
+      if (!r.due) {
+        r.due = now + rint(4000, 9000);
+        changed = true;
+        return;
+      }
+      if (now < r.due) return;
+      const ok = Math.random() * 100 < clampNum(DATA.settings.acceptPct, 75, 0, 100);
+      r.status = ok ? 'accepted' : 'rejected';
+      r.decidedAt = now;
+      r.reply = pick(ok ? ACCEPT_REPLIES : REJECT_REPLIES);
+      changed = true;
+      notifyList.push(r);
+    });
+    if (!changed) return false;
+    save();
+    notifyList.forEach(function (r) { notifyDecision(r); });
+    updateBadge();
+    refreshIfVisible();
+    if (!notifyList.length) schedulePendingTimers();
+    return true;
+  }
+  function decideIncoming(id, status) {
+    const rec = DATA.records.filter(function (r) { return r.id === id; })[0];
+    if (!rec || rec.kind !== 'request' || rec.from !== 'contact' || rec.status !== 'pending') return;
+    rec.status = status === 'accepted' ? 'accepted' : 'rejected';
+    rec.decidedAt = Date.now();
+    rec.read = true;
+    save();
+    const idn = identity();
+    const acts = recActions(rec);
+    if (status === 'accepted') {
+      if (H.toast) H.toast('已同意 · ' + (idn.peer || '联系人') + ' ' + touchLine(acts, 'touchToUser'));
+    } else if (H.toast) H.toast('已婉拒这次触碰');
+    if (ui && status === 'accepted') ui.stageId = id;
+    updateBadge();
+    renderApp();
+  }
+  function submitRequest() {
+    if (!ui || !ui.sheetOpen) return;
+    if (DATA.records.some(function (r) {
+      return r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    })) {
+      if (H.toast) H.toast('上一次申请还在等联系人回应');
+      return;
+    }
+    const anyCards = poolCards('all').length > 0;
+    if (anyCards && !sourceEnabled(ui.sheetSource)) {
+      if (H.toast) H.toast('这个字卡来源已在设置里关闭');
+      return;
+    }
+    const actions = enabledActions();
+    const chosen = (ui.sheetActions || []).filter(function (id) {
+      return actions.some(function (a) { return a.id === id; });
+    }).map(actionOf);
+    if (!chosen.length) {
+      if (H.toast) H.toast('先选一个触碰动作吧');
+      return;
+    }
+    const card = String(ui.sheetCard || '').trim();
+    if (!card && anyCards) {
+      if (H.toast) H.toast('先选一张留言字卡吧');
+      return;
+    }
+    const now = Date.now();
+    const snaps = actionSnapshots(chosen);
+    const rec = {
+      id: uid('tc'), kind: 'request', from: 'user',
+      action: chosen[0].id, actions: chosen.map(function (a) { return a.id; }),
+      card: card.slice(0, 160), cardSource: ui.sheetSource === 'custom' ? 'custom' : 'preset',
+      status: 'pending', at: now, decidedAt: 0,
+      due: now + rint(4000, 9000), read: true, reply: ''
+    };
+    if (snaps) rec.actionSnaps = snaps;
+    DATA.records.unshift(rec);
+    trimRecords();
+    save();
+    ui.sheetOpen = false;
+    if (H.toast) H.toast('已向联系人提出申请');
+    updateBadge();
+    renderApp();
+    const wait = Math.max(200, rec.due - Date.now() + 120);
+    setTimeout(function () { processDecisions(); }, Math.min(30000, wait));
+  }
+
+  /* ---------------- 界面 ---------------- */
+  let appRoot = null;
+  let ui = null;
+  let tlSearchTimer = 0;
+  let overlayReturnFocus = null;
+  function freshUI() {
+    return {
+      screen: 'home', filter: 'all',
+      sheetOpen: false, sheetActions: [], sheetSource: 'preset',
+      sheetCard: '', sheetBatch: [], sheetAll: false,
+      viewer: null, newId: '', stageId: '', cardFilter: 'all',
+      cardGroup: 'all', sheetActGroup: '常用',
+      tlLimit: 8, tlQuery: '', recQuery: ''
+    };
+  }
+  function resetBatch(source, chooseNew, keepText) {
+    const all = poolCards(source);
+    const shuffled = shuffle(all.slice());
+    ui.sheetAll = false;
+    if (keepText) {
+      const keep = all.filter(function (c) { return c.text === keepText; })[0];
+      if (keep) {
+        ui.sheetBatch = [keep].concat(shuffled.filter(function (c) { return c.text !== keepText; }).slice(0, 11));
+        ui.sheetCard = keep.text;
+        return;
+      }
+    }
+    ui.sheetBatch = shuffled.slice(0, 12);
+    if (chooseNew || !ui.sheetCard || !all.some(function (c) { return c.text === ui.sheetCard; })) {
+      const it = pick(ui.sheetBatch);
+      ui.sheetCard = it ? it.text : '';
+    }
+  }
+  function focusSelectorOf(el) {
+    if (!el || !el.tagName) return '';
+    if (el.id) return '#' + el.id;
+    const attrs = ['data-tcreq', 'data-tc-touchnow', 'data-tc-actview', 'data-tc-stage-pick', 'data-tc-stage', 'data-tc-goto', 'data-tcnav', 'data-tc-card-filter', 'data-tc-card-group'];
+    const tag = el.tagName.toLowerCase();
+    const firstClass = (el.classList && el.classList.length) ? '.' + el.classList[0] : '';
+    for (let i = 0; i < attrs.length; i++) {
+      if (!el.hasAttribute(attrs[i])) continue;
+      const v = el.getAttribute(attrs[i]);
+      const safeVal = String(v || '').replace(/[^A-Za-z0-9_:-]/g, '');
+      return tag + firstClass + '[' + attrs[i] + (safeVal ? '="' + safeVal + '"' : '') + ']';
+    }
+    return '';
+  }
+  function rememberOverlayFocus() {
+    if (overlayReturnFocus) return;
+    const ae = document.activeElement;
+    if (!ae || ae === document.body || typeof ae.focus !== 'function') return;
+    overlayReturnFocus = { el: ae, selector: focusSelectorOf(ae) };
+  }
+  function restoreOverlayFocus() {
+    const rec = overlayReturnFocus;
+    overlayReturnFocus = null;
+    if (!rec) return;
+    setTimeout(function () {
+      let el = rec.el;
+      if (!el || !el.isConnected) el = rec.selector && appRoot ? appRoot.querySelector(rec.selector) : null;
+      if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} }
+    }, 0);
+  }
+  function focusModal(selector) {
+    setTimeout(function () {
+      const host = appRoot && appRoot.querySelector('#tc-overlay');
+      const modal = host && host.querySelector(selector);
+      if (!modal) return;
+      const first = modal.querySelector('[data-tc-view-close], [data-tc-sheet-close], button:not([disabled]), input:not([disabled])');
+      try { (first || modal).focus(); } catch (e) {}
+    }, 0);
+  }
+  function openSheet() {
+    rememberOverlayFocus();
+    ui.sheetOpen = true;
+    ui.viewer = null;
+    const actions = enabledActions();
+    const common = actions.filter(function (a) { return (a.group || '常用') === '常用'; });
+    const first = pick(common.length ? common : actions);
+    ui.sheetActGroup = common.length ? '常用' : (first ? (first.group || 'all') : '常用');
+    ui.sheetActions = first ? [first.id] : [];
+    const cs = DATA.settings.cards || { preset: true, custom: true };
+    ui.sheetSource = cs.preset !== false ? 'preset' : 'custom';
+    ui.sheetCard = '';
+    resetBatch(ui.sheetSource, true);
+    renderOverlay();
+    focusModal('.tc-sheet');
+  }
+  function closeSheet() {
+    if (!ui) return;
+    ui.sheetOpen = false;
+    renderApp({ keepScroll: true });
+    restoreOverlayFocus();
+  }
+  function toggleSheetAction(id) {
+    const actions = enabledActions();
+    if (!actions.some(function (a) { return a.id === id; })) return;
+    const cur = (ui.sheetActions || []).slice();
+    const idx = cur.indexOf(id);
+    if (idx >= 0) {
+      if (cur.length <= 1) {
+        if (H.toast) H.toast('至少保留一个触碰动作');
+        return;
+      }
+      cur.splice(idx, 1);
+    } else {
+      if (cur.length >= MAX_ACTIONS) {
+        if (H.toast) H.toast('最多混合 ' + MAX_ACTIONS + ' 个动作');
+        return;
+      }
+      cur.push(id);
+    }
+    ui.sheetActions = cur;
+  }
+  function openActionViewer(recId) {
+    if (!ui) ui = freshUI();
+    rememberOverlayFocus();
+    ui.viewer = { recId: recId == null ? '' : String(recId) };
+    renderOverlay();
+    focusModal('.tc-actview');
+  }
+  function closeActionViewer() {
+    if (!ui) return;
+    ui.viewer = null;
+    renderApp({ keepScroll: true });
+    restoreOverlayFocus();
+  }
+  function refreshSheet() {
+    if (!appRoot) return;
+    const host = appRoot.querySelector('#tc-overlay');
+    const sheet = host && host.querySelector('.tc-sheet');
+    if (!sheet) { renderOverlay(); return; }
+    const top = sheet.scrollTop;
+    const ae = document.activeElement;
+    let focusKey = '';
+    let focusVal = '';
+    if (ae && sheet.contains(ae) && ae.dataset) {
+      const keys = ['tcAction', 'tcActgroup', 'tcActremove', 'tcSource', 'tcShuffle', 'tcViewall', 'tcCardText', 'tcSubmit', 'tcSheetClose'];
+      for (let i = 0; i < keys.length; i++) {
+        if (ae.dataset[keys[i]] !== undefined) { focusKey = keys[i]; focusVal = String(ae.dataset[keys[i]]); break; }
+      }
+    }
+    sheet.innerHTML = sheetInnerHtml();
+    try { sheet.scrollTop = top; } catch (e) {}
+    let restored = false;
+    if (focusKey) {
+      const attr = 'data-' + focusKey.replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); });
+      const all = sheet.querySelectorAll('[' + attr + ']');
+      for (let i = 0; i < all.length; i++) {
+        if (String(all[i].dataset[focusKey]) === focusVal) {
+          try { all[i].focus(); restored = true; } catch (e) {}
+          break;
+        }
+      }
+      if (!restored) {
+        const fb = sheet.querySelector('.tc-sheet-x, button:not([disabled])');
+        if (fb) { try { fb.focus(); } catch (e) {} }
+      }
+    }
+  }
+
+  function headHtml(kicker, title, desc) {
+    return '<div class="tc-head"><div class="tc-head-copy">' +
+      '<span class="tc-kicker">' + esc(kicker) + '</span>' +
+      '<h2>' + esc(title) + '</h2>' +
+      '<p>' + esc(desc) + '</p></div>' +
+      '<span class="tc-head-art" aria-hidden="true"><i></i>' +
+        '<svg viewBox="0 0 24 24"><use href="#i-touch"/></svg></span></div>';
+  }
+  function viewRecord(r, idn) {
+    const actions = recActions(r);
+    const peer = idn.peer || '联系人';
+    const fromContact = r.from === 'contact';
+    const toUser = touchLine(actions, 'touchToUser');
+    const toPeer = touchLine(actions, 'touchToPeer', peer);
+    const ask = askLine(actions);
+    let title = '', tag = '', tone = 'touch';
+    if (r.kind === 'touch') {
+      title = fromContact ? (peer + ' ' + toUser) : ('你' + toPeer);
+      tag = '主动触碰';
+      tone = 'touch';
+    } else if (fromContact) {
+      if (r.status === 'pending') {
+        title = peer + ' 想问问：' + ask;
+        tag = '等你回应'; tone = 'wait';
+      } else if (r.status === 'accepted') {
+        title = '你同意了 · ' + peer + ' ' + toUser;
+        tag = '已同意'; tone = 'ok';
+      } else {
+        title = '你婉拒了 ' + peer + ' 的触碰申请';
+        tag = '已婉拒'; tone = 'no';
+      }
+    } else {
+      if (r.status === 'pending') {
+        title = '你申请：' + ask;
+        tag = '等待回应'; tone = 'wait';
+      } else if (r.status === 'accepted') {
+        title = peer + ' 同意了 · 你' + toPeer;
+        tag = '已同意'; tone = 'ok';
+      } else {
+        title = peer + ' 这次没有答应你的触碰申请';
+        tag = '已婉拒'; tone = 'no';
+      }
+    }
+    return { a: actions[0], actions: actions, peer: peer, fromContact: fromContact, title: title, tag: tag, tone: tone };
+  }
+  function cardQuoteHtml(r) {
+    if (!r.card) return '';
+    return '<div class="tc-card-quote"><span>' + (r.from === 'contact' ? '联系人选的卡' : '我选的卡') +
+      ' · ' + (r.cardSource === 'custom' ? '自行添加' : '系统预设') + '</span>' +
+      '<p>' + esc(r.card) + '</p></div>';
+  }
+  function replyHtml(r) {
+    if (!r.reply) return '';
+    return '<p class="tc-reply">“' + esc(r.reply) + '”</p>';
+  }
+  function recordHtml(r, opts) {
+    const idn = opts.idn;
+    const v = viewRecord(r, idn);
+    const pendingIn = r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
+    const pendingOut = r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    const unread = r.from === 'contact' && !r.read;
+    const acts = pendingIn
+      ? '<div class="tc-rec-acts"><button type="button" class="tc-btn pri" data-tc-accept="' + esc(r.id) + '">同意</button>' +
+        '<button type="button" class="tc-btn ghost" data-tc-reject="' + esc(r.id) + '">婉拒</button></div>'
+      : '';
+    return '<article class="tc-rec' + (unread ? ' unread' : '') + (pendingIn ? ' is-pending' : '') +
+      (ui && ui.newId === r.id ? ' is-new' : '') + '" data-rec-id="' + esc(r.id) + '">' +
+      '<div class="tc-rec-top">' + avaHtml(idn, r.from === 'contact') +
+        '<div class="tc-rec-heading"><b>' + esc(v.title) + '</b>' +
+          '<div class="tc-meta"><i class="tc-tag ' + v.tone + '">' + esc(v.tag) + '</i>' +
+            (r.backfill ? '<i class="tc-tag bt">离线补算</i>' : '') +
+            (pendingOut ? '<span>联系人稍后回应</span>' : '') +
+            '<span>' + esc(dayLabel(r.at)) + '</span>' +
+            '<button type="button" class="tc-meta-btn" data-tc-actview="' + esc(r.id) + '">动作字卡</button></div>' +
+        '</div>' +
+      '</div>' +
+      cardQuoteHtml(r) + replyHtml(r) + acts +
+    '</article>';
+  }
+
+  function contactTouchList() {
+    return DATA.records.filter(function (r) {
+      return r.from === 'contact' && (r.kind === 'touch' || (r.kind === 'request' && r.status === 'accepted'));
+    });
+  }
+  function stageDeckHtml(r) {
+    const acts = recActions(r);
+    return '<button type="button" class="tc-stage-deck" data-tc-actview="' + esc(r.id) + '" aria-label="查看全部动作字卡">' +
+      '<span class="tc-stage-deck-cards">' + acts.map(function (a) {
+        return '<span class="tc-stage-card"><i>动作字卡</i><b>' + esc(a.label) + '</b></span>';
+      }).join('') + '</span>' +
+      '<span class="tc-stage-deck-more">全部动作字卡 →</span>' +
+    '</button>';
+  }
+  function actionGlyphHtml(a) {
+    if (a && a.custom && !a.overridden) {
+      const ch = Array.from(String(a.label || '碰'))[0] || '碰';
+      return '<span class="tc-hand-char">' + esc(ch) + '</span>';
+    }
+    const kind = actionKindOf(a);
+    const glyph = ACTION_GLYPHS[kind] || ACTION_GLYPHS.touch;
+    return '<svg viewBox="0 0 24 24">' + glyph + '</svg>';
+  }
+  function stageVisualHtml(idn, acts) {
+    const who = idn || identity();
+    const list = Array.isArray(acts) ? acts : [];
+    const kind = actionKindOf(list[0]);
+    const seen = {};
+    seen[kind] = 1;
+    const extras = [];
+    list.slice(1).forEach(function (a) {
+      const k = actionKindOf(a);
+      if (seen[k]) return;
+      seen[k] = 1;
+      extras.push(a);
+    });
+    return '<div class="tc-stage-visual tc-kind-' + kind + '" aria-hidden="true">' +
+      '<div class="tc-stage-ripples"><i></i><i></i><i></i></div>' +
+      '<span class="tc-stage-pair">' + avaHtml(who, true) + avaHtml(who, false) + '</span>' +
+      '<span class="tc-stage-hand">' + actionGlyphHtml(list[0]) + '</span>' +
+      (extras.length ? '<span class="tc-stage-extra">' + extras.map(function (a) {
+        const k = actionKindOf(a);
+        return '<span class="tc-extra tc-extra-' + k + '">' + actionGlyphHtml(a) + '</span>';
+      }).join('') + '</span>' : '') +
+    '</div>';
+  }
+  function stageHtml(r, idn, list, idx) {
+    const acts = recActions(r);
+    const line = touchLine(acts, 'touchToUser');
+    const acceptedReq = r.kind === 'request';
+    return '<section class="tc-stage' + (ui.newId === r.id ? ' is-new' : '') + '">' +
+      '<div class="tc-stage-top"><span class="tc-stage-kicker">TA 碰我 · 第 ' + (idx + 1) + ' / ' + list.length + ' 次' + (r.backfill ? ' · 离线补算' : '') + '</span>' +
+        '<em>' + esc(dayLabel(r.at)) + '</em></div>' +
+      '<div class="tc-stage-hero">' +
+        stageVisualHtml(idn, acts) +
+        '<div class="tc-stage-copy">' +
+          '<span class="tc-stage-from">' + esc(idn.peer || '联系人') + ' · ' + (acceptedReq ? '你同意了申请' : '主动触碰') + '</span>' +
+          '<h3>' + esc(line) + '</h3>' +
+        '</div>' +
+      '</div>' +
+      stageDeckHtml(r) +
+      (r.card ? '<div class="tc-stage-quote"><span>TA 选的留言卡</span><p>“' + esc(r.card) + '”</p></div>' : '') +
+      (r.reply ? replyHtml(r) : '') +
+      '<div class="tc-stage-foot"><span>' + acts.length + ' 张动作字卡混合</span>' +
+        '<span class="tc-stage-arrows">' +
+          '<button type="button" data-tc-stage="older"' + (idx >= list.length - 1 ? ' disabled' : '') + '>← 更早</button>' +
+          '<em>' + (idx + 1) + ' / ' + list.length + '</em>' +
+          '<button type="button" data-tc-stage="newer"' + (idx <= 0 ? ' disabled' : '') + '>更近 →</button>' +
+        '</span>' +
+      '</div>' +
+    '</section>';
+  }
+  function dayGroupLabel(ts) {
+    const d = new Date(ts), t = new Date(), y = new Date(t.getTime() - 86400000);
+    if (d.toDateString() === t.toDateString()) return '今天';
+    if (d.toDateString() === y.toDateString()) return '昨天';
+    if (d.getFullYear() !== t.getFullYear()) return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+  function hmLabel(ts) {
+    const d = new Date(ts);
+    return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+  }
+  function tlStatusWords(r) {
+    const side = r.from === 'contact' ? '联系人 对我 碰我' : '我对联系人 我的申请';
+    if (r.kind === 'touch') return side + ' 主动触碰 直接';
+    if (r.status === 'pending') return side + ' 待回应 等你回应 等待回应 申请';
+    if (r.status === 'accepted') return side + ' 已同意 同意 接受';
+    if (r.status === 'rejected') return side + ' 已婉拒 婉拒 拒绝';
+    return side;
+  }
+  function tlMatch(r, q) {
+    const acts = recActions(r);
+    const words = [
+      dayGroupLabel(r.at), dayLabel(r.at), hmLabel(r.at), r.card || '', r.reply || '',
+      askLine(acts), tlStatusWords(r)
+    ].concat(acts.map(function (a) { return a.label; }))
+     .concat(acts.map(function (a) { return a.touchToUser || ''; }));
+    return words.join(' ').toLowerCase().indexOf(q) >= 0;
+  }
+  function timelineCountText(touches) {
+    const q = String(ui.tlQuery || '').trim().toLowerCase();
+    if (!q) return '共 ' + touches.length + ' 次';
+    const n = touches.filter(function (r) { return tlMatch(r, q); }).length;
+    return '命中 ' + n + ' / 共 ' + touches.length + ' 次';
+  }
+  function timelineListHtml(touches, current) {
+    const q = String(ui.tlQuery || '').trim().toLowerCase();
+    const list = q ? touches.filter(function (r) { return tlMatch(r, q); }) : touches;
+    if (!list.length) {
+      return '<div class="tc-empty">' + (q ? '没有找到匹配的触碰记录。' : '还没有触碰记录。') + '</div>';
+    }
+    const TL_CAP = 120;
+    let limit = Math.min(TL_CAP, Math.max(8, Number(ui.tlLimit) || 8));
+    const curIdx = current ? list.indexOf(current) : -1;
+    if (curIdx >= limit) limit = curIdx + 1;
+    const shown = list.slice(0, limit);
+    let html = '';
+    let lastDay = '';
+    shown.forEach(function (r) {
+      const day = dayGroupLabel(r.at);
+      if (day !== lastDay) {
+        lastDay = day;
+        html += '<div class="tc-tl-day"><span>' + esc(day) + '</span></div>';
+      }
+      const acts = recActions(r);
+      const active = current && r.id === current.id;
+      html += '<button type="button" class="tc-tl-item' + (active ? ' on' : '') + '" data-tc-stage-pick="' + esc(r.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        '<span class="tc-tl-dot" aria-hidden="true"></span>' +
+        '<span class="tc-tl-main">' +
+          '<span class="tc-tl-top"><em>' + esc(hmLabel(r.at)) + '</em>' + (touches.length && r.id === touches[0].id ? '<i>最近</i>' : '') + (r.backfill ? '<i class="bf">离线补算</i>' : '') + '</span>' +
+          '<b>' + esc(acts.map(function (a) { return a.label; }).join(' + ')) + '</b>' +
+          '<p>' + esc(touchLine(acts, 'touchToUser')) + '</p>' +
+        '</span>' +
+        '<span class="tc-tl-go" aria-hidden="true">›</span>' +
+      '</button>';
+    });
+    const rest = list.length - shown.length;
+    if (rest > 0) {
+      if (limit >= TL_CAP && curIdx < limit) {
+        html += '<button type="button" class="tc-tl-more" data-tc-goto="records">更多更早的记录（还有 ' + rest + ' 次）→ 记录页</button>';
+      } else {
+        html += '<button type="button" class="tc-tl-more" data-tc-tl-more>显示更早的 ' + Math.min(8, rest) + ' 次 · 还有 ' + rest + ' 次</button>';
+      }
+    }
+    return html;
+  }
+  function timelineHtml(touches, current) {
+    if (!touches.length) return '';
+    return '<div class="tc-sec-head"><h4>TA 碰我的全部记录</h4><span class="tc-sec-note" id="tc-tl-count">' + esc(timelineCountText(touches)) + '</span></div>' +
+      '<label class="tc-tl-search"><input id="tc-tl-q" type="search" autocomplete="off" placeholder="搜动作、留言或日期…" value="' + esc(ui.tlQuery || '') + '"></label>' +
+      '<div id="tc-tl-list" class="tc-timeline">' + timelineListHtml(touches, current) + '</div>';
+  }
+  function homeHtml() {
+    const idn = identity();
+    const incoming = DATA.records.filter(function (r) {
+      return r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
+    })[0];
+    const outgoing = DATA.records.filter(function (r) {
+      return r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    })[0];
+    const touches = contactTouchList();
+    let current = null;
+    if (ui.stageId) current = touches.filter(function (r) { return r.id === ui.stageId; })[0];
+    if (!current) {
+      current = touches[0] || null;
+      ui.stageId = current ? current.id : '';
+    }
+    const idx = current ? touches.indexOf(current) : -1;
+    const actCatalog = actionCatalog();
+    const enabledN = actCatalog.filter(function (a) { return a.enabled !== false; }).length;
+    let pendingHtml = '';
+    if (incoming) {
+      const v = viewRecord(incoming, idn);
+      const incActs = recActions(incoming);
+      pendingHtml = '<div class="tc-now pending' + (ui.newId === incoming.id ? ' is-new' : '') + '">' +
+        '<div class="tc-now-k"><span>想碰碰你</span><em>' + esc(dayLabel(incoming.at)) + '</em></div>' +
+        '<div class="tc-now-body">' + avaHtml(idn, true) +
+          '<div class="tc-now-txt"><b>' + esc(v.title) + '</b>' +
+            '<div class="tc-now-actions">' + incActs.map(function (a) { return '<span>' + esc(a.label) + '</span>'; }).join('') + '</div>' +
+            (incoming.card ? '<div class="tc-now-card"><span>TA 选的留言卡</span><p>' + esc(incoming.card) + '</p></div>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="tc-now-acts"><button type="button" class="tc-btn pri" data-tc-accept="' + esc(incoming.id) + '">同意</button>' +
+          '<button type="button" class="tc-btn ghost" data-tc-reject="' + esc(incoming.id) + '">婉拒</button></div>' +
+        '<div class="tc-now-foot"><span>' + incActs.length + ' 张动作字卡 · TA 在等你回应</span>' +
+          '<span class="tc-now-links"><button type="button" data-tc-actview="' + esc(incoming.id) + '">动作字卡 →</button></span></div>' +
+      '</div>';
+    }
+    const stage = current
+      ? stageHtml(current, idn, touches, idx)
+      : '<div class="tc-stage tc-stage-empty">' +
+          stageVisualHtml(idn, []) +
+          '<span class="tc-stage-empty-k">TA 还没碰过你</span>' +
+          '<em>点下面的按钮让 TA 来碰碰你，或者先向 TA 申请一次触碰；TA 每次碰你的动作、留言和手感都会留在这里。</em>' +
+        '</div>';
+    return '<div class="tc-home tc-me">' +
+      headHtml('TA TOUCHES', 'TA 怎么碰我', '查看联系人每次是怎么碰你的：用到的动作字卡、留言和当时的手感都留在这里，可以逐次翻看。') +
+      pendingHtml +
+      stage +
+      '<button type="button" class="tc-apply tc-now-cta' + (manualCooldownLeft(Date.now()) > 0 ? ' cooling' : '') + '" data-tc-touchnow aria-disabled="' + (manualCooldownLeft(Date.now()) > 0 ? 'true' : 'false') + '">' +
+        '<span><b>让 TA 碰碰我</b><em>' + esc(manualHintText()) + '</em></span><i>→</i>' +
+      '</button>' +
+      (touches.length ? timelineHtml(touches, current) : '') +
+      (outgoing
+        ? '<div class="tc-waiting"><span>已申请 · ' + esc(askLine(recActions(outgoing))) + '</span>' +
+          '<em>' + esc(dayLabel(outgoing.at)) + ' · 等联系人回应</em></div>'
+        : '') +
+      '<div class="tc-quick">' +
+        '<button type="button" class="tc-libb pri" data-tcreq>' +
+          '<span><b>向 TA 申请触碰</b><em>挑动作和一张留言字卡</em></span><i>→</i>' +
+        '</button>' +
+        '<button type="button" class="tc-libb" data-tc-goto="cards">' +
+          '<span><b>动作字卡</b><em>共 ' + actCatalog.length + ' 张 · 已开启 ' + enabledN + ' 张</em></span><i>→</i>' +
+        '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function recordSearchWords(r) {
+    const acts = recActions(r);
+    return [
+      r.card || '', r.reply || '', askLine(acts),
+      touchLine(acts, 'touchToUser'), touchLine(acts, 'touchToPeer', 'TA'),
+      tlStatusWords(r), dayLabel(r.at), dayGroupLabel(r.at)
+    ].concat(acts.map(function (a) { return a.label; })).join(' ').toLowerCase();
+  }
+  function recordMatch(r, q) {
+    return !q || recordSearchWords(r).indexOf(q) >= 0;
+  }
+  function recordsFilteredList() {
+    const q = String(ui.recQuery || '').trim().toLowerCase();
+    return DATA.records.filter(function (r) {
+      if (ui.filter === 'toMe') { if (r.from !== 'contact') return false; }
+      else if (ui.filter === 'toPeer') { if (r.from !== 'user') return false; }
+      else if (ui.filter === 'pending') { if (!(r.kind === 'request' && r.status === 'pending')) return false; }
+      return recordMatch(r, q);
+    });
+  }
+  function recordsListHtml(list, idn) {
+    return list.length
+      ? '<div class="tc-list">' + list.map(function (r) { return recordHtml(r, { idn: idn }); }).join('') + '</div>'
+      : '<div class="tc-empty">' + (String(ui.recQuery || '').trim() ? '没有找到匹配的记录。' : '这里还没有记录。') + '</div>';
+  }
+  function recordsHtml() {
+    const idn = identity();
+    const tabs = [['all', '全部'], ['toMe', '联系人对我'], ['toPeer', '我对联系人'], ['pending', '待回应']];
+    const list = recordsFilteredList();
+    const total = DATA.records.length;
+    const q = String(ui.recQuery || '').trim();
+    return '<div class="tc-records">' +
+      headHtml('RECORDS', '触碰记录', '每一次触碰、每一份申请和回应，都按时间留在这里。') +
+      '<div class="tc-seg tc-filter">' + tabs.map(function (t) {
+        return '<button type="button" data-tc-filter="' + t[0] + '"' + (ui.filter === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="tc-rec-search-wrap">' +
+        '<label class="tc-tl-search tc-rec-search"><input id="tc-rec-q" type="search" autocomplete="off" placeholder="搜动作、留言、回复或状态…" value="' + esc(ui.recQuery || '') + '"></label>' +
+        '<span class="tc-sec-note" id="tc-rec-count">' + (q ? '命中 ' + list.length + ' / 共 ' + total + ' 条' : '共 ' + total + ' 条') + '</span>' +
+      '</div>' +
+      '<div id="tc-rec-list">' + recordsListHtml(list, idn) + '</div>' +
+    '</div>';
+  }
+
+  /* ---------------- 动作字卡：触碰自己的字卡查看页（不翻字卡库） ---------------- */
+  function actionUsageMap() {
+    const map = {};
+    DATA.records.forEach(function (r) {
+      const touchToMe = r.from === 'contact' && (r.kind === 'touch' || (r.kind === 'request' && r.status === 'accepted'));
+      if (r.from === 'contact' && !touchToMe) return;
+      actionsOf(r).forEach(function (id) {
+        let u = map[id];
+        if (!u) u = map[id] = { ta: 0, me: 0, lastContact: null, lastMe: null };
+        if (r.from === 'contact') {
+          u.ta++;
+          if (!u.lastContact || r.at > u.lastContact.at) u.lastContact = r;
+        } else {
+          u.me++;
+          if (!u.lastMe || r.at > u.lastMe.at) u.lastMe = r;
+        }
+      });
+    });
+    return map;
+  }
+  function actionGridHtml(catalog, usage, highlight) {
+    const hi = highlight || [];
+    if (!catalog.length) return '<div class="tc-empty">字卡库里还没有动作字卡。</div>';
+    return '<div class="tc-actcards">' + catalog.map(function (a) {
+      const u = usage[a.id] || { ta: 0, me: 0 };
+      const isHi = hi.indexOf(a.id) >= 0;
+      const marks = (u.ta || u.me)
+        ? '<span class="tc-lib-marks">' +
+          (u.ta ? '<i class="ta">TA 用过' + (u.ta > 1 ? ' ×' + u.ta : '') + '</i>' : '') +
+          (u.me ? '<i class="me">我选过' + (u.me > 1 ? ' ×' + u.me : '') + '</i>' : '') +
+        '</span>'
+        : '';
+      const tag = isHi
+        ? '<em class="tc-actcard-now">这次</em>'
+        : (a.enabled === false ? '<em class="tc-actcard-off">字卡库已关闭</em>' : '');
+      return '<article class="tc-actcard' + (isHi ? ' used-now' : '') +
+        (a.enabled === false ? ' off' : '') + (u.ta ? ' ta-used' : '') + '">' +
+        '<div class="tc-actcard-top"><span class="tc-lib-k">' +
+          esc(a.from === 'custom'
+            ? ('自行添加' + (a.overridden ? ' · 覆盖' : (a.group && a.group !== '自行添加' ? ' · ' + a.group : '')))
+            : (a.group || '动作字卡')) +
+        '</span>' + tag + '</div>' +
+        '<b class="tc-actcard-name">' + esc(a.label) + '</b>' +
+        '<p class="tc-actcard-desc">' + esc(a.touchToUser) + '</p>' + marks +
+      '</article>';
+    }).join('') + '</div>';
+  }
+  function cardsHtml() {
+    const idn = identity();
+    const catalog = actionCatalog();
+    const enabledN = catalog.filter(function (a) { return a.enabled !== false; }).length;
+    const usage = actionUsageMap();
+    const contactUsed = catalog.filter(function (a) { return usage[a.id] && usage[a.id].ta > 0; }).length;
+    const meUsed = catalog.filter(function (a) { return usage[a.id] && usage[a.id].me > 0; }).length;
+    const offN = catalog.filter(function (a) { return a.enabled === false; }).length;
+    const filter = ['ta', 'me', 'off'].indexOf(ui.cardFilter) >= 0 ? ui.cardFilter : 'all';
+    const groupList = actionGroupOrder(catalog);
+    const gFilter = (ui.cardGroup && ui.cardGroup !== 'all' && groupList.indexOf(ui.cardGroup) >= 0) ? ui.cardGroup : 'all';
+    const shown = catalog.filter(function (a) {
+      if (gFilter !== 'all' && (a.group || '常用') !== gFilter) return false;
+      if (filter === 'ta') return usage[a.id] && usage[a.id].ta > 0;
+      if (filter === 'me') return usage[a.id] && usage[a.id].me > 0;
+      if (filter === 'off') return a.enabled === false;
+      return true;
+    });
+    const latest = contactTouchList()[0];
+    let pickHtml;
+    if (latest) {
+      const v = viewRecord(latest, idn);
+      pickHtml = '<div class="tc-picked">' +
+        '<div class="tc-picked-k"><span>联系人最近怎么碰你</span><em>' + esc(dayLabel(latest.at)) + '</em></div>' +
+        '<button type="button" class="tc-picked-main" data-tc-actview="' + esc(latest.id) + '">' +
+          '<span class="tc-picked-act">' + esc(v.title) + '</span>' +
+          '<b>' + esc(recActions(latest).map(function (a) { return a.label; }).join(' + ')) + '</b>' +
+          '<i>查看全部动作字卡 →</i>' +
+        '</button>' +
+      '</div>';
+    } else {
+      pickHtml = '<div class="tc-picked empty"><span>联系人还没有碰过你</span>' +
+        '<em>等 TA 主动来碰你，或者你先申请一次；这里会显示 TA 用过的动作字卡。</em></div>';
+    }
+    const groupTabs = '<div class="tc-lib-tabs tc-card-groups">' +
+      '<button type="button" data-tc-card-group="all"' + (gFilter === 'all' ? ' class="on"' : '') + '>全部分组 <em>' + catalog.length + '</em></button>' +
+      groupList.map(function (g) {
+        const n = catalog.filter(function (a) { return (a.group || '常用') === g; }).length;
+        return '<button type="button" data-tc-card-group="' + esc(g) + '"' + (gFilter === g ? ' class="on"' : '') + '>' + esc(g) + ' <em>' + n + '</em></button>';
+      }).join('') +
+    '</div>';
+    return '<div class="tc-cards">' +
+      headHtml('ACTION CARDS', '动作字卡', '触碰会用到的全部动作字卡都在这里：它们在字卡库里是独立的「触碰动作」分类，可多个混合使用；这一页只用于查看。') +
+      pickHtml +
+      '<div class="tc-lib-tabs tc-card-filters">' +
+        '<button type="button" data-tc-card-filter="all"' + (filter === 'all' ? ' class="on"' : '') + '>全部 <em>' + catalog.length + '</em></button>' +
+        '<button type="button" data-tc-card-filter="ta"' + (filter === 'ta' ? ' class="on"' : '') + '>TA 用过 <em>' + contactUsed + '</em></button>' +
+        '<button type="button" data-tc-card-filter="me"' + (filter === 'me' ? ' class="on"' : '') + '>我选过 <em>' + meUsed + '</em></button>' +
+        (offN ? '<button type="button" data-tc-card-filter="off"' + (filter === 'off' ? ' class="on"' : '') + '>已关闭 <em>' + offN + '</em></button>' : '') +
+      '</div>' +
+      groupTabs +
+      '<div class="tc-lib-count"><span>共 ' + catalog.length + ' 张 · 已开启 ' + enabledN + ' 张</span>' +
+        '<em>TA 用过 ' + contactUsed + ' 张</em></div>' +
+      (shown.length ? actionGridHtml(shown, usage, [])
+        : '<div class="tc-empty">没有符合条件的动作字卡。<br>' +
+          '<button type="button" class="tc-link-btn" data-tc-card-reset>看全部动作字卡</button></div>') +
+      '<p class="tc-lib-off tc-act-note">在字卡库 → 系统预设字卡 → 聊天 → 触碰动作 里可以单独开关；也可以在「自行添加字卡」里往「触碰动作」分类添加自己的动作卡（同名会覆盖系统预设模板）。</p>' +
+    '</div>';
+  }
+  function actionViewerHtml() {
+    if (!ui || !ui.viewer) return '';
+    const recId = ui.viewer.recId || '';
+    const rec = recId ? DATA.records.filter(function (r) { return r.id === recId; })[0] : null;
+    const used = rec ? actionsOf(rec) : [];
+    const catalog = actionCatalog();
+    const usage = actionUsageMap();
+    const usedActs = rec ? recActions(rec) : used.map(actionOf);
+    const extraActs = usedActs.filter(function (a) {
+      return !catalog.some(function (c) { return c.id === a.id; });
+    }).map(function (a) {
+      return Object.assign({}, a, {
+        enabled: true,
+        detached: true,
+        from: a.custom ? 'custom' : 'preset',
+        group: a.group || '已删除'
+      });
+    });
+    let cap = '触碰的全部动作字卡都在这里，只用于查看；一次触碰可以混合多个动作。';
+    if (used.length) {
+      const names = usedActs.map(function (a) { return a.label; }).join(' + ');
+      const pending = rec && rec.kind === 'request' && rec.status === 'pending';
+      const rejected = rec && rec.kind === 'request' && rec.status === 'rejected';
+      const acceptedReq = rec && rec.kind === 'request' && rec.status === 'accepted';
+      if (rejected) {
+        cap = '这次申请没有发生，原本选的是：' + names + '。下面是全部动作字卡，高亮的是那次选过的动作。';
+      } else if (pending) {
+        cap = (rec.from === 'contact' ? '联系人想用：' : '你申请用：') + names +
+          '（还在等回应）。下面是全部动作字卡，高亮的是这次选的动作。';
+      } else {
+        const label = rec.from === 'contact' ? '联系人这次用了：' : (acceptedReq ? 'TA 同意后你用了：' : '这次用了：');
+        cap = label + names + '。下面是全部动作字卡，本次用到的排在前面并高亮。';
+      }
+    }
+    const ordered = used.length
+      ? catalog.concat(extraActs).sort(function (a, b) {
+          return (used.indexOf(a.id) >= 0 ? 0 : 1) - (used.indexOf(b.id) >= 0 ? 0 : 1);
+        })
+      : catalog;
+    return '<div class="tc-detail-mask tc-actview-mask">' +
+      '<div class="tc-detail tc-actview" role="dialog" aria-modal="true" aria-label="全部动作字卡" tabindex="-1">' +
+        '<div class="tc-detail-top"><span>触碰 · 全部动作字卡</span>' +
+          '<button type="button" class="tc-sheet-x" data-tc-view-close aria-label="关闭">×</button></div>' +
+        '<p class="tc-actview-cap">' + esc(cap) + '</p>' +
+        actionGridHtml(ordered, usage, used) +
+        '<div class="tc-detail-btns">' +
+          '<button type="button" class="tc-btn ghost" data-tc-view-close>关闭</button>' +
+          '<button type="button" class="tc-btn pri" data-tc-goto="cards">看动作卡页 →</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function settingsHtml() {
+    const st = DATA.settings;
+    const cs = st.cards || { preset: true, custom: true };
+    const presetCount = libraryPresetCards().length;
+    const customCount = libraryCustomCards().length;
+    const total = poolCards('all').length;
+    const actCatalog = actionCatalog();
+    const actOn = actCatalog.filter(function (a) { return a.enabled !== false; }).length;
+    const legacyMsgs = legacyMsgCards();
+    const sw = function (key, on) {
+      return '<button type="button" class="rp-switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-tc-switch="' + key + '"><i></i></button>';
+    };
+    return '<div class="tc-settings">' +
+      headHtml('SETTINGS', '触碰设置', '联系人的主动触碰只从字卡库里开启的动作字卡与留言字卡里抽取，动作可以混合多个；不调用 AI，也不生成库外内容。') +
+      '<div class="tc-group"><h4 class="rp-gt"><span>01</span>联系人的主动</h4>' +
+        '<div class="rp-card tc-set">' +
+          '<div class="tc-set-row"><span><b>允许联系人主动</b><em>联系人会随机来碰你，或向你申请一次触碰</em></span>' + sw('activeOn', st.activeOn) + '</div>' +
+          '<div class="tc-set-grid">' +
+            '<label class="tc-field"><span>主动间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="activeCool" value="' + st.activeCool + '"></label>' +
+            '<label class="tc-field"><span>同意我的申请（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="acceptPct" value="' + st.acceptPct + '"></label>' +
+            '<label class="tc-field"><span>先申请再碰（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="requestPct" value="' + st.requestPct + '"></label>' +
+            '<label class="tc-field"><span>按钮间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualCool" value="' + st.manualCool + '"></label>' +
+            '<label class="tc-field"><span>按钮成功概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualPct" value="' + st.manualPct + '"></label>' +
+          '</div>' +
+          '<p class="tc-note">联系人主动时，有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你；你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。有申请等你回应时，联系人的新主动会先暂停，回应后继续。</p>' +
+        '</div></div>' +
+      '<div class="tc-group"><h4 class="rp-gt"><span>02</span>字卡来源</h4>' +
+        '<div class="rp-card tc-set">' +
+          '<div class="tc-set-row"><span><b>系统预设留言字卡</b><em>字卡库 ·「触碰留言」分类（系统预设）· ' + presetCount + ' 张</em></span>' + sw('cards.preset', cs.preset !== false) + '</div>' +
+          '<div class="tc-set-row"><span><b>自行添加留言字卡</b><em>字卡库 ·「触碰留言」分类（自行添加）· ' + customCount + ' 张</em></span>' + sw('cards.custom', cs.custom !== false) + '</div>' +
+          (legacyMsgs.length ? '<div class="tc-set-row"><span><b>旧留言字卡迁移</b><em>其它分类里还有 ' + legacyMsgs.length + ' 张自行添加文字卡，可复制到「触碰留言」</em></span><button type="button" class="id-btn" data-tc-mig-msg>导入 ' + legacyMsgs.length + ' 张</button></div>' : '') +
+          '<p class="tc-note">当前可用留言字卡 ' + total + ' 张；留言字卡独立放在字卡库「触碰留言」分类里，全部关闭或为空时仍会生成不带留言的动作触碰 / 申请。动作字卡独立放在「触碰动作」分类里（当前开启 ' + actOn + ' / ' + actCatalog.length + ' 张），一次触碰最多混合 ' + MAX_ACTIONS + ' 个动作。</p>' +
+        '</div></div>' +
+      '<div class="tc-group"><h4 class="rp-gt"><span>03</span>记录</h4>' +
+        '<div class="rp-card tc-set">' +
+          '<p class="tc-note">共 ' + DATA.records.length + ' 条触碰与申请记录，存在浏览器本地；清理浏览器数据可能丢失，重要内容可在控制中心「数据」里导出备份。</p>' +
+          '<div class="tc-acts"><button type="button" class="id-btn danger" data-tc-clear>清空触碰记录</button></div>' +
+        '</div></div>' +
+    '</div>';
+  }
+
+  function sheetInnerHtml() {
+    const sourceOn = sourceEnabled(ui.sheetSource);
+    const cards = sourceOn ? poolCards(ui.sheetSource) : [];
+    const anyCards = poolCards('all').length > 0;
+    const actions = enabledActions();
+    const groupList = actionGroupOrder(actions);
+    let actGroup = ui.sheetActGroup || 'all';
+    if (actGroup !== 'all' && groupList.indexOf(actGroup) < 0) {
+      actGroup = groupList.indexOf('常用') >= 0 ? '常用' : (groupList[0] || 'all');
+      ui.sheetActGroup = actGroup;
+    }
+    const groupActions = actGroup === 'all' ? actions : actions.filter(function (a) {
+      return (a.group || '常用') === actGroup;
+    });
+    const chosenIds = (ui.sheetActions || []).filter(function (id) {
+      return actions.some(function (a) { return a.id === id; });
+    });
+    if (!chosenIds.length && actions.length) chosenIds.push(pick(actions).id);
+    if (chosenIds.join('|') !== (ui.sheetActions || []).join('|')) ui.sheetActions = chosenIds.slice();
+    const chosenActs = chosenIds.map(actionOf);
+    const batch = ui.sheetBatch || [];
+    const shownCards = ui.sheetAll ? cards : batch;
+    const hasPendingOut = DATA.records.some(function (r) {
+      return r.kind === 'request' && r.from === 'user' && r.status === 'pending';
+    });
+    const actionChips = !actions.length
+      ? '<div class="tc-sheet-empty">没有可用的动作字卡：到字卡库 → 系统预设字卡 → 触碰动作 里开启。</div>'
+      : (!groupActions.length
+        ? '<div class="tc-sheet-empty">这个分组里没有开启的动作字卡。</div>'
+        : groupActions.map(function (a) {
+            const on = chosenIds.indexOf(a.id) >= 0;
+            return '<button type="button" class="tc-act-chip' + (on ? ' on' : '') +
+              '" aria-pressed="' + (on ? 'true' : 'false') + '" data-tc-action="' + esc(a.id) + '">' + esc(a.label) + '</button>';
+          }).join(''));
+    const actionGroups = actions.length
+      ? '<div class="tc-lib-tabs tc-act-groups">' +
+          '<button type="button" data-tc-actgroup="all"' + (actGroup === 'all' ? ' class="on"' : '') + '>全部 <em>' + actions.length + '</em></button>' +
+          groupList.map(function (g) {
+            const n = actions.filter(function (a) { return (a.group || '常用') === g; }).length;
+            return '<button type="button" data-tc-actgroup="' + esc(g) + '"' + (actGroup === g ? ' class="on"' : '') + '>' + esc(g) + ' <em>' + n + '</em></button>';
+          }).join('') +
+        '</div>'
+      : '';
+    let cardArea;
+    if (!anyCards) {
+      cardArea = '<div class="tc-sheet-empty">字卡库「触碰留言」里没有可用的留言字卡，这次申请只包含动作。</div>';
+    } else if (!sourceOn) {
+      cardArea = '<div class="tc-sheet-empty">这个字卡来源已在设置里关闭，去「设置 → 字卡来源」开启后再选。</div>';
+    } else if (!cards.length) {
+      cardArea = '<div class="tc-sheet-empty">「触碰留言」这个来源里还没有字卡，可以到字卡库的「触碰留言」分类自行添加。</div>';
+    } else {
+      const cardList = shownCards.map(function (c) {
+        return '<button type="button" class="tc-card-opt' + (c.text === ui.sheetCard ? ' on' : '') + '" data-tc-card-text="' + esc(c.text) + '">' + esc(c.text) + '</button>';
+      }).join('');
+      cardArea = '<div class="tc-card-tools"><span>点一张作为这次触碰的留言 · 共 ' + cards.length + ' 张' +
+        (ui.sheetAll ? ' · 显示全部' : '') + '</span>' +
+        '<span class="tc-mini-btns"><button type="button" data-tc-shuffle>换一批</button>' +
+        '<button type="button" data-tc-viewall>' + (ui.sheetAll ? '收起' : '看全部') + '</button></span></div>' +
+        '<div class="tc-card-opts' + (ui.sheetAll ? ' all' : '') + '">' + cardList + '</div>';
+    }
+    const ask = chosenActs.length ? askLine(chosenActs) : '先选一个触碰动作';
+    return '<div class="tc-sheet-top"><div><span>TOUCH REQUEST</span><h3>申请一次触碰</h3></div>' +
+        '<button type="button" class="tc-sheet-x" data-tc-sheet-close aria-label="关闭">×</button></div>' +
+      '<div class="tc-sheet-preview">' +
+        '<span class="tc-prev-k">想问问联系人</span>' +
+        '<b>' + esc(ask) + '</b>' +
+        '<p>' + (ui.sheetCard ? '“' + esc(ui.sheetCard) + '”' : (anyCards ? '还没有选留言字卡' : '这次不加留言卡')) + '</p>' +
+      '</div>' +
+      '<div class="tc-sheet-sec"><span class="tc-sheet-label">01 · 触碰动作 · 已选 ' + chosenIds.length + ' / ' + MAX_ACTIONS + ' 个（可多选混合）</span>' +
+        '<div class="tc-chosen-row">' + chosenActs.map(function (a) {
+          return '<button type="button" class="tc-chosen-chip" data-tc-actremove="' + esc(a.id) + '">' + esc(a.label) + '<i aria-hidden="true">×</i></button>';
+        }).join('') + '</div>' +
+        actionGroups +
+        '<div class="tc-act-grid">' + actionChips + '</div></div>' +
+      '<div class="tc-sheet-sec"><span class="tc-sheet-label">02 · 选一张留言字卡</span>' +
+        '<div class="tc-src-tabs">' +
+          '<button type="button" data-tc-source="preset"' + (ui.sheetSource === 'preset' ? ' class="on"' : '') + '>触碰留言 · 预设 <em>' + libraryPresetCards().length + '</em></button>' +
+          '<button type="button" data-tc-source="custom"' + (ui.sheetSource === 'custom' ? ' class="on"' : '') + '>触碰留言 · 自建 <em>' + libraryCustomCards().length + '</em></button>' +
+        '</div>' + cardArea +
+      '</div>' +
+      '<div class="tc-sheet-foot">' +
+        '<span>' + (hasPendingOut ? '上一次申请还在等回应' : '联系人收到后会决定同意或婉拒') + '</span>' +
+        '<div class="tc-sheet-btns">' +
+          '<button type="button" class="tc-btn ghost" data-tc-sheet-close>取消</button>' +
+          '<button type="button" class="tc-btn pri" data-tc-submit>提交申请</button>' +
+        '</div>' +
+      '</div>';
+  }
+  function sheetHtml() {
+    if (!ui || !ui.sheetOpen) return '';
+    return '<div class="tc-sheet-mask"><div class="tc-sheet" role="dialog" aria-modal="true" aria-label="申请触碰" tabindex="-1">' +
+      sheetInnerHtml() + '</div></div>';
+  }
+  function syncModalA11y() {
+    if (!appRoot) return;
+    const open = !!(ui && (ui.viewer || ui.sheetOpen));
+    const nodes = [appRoot.querySelector('.tc-main'), appRoot.querySelector('.tc-nav'), document.querySelector('.panel-bar')];
+    nodes.forEach(function (el) {
+      if (!el) return;
+      if (open) {
+        el.setAttribute('aria-hidden', 'true');
+        if ('inert' in el) el.inert = true;
+      } else {
+        el.removeAttribute('aria-hidden');
+        if ('inert' in el) el.inert = false;
+      }
+    });
+  }
+  function renderOverlay() {
+    const host = appRoot && appRoot.querySelector('#tc-overlay');
+    if (!host) return;
+    host.innerHTML = actionViewerHtml() + sheetHtml();
+    syncModalA11y();
+  }
+
+  function navHtml() {
+    const un = badgeCount();
+    return '<nav class="tc-nav" aria-label="触碰导航">' +
+      '<button type="button" data-tcnav="home"' + (ui.screen === 'home' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-touch"/></svg><span>TA碰我</span>' +
+        (un ? '<b class="tc-nav-dot"></b>' : '') + '</button>' +
+      '<button type="button" data-tcnav="cards"' + (ui.screen === 'cards' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cards"/></svg><span>字卡</span></button>' +
+      '<button type="button" data-tcnav="records"' + (ui.screen === 'records' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-history"/></svg><span>记录</span></button>' +
+      '<button type="button" data-tcnav="settings"' + (ui.screen === 'settings' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></button>' +
+    '</nav>';
+  }
+
+  function renderApp(opts) {
+    if (!appRoot) return;
+    markRead();
+    const oldMain = opts && opts.keepScroll ? appRoot.querySelector('.tc-main') : null;
+    const keepTop = oldMain ? oldMain.scrollTop : 0;
+    let body;
+    if (ui.screen === 'records') body = recordsHtml();
+    else if (ui.screen === 'settings') body = settingsHtml();
+    else if (ui.screen === 'cards') body = cardsHtml();
+    else body = homeHtml();
+    appRoot.innerHTML = '<div class="tc-main">' + body + '</div>' + navHtml() + '<div id="tc-overlay"></div>';
+    if (oldMain) {
+      const nextMain = appRoot.querySelector('.tc-main');
+      if (nextMain) nextMain.scrollTop = keepTop;
+    }
+    renderOverlay();
+    updateManualCta();
+  }
+  function refreshIfVisible() {
+    if (!isVisible() || !appRoot || !appRoot.isConnected) return;
+    if (ui && (ui.sheetOpen || ui.viewer)) return;
+    const ae = document.activeElement;
+    if (ae && appRoot.contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName)) return;
+    renderApp({ keepScroll: true });
+  }
+
+  function toggleSetting(key) {
+    if (key === 'activeOn') DATA.settings.activeOn = !DATA.settings.activeOn;
+    else if (key === 'cards.preset') DATA.settings.cards.preset = !DATA.settings.cards.preset;
+    else if (key === 'cards.custom') DATA.settings.cards.custom = !DATA.settings.cards.custom;
+    else return;
+    save();
+    if (H.toast) H.toast('已保存');
+    renderApp();
+  }
+  function clearRecords() {
+    const go = function () {
+      DATA.records = [];
+      DATA.state.lastActiveAt = Date.now();
+      DATA.state.lastManualAt = 0;
+      if (ui) {
+        ui.stageId = '';
+        ui.tlQuery = '';
+        ui.recQuery = '';
+        ui.tlLimit = 8;
+        ui.cardFilter = 'all';
+        ui.cardGroup = 'all';
+      }
+      save();
+      updateBadge();
+      if (H.toast) H.toast('触碰记录已清空');
+      renderApp();
+    };
+    if (H.confirm) {
+      H.confirm('清空触碰记录', '会清空所有触碰与申请记录，设置和字卡来源会保留。', '清空')
+        .then(function (ok) { if (ok) go(); }, function () {});
+    } else go();
+  }
+
+  function bindRoot(root) {
+    root.addEventListener('click', function (e) {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      let el;
+      if (t.matches && t.matches('.tc-detail-mask')) { closeActionViewer(); return; }
+      if (t.matches && t.matches('.tc-sheet-mask')) { closeSheet(); return; }
+      if ((el = t.closest('[data-tcnav]'))) {
+        ui.sheetOpen = false;
+        ui.viewer = null;
+        ui.screen = el.dataset.tcnav;
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-tc-view-close]'))) { closeActionViewer(); return; }
+      if ((el = t.closest('[data-tc-sheet-close]'))) { closeSheet(); return; }
+      if ((el = t.closest('[data-tc-actview]'))) {
+        openActionViewer(el.dataset.tcActview);
+        return;
+      }
+      if ((el = t.closest('[data-tcreq]'))) { openSheet(); return; }
+      if ((el = t.closest('[data-tc-touchnow]'))) { contactTouchNow(); return; }
+      if ((el = t.closest('[data-tc-tl-more]'))) {
+        ui.tlLimit = Math.max(8, Number(ui.tlLimit) || 8) + 8;
+        renderApp({ keepScroll: true });
+        return;
+      }
+      if ((el = t.closest('[data-tc-goto]'))) {
+        ui.sheetOpen = false;
+        ui.viewer = null;
+        ui.screen = el.dataset.tcGoto;
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-tc-stage]'))) {
+        const touches = contactTouchList();
+        if (touches.length) {
+          let idx = -1;
+          for (let i = 0; i < touches.length; i++) if (touches[i].id === ui.stageId) { idx = i; break; }
+          if (idx < 0) idx = 0;
+          const next = el.dataset.tcStage === 'older' ? idx + 1 : idx - 1;
+          if (next >= 0 && next < touches.length) {
+            ui.stageId = touches[next].id;
+            renderApp();
+          }
+        }
+        return;
+      }
+      if ((el = t.closest('[data-tc-stage-pick]'))) {
+        ui.stageId = el.dataset.tcStagePick;
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-tc-card-filter]'))) {
+        ui.cardFilter = el.dataset.tcCardFilter;
+        renderApp({ keepScroll: true });
+        return;
+      }
+      if ((el = t.closest('[data-tc-card-group]'))) {
+        ui.cardGroup = el.dataset.tcCardGroup || 'all';
+        renderApp({ keepScroll: true });
+        return;
+      }
+      if ((el = t.closest('[data-tc-card-reset]'))) {
+        ui.cardFilter = 'all';
+        ui.cardGroup = 'all';
+        renderApp({ keepScroll: true });
+        return;
+      }
+      if ((el = t.closest('[data-tc-actgroup]'))) {
+        ui.sheetActGroup = el.dataset.tcActgroup || 'all';
+        refreshSheet();
+        return;
+      }
+      if ((el = t.closest('[data-tc-action]'))) {
+        toggleSheetAction(el.dataset.tcAction);
+        refreshSheet();
+        return;
+      }
+      if ((el = t.closest('[data-tc-actremove]'))) {
+        toggleSheetAction(el.dataset.tcActremove);
+        refreshSheet();
+        return;
+      }
+      if ((el = t.closest('[data-tc-source]'))) {
+        const s = el.dataset.tcSource === 'custom' ? 'custom' : 'preset';
+        if (ui.sheetSource !== s) {
+          ui.sheetSource = s;
+          ui.sheetCard = '';
+          resetBatch(ui.sheetSource, true);
+          refreshSheet();
+        }
+        return;
+      }
+      if ((el = t.closest('[data-tc-shuffle]'))) {
+        resetBatch(ui.sheetSource, true);
+        refreshSheet();
+        return;
+      }
+      if ((el = t.closest('[data-tc-viewall]'))) {
+        ui.sheetAll = !ui.sheetAll;
+        refreshSheet();
+        return;
+      }
+      if ((el = t.closest('[data-tc-card-text]'))) {
+        ui.sheetCard = el.dataset.tcCardText;
+        refreshSheet();
+        return;
+      }
+      if ((el = t.closest('[data-tc-submit]'))) { submitRequest(); return; }
+      if ((el = t.closest('[data-tc-accept]'))) { decideIncoming(el.dataset.tcAccept, 'accepted'); return; }
+      if ((el = t.closest('[data-tc-reject]'))) { decideIncoming(el.dataset.tcReject, 'rejected'); return; }
+      if ((el = t.closest('[data-tc-filter]'))) {
+        ui.filter = el.dataset.tcFilter;
+        renderApp();
+        return;
+      }
+      if ((el = t.closest('[data-tc-switch]'))) { toggleSetting(el.dataset.tcSwitch); return; }
+      if ((el = t.closest('[data-tc-clear]'))) { clearRecords(); return; }
+      if ((el = t.closest('[data-tc-mig-msg]'))) {
+        const list = legacyMsgCards();
+        if (!list.length) { if (H.toast) H.toast('没有可迁移的旧留言字卡'); return; }
+        const doMig = function () {
+          const M = Y.materials;
+          if (!M || typeof M.addTextBatch !== 'function') return;
+          const batch = list.map(function (x) { return { path: TOUCH_MSG_PATH, item: x.item }; });
+          const wr = M.addTextBatch(materialId(), batch);
+          invalidateLibCache();
+          if (wr && !wr.saved) {
+            if (H.toast) H.toast('导入没有保存，请稍后再试');
+          } else if (H.toast) {
+            H.toast(wr && wr.added ? ('已导入 ' + wr.added + ' 张到「触碰留言」') : '没有可导入的旧留言字卡');
+          }
+          renderApp({ keepScroll: true });
+        };
+        if (H.confirm) {
+          H.confirm('迁移旧留言字卡', '会把其它分类里自行添加的 ' + list.length + ' 张文字卡复制到字卡库「触碰留言」分类，原卡保留。', '导入')
+            .then(function (ok) { if (ok) doMig(); }, function () {});
+        } else doMig();
+        return;
+      }
+    });
+    root.addEventListener('input', function (e) {
+      if (!e.target) return;
+      if (e.target.id === 'tc-rec-q') {
+        ui.recQuery = e.target.value;
+        clearTimeout(tlSearchTimer);
+        tlSearchTimer = setTimeout(function () {
+          if (!ui || ui.screen !== 'records' || !appRoot) return;
+          const box = appRoot.querySelector('#tc-rec-list');
+          if (!box) return;
+          const list = recordsFilteredList();
+          box.innerHTML = recordsListHtml(list, identity());
+          const cnt = appRoot.querySelector('#tc-rec-count');
+          if (cnt) cnt.textContent = String(ui.recQuery || '').trim()
+            ? ('命中 ' + list.length + ' / 共 ' + DATA.records.length + ' 条')
+            : ('共 ' + DATA.records.length + ' 条');
+        }, 110);
+        return;
+      }
+      if (e.target.id !== 'tc-tl-q') return;
+      ui.tlQuery = e.target.value;
+      clearTimeout(tlSearchTimer);
+      tlSearchTimer = setTimeout(function () {
+        if (!ui || ui.screen !== 'home' || !appRoot) return;
+        const box = appRoot.querySelector('#tc-tl-list');
+        if (!box) return;
+        const touches = contactTouchList();
+        let cur = null;
+        if (ui.stageId) cur = touches.filter(function (r) { return r.id === ui.stageId; })[0];
+        if (!cur) cur = touches[0] || null;
+        box.innerHTML = timelineListHtml(touches, cur);
+        const cnt = appRoot.querySelector('#tc-tl-count');
+        if (cnt) cnt.textContent = timelineCountText(touches);
+      }, 110);
+    });
+    root.addEventListener('change', function (e) {
+      const el = e.target && e.target.closest ? e.target.closest('[data-tcnum]') : null;
+      if (!el) return;
+      const key = el.dataset.tcnum;
+      const def = defaults().settings[key];
+      let v = Number(String(el.value || '').trim());
+      if (!isFinite(v)) v = def;
+      if (key === 'activeCool') v = Math.round(clampNum(v, 30, 1, 1440));
+      else if (key === 'manualCool') v = Math.round(clampNum(v, 1, 0, 1440));
+      else v = Math.round(clampNum(v, def == null ? 75 : def, 0, 100));
+      DATA.settings[key] = v;
+      el.value = String(v);
+      save();
+      if (H.toast) H.toast('已保存');
+      renderApp();
+    });
+    root.addEventListener('keydown', function (e) {
+      if (!ui) return;
+      if (e.key === 'Tab' && (ui.viewer || ui.sheetOpen)) {
+        const host = appRoot && appRoot.querySelector('#tc-overlay');
+        const modal = host && host.querySelector(ui.viewer ? '.tc-actview' : '.tc-sheet');
+        if (modal) {
+          const nodes = Array.prototype.filter.call(
+            modal.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
+            function (el) { return el.offsetParent !== null || el === document.activeElement; }
+          );
+          if (!nodes.length) { e.preventDefault(); return; }
+          const first = nodes[0], last = nodes[nodes.length - 1];
+          const active = document.activeElement;
+          if (!modal.contains(active)) { e.preventDefault(); first.focus(); return; }
+          if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); return; }
+          if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); return; }
+        }
+      }
+      if (e.key !== 'Escape') return;
+      if (ui.viewer) { e.preventDefault(); e.stopPropagation(); closeActionViewer(); }
+      else if (ui.sheetOpen) { e.preventDefault(); e.stopPropagation(); closeSheet(); }
+    });
+  }
+
+  /* ---------------- 打开 / 记录跳转 ---------------- */
+  function openRecord(id) {
+    if (H.current !== 'touch' || !H.panel || H.panel.hidden) H.openApp('touch');
+    if (!ui) ui = freshUI();
+    ui.sheetOpen = false;
+    ui.viewer = null;
+    ui.filter = 'all';
+    const rec = id ? DATA.records.filter(function (r) { return r.id === String(id); })[0] : null;
+    if (rec && rec.from === 'contact' && (rec.kind === 'touch' || (rec.kind === 'request' && rec.status === 'accepted'))) {
+      ui.screen = 'home';
+      ui.stageId = rec.id;
+      renderApp();
+      return;
+    }
+    if (rec && rec.kind === 'request' && rec.from === 'contact' && rec.status === 'pending') {
+      ui.screen = 'home';
+      renderApp();
+      return;
+    }
+    ui.screen = 'records';
+    renderApp();
+    if (id) {
+      setTimeout(function () {
+        if (!appRoot) return;
+        const list = appRoot.querySelectorAll('[data-rec-id]');
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].dataset.recId === String(id)) {
+            try { list[i].scrollIntoView({ block: 'center' }); } catch (e) {}
+            break;
+          }
+        }
+      }, 80);
+    }
+  }
+
+  function build(el) {
+    invalidateIdentity();
+    invalidateLibCache();
+    el.innerHTML = '<div class="pg-touch tc-app" id="tc-root"></div>';
+    appRoot = el.querySelector('#tc-root');
+    ui = freshUI();
+    bindRoot(appRoot);
+    renderApp();
+    updateBadge();
+    setTimeout(function () {
+      try { processDecisions(); } catch (e) {}
+      try { activeTick(); } catch (e) {}
+    }, 420);
+  }
+  H.register('touch', { title: '触碰', build: build });
+
+  window.YanioTouch = {
+    open: function () { H.openApp('touch'); },
+    openRecord: openRecord,
+    openFromNotice: function (id) { openRecord(id); },
+    data: function () { return DATA; },
+    pool: function (source) { return poolCards(source || 'all'); },
+    checkActive: activeTick
+  };
+
+  /* ---------------- 启动 ---------------- */
+  function boot() {
+    try { patchNotifyRoute(); } catch (e) {}
+    setTimeout(function () { try { patchNotifyRoute(); } catch (e) {} }, 300);
+    updateBadge();
+    schedulePendingTimers();
+    setTimeout(function () {
+      try { processDecisions(); } catch (e) {}
+      try { activeTick(); } catch (e) {}
+      updateBadge();
+    }, 2400);
+    setInterval(function () {
+      try { processDecisions(); } catch (e) {}
+      try { activeTick(); } catch (e) {}
+      updateBadge();
+    }, 12000);
+    setInterval(updateBadge, 5000);
+    setInterval(updateManualCta, 1000);
+    window.addEventListener('yanio-materials-updated', invalidateLibCache);
+    window.addEventListener('yanio-material-ready', invalidateLibCache);
+    ['yanio:identity', 'yanio-media-ready', 'yanio-chat-hydrated'].forEach(function (name) {
+      window.addEventListener(name, function () {
+        invalidateIdentity();
+        refreshIfVisible();
+      });
+    });
+    window.addEventListener('storage', function (e) {
+      if (!e || !e.key) return;
+      if (e.key !== KEY) {
+        if (e.key.indexOf('yanio.materials.v1.') === 0) {
+          invalidateLibCache();
+          try { if (Y.materials && Y.materials.invalidate) Y.materials.invalidate(); } catch (err) {}
+          refreshIfVisible();
+        } else if (e.key === 'yanio.chat.v1' || e.key === 'yanio.chat.style.v1' || e.key === 'yanio.x.ui.v1') invalidateIdentity();
+        return;
+      }
+      if (!e.newValue) return;
+      try {
+        DATA = normalize(JSON.parse(e.newValue));
+        updateBadge();
+        schedulePendingTimers();
+        if (isVisible()) renderApp({ keepScroll: true });
+      } catch (err) {}
+    });
+    window.addEventListener('focus', function () {
+      try { processDecisions(); } catch (e) {}
+      updateBadge();
+      refreshIfVisible();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      try { processDecisions(); } catch (e) {}
+      updateBadge();
+      refreshIfVisible();
+    });
+  }
+  boot();
+})();

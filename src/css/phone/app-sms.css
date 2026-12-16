@@ -1,4 +1,4 @@
-/* ---------------- 短信：原生 iMessage 的对面视角 ---------------- */
+/* ---------------- 短信：手机里的原生短信页外壳 + TA 手机未发出草稿 ---------------- */
 .psms-top{
   position:relative;flex:none;height:46px;
   display:flex;align-items:center;justify-content:center;
@@ -14,111 +14,6 @@
   color:#007aff;font-size:30px;line-height:1;font-weight:300;
 }
 .psms-back:active{background:rgba(0,122,255,.08)}
-.psms-who{display:flex;align-items:center;gap:8px;min-width:0;max-width:240px}
-.psms-who b{font-size:16px;font-weight:600;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.psms-who i{font-style:normal;font-size:19px;line-height:1;color:#c4c4c6}
-.psms-top-space{position:absolute;right:4px;width:38px}
-
-.psms-log{
-  flex:1;min-height:0;overflow-y:auto;
-  display:flex;flex-direction:column;
-  padding:8px 14px calc(32px + env(safe-area-inset-bottom));
-  background:#fff;color:#000;
-  scrollbar-width:none;
-  overscroll-behavior:contain;
-  -webkit-overflow-scrolling:touch;
-}
-.psms-log::-webkit-scrollbar{display:none}
-
-/* 分页：更早的短信按页补 */
-.psms-more{
-  align-self:center;margin:8px 0 2px;padding:5px 13px;border-radius:999px;
-  font-size:11px;font-weight:600;color:rgba(60,60,67,.62);
-  background:#f2f2f7;border:1px solid rgba(60,60,67,.1);
-}
-.psms-more:active{opacity:.65}
-
-/* 时间 / 日期 */
-.psms-time{
-  display:block;width:100%;margin:16px 0 6px;
-  text-align:center;font-size:11px;font-weight:600;
-  color:rgba(60,60,67,.6);
-}
-.psms-time:first-child{margin-top:6px}
-
-/* 气泡 */
-.psms-row{display:flex;max-width:100%;margin-top:2px}
-.psms-row.me{justify-content:flex-end}
-.psms-row.first{margin-top:9px}
-.psms-row.bare{background:none}
-.psms-bubble{
-  position:relative;max-width:75%;
-  padding:8px 14px;border-radius:18px;
-  font-size:17px;line-height:1.25;word-wrap:break-word;
-  letter-spacing:0;
-}
-.psms-bubble.them{background:#e5e5ea;color:#000;border-top-left-radius:18px}
-.psms-bubble.me{background:#248bf5;color:#fff;border-top-right-radius:18px}
-.psms-row:not(.first) .psms-bubble.them{border-top-left-radius:6px}
-.psms-row:not(.first) .psms-bubble.me{border-top-right-radius:6px}
-.psms-bubble.tail.them{border-bottom-left-radius:5px}
-.psms-bubble.tail.me{border-bottom-right-radius:5px}
-
-/* iMessage 尾巴（同桌面短信） */
-.psms-bubble.tail::before,
-.psms-bubble.tail::after{
-  content:"";position:absolute;bottom:-2px;height:16px;pointer-events:none;
-}
-.psms-bubble.tail.them::before{
-  left:-6px;
-  border-left:16px solid #e5e5ea;
-  border-bottom-right-radius:13px 11px;
-  transform:translate(0,-1.6px);
-}
-.psms-bubble.tail.them::after{
-  left:20px;width:10px;background:#fff;
-  border-bottom-right-radius:8px;
-  transform:translate(-30px,-2px);
-}
-.psms-bubble.tail.me::before{
-  right:-6px;
-  border-right:16px solid #248bf5;
-  border-bottom-left-radius:13px 11px;
-  transform:translate(0,-1.6px);
-}
-.psms-bubble.tail.me::after{
-  right:-40px;width:10px;background:#fff;
-  border-bottom-left-radius:8px;
-  transform:translate(-30px,-2px);
-}
-
-/* 图片 / GIF */
-.psms-bubble.psms-media{
-  padding:3px;background:transparent;max-width:70%;line-height:0;
-  box-shadow:none;
-}
-.psms-bubble.psms-media::before,
-.psms-bubble.psms-media::after{display:none}
-.psms-media img{display:block;max-width:100%;max-height:280px;border-radius:16px;object-fit:cover}
-.psms-ph{display:grid;place-items:center;width:140px;height:100px;border-radius:14px;background:#e5e5ea;color:rgba(60,60,67,.55);font-size:12px}
-
-/* 贴纸：不带气泡 */
-.psms-sticker img{display:block;width:132px;max-width:70%;height:auto;filter:drop-shadow(0 5px 9px rgba(0,0,0,.16))}
-.psms-sticker{font-size:100px;line-height:1}
-
-/* 语音 */
-.psms-bubble.psms-voice{display:inline-flex;align-items:center;gap:7px}
-.psms-voice span{font-size:11px;opacity:.8}
-.psms-voice em{font-style:normal;font-size:14px;letter-spacing:.04em}
-
-/* 链接卡：沿用聊天里的浅色卡 */
-.psms-stack{display:flex;flex-direction:column;gap:4px;max-width:100%}
-.psms-row.me .psms-stack{align-items:flex-end}
-.psms-row .pbub.lcard-bub{background:none;border:0;padding:0;max-width:100%}
-.psms-row .pbub.lcard-bub .lcard{width:232px;background:#f2f2f7;color:#1c1c1e;border-color:rgba(60,60,67,.08)}
-
-/* 已送达 */
-.psms-receipt{text-align:right;padding:4px 2px 0;font-size:11px;color:rgba(60,60,67,.55)}
 
 /* 未发出的短信草稿 */
 .psms-drafts{
@@ -135,80 +30,11 @@
 .psms-draft-meta span{color:rgba(60,60,67,.72);font-weight:600}
 .psms-draft p{margin-top:4px;font-size:14px;line-height:1.45;color:#000;word-break:break-word}
 
-/* 原生 iMessage 输入栏 */
-.psms-log{padding-bottom:8px}
-.psms-compose{
-  flex:none;display:flex;align-items:center;gap:8px;
-  padding:8px 12px calc(22px + env(safe-area-inset-bottom));
-  background:rgba(249,249,249,.96);
-  -webkit-backdrop-filter:blur(18px) saturate(1.3);
-  backdrop-filter:blur(18px) saturate(1.3);
-  border-top:1px solid rgba(60,60,67,.16);
+/* ---------------- 原生短信页（桌面 src/home/sms.js）在手机里铺满 ---------------- */
+.phone-sms-native{
+  flex:1;min-height:0;display:flex;flex-direction:column;background:#fff;
 }
-.psms-plus{
-  width:32px;height:32px;flex:none;border-radius:50%;
-  display:grid;place-items:center;
-  background:rgba(120,120,128,.12);color:#007aff;
-  font-size:20px;line-height:1;font-weight:300;
-}
-.psms-plus:active{background:rgba(120,120,128,.22)}
-.psms-input{
-  flex:1;min-width:0;height:36px;padding:0 13px;
-  border-radius:999px;border:1px solid rgba(60,60,67,.18);
-  background:#fff;color:#000;font-size:15px;font-family:inherit;outline:none;
-}
-.psms-input::placeholder{color:rgba(60,60,67,.42)}
-.psms-input:focus{border-color:rgba(0,122,255,.4)}
-.psms-send{
-  width:32px;height:32px;flex:none;border-radius:50%;
-  display:grid;place-items:center;
-  background:#007aff;color:#fff;
-  transition:opacity .16s ease,transform .12s ease;
-}
-.psms-send:active{transform:scale(.94)}
-.psms-send:disabled{opacity:.32}
-.psms-send svg{width:18px;height:18px}
-
-/* 夜间：输入栏跟着短信一起变暗 */
-html.night .psms-compose{background:rgba(18,19,22,.94);border-top-color:rgba(255,255,255,.08)}
-html.night .psms-input{background:#1b1d23;border-color:rgba(255,255,255,.1);color:var(--p-ink)}
-html.night .psms-input::placeholder{color:rgba(255,255,255,.32)}
-html.night .psms-plus{background:rgba(255,255,255,.1)}
-html.night .psms-send{background:#0a84ff}
-
-/* 由谁发送（梦角手机视角里是用户昵称） */
-.psms-via{padding:2px 4px 7px;font-size:9.5px;line-height:1.4;color:rgba(60,60,67,.55);letter-spacing:.02em}
-.psms-via.left{text-align:left;padding-left:4px}
-.psms-via.right{text-align:right;padding-right:4px}
-.psms-via b{font-weight:600;color:rgba(60,60,67,.72)}
-html.night .psms-via{color:rgba(255,255,255,.45)}
-html.night .psms-via b{color:rgba(255,255,255,.72)}
-
-/* 顶栏头像：和聊天页同一套人物矢量 */
-.psms-ava{
-  width:28px;height:28px;flex:none;border-radius:50%;
-  display:grid;place-items:center;
-  color:rgba(38,36,31,.52);
-  background:linear-gradient(150deg,#f5f3ed,#d4d2ca 48%,#a9a7a0);
-}
-.psms-ava svg{width:56%;height:56%;fill:currentColor}
-
-/* ＋：贴纸 / 图片面板 */
-.psms-sheet{
-  flex:none;display:flex;flex-direction:column;
-  background:rgba(249,249,249,.98);
-  border-top:1px solid rgba(60,60,67,.14);
-  max-height:250px;
-}
-.psms-sheet[hidden]{display:none}
-.psms-sheet-head{display:flex;align-items:center;<｜begin▁of▁sentence｜>
-  gap:8px;padding:8px 12px 4px}
-.psms-sheet-head b{flex:1;font-size:12px;font-weight:600;color:#000}
-.psms-sheet-img{height:26px;padding:0 10px;border-radius:999px;background:rgba(0,122,255,.1);color:#007aff;font-size:10.5px}
-.psms-sheet-x{width:26px;height:26px;border-radius:50%;color:rgba(60,60,67,.55);font-size:16px;line-height:1}
-.psms-stickers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:4px 12px 12px;overflow-y:auto}
-.psms-sticker{aspect-ratio:1;border-radius:12px;background:#fff;border:1px solid rgba(60,60,67,.12);display:grid;place-items:center}
-.psms-sticker img{width:72%;height:72%;object-fit:contain;display:block}
-html.night .psms-sheet{background:rgba(18,19,22,.96);border-top-color:rgba(255,255,255,.08)}
-html.night .psms-sheet-head b{color:var(--p-ink)}
-html.night .psms-sticker{background:#1b1d23;border-color:rgba(255,255,255,.1)}
+.phone-sms-native .psms-top{flex:none;padding-right:46px}
+.phone-sms-native .sms-nav-name{color:#000}
+.phone-native-sms{background:#fff}
+.phone-native-sms .sms-app{height:auto;flex:1;min-height:0}

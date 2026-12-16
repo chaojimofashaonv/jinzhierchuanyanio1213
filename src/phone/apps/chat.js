@@ -4,12 +4,25 @@
   const Y = window.Y;
   let bound = false;
 
+  /* 和主站构建号同源（不再写死旧版本串，免得缓存里拿到上一版聊天页） */
+  function chatSrc() {
+    let b = '';
+    try {
+      const p = window.parent;
+      if (p && p !== window && p.document) {
+        const m = p.document.querySelector('meta[name="yanio-build"]');
+        if (m && m.content) b = String(m.content).trim();
+      }
+    } catch (e) {}
+    return '../../views/chat/index.html?pov=ta' + (b ? '&v=' + encodeURIComponent(b) : '');
+  }
+
   Y.phoneApps.register('chat', {
     render() {
       return {
         bare: true,
         title: '聊天',
-        body: '<iframe class="pov-chat-frame" src="../../views/chat/index.html?pov=ta&v=20261214v" title="梦角的聊天"></iframe>'
+        body: '<iframe class="pov-chat-frame" src="' + chatSrc() + '" title="梦角的聊天"></iframe>'
       };
     },
 

@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <!-- 这份文档自称的构建号：与 version.json 的 build、三份入口的 ?v= 同源，由 check-site 强制一致。
      发版只改这三处；页面据此自证「我是不是一份旧缓存」，见下面的自检脚本。 -->
-<meta name="yanio-build" content="20261215m">
+<meta name="yanio-build" content="20261216aa">
 <!-- 真机：加到主屏幕后全屏运行；号码不做自动识别（消息里的数字别变蓝链） -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,31 +21,37 @@
 <link rel="apple-touch-icon" href="assets/icons/png/yanio-square-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 
-<link rel="stylesheet" href="src/css/home/tokens.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/shell.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/dock.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/panel.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/moments.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/cards.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/album.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/favorites.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/data.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/settings.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/calls.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/sms.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/browser.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/camera.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/toast.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/widgets.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/decor.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/control.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/notice.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/views.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/mobile.css?v=20261215m">
-<link rel="stylesheet" href="src/css/home/night.css?v=20261215m">
+<link rel="stylesheet" href="src/css/home/tokens.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/shell.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/dock.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/panel.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/moments.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/cards.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/album.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/favorites.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/data.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/settings.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/calls.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/sms.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/poke.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/wenxin.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/xueji.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/touch.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/heartbeat.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/browser.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/camera.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/calls-overlay.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/toast.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/shell-light.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/widgets.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/page2.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/decor.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/control.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/lockscreen.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/notice.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/views.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/mobile.css?v=20261216aa">
+<link rel="stylesheet" href="src/css/home/night.css?v=20261216aa">
 <style>
 /* 开屏加载层：内联样式不依赖任何外部资源，HTML 一到就先画；
    收起逻辑在 body 开头的内联脚本里，资源就绪 + 最短停留后淡出 */
@@ -437,6 +443,10 @@
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h4l1.6-2h4.8l1.6 2h4v12H4z"/><circle cx="12" cy="13.5" r="3.4"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
     <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-wenxin" viewBox="0 0 24 24"><path d="M6.2 4h11.6a3.2 3.2 0 0 1 3.2 3.2v6.4a3.2 3.2 0 0 1-3.2 3.2h-6.6l-4.4 3v-3h-.6a3.2 3.2 0 0 1-3.2-3.2V7.2A3.2 3.2 0 0 1 6.2 4z"/><path d="M12 13.4c-.8-.6-3.6-2.4-3.6-4.3 0-1.2.9-2.1 1.9-2.1.7 0 1.3.4 1.7 1 .4-.6 1-1 1.7-1 1 0 1.9.9 1.9 2.1 0 1.9-2.8 3.7-3.6 4.3z"/></symbol>
+    <symbol id="i-xueji" viewBox="0 0 24 24"><path d="M12 3v18M4.5 7l15 10M19.5 7l-15 10"/><path d="M9.5 6.2 12 8.5l2.5-2.3M9.5 17.8 12 15.5l2.5 2.3"/></symbol>
+    <symbol id="i-touch" viewBox="0 0 24 24"><path d="M10.5 13.2V5.8a1.6 1.6 0 0 1 3.2 0v5.3"/><path d="M13.7 11.1V9.9a1.5 1.5 0 0 1 3 0v1.9"/><path d="M16.7 11.7v-.8a1.5 1.5 0 0 1 3 0v3.6c0 3.4-2.4 5.9-5.8 5.9h-1c-2 0-3.4-.7-4.6-2.4l-2.5-3.6a1.5 1.5 0 0 1 2.3-1.9l1 1.1"/></symbol>
+    <symbol id="i-heartbeat" viewBox="0 0 24 24"><path d="M12 20.2c-4.8-2.9-8-5.6-9.1-8.4A4.8 4.8 0 0 1 12 6.9a4.8 4.8 0 0 1 9.1 5c-1.1 2.8-4.3 5.5-9.1 8.4Z"/><path d="M4.9 13.2h4l1.5-3 2.2 6.2 1.6-3.2h4.9"/></symbol>
   </defs>
 </svg>
 
@@ -472,20 +482,23 @@
       </span>
     </div>
 
-    <section class="home-wall" id="home-wall" aria-label="情侣留言">
-      <div class="post-stage">
-        <button class="post-ava" type="button" data-wall="peer" aria-label="更换 TA 的照片">
-          <span class="post-ava-img" id="wall-peer"></span>
-        </button>
-        <button class="post-ava post-ava-me" type="button" data-wall="me" aria-label="更换我的照片">
-          <span class="post-ava-img" id="wall-me"></span>
-        </button>
-      </div>
-      <div class="post-handle" id="post-handle">@yanio</div>
-      <p class="post-quote" id="post-quote"></p>
-    </section>
+    <div class="home-apps" id="home-apps">
+      <div class="apps-track" id="apps">
+        <div class="apps-page p1-page" data-home-page-panel="0">
+      <section class="home-wall" id="home-wall" aria-label="情侣留言">
+        <div class="post-stage">
+          <button class="post-ava" type="button" data-wall="peer" aria-label="更换 TA 的照片">
+            <span class="post-ava-img" id="wall-peer"></span>
+          </button>
+          <button class="post-ava post-ava-me" type="button" data-wall="me" aria-label="更换我的照片">
+            <span class="post-ava-img" id="wall-me"></span>
+          </button>
+        </div>
+        <div class="post-handle" id="post-handle">@yanio</div>
+        <p class="post-quote" id="post-quote"></p>
+      </section>
 
-    <section class="home-widgets" id="home-widgets" aria-label="桌面小组件">
+          <section class="home-widgets" id="home-widgets" aria-label="桌面小组件">
       <button class="w-card w-weather" type="button" id="w-weather" aria-label="天气">
         <span class="w-kicker" id="w-weather-kicker"><span>实时天气</span></span>
         <span class="w-wm" id="w-weather-wm" aria-hidden="true"></span>
@@ -506,15 +519,141 @@
       </button>
     </section>
 
-    <div class="apps" id="apps">
-      <button class="app" data-app="chat"><span class="app-ic"><svg><use href="#i-chat"/></svg></span><span class="app-name">聊天</span></button>
-      <button class="app" data-app="moments"><span class="app-ic"><svg><use href="#i-moments"/></svg></span><span class="app-name">动态</span></button>
-      <button class="app" data-app="phone"><span class="app-ic"><svg><use href="#i-phone"/></svg></span><span class="app-name">查手机</span></button>
-      <button class="app" data-app="cards"><span class="app-ic"><svg><use href="#i-cards"/></svg></span><span class="app-name">字卡库</span></button>
-      <button class="app" data-app="album"><span class="app-ic"><svg><use href="#i-album"/></svg></span><span class="app-name">相册</span></button>
-      <button class="app" data-app="favorites"><span class="app-ic"><svg><use href="#i-star"/></svg></span><span class="app-name">收藏</span></button>
-      <button class="app" data-app="data"><span class="app-ic"><svg><use href="#i-data"/></svg></span><span class="app-name">统计</span></button>
-      <button class="app" data-app="settings"><span class="app-ic"><svg><use href="#i-settings"/></svg></span><span class="app-name">设置</span></button>
+
+
+          <div class="p1-apps">
+            <button class="app" data-app="chat"><span class="app-ic"><svg><use href="#i-chat"/></svg></span><span class="app-name">聊天</span></button>
+            <button class="app" data-app="moments"><span class="app-ic"><svg><use href="#i-moments"/></svg></span><span class="app-name">动态</span></button>
+            <button class="app" data-app="phone"><span class="app-ic"><svg><use href="#i-phone"/></svg></span><span class="app-name">查手机</span></button>
+            <button class="app" data-app="cards"><span class="app-ic"><svg><use href="#i-cards"/></svg></span><span class="app-name">字卡库</span></button>
+            <button class="app" data-app="album"><span class="app-ic"><svg><use href="#i-album"/></svg></span><span class="app-name">相册</span></button>
+            <button class="app" data-app="favorites"><span class="app-ic"><svg><use href="#i-star"/></svg></span><span class="app-name">收藏</span></button>
+            <button class="app" data-app="data"><span class="app-ic"><svg><use href="#i-data"/></svg></span><span class="app-name">统计</span></button>
+            <button class="app" data-app="settings"><span class="app-ic"><svg><use href="#i-settings"/></svg></span><span class="app-name">设置</span></button>
+          </div>
+        </div>
+          <div class="apps-page p2-page" data-home-page-panel="1">
+            <div class="p2-card p2-xprof" id="p2-xprof" role="button" tabindex="0" aria-label="打开动态主页">
+              <div class="p2-xprof-head">
+                <span class="p2-xprof-brand">
+                  <span class="p2-xprof-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8.2" r="3"/><path d="M5.8 19.6c.8-3.6 3.2-5.4 6.2-5.4s5.4 1.8 6.2 5.4"/></svg></span>
+                  <span class="p2-kicker">我的主页</span>
+                </span>
+                <button class="p2-xprof-dm" id="p2-xprof-dm" type="button" aria-label="打开动态私信">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="m4.5 7.4 7.5 5.6 7.5-5.6"/></svg>
+                  <span>私信</span>
+                  <i class="p2-xprof-dot" id="p2-xprof-dm-dot" hidden></i>
+                </button>
+              </div>
+              <span class="p2-xprof-ava"><img id="p2-xprof-img" alt="" hidden><span class="p2-xprof-ghost" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="8.4" r="3.2"/><path d="M5.6 20c.8-3.9 3.3-5.9 6.4-5.9s5.6 2 6.4 5.9"/></svg></span></span>
+              <b class="p2-xprof-name" id="p2-xprof-name">yanio</b>
+              <span class="p2-xprof-handle" id="p2-xprof-handle">@yanio</span>
+              <span class="p2-xprof-bio" id="p2-xprof-bio"></span>
+              <span class="p2-xprof-stats">
+                <span class="p2-xprof-stat"><b id="p2-xprof-posts">0</b><em>帖子</em></span>
+                <span class="p2-xprof-stat"><b id="p2-xprof-following">0</b><em>正在关注</em></span>
+                <span class="p2-xprof-stat"><b id="p2-xprof-followers">0</b><em>关注者</em></span>
+              </span>
+            </div>
+            <button class="p2-card p2-sun" id="p2-sun" type="button" aria-label="向日葵小组件，点一下晒晒太阳">
+              <span class="p2-sun-head">
+                <span class="p2-kicker">向日葵</span>
+                <span class="p2-sun-meta" id="p2-sun-meta"></span>
+              </span>
+              <span class="p2-sun-body">
+                <span class="p2-sun-text">
+                  <b id="p2-sun-line">朝着光的方向生长。</b>
+                  <em id="p2-sun-sub">点一下，晒晒太阳</em>
+                </span>
+                <span class="p2-sun-art-wrap" aria-hidden="true">
+                  <svg class="p2-sun-art" viewBox="0 0 80 80">
+                    <defs>
+                      <radialGradient id="p2sunDisc" cx="40%" cy="34%" r="66%">
+                        <stop offset="0" stop-color="#b07d45"/>
+                        <stop offset=".62" stop-color="#8a5a2e"/>
+                        <stop offset="1" stop-color="#5c3a20"/>
+                      </radialGradient>
+                      <linearGradient id="p2sunPot" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" stop-color="#dda173"/>
+                        <stop offset=".5" stop-color="#c8895c"/>
+                        <stop offset="1" stop-color="#a96a46"/>
+                      </linearGradient>
+                      <path id="p2sunPetalA" d="M40 17.6C34 15 34 9.4 40 5.2c6 4.2 6 9.8 0 12.4Z"/>
+                      <path id="p2sunPetalB" d="M40 19.4c-4-2-4-6.2 0-9 4 2.8 4 7 0 9Z"/>
+                      <circle id="p2sunSeedA" cx="40" cy="23.4" r=".62"/>
+                      <circle id="p2sunSeedB" cx="40" cy="25.3" r=".54"/>
+                      <filter id="p2sunSticker" x="-25%" y="-25%" width="150%" height="150%">
+                        <feMorphology in="SourceAlpha" operator="dilate" radius="1.7" result="t"/>
+                        <feFlood flood-color="#fffdf7" class="p2-sticker-edge" result="c"/>
+                        <feComposite in="c" in2="t" operator="in" result="e"/>
+                        <feMerge><feMergeNode in="e"/><feMergeNode in="SourceGraphic"/></feMerge>
+                      </filter>
+                    </defs>
+                    <g filter="url(#p2sunSticker)">
+                      <path d="M25.5 54h29l-3.6 19.2a4 4 0 0 1-4 3.3H33.1a4 4 0 0 1-4-3.3L25.5 54Z" fill="url(#p2sunPot)"/>
+                      <path d="M54 54 50.4 73a4 4 0 0 1-4 3.3h-2.2c2.3-.3 4-2 4.4-4.2L52.4 54Z" fill="#965e3d" opacity=".28"/>
+                      <rect x="22.8" y="50.8" width="34.4" height="5.8" rx="2.6" fill="#e3aa7d"/>
+                      <ellipse cx="40" cy="54" rx="14.4" ry="2.6" fill="#5a3d29"/>
+                      <path d="M40 53.5c2.4-8-3-13 0-21" fill="none" stroke="#5d8b50" stroke-width="3" stroke-linecap="round"/>
+                      <path d="M39 45.5c-8 2.6-15.6-1-16.4-8.3-.3-3.2 2.7-5.4 5.7-4.3C33.4 34.8 36.8 40 39 45.5Z" fill="#6f9d5d"/>
+                      <path d="M39 45.5c-6-1.8-10.8-5-16.4-8.3" fill="none" stroke="#4c7840" stroke-width=".7" opacity=".55"/>
+                      <path d="M41 40.5c7 2.4 14.4-1.4 15-8.5.2-3.1-2.8-5.2-5.7-4.1C46.4 29.6 43.2 35 41 40.5Z" fill="#7dac68"/>
+                      <path d="M41 40.5c5.8-1.8 10.4-4.9 15-8.5" fill="none" stroke="#557f47" stroke-width=".7" opacity=".55"/>
+                      <g class="p2-sun-head">
+                        <g fill="#f3c04f" stroke="#db9f30" stroke-width=".45">
+                          <use href="#p2sunPetalA" transform="rotate(0 40 28)"/><use href="#p2sunPetalA" transform="rotate(30 40 28)"/>
+                          <use href="#p2sunPetalA" transform="rotate(60 40 28)"/><use href="#p2sunPetalA" transform="rotate(90 40 28)"/>
+                          <use href="#p2sunPetalA" transform="rotate(120 40 28)"/><use href="#p2sunPetalA" transform="rotate(150 40 28)"/>
+                          <use href="#p2sunPetalA" transform="rotate(180 40 28)"/><use href="#p2sunPetalA" transform="rotate(210 40 28)"/>
+                          <use href="#p2sunPetalA" transform="rotate(240 40 28)"/><use href="#p2sunPetalA" transform="rotate(270 40 28)"/>
+                          <use href="#p2sunPetalA" transform="rotate(300 40 28)"/><use href="#p2sunPetalA" transform="rotate(330 40 28)"/>
+                        </g>
+                        <g fill="#f9d571" stroke="#e8b645" stroke-width=".35">
+                          <use href="#p2sunPetalB" transform="rotate(15 40 28)"/><use href="#p2sunPetalB" transform="rotate(45 40 28)"/>
+                          <use href="#p2sunPetalB" transform="rotate(75 40 28)"/><use href="#p2sunPetalB" transform="rotate(105 40 28)"/>
+                          <use href="#p2sunPetalB" transform="rotate(135 40 28)"/><use href="#p2sunPetalB" transform="rotate(165 40 28)"/>
+                          <use href="#p2sunPetalB" transform="rotate(195 40 28)"/><use href="#p2sunPetalB" transform="rotate(225 40 28)"/>
+                          <use href="#p2sunPetalB" transform="rotate(255 40 28)"/><use href="#p2sunPetalB" transform="rotate(285 40 28)"/>
+                          <use href="#p2sunPetalB" transform="rotate(315 40 28)"/><use href="#p2sunPetalB" transform="rotate(345 40 28)"/>
+                        </g>
+                        <circle cx="40" cy="28" r="8.6" fill="url(#p2sunDisc)"/>
+                        <g fill="#452b17" opacity=".5">
+                          <use href="#p2sunSeedA" transform="rotate(0 40 28)"/><use href="#p2sunSeedA" transform="rotate(45 40 28)"/>
+                          <use href="#p2sunSeedA" transform="rotate(90 40 28)"/><use href="#p2sunSeedA" transform="rotate(135 40 28)"/>
+                          <use href="#p2sunSeedA" transform="rotate(180 40 28)"/><use href="#p2sunSeedA" transform="rotate(225 40 28)"/>
+                          <use href="#p2sunSeedA" transform="rotate(270 40 28)"/><use href="#p2sunSeedA" transform="rotate(315 40 28)"/>
+                          <use href="#p2sunSeedB" transform="rotate(22.5 40 28)"/><use href="#p2sunSeedB" transform="rotate(67.5 40 28)"/>
+                          <use href="#p2sunSeedB" transform="rotate(112.5 40 28)"/><use href="#p2sunSeedB" transform="rotate(157.5 40 28)"/>
+                          <use href="#p2sunSeedB" transform="rotate(202.5 40 28)"/><use href="#p2sunSeedB" transform="rotate(247.5 40 28)"/>
+                          <use href="#p2sunSeedB" transform="rotate(292.5 40 28)"/><use href="#p2sunSeedB" transform="rotate(337.5 40 28)"/>
+                        </g>
+                      </g>
+                    </g>
+                  </svg>
+                </span>
+              </span>
+            </button>
+            <div class="p2-lower">
+              <div class="p2-apps">
+                <button class="app" data-app="xueji"><span class="app-ic"><svg><use href="#i-xueji"/></svg></span><span class="app-name">雪迹</span></button>
+                <button class="app" data-app="wenxin"><span class="app-ic"><svg><use href="#i-wenxin"/></svg></span><span class="app-name">问心</span></button>
+                <button class="app" data-app="touch"><span class="app-ic"><svg><use href="#i-touch"/></svg></span><span class="app-name">触碰</span></button>
+                <button class="app" data-app="heartbeat"><span class="app-ic"><svg><use href="#i-heartbeat"/></svg></span><span class="app-name">心跳</span></button>
+              </div>
+              <button class="p2-card p2-favs" id="p2-favs" type="button" aria-label="查看联系人手机的收藏">
+                <span class="p2-favs-wm" aria-hidden="true">★</span>
+                <span class="p2-favs-head"><span class="p2-kicker" id="p2-favs-kicker">TA 的收藏</span><span class="p2-favs-star" aria-hidden="true">★</span></span>
+                <span class="p2-favs-body" id="p2-favs-body"></span>
+                <span class="p2-favs-foot"><span>查手机</span><em>收藏 →</em></span>
+              </button>
+            </div>
+          </div>
+      </div>
+    </div>
+
+    <div class="home-dots" id="home-dots" role="group" aria-label="桌面分页">
+      <button type="button" class="on" data-home-page="0" aria-label="第一页" aria-pressed="true"></button>
+      <button type="button" data-home-page="1" aria-label="第二页（问心、雪迹、触碰、心跳）" aria-pressed="false"></button>
     </div>
 
     <nav class="dock" id="dock" aria-label="常用应用">
@@ -582,40 +721,48 @@
 
 <!-- 字卡数据层：与聊天 / 查手机共用同一份素材与关闭状态 -->
 
-<script src="src/shared/config.js?v=20261215m"></script>
-<script src="src/shared/util.js?v=20261215m"></script>
-<script src="src/shared/linkcard.js?v=20261215m"></script>
-<script src="src/shared/store.js?v=20261215m"></script>
-<script src="src/shared/materials.js?v=20261215m"></script>
-<script src="src/shared/reply.js?v=20261215m"></script>
-<script src="src/shared/moments-config.js?v=20261215m"></script>
-<script src="src/shared/status-config.js?v=20261215m"></script>
-<script src="src/home/core.js?v=20261215m"></script>
-<script src="src/home/contacts.js?v=20261215m"></script>
-<script src="src/home/social.js?v=20261215m"></script>
-<script src="src/home/relay.js?v=20261215m"></script>
-<script src="src/home/clock.js?v=20261215m"></script>
-<script src="src/home/widgets.js?v=20261215m"></script>
-<script src="src/home/decor.js?v=20261215m"></script>
-<script src="src/home/control.js?v=20261215m"></script>
-<script src="src/home/lockscreen.js?v=20261215m"></script>
-<script src="src/home/moments.js?v=20261215m"></script>
-<script src="src/home/cards.js?v=20261215m"></script>
-<script src="src/home/favorites.js?v=20261215m"></script>
-<script src="src/home/album.js?v=20261215m"></script>
-<script src="src/home/data.js?v=20261215m"></script>
-<script src="src/home/storage.js?v=20261215m"></script>
-<script src="src/home/settings.js?v=20261215m"></script>
-<script src="src/home/calls.js?v=20261215m"></script>
-<script src="src/home/sms.js?v=20261215m"></script>
-<script src="src/home/browser.js?v=20261215m"></script>
-<script src="src/home/camera.js?v=20261215m"></script>
-<script src="src/home/badges.js?v=20261215m"></script>
-<script src="src/home/toast.js?v=20261215m"></script>
-<script src="src/home/notice.js?v=20261215m"></script>
-<script src="src/home/back.js?v=20261215m"></script>
-<script src="src/shared/mobile.js?v=20261215m"></script>
-<script src="src/shared/img-source.js?v=20261215m"></script>
+<script src="src/shared/config.js?v=20261216aa"></script>
+<script src="src/shared/util.js?v=20261216aa"></script>
+<script src="src/shared/heart.js?v=20261216aa"></script>
+<script src="src/shared/linkcard.js?v=20261216aa"></script>
+<script src="src/shared/store.js?v=20261216aa"></script>
+<script src="src/shared/materials.js?v=20261216aa"></script>
+<script src="src/shared/reply.js?v=20261216aa"></script>
+<script src="src/shared/moments-config.js?v=20261216aa"></script>
+<script src="src/shared/status-config.js?v=20261216aa"></script>
+<script src="src/home/core.js?v=20261216aa"></script>
+<script src="src/home/contacts.js?v=20261216aa"></script>
+<script src="src/home/social.js?v=20261216aa"></script>
+<script src="src/home/relay.js?v=20261216aa"></script>
+<script src="src/home/clock.js?v=20261216aa"></script>
+<script src="src/home/widgets.js?v=20261216aa"></script>
+<script src="src/home/decor.js?v=20261216aa"></script>
+<script src="src/home/control.js?v=20261216aa"></script>
+<script src="src/home/lockscreen.js?v=20261216aa"></script>
+<script src="src/home/moments.js?v=20261216aa"></script>
+<script src="src/home/cards.js?v=20261216aa"></script>
+<script src="src/home/favorites.js?v=20261216aa"></script>
+<script src="src/home/album.js?v=20261216aa"></script>
+<script src="src/home/data.js?v=20261216aa"></script>
+<script src="src/home/storage.js?v=20261216aa"></script>
+<script src="src/home/settings.js?v=20261216aa"></script>
+<script src="src/home/calls.js?v=20261216aa"></script>
+<script src="src/home/sms.js?v=20261216aa"></script>
+<script src="src/home/poke.js?v=20261216aa"></script>
+<script src="src/home/browser.js?v=20261216aa"></script>
+<script src="src/home/camera.js?v=20261216aa"></script>
+<script src="src/home/pager.js?v=20261216aa"></script>
+<script src="src/home/page2.js?v=20261216aa"></script>
+<script src="src/home/wenxin.js?v=20261216aa"></script>
+<script src="src/home/xueji.js?v=20261216aa"></script>
+<script src="src/home/touch.js?v=20261216aa"></script>
+<script src="src/home/heartbeat.js?v=20261216aa"></script>
+<script src="src/home/badges.js?v=20261216aa"></script>
+<script src="src/home/toast.js?v=20261216aa"></script>
+<script src="src/home/notice.js?v=20261216aa"></script>
+<script src="src/home/back.js?v=20261216aa"></script>
+<script src="src/shared/mobile.js?v=20261216aa"></script>
+<script src="src/shared/img-source.js?v=20261216aa"></script>
 
 <script>
 /* 桌面核心层看门狗（2026-12-14 刷新全黑/数据全空的根因兜底）：
@@ -667,21 +814,30 @@
   var vp = document.getElementById('view-phone');
   var cf = document.getElementById('chat-frame');
   var pf = document.getElementById('phone-frame');
-  var CHAT_SRC = 'views/chat/index.html?v=20261215m';
-  var PHONE_SRC = 'views/phone/index.html?v=20261215m';
+  var CHAT_SRC = 'views/chat/index.html?v=20261216aa';
+  var PHONE_SRC = 'views/phone/index.html?v=20261216aa';
   var loaded = {};   // src 是否已经设置过
   var ready = {};    // iframe 是否已经真正初始化完成（不能只看 load：脚本没下完也会 load）
   var want = null;   // 当前想显示的视图；加载完成时据此决定要不要掀开
+  var phoneApp = ''; // 桌面小组件直达手机里的某个应用（如收藏）
+  var phoneInCall = false; // 手机 iframe 回报：正在通话中
   var bound = {};    // load 监听只绑一次
   var loadTimer = {};
 
   function hide(){ vc.hidden = true; vp.hidden = true; }
   function home(){ want = null; hide(); }
+  function callBusyToast(){
+    try { if(window.Home && typeof window.Home.toast === 'function') window.Home.toast('通话中，请先点击挂断'); } catch(e) {}
+  }
 
   /* 掀开视图；顺手通知里面「被看见了」，聊天据此回到底部 */
   function reveal(box, frame){
     box.hidden = false;
     try { frame.contentWindow.postMessage('yanio:shown', '*'); } catch(e) {}
+    if(frame === pf && phoneApp){
+      var pa = phoneApp; phoneApp = '';
+      try { frame.contentWindow.postMessage({ type: 'yanio:phone-open', app: pa }, '*'); } catch(e) {}
+    }
   }
 
   /* 内部页真的初始化了才算 ready：只判断 load 会把「部分脚本 404 / 超时」的
@@ -836,23 +992,29 @@
   else window.addEventListener('load', scheduleWarm, { once: true });
 
   window.YanioShell = {
-    open: function(kind){
+    open: function(kind, opts){
+      if(phoneInCall && want === 'phone' && kind !== 'phone'){ callBusyToast(); return; }
       hide();
       want = kind;
       if(kind === 'chat'){
         openFrame('chat', vc, cf, CHAT_SRC);
       } else if(kind === 'phone'){
+        phoneApp = opts && opts.app ? String(opts.app) : '';
         try {
           if(pf.contentWindow && pf.contentWindow.Y && pf.contentWindow.Y.materials) pf.contentWindow.Y.materials.invalidate();
         } catch(e) {}
         openFrame('phone', vp, pf, PHONE_SRC);
       }
     },
-    home: home,
+    home: function(){
+      if(phoneInCall && want === 'phone'){ callBusyToast(); return; }
+      home();
+    },
     /* 给 notice.js 解锁后调用：口令刚过、load 已经完了的话，这时才补预热 */
     warm: warm,
     /* 聊天 / 短信 / 私信里的链接卡：回到桌面，再用站内浏览器打开这个网址 */
     openUrl: function(url){
+      if(phoneInCall && want === 'phone'){ callBusyToast(); return; }
       home();
       if(window.Home && typeof window.Home.openUrl === 'function') window.Home.openUrl(url);
     }
@@ -893,6 +1055,19 @@
 
   window.addEventListener('message', function(e){
     var md = e.data;
+    if(md && md.type === 'yanio:phone-ready'){
+      /* 手机层真正画出来了：清掉慢启动可能留下的重试提示，并掀开手机视图 */
+      phoneInCall = false;
+      ready.phone = 1;
+      clearRetry(vp);
+      if(want === 'phone') reveal(vp, pf);
+      reportBoot();
+      return;
+    }
+    if(md && md.type === 'yanio:call-state' && e.source === pf.contentWindow){
+      phoneInCall = !!md.inCall;
+      return;
+    }
     if(md && md.type === 'yanio:view-fail' && md.kind && e.source){
       var k = md.kind;
       var boxK = k === 'chat' ? vc : (k === 'phone' ? vp : null);
@@ -900,12 +1075,18 @@
       var srcK = k === 'chat' ? CHAT_SRC : PHONE_SRC;
       if(boxK && frameK){
         ready[k] = 0;
-        showRetry(k, boxK, frameK, srcK);
+        /* 只展开当前要看的视图：后台预热的 iframe 失败时，错误层不能盖到桌面上挡住点击 */
+        if(want === k) showRetry(k, boxK, frameK, srcK);
+        else clearRetry(boxK);
       }
       return;
     }
-    if(e.data === 'yanio:home') home();
+    if(e.data === 'yanio:home'){
+      if(phoneInCall && want === 'phone') callBusyToast();
+      else home();
+    }
     if(e.data === 'yanio:cards'){
+      if(phoneInCall && want === 'phone'){ callBusyToast(); return; }
       home();
       var b = document.querySelector('[data-app="cards"]');
       if(b) b.click();

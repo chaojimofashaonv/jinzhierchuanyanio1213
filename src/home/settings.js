@@ -69,7 +69,7 @@
       rn: o.rn.on ? (o.rn.pct + '%' + (o.rn.tipOn ? ' · 换说明语 ' + o.rn.tipPct + '%' : ' · 固定一句')) : '关',
       multi: o.multi.on ? (o.multi.pct + '% · ' + o.multi.min + '~' + o.multi.max + ' 张 · ' + (o.multi.rand ? '随机标点' : '固定空格')) : '关',
       poke: o.poke.on ? o.poke.pct + '%' : '关',
-      media: o.media.on ? ('表情包 ' + o.media.sticker + ' · 图 ' + o.media.image + ' · 语音 ' + o.media.voice + ' · emoji ' + o.media.emoji) : '关',
+      media: o.media.on ? ('表情包 ' + o.media.sticker + ' · 图 ' + o.media.image + ' · 语音 ' + o.media.voice + ' · emoji ' + o.media.emoji + ' · 大表情 ' + o.media.bigEmoji) : '关',
       kao: o.kao.on ? o.kao.pct + '%' : '关',
       quote: o.quote.on ? ('你的 ' + o.quote.pct + '% · 自己 ' + o.quote.selfPct + '%') : '关',
       recall: o.recall.on ? (o.recall.pct + '% · 补发 ' + o.recall.refixPct + '%') : '关',
@@ -1341,6 +1341,7 @@
       like: o.likeProbability + '% · ' + o.likeMinSec + '~' + o.likeMaxSec + ' 秒',
       comment: o.taCommentOnMyPostProbability + '% · ' + o.commentMinSec + '~' + o.commentMaxSec + ' 秒',
       reply: o.taReplyToMyCommentProbability + '% · ' + o.replyMinSec + '~' + o.replyMaxSec + ' 秒',
+      hide: o.hideProbability + '% · ' + o.hideAfterMin + '~' + o.hideAfterMax + ' 分钟后隐藏/删除',
       content: '发圈 ' + o.useEmojiProb + '/' + o.useKaomojiProb + ' · 评论 ' + o.useEmojiInComment + '/' + o.useKaomojiInComment,
       shot: (o.shotEnabled ? '开' : '关') + ' · 聊天 ' + o.shotChatProb + '% · 短信 ' + o.shotSmsProb + '% · 私信 ' + o.shotDmProb + '%',
       album: (o.shotAlbumEnabled ? '开' : '关') + ' · ' + o.shotAlbumProb + '%'
@@ -1366,6 +1367,7 @@
       '</div>' +
       '<div class="rp-jump">' +
         '<button type="button" data-mm-jump="mm-g-post">发圈节奏</button>' +
+        '<button type="button" data-mm-jump="mm-g-hide">隐藏/删除</button>' +
         '<button type="button" data-mm-jump="mm-g-react">TA 回应你</button>' +
         '<button type="button" data-mm-jump="mm-g-content">内容</button>' +
         '<button type="button" data-mm-jump="mm-g-shot">TA 会截图</button>' +
@@ -1383,6 +1385,16 @@
           '<div class="rp-line"><span class="rp-k">发完一条歇一歇</span>' +
             '<div class="rp-num">' + mnum('publishCooldownMin', o.publishCooldownMin, 0, 1440) + '<em>分钟</em></div></div>' +
           '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。</p>')
+      ) +
+
+      group('mm-g-hide', '00', '发完会消失',
+        mcard('hide', '动态过一阵隐藏 / 删除', s.hide, '',
+          '<div class="rp-grid">' +
+            tile('概率', mnum('hideProbability', o.hideProbability, 0, 100) + '<em>%</em>') +
+            tile('多久后生效', mnum('hideAfterMin', o.hideAfterMin, 1, 1440) + '<em>–</em>' +
+              mnum('hideAfterMax', o.hideAfterMax, 1, 1440) + '<em>分钟</em>') +
+          '</div>' +
+          '<p class="rp-hint">只作用于 TA 自己发的动态：命中后先在你这边隐藏或删除（随机一种），内容仍留在 TA 手机里，查 TA 手机才能看到。填 0% 就不消失。</p>')
       ) +
 
       group('mm-g-react', '02', 'TA 回应你',
@@ -1567,8 +1579,9 @@
             tile('图片', num(px + 'media.image', cfg.media.image, 0, 100) + '<em>%</em>') +
             tile('语音', num(px + 'media.voice', cfg.media.voice, 0, 100) + '<em>%</em>') +
             tile('emoji', num(px + 'media.emoji', cfg.media.emoji, 0, 100) + '<em>%</em>') +
+            tile('emoji 大表情', num(px + 'media.bigEmoji', cfg.media.bigEmoji, 0, 100) + '<em>%</em>') +
           '</div>' +
-          '<p class="rp-hint">yanio 里图片不带气泡；一次只发一张，不会把多张图拼进同一条消息。</p>') +
+          '<p class="rp-hint">yanio 里图片不带气泡；一次只发一张，不会把多张图拼进同一条消息。大表情＝TA 发 emoji 时按此概率发成不带气泡的大透明表情，其余是气泡里的常规大小。</p>') +
         card(px + 'kao', '正文后附颜文字', '', cfg.kao.on,
           '<div class="rp-grid one">' +
             tile('概率', num(px + 'kao.pct', cfg.kao.pct, 0, 100) + '<em>%</em>') +

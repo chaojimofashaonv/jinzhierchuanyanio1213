@@ -88,9 +88,14 @@
 }
 .w-weather{--dc-op:var(--dc-op-weather,1)}
 .w-cal{--dc-op:var(--dc-op-cal,1)}
+/* 第二页三张卡片也接各自的不透明度变量（克隆预览同样自动跟随） */
+.p2-xprof{--dc-op:var(--dc-op-xprof,1)}
+.p2-sun{--dc-op:var(--dc-op-sun,1)}
+.p2-favs{--dc-op:var(--dc-op-favs,1)}
 /* 自定义玻璃色：按每张卡自己的 --dc-op 乘进 alpha */
 .home.has-glass-tint .home-wall,
-.home.has-glass-tint .w-card{
+.home.has-glass-tint .w-card,
+.home.has-glass-tint .p2-card{
   background:rgba(var(--dc-glass-rgb,255,255,255),calc(var(--dc-glass-a,.78) * var(--dc-op,1)));
 }
 .dock{
@@ -98,7 +103,7 @@
   -webkit-backdrop-filter:blur(var(--decor-dock-blur)) saturate(1.5);
   backdrop-filter:blur(var(--decor-dock-blur)) saturate(1.5);
 }
-.home-wall,.w-card{
+.home-wall,.w-card,.p2-card{
   isolation:isolate;
   -webkit-backdrop-filter:blur(var(--decor-blur)) saturate(1.12);
   backdrop-filter:blur(var(--decor-blur)) saturate(1.12);
@@ -119,7 +124,7 @@
 /* ---------------- 自定义图标 ---------------- */
 .app-ic.has-img{
   background:none;border-color:transparent;
-  box-shadow:0 10px 24px -16px rgba(0,0,0,.5);
+  box-shadow:0 0 0 1px rgba(38,36,31,.06);
 }
 .app-ic.has-img svg{display:none}
 .app-ic .app-img{
@@ -133,9 +138,7 @@
   border-radius:calc(17px * var(--dock-scale,1));
   object-fit:cover;display:block;
   border:.67px solid rgba(255,255,255,.88);
-  box-shadow:
-    0 0 0 .67px rgba(0,0,0,.055),
-    0 2px 8px rgba(0,0,0,.045);
+  box-shadow:0 0 0 .67px rgba(0,0,0,.055);
 }
 
 /* ---------------- 小组件卡片背景图 ----------------
@@ -160,6 +163,16 @@
   background-image:
     linear-gradient(180deg,rgba(255,255,255,var(--dc-scrim,.44)),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55))),
     linear-gradient(rgba(255,255,255,calc(1 - var(--dc-post-op,1))),rgba(255,255,255,calc(1 - var(--dc-post-op,1)))),
+    var(--dc-img);
+}
+/* 第二页卡片（动态主页 / 向日葵 / 联系人收藏）：同一套背景图 + 白纱，跟随整卡不透明度 */
+.p2-card.has-img::after{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+  background-size:cover;background-position:center;
+  opacity:var(--dc-op,1);
+  pointer-events:none;
+  background-image:
+    linear-gradient(180deg,rgba(255,255,255,var(--dc-scrim,.44)),rgba(255,255,255,calc(var(--dc-scrim,.44) * .55))),
     var(--dc-img);
 }
 
@@ -202,7 +215,8 @@
 .home.decor-on .home-top{opacity:0;pointer-events:none}
 /* 进入装修后，能点的东西给一圈很淡的虚线，告诉用户这里可以改 */
 .home.decor-on .app-ic,
-.home.decor-on .w-card{outline:1.5px dashed rgba(38,36,31,.16);outline-offset:2px}
+.home.decor-on .w-card,
+.home.decor-on .p2-card{outline:1.5px dashed rgba(38,36,31,.16);outline-offset:2px}
 .home.decor-on .dock{outline:1.5px dashed rgba(38,36,31,.1);outline-offset:3px}
 /* 外框关掉时别在空处再画一圈：虚线改画在四枚图标自己身上 */
 .home.decor-on.dock-noframe .dock{outline:0}
@@ -412,6 +426,12 @@
 .dc-pv-slot .dc-pv-clone.home-wall .post-quote{--note-lh:1.75;margin-top:7px;font-size:10.5px;line-height:var(--note-lh)}
 .dc-pv-slot .dc-pv-clone.home-wall .post-note{max-height:3.5em}
 .dc-pv-slot .dc-pv-clone.home-wall .post-open{display:none}
+/* 第二页卡片预览：宽度贴近桌面比例，卡片内容再长也只在预览框里 */
+.dc-pv-slot .dc-pv-clone.p2-card{width:210px!important;max-width:100%;flex:none}
+.dc-pv-slot .dc-pv-clone.p2-sun{width:220px!important}
+.dc-pv-slot .dc-pv-clone.p2-favs{width:170px!important;height:132px!important;min-height:0!important;max-height:132px!important;overflow:hidden!important}
+.dc-pv-slot .dc-pv-clone.p2-favs .p2-favs-body{overflow:hidden!important}
+.dc-pv-slot .dc-pv-clone .p2-sun-art{animation:none!important}
 .dc-pv-slot .dc-pv-clone .w-temp{font-size:30px}
 .dc-pv-slot .dc-pv-clone .w-day{font-size:34px}
 .dc-pv-slot .dc-pv-clone .w-kicker{font-size:9px}
@@ -497,7 +517,7 @@
   width:min(340px,100%);
   background:#fbfaf6;border:1px solid rgba(38,36,31,.08);border-radius:18px;
   box-shadow:0 26px 64px -32px rgba(20,24,30,.5);
-  padding:16px 18px calc(16px + env(safe-area-inset-bottom));
+  padding:16px 18px calc(16px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   animation:dcUp .22s cubic-bezier(.22,.82,.3,1) both;
 }
 @keyframes dcUp{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}

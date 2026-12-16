@@ -23,7 +23,7 @@
 }
 
 .camera{
-  position:relative;flex:1;min-height:min(540px, calc(100dvh - 130px));
+  position:relative;flex:1;min-height:min(540px, calc(100vh - 130px));min-height:min(540px, calc(100dvh - 130px));
   display:flex;flex-direction:column;
   background:#000;color:#fff;
   overflow:hidden;

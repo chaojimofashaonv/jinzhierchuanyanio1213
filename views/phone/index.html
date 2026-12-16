@@ -18,27 +18,35 @@ window.addEventListener('error', function(e){
   if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
 }, true);
 </script>
-<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-chat.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-moments.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-calls.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-album.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/home/camera.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-browser.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-favs.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/app-health.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261215m">
-<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261215m">
+<link rel="stylesheet" href="../../src/css/phone/base.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/shell.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/moments.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/sms.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/poke.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/settings.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/favorites.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/album.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/browser.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/calls.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/calls-overlay.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/native-pages.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/app-sms.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/camera.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/app-camera.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/app-weather.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/app-health.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/shell-tail.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/mobile.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/night.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/home/night.css?v=20261216aa">
+<link rel="stylesheet" href="../../src/css/phone/native-night.css?v=20261216aa">
 <script>
-/* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
+/* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night + body.night；父页切开关走 storage / postMessage */
 (function(){
   function apply(on){
-    document.documentElement.classList.toggle('night', !!on);
+    on = !!on;
+    document.documentElement.classList.toggle('night', on);
+    if(document.body) document.body.classList.toggle('night', on);
     try { document.documentElement.style.colorScheme = on ? 'dark' : 'light'; } catch(e) {}
   }
   function read(){
@@ -48,6 +56,9 @@ window.addEventListener('error', function(e){
     } catch(e) { apply(false); }
   }
   read();
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', function(){ read(); });
+  }
   window.addEventListener('storage', function(e){ if(e && e.key === 'yanio.system.v1') read(); });
   window.addEventListener('message', function(e){
     if(e && e.data && e.data.type === 'yanio:night') apply(!!e.data.on);
@@ -76,6 +87,7 @@ window.addEventListener('error', function(e){
       <div class="phone-body" id="phone-body"></div>
       <div class="phone-home-bar" id="phone-home-bar" aria-hidden="true"></div>
       <button class="phone-close" id="phone-close" type="button" aria-label="关掉手机">×</button>
+      <div class="call-layer" id="call" hidden></div>
     </div>
   </div>
 </div>
@@ -87,34 +99,44 @@ window.addEventListener('error', function(e){
 <div class="toast-root" id="toast-root" aria-live="polite"></div>
 <div class="sheet-root" id="sheet-root" hidden></div>
 
-<script src="../../src/shared/config.js?v=20261215m"></script>
-<script src="../../src/shared/util.js?v=20261215m"></script>
-<script src="../../src/shared/heart.js?v=20261215m"></script>
-<script src="../../src/shared/linkcard.js?v=20261215m"></script>
-<script src="../../src/shared/store.js?v=20261215m"></script>
-<script src="../../src/shared/art.js?v=20261215m"></script>
-<script src="../../src/shared/materials.js?v=20261215m"></script>
-<script src="../../src/phone/chat-data.js?v=20261215m"></script>
-<script src="../../src/phone/data.js?v=20261215m"></script>
-<script src="../../src/phone/apps/registry.js?v=20261215m"></script>
-<script src="../../src/phone/apps/shared.js?v=20261215m"></script>
-<script src="../../src/phone/apps/chat.js?v=20261215m"></script>
-<script src="../../src/phone/apps/sms.js?v=20261215m"></script>
-<script src="../../src/phone/apps/moments.js?v=20261215m"></script>
-<script src="../../src/phone/apps/calls.js?v=20261215m"></script>
-<script src="../../src/phone/apps/album.js?v=20261215m"></script>
+<script src="../../src/shared/config.js?v=20261216aa"></script>
+<script src="../../src/shared/util.js?v=20261216aa"></script>
+<script src="../../src/shared/heart.js?v=20261216aa"></script>
+<script src="../../src/shared/linkcard.js?v=20261216aa"></script>
+<script src="../../src/shared/store.js?v=20261216aa"></script>
+<script src="../../src/shared/reply.js?v=20261216aa"></script>
+<script src="../../src/shared/moments-config.js?v=20261216aa"></script>
+<script src="../../src/shared/art.js?v=20261216aa"></script>
+<script src="../../src/shared/materials.js?v=20261216aa"></script>
+<script src="../../src/phone/chat-data.js?v=20261216aa"></script>
+<script src="../../src/phone/data.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/registry.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/shared.js?v=20261216aa"></script>
+<script src="../../src/phone/home-host.js?v=20261216aa"></script>
+<script src="../../src/home/poke.js?v=20261216aa"></script>
+<script src="../../src/home/moments.js?v=20261216aa"></script>
+<script src="../../src/home/sms.js?v=20261216aa"></script>
+<script src="../../src/home/favorites.js?v=20261216aa"></script>
+<script src="../../src/home/album.js?v=20261216aa"></script>
+<script src="../../src/home/browser.js?v=20261216aa"></script>
+<script src="../../src/home/calls.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/chat.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/sms.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/moments.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/calls.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/album.js?v=20261216aa"></script>
 <!-- 桌面相机共用同一份实现：先装宿主适配层，再载入相机本体，最后才是手机里的薄壳应用 -->
-<script src="../../src/phone/cam-host.js?v=20261215m"></script>
-<script src="../../src/home/camera.js?v=20261215m"></script>
-<script src="../../src/phone/apps/camera.js?v=20261215m"></script>
-<script src="../../src/phone/apps/browser.js?v=20261215m"></script>
-<script src="../../src/phone/apps/weather.js?v=20261215m"></script>
-<script src="../../src/phone/apps/favs.js?v=20261215m"></script>
-<script src="../../src/phone/apps/health.js?v=20261215m"></script>
-<script src="../../src/phone/ui.js?v=20261215m"></script>
-<script src="../../src/phone/boot.js?v=20261215m"></script>
-<script src="../../src/shared/mobile.js?v=20261215m"></script>
-<script src="../../src/shared/img-source.js?v=20261215m"></script>
+<script src="../../src/phone/cam-host.js?v=20261216aa"></script>
+<script src="../../src/home/camera.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/camera.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/browser.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/weather.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/favs.js?v=20261216aa"></script>
+<script src="../../src/phone/apps/health.js?v=20261216aa"></script>
+<script src="../../src/phone/ui.js?v=20261216aa"></script>
+<script src="../../src/phone/boot.js?v=20261216aa"></script>
+<script src="../../src/shared/mobile.js?v=20261216aa"></script>
+<script src="../../src/shared/img-source.js?v=20261216aa"></script>
 <script>
 /* 关键脚本没加载完 / 手机层没打开：给一张能重试的提示，不放一块空白 */
 (function(){
@@ -127,6 +149,10 @@ window.addEventListener('error', function(e){
       return !!(window.Y && window.Y.phoneUI && l && !l.hidden);
     } catch(e){ return false; }
   }
+  function dropFail(){
+    var old = document.getElementById('yanio-view-fail');
+    if(old) old.remove();
+  }
   function show(){
     if(opened() && !fails().length) return;
     if(document.getElementById('yanio-view-fail')) return;
@@ -137,10 +163,13 @@ window.addEventListener('error', function(e){
       'background:' + (night ? '#0b0c0e' : '#f2f2f2') + ';color:' + (night ? '#ece9e1' : '#2b2925') + ';' +
       'font:400 12px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center';
     var n = fails().length;
+    var bootErr = '';
+    try { bootErr = String(window.__yanioPhoneBootError || ''); } catch(e) {}
+    var msg = n ? ('有 ' + n + ' 个文件没下载成功') : (bootErr ? ('启动出错：' + bootErr) : '网络不稳或关键文件没加载完');
     d.innerHTML = '<div style="width:min(300px,100%);padding:20px;border-radius:18px;background:' +
       (night ? '#1b1d23' : '#fbfaf6') + ';border:1px solid ' + (night ? 'rgba(255,255,255,.1)' : 'rgba(38,36,31,.08)') + '">' +
       '<b style="display:block;font-size:15px;letter-spacing:.08em">手机没能打开</b>' +
-      '<span style="display:block;margin-top:8px;opacity:.66">' + (n ? '有 ' + n + ' 个文件没下载成功' : '网络不稳或关键文件没加载完') + '</span>' +
+      '<span style="display:block;margin-top:8px;opacity:.66">' + msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</span>' +
       '<button type="button" style="margin-top:14px;height:36px;padding:0 22px;border:0;border-radius:999px;background:' +
       (night ? '#ece9e1' : '#2b2a25') + ';color:' + (night ? '#17181d' : '#fbfaf6') + ';font:inherit;font-weight:600;cursor:pointer">重新加载</button></div>';
     d.querySelector('button').onclick = function(){
@@ -153,8 +182,15 @@ window.addEventListener('error', function(e){
     if(fails().length){ show(); return; }
     var tries = 0;
     var t = setInterval(function(){
-      if(opened()){ clearInterval(t); return; }
-      if(fails().length || ++tries >= 40){ clearInterval(t); show(); }
+      if(opened() && !fails().length){ clearInterval(t); dropFail(); return; }
+      if(fails().length || ++tries >= 40){
+        clearInterval(t);
+        show();
+        /* 只是启动慢（大存档 / 慢设备）：真正打开后把失败提示收掉，别一直盖着 */
+        var late = setInterval(function(){
+          if(opened() && !fails().length){ clearInterval(late); dropFail(); }
+        }, 400);
+      }
     }, 250);
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(watch, 300); });

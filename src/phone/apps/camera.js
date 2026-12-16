@@ -10,10 +10,11 @@
         bare: true,
         title: '相机',
         body: '<div class="cam-phone">' +
-          '<header class="cam-phone-top">' +
-            '<button class="cam-phone-back" type="button" data-app-back aria-label="返回">‹</button>' +
-            '<b>相机</b>' +
-            '<span class="cam-phone-top-space" aria-hidden="true"></span>' +
+          '<header class="phone-paper-bar cam-phone-bar">' +
+            '<button class="app-back" type="button" data-app-back aria-label="返回">' +
+              '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+            '</button>' +
+            '<b class="phone-paper-title">相机</b>' +
           '</header>' +
           '<div class="cam-phone-mount" id="cam-phone-mount"></div>' +
         '</div>'

@@ -223,6 +223,80 @@
         { text: '勾了勾你的手指', group: '常用', system: true },
         { text: '把落在你肩上的一点灰拂掉了', group: '常用', system: true }
       ],
+      /* 触碰动作字卡：桌面「触碰」应用的动作来源，独立分类；可单独开关 / 自行添加 */
+      '触碰动作': [
+        { text: '摸摸头', actionId: 'pat', group: '常用', system: true },
+        { text: '牵牵手', actionId: 'hand', group: '常用', system: true },
+        { text: '抱一下', actionId: 'hug', group: '常用', system: true },
+        { text: '戳脸颊', actionId: 'cheek', group: '常用', system: true },
+        { text: '拍拍肩', actionId: 'shoulder', group: '常用', system: true },
+        { text: '靠肩膀', actionId: 'lean', group: '常用', system: true },
+        { text: '揉头发', actionId: 'hair', group: '常用', system: true },
+        { text: '碰指尖', actionId: 'fingertip', group: '常用', system: true },
+        { text: '理衣领', actionId: 'collar', group: '常用', system: true },
+        { text: '披外套', actionId: 'coat', group: '常用', system: true },
+        { text: '递热饮', actionId: 'tea', group: '常用', system: true },
+        { text: '拉勾', actionId: 'pinky', group: '常用', system: true },
+        { text: '挥挥手', actionId: 'wave', group: '小互动', system: true },
+        { text: '击个掌', actionId: 'highfive', group: '小互动', system: true },
+        { text: '碰碰拳', actionId: 'fistbump', group: '小互动', system: true },
+        { text: '弹脑门', actionId: 'bonk', group: '小互动', system: true },
+        { text: '刮鼻子', actionId: 'nose', group: '小互动', system: true },
+        { text: '拍合照', actionId: 'photo', group: '小互动', system: true },
+        { text: '说悄悄话', actionId: 'whisper', group: '小互动', system: true },
+        { text: '竖拇指', actionId: 'thumb', group: '小互动', system: true },
+        { text: '拽袖口', actionId: 'sleeve', group: '亲近', system: true },
+        { text: '别头发', actionId: 'hairpin', group: '亲近', system: true },
+        { text: '揉耳朵', actionId: 'ear', group: '亲近', system: true },
+        { text: '捧捧脸', actionId: 'face', group: '亲近', system: true },
+        { text: '拍拍背', actionId: 'back', group: '亲近', system: true },
+        { text: '挽手臂', actionId: 'arm', group: '亲近', system: true },
+        { text: '盖毯子', actionId: 'blanket', group: '照顾', system: true },
+        { text: '围围巾', actionId: 'scarf', group: '照顾', system: true },
+        { text: '撑伞', actionId: 'umbrella', group: '照顾', system: true },
+        { text: '递颗糖', actionId: 'candy', group: '照顾', system: true },
+        { text: '递温水', actionId: 'water', group: '照顾', system: true },
+        { text: '分零食', actionId: 'snack', group: '照顾', system: true },
+        { text: '分耳机', actionId: 'earphone', group: '照顾', system: true },
+        { text: '递纸条', actionId: 'note', group: '照顾', system: true },
+        { text: '递束花', actionId: 'flower', group: '照顾', system: true },
+        { text: '试额头', actionId: 'forehead', group: '照顾', system: true }
+      ],
+      /* 触碰留言字卡：桌面「触碰」申请 / 联系人触摸时的留言来源，独立分类 */
+      '触碰留言': [
+        { text: '轻轻碰一下就好。', group: '日常', system: true },
+        { text: '我在呢。', group: '日常', system: true },
+        { text: '今天也想靠近你一点。', group: '日常', system: true },
+        { text: '别躲呀。', group: '日常', system: true },
+        { text: '就一下。', group: '日常', system: true },
+        { text: '让我碰碰你。', group: '日常', system: true },
+        { text: '刚好路过你身边。', group: '日常', system: true },
+        { text: '想和你待一会儿。', group: '日常', system: true },
+        { text: '靠近一点也没关系。', group: '亲近', system: true },
+        { text: '手给我吧。', group: '亲近', system: true },
+        { text: '累了就靠一下。', group: '亲近', system: true },
+        { text: '别动，让我看看你。', group: '亲近', system: true },
+        { text: '今天也想牵着你。', group: '亲近', system: true },
+        { text: '想揉揉你的头发。', group: '亲近', system: true },
+        { text: '就靠一会儿。', group: '亲近', system: true },
+        { text: '在你旁边很安心。', group: '亲近', system: true },
+        { text: '记得喝水。', group: '照顾', system: true },
+        { text: '天冷了多穿点。', group: '照顾', system: true },
+        { text: '别忙太晚。', group: '照顾', system: true },
+        { text: '吃点热的吧。', group: '照顾', system: true },
+        { text: '累了就休息。', group: '照顾', system: true },
+        { text: '出门带伞。', group: '照顾', system: true },
+        { text: '早点睡。', group: '照顾', system: true },
+        { text: '照顾好自己。', group: '照顾', system: true },
+        { text: '击个掌吧。', group: '小互动', system: true },
+        { text: '今天也辛苦了。', group: '小互动', system: true },
+        { text: '给你一颗糖。', group: '小互动', system: true },
+        { text: '一起拍张照吧。', group: '小互动', system: true },
+        { text: '想听你说说话。', group: '小互动', system: true },
+        { text: '看到你就开心。', group: '小互动', system: true },
+        { text: '慢慢来，不着急。', group: '小互动', system: true },
+        { text: '有我在。', group: '小互动', system: true }
+      ],
       '图片': [],
       '语音': []
     },
@@ -298,6 +372,8 @@
     { path: 'import.emoji', label: '聊天字卡 · emoji', kind: 'text' },
     { path: 'import.表情包', label: '聊天字卡 · 表情包', kind: 'text' },
     { path: 'import.拍一拍', label: '聊天字卡 · 拍一拍', kind: 'text' },
+    { path: 'import.触碰动作', label: '聊天字卡 · 触碰动作', kind: 'text' },
+    { path: 'import.触碰留言', label: '聊天字卡 · 触碰留言', kind: 'text' },
     { path: 'import.图片', label: '聊天字卡 · 图片', kind: 'text' },
     { path: 'import.语音', label: '聊天字卡 · 语音', kind: 'text' },
     { path: 'status.聊天状态', label: '顶部栏 · 聊天状态', kind: 'status' },
@@ -339,7 +415,7 @@
       'reply.通用', 'reply.导入'
     ],
     status: ['status.聊天状态', 'status.心情'],
-    cards: ['import.主字卡', 'import.颜文字', 'import.emoji', 'import.表情包', 'import.图片', 'import.拍一拍', 'import.语音'],
+    cards: ['import.主字卡', 'import.颜文字', 'import.emoji', 'import.表情包', 'import.图片', 'import.拍一拍', 'import.触碰动作', 'import.触碰留言', 'import.语音'],
     phone: M.PATHS.filter((p) => p.path.indexOf('reply.') !== 0 && p.path.indexOf('status.') !== 0 && p.path.indexOf('import.') !== 0).map((p) => p.path)
   };
 
@@ -513,7 +589,9 @@
     M.save(id);
   };
 
-  M.pool = function (id, path) {
+  /* book 可选：'preset' 只取系统预设、'added' 只取自行添加；不传＝两本都要（旧行为）。
+     表情 / 拍一拍这类"分两本书"的浏览面板按来源取，仍走同一套停用开关。 */
+  M.pool = function (id, path, book) {
     const d = M.load(id);
     const groupOff = !!d.disabled.groups[path];
     const usable = function (x) {
@@ -522,6 +600,7 @@
     };
     const out = [];
     (M.builtin(path) || []).forEach((x, i) => {
+      if (book === 'added') return;
       if (!usable(x)) return;
       if (x && typeof x === 'object') {
         out.push(Object.assign({ id: path + '#b' + i, title: '', text: '', rare: 0 }, x, {
@@ -532,6 +611,7 @@
       }
     });
     M.imported(id, path).forEach((x, i) => {
+      if (book === 'preset') return;
       if (!usable(x)) return;
       out.push(Object.assign({ id: x.id || path + '#i' + i, title: '', text: '', rare: 0 }, x, {
         text: x.text || x.title || x.name || ''
@@ -1425,6 +1505,24 @@
     M.save(id);
     M.invalidate();
     return n;
+  };
+
+  M.updateText = function (id, path, entryId, text, patch) {
+    const d = M.load(id);
+    const arr = d.text[path];
+    if (!Array.isArray(arr)) return false;
+    const i = arr.findIndex((x) => x && ((entryId && x.id === entryId) || (!entryId && text != null && (x.text || x.title || x.name) === text)));
+    if (i < 0) return false;
+    const target = arr[i];
+    const before = JSON.parse(JSON.stringify(target));
+    Object.assign(target, patch || {});
+    if (!M.save(id)) {
+      Object.assign(target, before);
+      M.invalidate();
+      return false;
+    }
+    M.invalidate();
+    return true;
   };
 
   M.removeText = function (id, path, entryId, text) {

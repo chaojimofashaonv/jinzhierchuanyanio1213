@@ -6,8 +6,13 @@
   const H = window.Home;
   const $ = H.$;
 
-  /* 发版时同时改这里和根目录 version.json 的 version / build / date */
-  const APP = { version: '0.1.17', build: '20261215m', date: '2026-12-15', name: '初雪内测' };
+  /* 发版时同时改这里和根目录 version.json 的 version / build / date；
+     构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
+  const APP = { version: '0.1.18', build: '20261216aa', date: '2026-12-16', name: '初雪内测' };
+  try {
+    const buildMeta = document.querySelector('meta[name="yanio-build"]');
+    if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
+  } catch (e) {}
   const BETA_KEY = 'yanio.beta.v1';
   const CODENAME = '56764398';
   const VERSION_URL = 'version.json';
@@ -16,6 +21,92 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.1.18', d: '2026-12-16', name: '雪迹与问心 · 第二页与真机适配',
+      items: [
+        "桌面新增第二页：整页分页，底栏圆点可点、支持左右滑动切换",
+        "第二页新增小组件：动态主页资料卡（含简介与私信信封按钮，点开进动态「我」）、向日葵小组件（点一下换一句并旋转）与联系人最新收藏卡（直达查手机收藏）",
+        "新增「问心」应用：圆桌房间制，先邀请联系人入座（随机同意或婉拒，被婉拒可再邀请），至少一位入座后才能开始互动；十种玩法收进「开始互动」分类页",
+        "问心支持多联系人逐个或同时作答，抽卡翻牌与作答过程带动画",
+        "问心支持用户先作答与参与投票，结果收进桌上记录并汇总大家的投票",
+        "问心支持接龙链、行为权重与补充概率设置，答题进度与历史自动保存，刷新后可继续或回看",
+        "重设计「问心」桌面矢量图标（对话气泡里一颗心）",
+        "新增「雪迹」应用：多块雪地画布可切换 / 新开，首页写字画画与联系人留迹追加当前雪地；手写字体逐字倾斜缩放、按笔势揭示，雪面加雪丘雪光、闪点与飘雪",
+        "雪迹内置 40 种 SVG 图案与 9 类代码随机线条（可 1-2 笔加点缀），设置可调线条占比、开关图案类别或让联系人自选，并连续避开最近用过的内容",
+        "雪迹支持雪地列表切换/删除空雪地、拥挤时提示新开；作品以消息形式收发并留记录，记录可搜索、按雪地筛选、导出 SVG/PNG 或存相册",
+        "第二页三张小组件（动态主页卡 / 向日葵 / 联系人收藏卡）接入装修：可设预览、背景图、不透明度、白纱与玻璃色，夜间同步",
+        "桌面装修支持按每个图标单独调节上传图片的不透明度（0–100%），装修面板与点图标菜单都能滑杆实时预览",
+        "桌面小组件 / 应用 / 底栏去掉外投影只留描边内高光，两页留白与行列对齐，分页拖动跟手并松手吸附",
+        "新增「触碰」应用：联系人随机触碰，也可双向申请由对方同意或拒绝；内置 36 张温和动作字卡（12 张常用 + 24 张扩展：小互动 / 亲近 / 照顾），可调概率、冷却与记录筛选，带角标与通知路由",
+        "触碰主页新增「让 TA 碰碰我」：不受冷却与概率限制，随时让联系人直接碰你一次；留言字卡全关或为空时也能纯动作触碰 / 申请",
+        "自定义动作字卡支持填写「对我的说法 / 对TA的说法 / 申请问法」模板；动作按拍抚 / 牵手 / 照顾三类显示不同图标；触碰头像改读聊天真实头像（未设置显示默认人形矢量），并去掉全部动画与过渡",
+        "触碰通知点击直接打开主页面定位该次触碰回放；TA 碰我时间线按日期分组、支持搜索与分批加载",
+        "触碰动作字卡选择与查看按「常用 / 小互动 / 亲近 / 照顾」分组筛选，混合动作显示主图标 + 副类别徽章；自定义动作模板新增申请核心短语字段，同名动作卡覆盖系统预设，旧记录保存模板快照",
+        "触碰离线期间错过的主动触碰按冷却补算（最多 8 次）；时间线跨年显示年份；清空记录同步重置搜索 / 筛选；弹层焦点锁定并在关闭后归还；全屏批量提示随分类刷新",
+        "触碰申请面板默认选中动作跟随默认分组可见；清空记录同步重置主动冷却起点，避免离线补算把已清空记录重新补回来",
+        "触碰留言字卡独立成字卡库「触碰留言」分类（32 张系统预设，可自行添加）；申请动作最多混合 5 个，已选动作胶囊可跨分组移除",
+        "「让 TA 碰碰我」改为用户可设置的按钮间隔（分钟，0 不限）与成功概率（%），未命中提示并进入间隔；离线补算在有待回应申请时仍补直接触碰，最新一次可按概率成为待回应申请，历史补算标已读",
+        "自定义动作卡支持在字卡库编辑模板、同名覆盖系统预设前确认；时间线搜索含状态 / 回复并显示命中数，跨年日期全显示年份；弹层背景 inert；动作目录缓存",
+        "触碰记录页新增搜索（动作 / 留言 / 回复 / 状态 / 日期，带命中计数）；已删除的自定义动作在全部字卡弹层仍按快照高亮显示",
+        "字卡库支持把其它分类旧的自行添加文字卡一键迁移到「触碰留言」；自定义留言卡可编辑，动作 / 留言编辑弹层加焦点圈定、Esc 关闭与背景 inert，编辑动作改成系统同名会先确认覆盖",
+        "离线补算记录带「离线补算」标记；自定义动作在舞台按动作名首字显示独立图标；时间线最多直出 120 条后引导去记录页；清空记录同时重置按钮冷却；动作目录映射缓存",
+        "触碰主页面改为「TA 怎么碰我」：大字卡回放联系人每次触碰的动作字卡与留言，可翻看更早 / 更近一次与全部动作字卡，下方列出 TA 碰我的完整时间线",
+        "触碰动作成为字卡库的独立分类「触碰动作」：可单独开关，也可自行添加动作字卡",
+        "触碰一次可以混合多个动作字卡；「字卡」页只查看动作字卡，首页与记录里可点开全部动作字卡并高亮本次用到的动作",
+        "查手机新增「健康」应用：TA 今日心率曲线与互动峰值，同一天刷新稳定，锁屏心率胶囊可点开半屏页",
+        "新增「心跳」应用：与查手机「健康」同源的 TA 心率（今日心跳 / 最心动一刻 / 24h 曲线 / 波动记录），另有「TA 感知的你」对比推算心率与实际偏差",
+        "心跳只由 TA 的动作带动（TA 发来的聊天 / 短信 / 私信、TA 的动态与评论、被 TA 察觉翻手机），排除转发副本与梦角手机代发，自己发消息不再触发感知心率",
+        "动态：默认头像改用中性人形矢量，「正在关注」显示真实联系人数量",
+        "联系人动态按概率延时隐藏 / 删除（用户端消失、TA 手机仍可见），设置 → 动态可调概率与延迟时间",
+        "查手机里聊天 / 短信 / 动态 / 通话 / 相册 / 浏览器 / 收藏改为直接运行桌面原生页（联系人视角），不再另写一套",
+        "查手机原生页补齐联系人视角数据：通话与话费身份对调、相册字卡 +1 / 转发 / 存图、动态相册与搜索、短信草稿；手机夜间天气深色、原生页与动态跟随，页内切浅色可覆盖",
+        "手机修复：通话中拦截关闭与切视图，相册分类删除持久并随外部存储变化刷新，控制中心顶部下拉 / 上滑补触屏兜底，后台预热查手机失败不再盖住桌面",
+        "修查手机手机页闪退 / 误报网络：启动等待 3 秒上限，出错显示真实原因并自动收掉晚到提示",
+        "短信 / 私信输入栏新增矢量拍一拍按钮",
+        "桌面新增短信 / 私信共用拍一拍浮层，发出后触发 TA 回话并显示居中系统话",
+        "拍一拍面板补「系统预设字卡 / 自行添加字卡」两本书与书内分组筛选，发送效果支持按分组单独绑定念法",
+        "修拍一拍格式按钮样式、模板草稿丢失、输入模板后直接点拍丢点击",
+        "表情面板聊天 / 短信 / 私信三端补「系统预设 / 自行添加」两本书 tab，支持分组筛选，超过 8 组走可搜索「选分组」弹层",
+        "emoji 大表情三端打通：TA 发 emoji 按概率变成大透明表情（设置 → 回复可改）",
+        "短信 / 私信表情面板补「小气泡 / 大表情」切换，转发与偷拿手机转发保留大表情",
+        "修短信切大表情后颜文字 / 普通字卡被误当大表情、关闭整条媒体后仍按大表情发",
+        "联系人 emoji 大小样式按各渠道自己的设置生效，手机短信原生页同步渲染大表情",
+        "短信与私信的表情面板、拍一拍按页面分皮肤：短信 iOS 蓝白分段，私信 X 下划线 tab 与蓝色胶囊，暗黑同步跟随",
+        "查手机聊天翻到联系人视角后可点头像以 TA 身份拍用户（from:ta + viaPhone），模板提示按实际称呼显示（{我} = 用户，{TA} = 联系人）",
+        "通话点按发送改名「模拟发送」，表情扩到 40 个并分 5 组记最近使用，TA 会跟着换表情回应，语音也显示我的表情",
+        "通话去掉「收起」，Esc 不再误挂断（只有红色挂断可关）",
+        "通话新增双方模拟话费：按秒同时扣费 ¥1 / 分钟，余额 0 不能拨出或自动中断；支持模拟充值与记住档位，TA 手机通讯录同步显示话费",
+        "通话补低余额倒计时与 30 秒 / 10 秒提示、结束摘要与扣费落库，支持浏览器返回 / 刷新与路由守卫",
+        "前台通知横幅支持图片 / 表情包缩略图",
+        "修已读消息延迟弹通知：切后台前推进聊天 / 短信 / 私信已读水位并前台即时记账",
+        "修「更换我的状态」在只读预览点字卡无反应、数字 id 自定义卡不能选，写盘失败只记控制台",
+        "备份提醒改版为底部「存档便签」：列出本机现有内容，主按钮当场导出",
+        "存档便签「稍后再说」真延期 3 天，导入备份也刷新最近备份时间",
+        "存档便签正文补提醒：聊天 / 短信 / 私信只保存在本地，手机浏览器可能自动清除久未访问或空间不足时的本地数据；私信会话去掉顶部旧提示",
+        "修查手机点击无反应：存档便签遮罩不再拦截整屏点击，只便签本体可点，点外面收起并照常触发原按钮；顺修分页栏轻拖 / 连滑后吞点击",
+        "音效与来电铃声按事件分开：聊天 / 短信 / 动态私信 / 动态互动各有独立提示音（对方发来 / 我发出 / 点按 / 拨号按键 / 语音来电 / 视频来电），可选内置音或上传音频",
+        "音效新增水滴 / 气泡 / 双音 / 木琴内置音，四类来音默认区分；同事件 450ms 节流防叠音，音效页分组并提供「复制聊天音色 / 恢复默认」",
+        "后台保活可切「混音优先（默认：纯静音 WebAudio，不建 audio / MediaSession、不抢视频音频焦点）/ 后台优先（audio + MediaSession + playback，锁屏更稳但会暂停其他 App 音频）」；关掉即彻底释放且不再自动打开，自定义音频在两种模式下都走 audio",
+        "MiniMax 语音直连官方 t2a_v2（Key / 音色 / 语速 / 情绪），聊天长按 TA 的消息可朗读",
+        "通知弹窗补分类开关与提示音、时长",
+        "信息诊断补能力自检",
+        "信息诊断新增「后台保活」实时区（策略 / 开关 / AudioContext / 音频元素 / volume / audioSession / RTC / 最近起播 / 下次补播），保活补播改 5 / 15 / 60 秒退避",
+        "免打扰 23:00–07:00 三档并拦 TA 主动消息与主动发圈",
+        "夜间模式整站深色（桌面 / 聊天 / 手机）",
+        "字卡库「自行添加字卡 → 顶部栏」补图标选择：在线状态可选 10 个预设状态点图标，心情可选预设 emoji 或手输",
+        "真机适配：聊天点输入框时输入栏抬到键盘上方，消息不被挡",
+        "真机适配：320 / 360 / 390 与横屏不裁切，矮屏桌面可滚动；新增 manifest 可添加到主屏幕",
+        "修开屏层误判导致全站点击无反应（IndexedDB 兜底未读回被当脚本失败）",
+        "修聊天顶栏联系人状态点亮边被裁缺角",
+        "修桌面矮窗口（视口高 <702px）第二行应用名被裁切、图标未读角标被裁切、小组件与应用宫格间距偏大",
+        "修纪念日弹层矮屏可滚动，纪念日支持日期快捷输入并与月历同步",
+        "修触碰 / 雪迹后台系统通知点击被兜底成聊天：通知点击统一走对应应用路由",
+        "修查手机动态 / 用户动态里的截图卡头像：按原始身份和截图来源取头像，不再错用联系人头像，换头像后同步更新",
+        "公告优化：「本次更新」默认只展开前 4 条可点开全部，头部可一键跳到版本与更新；版本记录每版默认折叠为前 3 条并可展开",
+        "公告 UI：本次更新按新增 / 优化 / 修复自动分类并显示数量，说明区改手风琴折叠；首次阅读改「我已阅读并知晓」不再要求滑到底，并记住上次展开状态",
+        "公告「版本与更新」改为独立面板（独立卡片 / 版号 / 构建 / 状态 / 历史与按钮），头部点击即可打开"
+      ]
+    },
     {
       v: '0.1.17', d: '2026-12-15', name: '锁屏 UI 重做与存储提示清理',
       items: [
@@ -240,8 +331,50 @@
 
   /* ---------------- 公告卡 ---------------- */
   let layer = null;
+  let versionLayer = null;
   let stateEl = null;
   let notesEl = null;
+  let upListEl = null;
+  let upFoldEl = null;
+  const UP_PREVIEW = 4;
+  const NOTICE_UI_KEY = 'yanio.notice.ui';
+  const CAT_CONFIG = [
+    { id: 'all', label: '全部' },
+    { id: 'new', label: '新增' },
+    { id: 'improve', label: '优化' },
+    { id: 'fix', label: '修复' }
+  ];
+  function readNoticeUi() {
+    try {
+      const o = JSON.parse(localStorage.getItem(NOTICE_UI_KEY) || 'null');
+      return (o && typeof o === 'object') ? o : {};
+    } catch (e) { return {}; }
+  }
+  const noticeUiPrefs = readNoticeUi();
+  let upOpen = !!noticeUiPrefs.upOpen;
+  let upCat = (noticeUiPrefs.upCat === 'new' || noticeUiPrefs.upCat === 'improve' || noticeUiPrefs.upCat === 'fix') ? noticeUiPrefs.upCat : 'all';
+  const accState = (noticeUiPrefs.acc && typeof noticeUiPrefs.acc === 'object') ? Object.assign({}, noticeUiPrefs.acc) : {};
+  function saveNoticeUi() {
+    try {
+      localStorage.setItem(NOTICE_UI_KEY, JSON.stringify({ upOpen: upOpen, upCat: upCat, acc: accState }));
+    } catch (e) {}
+  }
+  function itemCat(text) {
+    const t = String(text || '').trim();
+    if (t.indexOf('公告') === 0) return 'improve';
+    if (t.indexOf('修') === 0 || t.indexOf('修好') >= 0 || t.indexOf('顺修') >= 0 || t.indexOf('修复') >= 0) return 'fix';
+    if (t.indexOf('新增') >= 0 || /问心|雪迹|触碰|心跳|健康/.test(t)) return 'new';
+    return 'improve';
+  }
+  function catCounts() {
+    const out = { all: UPDATE_ITEMS.length, new: 0, improve: 0, fix: 0 };
+    UPDATE_ITEMS.forEach(function (t) { out[itemCat(t)]++; });
+    return out;
+  }
+  function catLabel(id) {
+    for (let i = 0; i < CAT_CONFIG.length; i++) if (CAT_CONFIG[i].id === id) return CAT_CONFIG[i].label;
+    return '';
+  }
   let applyBtn = null;
   let checkBtn = null;
   let forceBtn = null;
@@ -250,7 +383,6 @@
   /* 只在全站第一次读公告时强制下滑到底才能关（beta.seenAt 还没写过）；
      关闭时 markSeen 写入 seenAt，之后无论刷版号新弹多少次都不再锁。 */
   let needRead = false;
-  let readDone = false;
 
   /* 公告比一屏长时，底部出现一枚小箭头；滚到底自动收起 */
   function paintCue() {
@@ -261,25 +393,22 @@
     const end = !more || bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 6;
     card.classList.toggle('scrollable', more);
     card.classList.toggle('scroll-end', end);
-    /* 用户滚到（或内容不足一屏）＝读完，解除关闭锁 */
-    if (end && needRead && !readDone) {
-      readDone = true;
-      paintLock();
-    }
   }
 
-  /* 锁定态：× / 开始内测禁用，遮罩和 ESC 关不掉，底部给一行提示 */
+  /* 不再要求滑到底：首次只把底部按钮写成「我已阅读并知晓」，点一下即确认 */
   function paintLock() {
     if (!layer) return;
     const card = layer.querySelector('.notice-card');
-    const locked = needRead && !readDone;
-    if (card) card.classList.toggle('locked', locked);
+    if (card) card.classList.remove('locked');
     const enter = layer.querySelector('[data-nt-enter]');
-    if (enter) enter.disabled = locked;
+    if (enter) {
+      enter.disabled = false;
+      enter.textContent = needRead ? '我已阅读并知晓' : '关闭公告';
+    }
     const x = layer.querySelector('.notice-x');
-    if (x) x.disabled = locked;
+    if (x) x.disabled = false;
     const tip = layer.querySelector('[data-nt-locktip]');
-    if (tip) tip.hidden = !locked;
+    if (tip) tip.hidden = true;
   }
 
   /* 当前版所在那一天的改动总数（一处 = 更新记录里一条 items），与历史面板抬头同一口径 */
@@ -318,6 +447,7 @@
           '<div class="notice-chips">' +
             '<span class="notice-chip">版号<b>v' + APP.version + '</b></span>' +
             '<span class="notice-chip">' + APP.date.replace(/-/g, '.') + '</span>' +
+            '<button class="notice-jump" type="button" data-nt-jump>版本与更新 ›</button>' +
           '</div>' +
         '</header>' +
         '<div class="notice-body">' +
@@ -329,7 +459,14 @@
                 '<span>' + APP.date.replace(/-/g, '.') + ' · ' + APP.name + '</span>' +
               '</div>' +
               (CURRENT_ENTRY && CURRENT_ENTRY.name ? '<p class="notice-upname">' + H.esc(CURRENT_ENTRY.name) + '</p>' : '') +
-              '<ul class="notice-uplist">' + UPDATE_ITEMS.map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
+              '<div class="notice-cats" role="group" aria-label="更新分类">' +
+                CAT_CONFIG.map(function (c) {
+                  return '<button type="button" class="notice-cat' + (upCat === c.id ? ' on' : '') + '" data-nt-cat="' + c.id + '" aria-pressed="' + (upCat === c.id ? 'true' : 'false') + '">' +
+                    c.label + '<i>' + catCounts()[c.id] + '</i></button>';
+                }).join('') +
+              '</div>' +
+              '<ul class="notice-uplist" data-nt-uplist></ul>' +
+              '<button class="notice-upfold" type="button" data-nt-upfold aria-expanded="false"></button>' +
               '<p class="notice-upsum">' + H.esc(daySummaryText(APP.date)) + '</p>' +
               '<button class="notice-upmore" type="button" data-nt-history>' +
                 '<span>看全部版本记录</span>' +
@@ -337,46 +474,60 @@
               '</button>' +
             '</div>' +
           '</section>' +
-          '<section class="notice-sec">' +
-            '<h3><span>02</span>本次内测</h3>' +
-            '<p>UI 仿手机，动态仿黑 X，短信仿 iMessage。桌面、聊天、查手机三套视图已经打通，其余功能边用边修。</p>' +
-            '<p class="notice-muted">内测期间功能与版号会频繁变化，重要记录请自己留一份备份。</p>' +
-          '</section>' +
-          '<section class="notice-sec">' +
-            '<h3><span>03</span>使用须知</h3>' +
-            '<p class="notice-strong">禁止任何许愿功能。</p>' +
-            '<p class="notice-strong">禁止二传链接。</p>' +
-            '<p class="notice-strong">禁止二传内测密码。</p>' +
-          '</section>' +
-          '<section class="notice-sec">' +
-            '<h3><span>04</span>未成年人使用的责任</h3>' +
-            '<p class="notice-strong">未满 18 周岁，禁止使用本站。</p>' +
-            '<p>本站禁止未满 18 周岁的未成年人使用；未成年人违规使用的，相关责任由其本人及监护人承担。</p>' +
-          '</section>' +
-          '<section class="notice-sec">' +
-            '<h3><span>05</span>灵感</h3>' +
-            '<p>随机回复的基础逻辑、基础框架，灵感来源为 milk 字卡 · 小红书 @milk（2777299956）。</p>' +
-          '</section>' +
-          '<section class="notice-sec">' +
-            '<h3><span>06</span>网络已有想法</h3>' +
-            '<p>以下功能源于网络上已有的类似想法，但设计均由我独立完成：</p>' +
-            '<p>换头像，灵感来自看到网络上有人提议小手机想要 chat 自己换头像。</p>' +
-            '<p>本网站不是小手机，二次玄梦梦女网站字卡传讯。</p>' +
-          '</section>' +
-          '<section class="notice-sec notice-up">' +
-            '<h3><span>07</span>版号与更新</h3>' +
-            '<div class="notice-verline"><span>当前版号</span><b>v' + APP.version + ' · ' + APP.name + '</b></div>' +
-            '<div class="notice-verline"><span>构建</span><b>' + APP.build + '</b></div>' +
-            '<div class="notice-verline"><span>本版更新</span><b data-nt-brief>' + H.esc(currentBrief()) + '</b></div>' +
-            '<div class="notice-verline"><span>更新状态</span><b data-nt-state>尚未检查</b></div>' +
-            '<ul class="notice-notes" data-nt-notes hidden></ul>' +
-            '<button class="notice-histlink" type="button" data-nt-history>查看全部版本记录</button>' +
-            '<div class="notice-acts">' +
-              '<button class="notice-btn ghost" type="button" data-nt-check>检查更新</button>' +
-              '<button class="notice-btn ghost" type="button" data-nt-force>强制拉取</button>' +
-              '<button class="notice-btn solid" type="button" data-nt-apply hidden>立即更新</button>' +
+          '<section class="notice-sec notice-acc" data-nt-acc="intro">' +
+            '<button class="notice-acc-hd" type="button" data-nt-acc-toggle aria-expanded="false">' +
+              '<span class="notice-acc-no">02</span><span class="notice-acc-t">本次内测</span>' +
+              '<svg class="notice-acc-v" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>' +
+            '</button>' +
+            '<div class="notice-acc-bd">' +
+              '<p>UI 仿手机，动态仿黑 X，短信仿 iMessage。桌面、聊天、查手机三套视图已经打通，其余功能边用边修。</p>' +
+              '<p class="notice-muted">内测期间功能与版号会频繁变化，重要记录请自己留一份备份。</p>' +
             '</div>' +
-            '<p class="notice-hint">网络不稳、或页面看着还像旧的：点「强制拉取」，忽略缓存重新下载最新版。</p>' +
+          '</section>' +
+          '<section class="notice-sec notice-acc" data-nt-acc="rules">' +
+            '<button class="notice-acc-hd" type="button" data-nt-acc-toggle aria-expanded="false">' +
+              '<span class="notice-acc-no">03</span><span class="notice-acc-t">使用须知</span>' +
+              '<svg class="notice-acc-v" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>' +
+            '</button>' +
+            '<div class="notice-acc-bd">' +
+              '<p class="notice-strong">禁止任何许愿功能。</p>' +
+              '<p class="notice-strong">禁止二传链接。</p>' +
+              '<p class="notice-strong">禁止二传内测密码。</p>' +
+            '</div>' +
+          '</section>' +
+          '<section class="notice-sec notice-acc" data-nt-acc="minor">' +
+            '<button class="notice-acc-hd" type="button" data-nt-acc-toggle aria-expanded="false">' +
+              '<span class="notice-acc-no">04</span><span class="notice-acc-t">未成年人使用的责任</span>' +
+              '<svg class="notice-acc-v" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>' +
+            '</button>' +
+            '<div class="notice-acc-bd">' +
+              '<p class="notice-strong">未满 18 周岁，禁止使用本站。</p>' +
+              '<p>本站禁止未满 18 周岁的未成年人使用；未成年人违规使用的，相关责任由其本人及监护人承担。</p>' +
+            '</div>' +
+          '</section>' +
+          '<section class="notice-sec notice-acc" data-nt-acc="thanks">' +
+            '<button class="notice-acc-hd" type="button" data-nt-acc-toggle aria-expanded="false">' +
+              '<span class="notice-acc-no">05</span><span class="notice-acc-t">灵感</span>' +
+              '<svg class="notice-acc-v" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>' +
+            '</button>' +
+            '<div class="notice-acc-bd">' +
+              '<p>随机回复的基础逻辑、基础框架，灵感来源为 milk 字卡 · 小红书 @milk（2777299956）。</p>' +
+              '<p>「问心」功能的单选题与多选题的选答案机制，借鉴自小红书 @FelixFelicis（9416318007）的「帮我决定」「多人决定」功能。</p>' +
+              '<p>「雪迹」功能里的联系人随机涂鸦机制，借鉴自小红书 @FelixFelicis（9416318007）的「涂鸦」功能。</p>' +
+              '<p>除以上特别注明的来源与借鉴外，其余内容为我自己想的，本项目自行实现。</p>' +
+              '<p>感谢以上老师们分享的字卡网站，都是非常伟大的老师</p>' +
+            '</div>' +
+          '</section>' +
+          '<section class="notice-sec notice-acc" data-nt-acc="ideas">' +
+            '<button class="notice-acc-hd" type="button" data-nt-acc-toggle aria-expanded="false">' +
+              '<span class="notice-acc-no">06</span><span class="notice-acc-t">网络已有想法</span>' +
+              '<svg class="notice-acc-v" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>' +
+            '</button>' +
+            '<div class="notice-acc-bd">' +
+              '<p>以下功能源于网络上已有的类似想法，但设计均由我独立完成：</p>' +
+              '<p>换头像，灵感来自看到网络上有人提议小手机想要 chat 自己换头像。</p>' +
+              '<p>本网站不是小手机，二次玄梦梦女网站字卡传讯。</p>' +
+            '</div>' +
           '</section>' +
         '</div>' +
         '<div class="notice-cue" data-nt-cue aria-hidden="true">' +
@@ -398,23 +549,50 @@
     layer.innerHTML = noticeHtml();
     document.getElementById('home').appendChild(layer);
 
-    stateEl = layer.querySelector('[data-nt-state]');
-    notesEl = layer.querySelector('[data-nt-notes]');
-    applyBtn = layer.querySelector('[data-nt-apply]');
-    checkBtn = layer.querySelector('[data-nt-check]');
-    forceBtn = layer.querySelector('[data-nt-force]');
     bodyEl = layer.querySelector('.notice-body');
     cueEl = layer.querySelector('[data-nt-cue]');
+    upListEl = layer.querySelector('[data-nt-uplist]');
+    upFoldEl = layer.querySelector('[data-nt-upfold]');
     if (bodyEl) bodyEl.addEventListener('scroll', paintCue, { passive: true });
     window.addEventListener('resize', paintCue);
+    renderAccState();
+    renderUpList();
 
     layer.addEventListener('click', function (e) {
       if (e.target === layer) { closeNotice(); return; }
       if (e.target.closest('[data-nt-close]') || e.target.closest('[data-nt-enter]')) { closeNotice(); return; }
       if (e.target.closest('[data-nt-history]')) { openHistory(); return; }
-      if (e.target.closest('[data-nt-check]')) { check(false); return; }
-      if (e.target.closest('[data-nt-force]')) { forcePull(); return; }
-      if (e.target.closest('[data-nt-apply]')) { applyUpdate(); return; }
+      const catBtn = e.target.closest('[data-nt-cat]');
+      if (catBtn) {
+        const nextCat = catBtn.getAttribute('data-nt-cat');
+        if (nextCat && nextCat !== upCat) {
+          upCat = nextCat;
+          saveNoticeUi();
+          renderUpList();
+        }
+        return;
+      }
+      const accBtn = e.target.closest('[data-nt-acc-toggle]');
+      if (accBtn) {
+        const sec = accBtn.closest('[data-nt-acc]');
+        const key = sec && sec.getAttribute('data-nt-acc');
+        if (key) {
+          accState[key] = !accState[key];
+          saveNoticeUi();
+          renderAccState();
+          requestAnimationFrame(paintCue);
+        }
+        return;
+      }
+      const fold = e.target.closest('[data-nt-upfold]');
+      if (fold) {
+        if (!upListEl) return;
+        upOpen = !upOpen;
+        saveNoticeUi();
+        renderUpList();
+        return;
+      }
+      if (e.target.closest('[data-nt-jump]')) { openVersion(); return; }
     });
 
     paintNotes([], false);
@@ -423,7 +601,9 @@
 
   /* 远程拉到的「新版本内容」只在确实发现新版时才列出来；
      当前这一版的更新在上面「本次更新」里，本地直接可见 */
+  let notesState = { list: [], show: false };
   function paintNotes(list, show) {
+    notesState = { list: (list || []).slice(), show: !!show };
     if (!notesEl) return;
     const arr = (show && list && list.length) ? list : [];
     notesEl.hidden = !arr.length;
@@ -456,6 +636,48 @@
     paintForce();
   }
 
+  function renderAccState() {
+    if (!layer) return;
+    layer.querySelectorAll('[data-nt-acc]').forEach(function (sec) {
+      const key = sec.getAttribute('data-nt-acc');
+      const open = !!accState[key];
+      sec.classList.toggle('is-open', open);
+      const btn = sec.querySelector('[data-nt-acc-toggle]');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+  function renderUpList() {
+    if (!layer || !upListEl) return;
+    const counts = catCounts();
+    layer.querySelectorAll('[data-nt-cat]').forEach(function (b) {
+      const k = b.getAttribute('data-nt-cat');
+      b.classList.toggle('on', k === upCat);
+      b.setAttribute('aria-pressed', k === upCat ? 'true' : 'false');
+      const i = b.querySelector('i');
+      if (i) i.textContent = String(counts[k] || 0);
+    });
+    let list = UPDATE_ITEMS.map(function (t) { return { t: t, cat: itemCat(t) }; });
+    if (upCat !== 'all') list = list.filter(function (x) { return x.cat === upCat; });
+    const shown = upOpen ? list : list.slice(0, UP_PREVIEW);
+    upListEl.innerHTML = shown.map(function (x) {
+      return '<li data-cat="' + x.cat + '">' + H.esc(x.t) + '</li>';
+    }).join('');
+    upListEl.classList.toggle('is-open', upOpen);
+    if (upFoldEl) {
+      if (list.length <= UP_PREVIEW) {
+        upFoldEl.hidden = true;
+      } else {
+        upFoldEl.hidden = false;
+        upFoldEl.textContent = upOpen
+          ? '收起，只看前 ' + UP_PREVIEW + ' 条'
+          : '展开' + (upCat === 'all' ? '本次' : catLabel(upCat)) + '全部 ' + list.length + ' 条';
+        upFoldEl.setAttribute('aria-expanded', upOpen ? 'true' : 'false');
+      }
+    }
+    requestAnimationFrame(paintCue);
+  }
+
   function markSeen() {
     beta.seenVersion = APP.version;
     beta.seenAt = Date.now();
@@ -465,38 +687,105 @@
   function openNotice() {
     ensureLayer();
     layer.hidden = false;
-    /* 全站第一次弹公告：锁住关闭，读到底才放行 */
+    /* 首次进入只把按钮写成「我已阅读并知晓」，不再强制滑到底；之后记住用户上次的展开状态 */
     needRead = !beta.seenAt;
-    readDone = false;
-    /* 每次打开都从顶部开始 */
     if (bodyEl) bodyEl.scrollTop = 0;
+    renderAccState();
+    renderUpList();
     paintUpdateState();
     paintLock();
     paintNotes(latest && hasUpdate ? latest.notes : [], !!(latest && hasUpdate));
     requestAnimationFrame(paintCue);
     if (!checked && !checking) check(false);
-    /* 有新版本时把公告直接翻到「版号与更新」，提醒和更新按钮都在眼前。
-       首次读这版不代滚：强制阅读本来就会把人带到最底部的更新区。 */
+    /* 有新版本时把独立的「版本与更新」面板直接铺上去，提醒和更新按钮都在眼前 */
     if (hasUpdate && !needRead) {
-      const body = layer.querySelector('.notice-body');
-      if (body) requestAnimationFrame(function () { body.scrollTop = body.scrollHeight; });
+      requestAnimationFrame(function () {
+        if (layer && !layer.hidden && (!versionLayer || versionLayer.hidden)) openVersion();
+      });
     }
   }
 
   function closeNotice() {
     if (!layer || layer.hidden) return;
-    /* 强制阅读：没读完就关不掉，提示行抖一下指路 */
-    if (needRead && !readDone) {
-      const tip = layer.querySelector('[data-nt-locktip]');
-      if (tip) {
-        tip.classList.remove('nudge');
-        void tip.offsetWidth;
-        tip.classList.add('nudge');
-      }
-      return;
-    }
     layer.hidden = true;
     markSeen();
+  }
+
+  /* ---------------- 版本与更新（独立面板，与公告分开设计） ---------------- */
+  function versionHtml() {
+    return '<article class="nv-card" role="dialog" aria-modal="true" aria-labelledby="nv-title">' +
+      '<button class="notice-x" type="button" data-nv-close aria-label="关闭版本与更新">' +
+        '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+      '</button>' +
+      '<header class="nv-head">' +
+        '<span class="nv-kicker">YANIO · 版本与更新</span>' +
+        '<div class="nv-title-row">' +
+          '<h2 class="nv-title" id="nv-title">v' + H.esc(APP.version) + '</h2>' +
+          '<span class="nv-tag">' + H.esc(APP.name) + '</span>' +
+        '</div>' +
+        '<p class="nv-meta">构建 ' + H.esc(APP.build) + ' · ' + H.esc(APP.date.replace(/-/g, '.')) + '</p>' +
+      '</header>' +
+      '<div class="nv-body">' +
+        '<div class="nv-rows">' +
+          '<div class="nv-row"><span>当前版号</span><b>v' + H.esc(APP.version) + ' · ' + H.esc(APP.name) + '</b></div>' +
+          '<div class="nv-row"><span>构建</span><b>' + H.esc(APP.build) + '</b></div>' +
+          '<div class="nv-row"><span>本版更新</span><b>' + H.esc(currentBrief()) + '</b></div>' +
+          '<div class="nv-row"><span>更新状态</span><b data-nv-state>尚未检查</b></div>' +
+        '</div>' +
+        '<ul class="nv-notes" data-nv-notes hidden></ul>' +
+        '<button class="nv-histlink" type="button" data-nv-history>' +
+          '<span>查看全部版本记录</span>' +
+          '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5 11 9l-4.5 4.5"/></svg>' +
+        '</button>' +
+        '<div class="nv-acts">' +
+          '<button class="notice-btn ghost" type="button" data-nv-check>检查更新</button>' +
+          '<button class="notice-btn ghost" type="button" data-nv-force>强制拉取</button>' +
+          '<button class="notice-btn solid" type="button" data-nv-apply hidden>立即更新</button>' +
+        '</div>' +
+        '<p class="nv-hint">网络不稳、或页面看着还像旧的：点「强制拉取」，忽略缓存重新下载最新版。</p>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function ensureVersionLayer() {
+    if (versionLayer) return;
+    versionLayer = document.createElement('div');
+    versionLayer.className = 'nv-layer';
+    versionLayer.id = 'notice-version-layer';
+    versionLayer.hidden = true;
+    versionLayer.innerHTML = versionHtml();
+    document.getElementById('home').appendChild(versionLayer);
+
+    stateEl = versionLayer.querySelector('[data-nv-state]');
+    notesEl = versionLayer.querySelector('[data-nv-notes]');
+    applyBtn = versionLayer.querySelector('[data-nv-apply]');
+    checkBtn = versionLayer.querySelector('[data-nv-check]');
+    forceBtn = versionLayer.querySelector('[data-nv-force]');
+
+    versionLayer.addEventListener('click', function (e) {
+      if (e.target === versionLayer) { closeVersion(); return; }
+      if (e.target.closest('[data-nv-close]')) { closeVersion(); return; }
+      if (e.target.closest('[data-nv-history]')) { openHistory(); return; }
+      if (e.target.closest('[data-nv-check]')) { check(false); return; }
+      if (e.target.closest('[data-nv-force]')) { forcePull(); return; }
+      if (e.target.closest('[data-nv-apply]')) { applyUpdate(); return; }
+    });
+
+    paintNotes(notesState.list, notesState.show);
+    paintUpdateState();
+  }
+
+  function openVersion() {
+    ensureVersionLayer();
+    versionLayer.hidden = false;
+    const body = versionLayer.querySelector('.nv-body');
+    if (body) body.scrollTop = 0;
+    paintUpdateState();
+    paintNotes(notesState.list, notesState.show);
+  }
+
+  function closeVersion() {
+    if (versionLayer) versionLayer.hidden = true;
   }
 
   /* ---------------- 全部版本记录（按天分组，同天多版收在同一天下面） ---------------- */
@@ -549,6 +838,7 @@
   function historyHtml(days) {
     const CV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>';
     const PREVIEW = 3;
+    const ITEM_PREVIEW = 3;
     const log = days.map(function (day, di) {
       const open = di === 0;
       const n = day.list.length;
@@ -558,12 +848,18 @@
       if (n > 1) cntParts.push(n + ' 版');
       if (nItem) cntParts.push(nItem + ' 处');
       const entries = day.list.map(function (e, ei) {
+        const its = e.items || [];
+        const itemHtml = its.map(function (t, ti) {
+          return '<li' + (ti >= ITEM_PREVIEW ? ' class="nh-item-x"' : '') + '>' + H.esc(t) + '</li>';
+        }).join('');
         return '<div class="nh-entry' + (ei >= PREVIEW ? ' nh-x' : '') + '">' +
           '<div class="nh-v">v' + H.esc(e.v) +
             (e.name ? '<b class="nh-name">' + H.esc(e.name) + '</b>' : '') + '</div>' +
-          '<ul class="nh-items">' +
-            (e.items || []).map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') +
-          '</ul></div>';
+          '<ul class="nh-items">' + itemHtml + '</ul>' +
+          (its.length > ITEM_PREVIEW
+            ? '<button class="nh-itemmore" type="button" data-nh-itemmore aria-expanded="false">展开本版全部 ' + its.length + ' 条</button>'
+            : '') +
+        '</div>';
       }).join('');
       return '<section class="nh-day ' + (open ? 'is-open' : 'is-closed') + '" data-nh-day="' + di + '">' +
         '<button class="nh-day-hd" type="button" data-nh-toggle="' + di + '"' +
@@ -628,6 +924,14 @@
           : '展开这天的 ' + n + ' 版';
       }
     }
+    histLayer.querySelectorAll('.nh-itemmore').forEach(function (btn) {
+      const entry = btn.closest('.nh-entry');
+      if (!entry) return;
+      const full = entry.classList.contains('is-items-full');
+      const n = entry.querySelectorAll('.nh-items > li').length;
+      btn.textContent = full ? '收起，只看前 3 条' : '展开本版全部 ' + n + ' 条';
+      btn.setAttribute('aria-expanded', full ? 'true' : 'false');
+    });
   }
 
   function setHistoryDay(sec, open, full) {
@@ -660,6 +964,15 @@
         syncHistory();
         return;
       }
+      const itemMore = e.target.closest('[data-nh-itemmore]');
+      if (itemMore) {
+        const entry = itemMore.closest('.nh-entry');
+        if (entry) {
+          entry.classList.toggle('is-items-full');
+          syncHistory();
+        }
+        return;
+      }
       const hd = e.target.closest('[data-nh-toggle]');
       if (hd) {
         const s = hd.closest('.nh-day');
@@ -689,6 +1002,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     if (histLayer && !histLayer.hidden) { closeHistory(); return; }
+    if (versionLayer && !versionLayer.hidden) { closeVersion(); return; }
     if (layer && !layer.hidden) closeNotice();
   });
 

@@ -177,15 +177,36 @@
 
   function bindLock() {
     const swipe = document.querySelector('.lock');
-    let y0 = 0;
-    let active = false;
     if (swipe) {
-      swipe.addEventListener('pointerdown', (e) => { y0 = e.clientY; active = true; });
-      swipe.addEventListener('pointerup', (e) => {
-        if (active && y0 - e.clientY > 26) unlock();
-        active = false;
+      let x0 = 0, y0 = 0, pid = null, scrollTop0 = 0, scrollable = false;
+      swipe.addEventListener('pointerdown', (e) => {
+        if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        /* 按在按钮 / 输入框上时交给原来的点按逻辑，不当作上滑解锁 */
+        if (e.target && e.target.closest && e.target.closest('button,a,input,textarea,select,[role="button"]')) {
+          pid = null;
+          return;
+        }
+        scrollable = swipe.scrollHeight > swipe.clientHeight + 2;
+        pid = e.pointerId;
+        x0 = e.clientX;
+        y0 = e.clientY;
+        scrollTop0 = swipe.scrollTop;
       });
-      swipe.addEventListener('pointercancel', () => { active = false; });
+      swipe.addEventListener('pointermove', (e) => {
+        if (pid === null || e.pointerId !== pid) return;
+        /* 横向拖动多半是在翻 / 滑别的东西，不触发解锁 */
+        if (Math.abs(e.clientX - x0) > 46) pid = null;
+      });
+      swipe.addEventListener('pointerup', (e) => {
+        if (pid === null || e.pointerId !== pid) return;
+        pid = null;
+        /* 横屏（矮屏）时锁屏本身可纵向滚动：上滑是滚动，不抢解锁 */
+        if (scrollable) return;
+        if (swipe.scrollTop !== scrollTop0) return;
+        const dx = e.clientX - x0, dy = y0 - e.clientY;
+        if (dy > 26 && Math.abs(dx) < 46) unlock();
+      });
+      swipe.addEventListener('pointercancel', () => { pid = null; });
     }
     document.querySelectorAll('[data-apply]').forEach((el) => {
       el.addEventListener('click', (e) => {
@@ -320,7 +341,17 @@
     goHome();
   }
 
+  function inCall() {
+    try { return !!(window.YanioPhoneHome && window.YanioPhoneHome.isInCall && window.YanioPhoneHome.isInCall()); } catch (e) { return false; }
+  }
+  function callBlock() {
+    if (!inCall()) return false;
+    try { U.toast('通话中，请先点击挂断'); } catch (e) {}
+    return true;
+  }
+
   function goHome() {
+    if (callBlock()) return;
     stopApp();
     UIX.app = '';
     UIX.ctx = {};
@@ -329,6 +360,7 @@
 
   function go(app, patch) {
     if (!app) return;
+    if (app !== 'calls' && callBlock()) return;
     if (UIX.app && UIX.app !== app) stopApp();
     UIX.app = app;
     /* patch 让别的应用带着参数进来（例：聊天里的链接卡 → 手机浏览器直接打开网址） */
@@ -370,6 +402,14 @@
     renderHome();
   }
 
+  /* 从桌面小组件 / 通知直达某个应用：先揭开手机并解锁，再进应用 */
+  function openApp(app) {
+    if (!app) return;
+    if (!UIX.open) openPhone();
+    if (!UIX.unlocked) unlock(true);
+    go(app);
+  }
+
   function openPhone() {
     const p = Y.chat.profile();
     PD.ensure(p);
@@ -395,6 +435,7 @@
   }
 
   function closePhone() {
+    if (callBlock()) return;
     stopApp();
     UIX.open = false;
     UIX.app = '';
@@ -458,6 +499,7 @@
 
   const API = {
     open: openPhone,
+    openApp: openApp,
     close: closePhone,
     isOpen: () => UIX.open,
     render,

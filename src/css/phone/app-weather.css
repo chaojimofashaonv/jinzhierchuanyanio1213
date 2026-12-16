@@ -1,7 +1,7 @@
 /* ---------------- 天气：完全随机 ---------------- */
 .pw{
   position:relative;overflow:hidden;
-  min-height:min(560px, calc(100dvh - 190px));
+  min-height:min(560px, calc(100vh - 190px));min-height:min(560px, calc(100dvh - 190px));
   display:flex;flex-direction:column;
   padding:18px 18px 16px;border-radius:24px;
   background:linear-gradient(165deg,var(--pw-sky1),var(--pw-sky2));

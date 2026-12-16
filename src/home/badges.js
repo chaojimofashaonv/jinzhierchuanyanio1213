@@ -155,6 +155,25 @@
     paint('moments', (H.momentsUnreadCount && H.momentsUnreadCount()) || 0);
   }
 
+  /* 切到后台 / 离开页面的一瞬，把当前正打开的会话水位同步推进：
+     否则用户刚读完就切后台，下一轮刷新因 document.hidden 不再推进，
+     延迟到达的 storage /  hydrated 事件会把已读消息当成新消息再弹一次通知。 */
+  function markOpenRead() {
+    const ui = readUI();
+    let dirty = false;
+    const vc = document.getElementById('view-chat');
+    const vp = document.getElementById('view-phone');
+    if (vc && !vc.hidden) {
+      const at = chatLastAt();
+      if (at > stamp(ui.chatReadAt)) { ui.chatReadAt = at; dirty = true; }
+    }
+    if (H.current === 'sms' && !((vc && !vc.hidden) || (vp && !vp.hidden))) {
+      const at = smsLastAt();
+      if (at > stamp(ui.smsReadAt)) { ui.smsReadAt = at; dirty = true; }
+    }
+    if (dirty) writeUI(ui);
+  }
+
   /* 事件即时刷新：storage 收 iframe 的聊天写入；同名事件收短信 / 私信 / 发圈 / 已读 */
   window.addEventListener('storage', function (e) {
     if (!e || !e.key) return;
@@ -164,7 +183,11 @@
     .forEach(function (name) {
       window.addEventListener(name, function () { setTimeout(refresh, 30); });
     });
-  document.addEventListener('visibilitychange', function () { setTimeout(refresh, 60); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) markOpenRead();
+    setTimeout(refresh, 60);
+  });
+  window.addEventListener('pagehide', markOpenRead);
   window.addEventListener('focus', refresh);
 
   /* 点图标就先把已读位置推上去：不用等下一轮刷新，进聊天 / 短信时角标立刻消失 */
@@ -177,6 +200,7 @@
 
   H.badges = {
     refresh: refresh,
+    markOpenRead: markOpenRead,
     markChatRead: function () {
       const ui = readUI();
       ui.chatReadAt = Date.now();

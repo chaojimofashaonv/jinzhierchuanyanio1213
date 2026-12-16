@@ -172,6 +172,9 @@ body[data-app=album][data-view=photo] .phone-close{display:none}
   padding:14px 22px 28px;
   color:var(--p-ink);
   overflow:hidden;
+  /* 竖屏锁屏靠上滑手势解锁：关掉浏览器对这块区域的平移手势，
+     否则部分安卓 / iOS 内核会在拖动中途发 pointercancel，解锁时灵时不灵 */
+  touch-action:none;
   animation:none;
 }
 /* 时钟后面一团很淡的光，让锁屏有层次但不压壁纸 */

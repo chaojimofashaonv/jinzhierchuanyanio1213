@@ -158,6 +158,7 @@
     panel.classList.remove('panel-x', 'x-dark', 'x-light');
     current = null;
     panelBody.innerHTML = '';
+    try { window.dispatchEvent(new CustomEvent('yanio:panel-close')); } catch(e) {}
   }
 
   const apps = {};

@@ -167,7 +167,7 @@
     st.id = STYLE_ID;
     st.textContent =
       '.yis-mask{position:fixed;inset:0;z-index:2147483000;background:rgba(14,14,12,.38);display:flex;align-items:flex-end;justify-content:center;font-family:var(--font,var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif));color:#26241f;-webkit-tap-highlight-color:transparent}' +
-      '.yis-sheet{width:100%;max-width:430px;background:#fbfaf6;border-radius:22px 22px 0 0;padding:4px 0 calc(10px + env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow:hidden;box-shadow:0 -18px 50px -32px rgba(0,0,0,.45);animation:yis-in .18s ease-out}' +
+      '.yis-sheet{width:100%;max-width:430px;background:#fbfaf6;border-radius:22px 22px 0 0;padding:4px 0 calc(10px + var(--safe-b, env(safe-area-inset-bottom, 0px)));box-sizing:border-box;overflow:hidden;box-shadow:0 -18px 50px -32px rgba(0,0,0,.45);animation:yis-in .18s ease-out}' +
       '@keyframes yis-in{from{transform:translateY(14px);opacity:.4}to{transform:none;opacity:1}}' +
       '.yis-head{position:relative;padding:14px 22px 10px;font-size:12px;letter-spacing:.06em;color:#8a867c}' +
       '.yis-x{position:absolute;right:8px;top:4px;width:36px;height:36px;border:0;background:transparent;color:#8a867c;font-size:22px;line-height:1;cursor:pointer}' +

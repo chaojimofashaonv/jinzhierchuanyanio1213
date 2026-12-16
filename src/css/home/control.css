@@ -25,6 +25,8 @@
   margin:0 8px;
   padding:calc(13px + var(--safe-t)) 14px 14px;
   border-radius:0 0 30px 30px;
+  /* 控制中心靠上滑收起：这块没有可滚动内容，别让浏览器把纵向拖动抢成页面滚动 */
+  touch-action:none;
   /* 不透明中性白，不做背景虚化：半透 + blur 会把底下的图标糊成灰块，显得脏 */
   color:var(--dc-ink,var(--ink));
   background:linear-gradient(180deg,#ffffff 0%,#f8f8f7 100%);
@@ -167,6 +169,8 @@
   color:var(--ink,#26241f);
 }
 .cb-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ctrl-banner.has-pic .cb-ic{width:36px;height:36px;border-radius:10px;overflow:hidden}
+.cb-ic .cb-thumb{display:block;width:100%;height:100%;object-fit:cover}
 .cb-tx{flex:1;min-width:0}
 .cb-tx b{display:block;font-size:10.5px;font-weight:650;letter-spacing:.02em;opacity:.75}
 .cb-tx span{
@@ -319,8 +323,8 @@ body.night{background:#141413}
   background:rgba(0,0,0,.55);
   font-size:10px;letter-spacing:.12em;
 }
-.st-corner.tl{left:10px;top:calc(10px + env(safe-area-inset-top,0px))}
-.st-corner.tr{right:10px;top:calc(10px + env(safe-area-inset-top,0px))}
+.st-corner.tl{left:10px;top:calc(10px + var(--safe-t, env(safe-area-inset-top, 0px)))}
+.st-corner.tr{right:10px;top:calc(10px + var(--safe-t, env(safe-area-inset-top, 0px)))}
 .st-corner.bl{left:10px;bottom:calc(15% + 10px)}
 .st-corner.br{right:10px;bottom:calc(15% + 10px)}
 .st-center{

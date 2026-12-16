@@ -34,9 +34,6 @@
     if (/^(data:|blob:|https?:|\/|#)/i.test(src)) return src;
     return '../../' + String(src).replace(/^\.\//, '');
   }
-  function ava(name, cls) {
-    return '<span class="pchat-ava ' + (cls || '') + '">' + U.personIcon() + '</span>';
-  }
   function dayShort(key) {
     const parts = String(key || '').split('-');
     return parts[1] ? (Number(parts[1])) + ' 月 ' + Number(parts[2]) + ' 日' : key;
@@ -148,6 +145,7 @@
       at: Number(c.at) || 0,
       sec: Math.max(0, Number(c.sec) || 0),
       mode: c.mode || 'voice',
+      cost: Math.max(0, Number(c.cost) || 0),
       transcript: Array.isArray(c.transcript) ? c.transcript.slice() : [],
       real: 1
     }));
@@ -166,7 +164,7 @@
   }
 
   window.Y.phoneAppsShared = {
-    HOME_KEY, esc, empty, tabbar, photoArt, ava, dayShort, typeLabel,
+    HOME_KEY, esc, empty, tabbar, photoArt, dayShort, typeLabel,
     durText, totalText, photosAll, home, saveHome, chatProfile, taName, meName,
     smsThread, homeCalls, moments, mediaSrc
   };
