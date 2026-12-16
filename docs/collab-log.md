@@ -1,5 +1,7 @@
+- 2026-12-16 修全站点击无反应：开屏层 hide() 把「IndexedDB 兜底未读回」误判成关键脚本失败直接 fail 永久锁死；改成就绪轮询等待（10s 超时才挡回），看门狗加 pending 守卫不抢跑、重试 1→10；改 index.html；check-site 全绿，无头 Chrome 实测干净环境开屏正常放人、设置→形象→头像库跳转与上传头像真实点击全通过。
 # yanio 协作日志
 
+- 2026-12-16 emoji 大表情三端打通：TA 发 emoji 按 `reply.media.bigEmoji` 概率发大透明表情（默认 30%，设置→回复可改）；短信/私信表情面板补聊天同款「小气泡/大表情」切换（共用 prefs.emojiBig），两端渲染补不带气泡大表情，转发保留 big；改 `shared/reply.js`、`chat/core.js`、`home/{settings,sms,moments,relay}.js`、`css/home/{sms,moments}.css`；check-site 全绿，浏览器实测短信/私信发送与渲染、设置落盘。
 - 2026-12-16 版本记录去掉其他站点名：拍一拍条目不再提「序字卡」，`notice.js` 与 `version.json` 同步；改 `home/notice.js`、`version.json`；check-site 全绿。
 - 2026-12-16 存档便签补细节：稍后再说真延期 3 天（`yanio.backup.v1.snoozeUntil`）、导入备份也刷新时间、便签焦点与 Tab 焦点锁定、计数排除默认种子；改 `home/storage.js`、`css/home/data.css`、`AGENTS.md`；check-site 全绿。
 - 2026-12-16 重做备份提醒为 yanio 自己的底部「存档便签」：装订线纸签+印章、列出本机现有内容、主按钮当场导出（不再是居中弹窗/跳转高亮）；改 `home/storage.js`、`css/home/data.css`；check-site 全绿。

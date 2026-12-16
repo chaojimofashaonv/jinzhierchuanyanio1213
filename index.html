@@ -123,6 +123,7 @@
   var SLOW_MS = 25000, STALL_MS = 20000, CEIL_MS = 60000;
   var phase = 'res', dataDone = 0, dataTotal = 2;   // res=顶层资源 / data=内部视图数据
   var ceilTimer = null;
+  var waitTimer = null;
   function armCeil(){ if (ceilTimer) clearTimeout(ceilTimer); ceilTimer = setTimeout(hide, CEIL_MS); }
   /* 桌面层是否真的可用：Home 是 core.js 最后一行挂上去的，它不在＝核心脚本没到或中途抛错 */
   function appOK(){
@@ -130,6 +131,17 @@
     /* 聊天记录的 IndexedDB 兜底还没读回时先不放人：桌面上挂的未读 / 通知 / 组件要拿最新一份 */
     if(window.Y && window.Y.chatStore && !window.Y.chatStore.done) return false;
     return true;
+  }
+  /* appOK 只是「还没就绪」而不是「坏了」：chatStore.done 是 IndexedDB 异步读回后置位的，
+     ready() / 看门狗随时可能抢在读回完成前到达。以前这里直接 fail() 把开屏层永久锁死
+     （blocked 之后 60 秒兜底也被挡掉），用户看到的就是整站点不动。改成短轮询等就绪，
+     超时（大概率真挂了）才挡回重试。 */
+  function waitApp(left){
+    if (gone || blocked) { waitTimer = null; return; }
+    if (appOK()) { waitTimer = null; hide(); return; }
+    if (left > 0) { waitTimer = setTimeout(function(){ waitApp(left - 1); }, 200); return; }
+    waitTimer = null;
+    fail('关键脚本没加载完，桌面没能初始化 · 点这里重新加载');
   }
   /* 弱网下可能只断一两个脚本 / 样式。GitHub Pages 线路很差时 137 个资源偶尔挂一个很常见，
      以前只要有资源失败就整站挡回开屏层，用户只会觉得「这网站经常打不开」。
@@ -156,10 +168,15 @@
     if (gone || blocked) return;
     var fails = assetFails();
     var critical = criticalFails();
-    if (!appOK() || critical.length){
+    if (critical.length){
       fail(!appOK()
         ? '关键脚本没加载完，桌面没能初始化 · 点这里重新加载'
         : '关键脚本有 ' + critical.length + ' 个文件没下载成功 · 点这里重新加载');
+      return;
+    }
+    if (!appOK()){
+      /* 资源没失败、只是还没就绪：等它就绪，别急着判死刑 */
+      if (!waitTimer) waitApp(50);   // 最多等 10 秒
       return;
     }
     if (fails.length) console.warn('[yanio] 部分资源没下载成功：', fails);
@@ -204,6 +221,8 @@
     ready: hide,
     hold: hold,
     fail: fail,
+    /* 看门狗用：开屏层还没放人 / 还没判死时说明它仍在看管，别抢跑锁死 */
+    pending: function(){ return !gone && !blocked; },
     data: function(done, total){
       if (gone || blocked) return;
       phase = 'data'; dataDone = done || 0; dataTotal = total || 2;
@@ -612,6 +631,9 @@
   function freshUrl(){ return location.pathname + '?fresh=' + Date.now() + (location.hash || ''); }
   function show(){
     if (shown || (ok() && !fails())) return;
+    /* 开屏层还在看管（未放人、未判死）时交给它处理，别从这里 fail 把 boot 锁死：
+       慢网下 1.4 秒 core.js 完全可能还没下完，以前这里会抢跑 fail → 永久卡开屏 */
+    if (window.YanioBoot && typeof window.YanioBoot.pending === 'function' && window.YanioBoot.pending()) return;
     shown = true;
     var n = fails();
     var text = (!ok()
@@ -631,8 +653,8 @@
     if (left > 0 && !fails()){ setTimeout(function(){ check(left - 1); }, 1200); return; }
     show();
   }
-  if (document.readyState === 'complete') setTimeout(function(){ check(1); }, 200);
-  else window.addEventListener('load', function(){ setTimeout(function(){ check(1); }, 200); }, { once: true });
+  if (document.readyState === 'complete') setTimeout(function(){ check(10); }, 200);
+  else window.addEventListener('load', function(){ setTimeout(function(){ check(10); }, 200); }, { once: true });
 })();
 </script>
 
