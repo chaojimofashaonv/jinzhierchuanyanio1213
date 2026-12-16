@@ -905,15 +905,27 @@
     if (H.toast) H.toast('TA 碰了碰你');
     renderApp();
   }
+  let lastActiveTickAt = 0;
   function activeTick() {
     if (!DATA.settings.activeOn) return;
     const now = Date.now();
+    const liveTick = lastActiveTickAt > 0;
+    lastActiveTickAt = now;
     const cool = Math.max(1, Number(DATA.settings.activeCool) || 30) * 60000;
     const actions = enabledActions();
-    if (!actions.length) return;
+    if (!actions.length) {
+      if (liveTick) DATA.state.lastActiveAt = now;
+      return;
+    }
     const hasPending = DATA.records.some(function (r) {
       return r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
     });
+    /* 页面一直开着、又有申请等你回应时：主动真正暂停，不累计这期间的冷却；
+       只有重开页面后才按离线补算规则把断掉的区间补回来 */
+    if (hasPending && liveTick) {
+      DATA.state.lastActiveAt = now;
+      return;
+    }
     const last = Number(DATA.state.lastActiveAt) || 0;
     if (last && now - last >= cool) {
       const missed = Math.floor((now - last) / cool);
@@ -996,6 +1008,7 @@
     rec.status = status === 'accepted' ? 'accepted' : 'rejected';
     rec.decidedAt = Date.now();
     rec.read = true;
+    DATA.state.lastActiveAt = Date.now();
     save();
     const idn = identity();
     const acts = recActions(rec);
@@ -1049,6 +1062,7 @@
     if (H.toast) H.toast('已向联系人提出申请');
     updateBadge();
     renderApp();
+    restoreOverlayFocus();
     const wait = Math.max(200, rec.due - Date.now() + 120);
     setTimeout(function () { processDecisions(); }, Math.min(30000, wait));
   }
@@ -1116,6 +1130,7 @@
       if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} }
     }, 0);
   }
+  function forgetOverlayFocus() { overlayReturnFocus = null; }
   function focusModal(selector) {
     setTimeout(function () {
       const host = appRoot && appRoot.querySelector('#tc-overlay');
@@ -1725,14 +1740,14 @@
     const actCatalog = actionCatalog();
     const actOn = actCatalog.filter(function (a) { return a.enabled !== false; }).length;
     const legacyMsgs = legacyMsgCards();
-    const sw = function (key, on) {
-      return '<button type="button" class="rp-switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-tc-switch="' + key + '"><i></i></button>';
+    const sw = function (key, on, label) {
+      return '<button type="button" class="rp-switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label || key) + '" data-tc-switch="' + key + '"><i></i></button>';
     };
     return '<div class="tc-settings">' +
       headHtml('SETTINGS', '触碰设置', '联系人的主动触碰只从字卡库里开启的动作字卡与留言字卡里抽取，动作可以混合多个；不调用 AI，也不生成库外内容。') +
       '<div class="tc-group"><h4 class="rp-gt"><span>01</span>联系人的主动</h4>' +
         '<div class="rp-card tc-set">' +
-          '<div class="tc-set-row"><span><b>允许联系人主动</b><em>联系人会随机来碰你，或向你申请一次触碰</em></span>' + sw('activeOn', st.activeOn) + '</div>' +
+          '<div class="tc-set-row"><span><b>允许联系人主动</b><em>联系人会随机来碰你，或向你申请一次触碰</em></span>' + sw('activeOn', st.activeOn, '允许联系人主动') + '</div>' +
           '<div class="tc-set-grid">' +
             '<label class="tc-field"><span>主动间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="activeCool" value="' + st.activeCool + '"></label>' +
             '<label class="tc-field"><span>同意我的申请（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="acceptPct" value="' + st.acceptPct + '"></label>' +
@@ -1744,8 +1759,8 @@
         '</div></div>' +
       '<div class="tc-group"><h4 class="rp-gt"><span>02</span>字卡来源</h4>' +
         '<div class="rp-card tc-set">' +
-          '<div class="tc-set-row"><span><b>系统预设留言字卡</b><em>字卡库 ·「触碰留言」分类（系统预设）· ' + presetCount + ' 张</em></span>' + sw('cards.preset', cs.preset !== false) + '</div>' +
-          '<div class="tc-set-row"><span><b>自行添加留言字卡</b><em>字卡库 ·「触碰留言」分类（自行添加）· ' + customCount + ' 张</em></span>' + sw('cards.custom', cs.custom !== false) + '</div>' +
+          '<div class="tc-set-row"><span><b>系统预设留言字卡</b><em>字卡库 ·「触碰留言」分类（系统预设）· ' + presetCount + ' 张</em></span>' + sw('cards.preset', cs.preset !== false, '系统预设留言字卡') + '</div>' +
+          '<div class="tc-set-row"><span><b>自行添加留言字卡</b><em>字卡库 ·「触碰留言」分类（自行添加）· ' + customCount + ' 张</em></span>' + sw('cards.custom', cs.custom !== false, '自行添加留言字卡') + '</div>' +
           (legacyMsgs.length ? '<div class="tc-set-row"><span><b>旧留言字卡迁移</b><em>其它分类里还有 ' + legacyMsgs.length + ' 张自行添加文字卡，可复制到「触碰留言」</em></span><button type="button" class="id-btn" data-tc-mig-msg>导入 ' + legacyMsgs.length + ' 张</button></div>' : '') +
           '<p class="tc-note">当前可用留言字卡 ' + total + ' 张；留言字卡独立放在字卡库「触碰留言」分类里，全部关闭或为空时仍会生成不带留言的动作触碰 / 申请。动作字卡独立放在「触碰动作」分类里（当前开启 ' + actOn + ' / ' + actCatalog.length + ' 张），一次触碰最多混合 ' + MAX_ACTIONS + ' 个动作。</p>' +
         '</div></div>' +
@@ -1914,7 +1929,10 @@
   }
 
   function toggleSetting(key) {
-    if (key === 'activeOn') DATA.settings.activeOn = !DATA.settings.activeOn;
+    if (key === 'activeOn') {
+      DATA.settings.activeOn = !DATA.settings.activeOn;
+      if (DATA.settings.activeOn) DATA.state.lastActiveAt = Date.now();
+    }
     else if (key === 'cards.preset') DATA.settings.cards.preset = !DATA.settings.cards.preset;
     else if (key === 'cards.custom') DATA.settings.cards.custom = !DATA.settings.cards.custom;
     else return;
@@ -1954,6 +1972,7 @@
       if (t.matches && t.matches('.tc-detail-mask')) { closeActionViewer(); return; }
       if (t.matches && t.matches('.tc-sheet-mask')) { closeSheet(); return; }
       if ((el = t.closest('[data-tcnav]'))) {
+        forgetOverlayFocus();
         ui.sheetOpen = false;
         ui.viewer = null;
         ui.screen = el.dataset.tcnav;
@@ -1974,6 +1993,7 @@
         return;
       }
       if ((el = t.closest('[data-tc-goto]'))) {
+        forgetOverlayFocus();
         ui.sheetOpen = false;
         ui.viewer = null;
         ui.screen = el.dataset.tcGoto;
@@ -1989,14 +2009,14 @@
           const next = el.dataset.tcStage === 'older' ? idx + 1 : idx - 1;
           if (next >= 0 && next < touches.length) {
             ui.stageId = touches[next].id;
-            renderApp();
+            renderApp({ keepScroll: true });
           }
         }
         return;
       }
       if ((el = t.closest('[data-tc-stage-pick]'))) {
         ui.stageId = el.dataset.tcStagePick;
-        renderApp();
+        renderApp({ keepScroll: true });
         return;
       }
       if ((el = t.closest('[data-tc-card-filter]'))) {
@@ -2166,6 +2186,7 @@
   function openRecord(id) {
     if (H.current !== 'touch' || !H.panel || H.panel.hidden) H.openApp('touch');
     if (!ui) ui = freshUI();
+    forgetOverlayFocus();
     ui.sheetOpen = false;
     ui.viewer = null;
     ui.filter = 'all';
@@ -2222,10 +2243,37 @@
     checkActive: activeTick
   };
 
+  /* 面板关闭或切去别的应用时，把触碰弹层加在共享返回栏上的 inert 清掉 */
+  function resetPanelA11y() {
+    forgetOverlayFocus();
+    if (ui) { ui.sheetOpen = false; ui.viewer = null; }
+    const bar = document.querySelector('.panel-bar');
+    if (bar) {
+      bar.removeAttribute('aria-hidden');
+      if ('inert' in bar) bar.inert = false;
+    }
+    const main = appRoot && appRoot.isConnected ? appRoot : null;
+    if (main) {
+      [main.querySelector('.tc-main'), main.querySelector('.tc-nav')].forEach(function (el) {
+        if (!el) return;
+        el.removeAttribute('aria-hidden');
+        if ('inert' in el) el.inert = false;
+      });
+    }
+  }
   /* ---------------- 启动 ---------------- */
   function boot() {
     try { patchNotifyRoute(); } catch (e) {}
     setTimeout(function () { try { patchNotifyRoute(); } catch (e) {} }, 300);
+    window.addEventListener('yanio:panel-close', resetPanelA11y);
+    try {
+      const pbody = document.getElementById('panel-body');
+      if (pbody && window.MutationObserver) {
+        new MutationObserver(function () {
+          if (appRoot && !appRoot.isConnected) resetPanelA11y();
+        }).observe(pbody, { childList: true });
+      }
+    } catch (e) {}
     updateBadge();
     schedulePendingTimers();
     setTimeout(function () {

@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.1.18', build: '20261216aa', date: '2026-12-16', name: '初雪内测' };
+  const APP = { version: '0.2.0', build: '20261216aa', date: '2026-12-16', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -22,7 +22,7 @@
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
     {
-      v: '0.1.18', d: '2026-12-16', name: '雪迹与问心 · 第二页与真机适配',
+      v: '0.2.0', d: '2026-12-16', name: '雪迹与问心 · 第二页与真机适配',
       items: [
         "桌面新增第二页：整页分页，底栏圆点可点、支持左右滑动切换",
         "第二页新增小组件：动态主页资料卡（含简介与私信信封按钮，点开进动态「我」）、向日葵小组件（点一下换一句并旋转）与联系人最新收藏卡（直达查手机收藏）",

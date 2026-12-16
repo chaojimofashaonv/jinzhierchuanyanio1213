@@ -644,23 +644,39 @@
     var n = chatNames();
     return from === 'me' ? n.peer : n.me;
   }
+  function makeViaMark(from){
+    var mark = document.createElement('i');
+    mark.className = 'via-mark';
+    var who = document.createElement('b');
+    who.className = 'via-name';
+    mark.appendChild(document.createTextNode('由 '));
+    mark.appendChild(who);
+    mark.appendChild(document.createTextNode(' 发送'));
+    var name = mark.querySelector('.via-name');
+    if(name) name.textContent = viaSenderName(from === 'me' ? 'me' : 'ta');
+    return mark;
+  }
   function addViaMark(el, from){
     if(!el) return;
     var meta = el.querySelector('.meta');
     if(!meta) return;
     var mark = el.querySelector('.via-mark');
     if(!mark){
-      mark = document.createElement('span');
-      mark.className = 'via-mark';
-      var who = document.createElement('b');
-      who.className = 'via-name';
-      mark.appendChild(document.createTextNode('由 '));
-      mark.appendChild(who);
-      mark.appendChild(document.createTextNode(' 发送'));
+      mark = makeViaMark(from);
       meta.insertBefore(mark, meta.firstChild);
+      mark = meta.querySelector('.via-mark');
     }
-    var name = mark.querySelector('.via-name');
+    var name = mark && mark.querySelector('.via-name');
     if(name) name.textContent = viaSenderName(from === 'me' ? 'me' : 'ta');
+  }
+  /* 拍一拍这类居中系统话没有 .meta，小标直接挂在胶囊旁边 */
+  function addSysVia(el, from){
+    if(!el) return;
+    var old = el.querySelector('.via-mark');
+    if(old) old.remove();
+    var mark = makeViaMark(from);
+    mark.classList.add('sys-via');
+    el.appendChild(mark);
   }
 
   function makeMine(text, at, quote){
@@ -1057,12 +1073,28 @@
     const last = Number(doc.meta && doc.meta.lastStealAt) || 0;
     if(last && Date.now() - last < stealCool(s)) return;
     if(!roll(s.pct)) return;
+    let parentHome = null;
+    try {
+      parentHome = (window.parent && window.parent !== window) ? window.parent.Home : null;
+    } catch(e) { parentHome = null; }
+    const canLike = !!(s.like !== false && parentHome &&
+      typeof parentHome.stealLikeReady === 'function' && parentHome.stealLikeReady());
     let picked = null;
     try {
       picked = window.Y && window.Y.reply && window.Y.reply.pickSteal
         ? window.Y.reply.pickSteal(doc, cfg) : null;
     } catch(e) { picked = null; }
-    if(!picked || !picked.item) return;
+    const canMsg = !!(picked && picked.item);
+    if(canLike && (!canMsg || Math.random() < 0.5)){
+      setTimeout(function(){
+        try {
+          const ph = (window.parent && window.parent !== window) ? window.parent.Home : null;
+          if(ph && typeof ph.stealLikeFromPhone === 'function') ph.stealLikeFromPhone();
+        } catch(e) {}
+      }, 1200 + Math.random() * 2400);
+      return;
+    }
+    if(!canMsg) return;
     setTimeout(function(){ deliverSteal(picked.item); }, 1200 + Math.random() * 2400);
   }
 
@@ -1937,6 +1969,7 @@
     const stick = nearBottom();
     dropEmpty();
     const line = sysEl(pokeSayText(from, item.text, f, item.pokeTpl || ''), 'poke');
+    if(viaPhone) addSysVia(line, from);
     chat.insertBefore(line, typing);
     recordMessage(from, item, line, ts);
     if(stick) scrollBottom(true);
@@ -2025,6 +2058,7 @@
 
   function pokeLineEl(m){
     const sys = sysEl(pokeSayText(m.from, m.text || '', m.pokeFmt || 'std', m.pokeTpl || ''), 'poke');
+    if(m.viaPhone) addSysVia(sys, m.from);
     const ts = msgAt(m) || Date.now();
     sys.dataset.mid = m.id;
     sys.dataset.at = String(ts);

@@ -598,12 +598,23 @@
         if (!m || !m.by) return;
         (Array.isArray(m.likes) ? m.likes : []).forEach((l) => {
           if (!l || !l.by) return;
-          if (l.byId && contactId() && String(l.byId) === contactId()) return;
-          if (String(l.by) === meName()) return;
+          const selfSteal = !!(l.viaPhone && (
+            (l.byId && contactId() && String(l.byId) === contactId()) ||
+            String(l.by) === meName()
+          ));
+          if (!selfSteal) {
+            if (l.byId && contactId() && String(l.byId) === contactId()) return;
+            if (String(l.by) === meName()) return;
+          }
           out.push({
             id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(String(l.by)),
-            kind: 'like', toMe: false, actor: IDENT.peer, byId: '', at: Number(l.at) || Date.now(),
-            snippet: m.text, quote: '', postId: m.id
+            kind: 'like', toMe: false,
+            actor: selfSteal ? meName() : IDENT.peer,
+            byId: selfSteal ? (contactId() || '') : '',
+            at: Number(l.at) || Date.now(),
+            snippet: m.text, quote: '', postId: m.id,
+            self: selfSteal ? 1 : 0,
+            viaPhone: l.viaPhone ? 1 : 0
           });
         });
         (Array.isArray(m.comments) ? m.comments : []).forEach((c) => {
@@ -621,11 +632,22 @@
     }
     momentsSorted().forEach((m) => {
       (Array.isArray(m.likes) ? m.likes : []).forEach((l) => {
-        if (!l || !l.by || m.by) return;
+        if (!l || !l.by) return;
+        if (m.by) {
+          /* 联系人偷用我手机给 TA 自己的动态点了个赞：提醒里显示是联系人自己点的 */
+          if (!l.viaPhone) return;
+          out.push({
+            id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(String(l.by)),
+            kind: 'like', actor: l.by, byId: l.byId || '', at: Number(l.at) || Date.now(),
+            snippet: m.text, quote: '', postId: m.id, self: 1, viaPhone: 1
+          });
+          return;
+        }
         out.push({
           id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(l.by),
           kind: 'like', actor: l.by, byId: l.byId || '', at: Number(l.at) || Date.now(),
-          snippet: m.text, quote: '', postId: m.id
+          snippet: m.text, quote: '', postId: m.id, self: 0,
+          viaPhone: l.viaPhone ? 1 : 0
         });
       });
       (Array.isArray(m.comments) ? m.comments : []).forEach((c) => {
@@ -1148,7 +1170,7 @@
     const labels = { like: '喜欢了你的帖子', repost: '转推了你的帖子', reply: '回复了你的帖子', follow: '关注了你' };
     return list.map(n => {
       const glyph = n.kind === 'follow' ? IC.personFill : n.kind === 'like' ? IC.like : n.kind === 'reply' ? IC.reply : IC.repost;
-      const label = n.toMe ? '回复了你的评论' : labels[n.kind];
+      const label = n.toMe ? '回复了你的评论' : (n.self ? '喜欢了自己的帖子' : labels[n.kind]);
       return '<button class="x-notif" type="button" data-xnotif="' + esc(n.id) + '">' +
         '<span class="x-notif-ava x-userlink" data-xuser="' + esc(n.actor) + '" data-xuid="' + esc(n.byId || '') + '"><img src="' + avatarFor(n.actor) + '" alt=""><i class="' + n.kind + '">' + glyph + '</i></span>' +
         '<span class="x-notif-main">' +
@@ -3473,6 +3495,11 @@
   /* 通知层用：你是不是正盯着这条私信（是就不弹横幅） */
   H.momentsDmOpen = function (id) {
     return H.current === 'moments' && page === 'dm' && !!dmId && String(dmId) === String(id);
+  };
+  /* 偷拿手机往这条私信里补了一条自己的消息：正在看就刷新，不重画整页 */
+  H.refreshDmThread = function (t) {
+    if (!t || !t.id) return;
+    if (H.current === 'moments' && page === 'dm' && dmId === t.id) refreshDmBody(t, false, true);
   };
 
   /* 桌面角标用：动态的总未读 = 新动态 + 通知 + 私信 */

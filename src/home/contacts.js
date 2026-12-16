@@ -188,6 +188,127 @@
     }, i === 0 ? 280 : 650 + Math.random() * 700);
   }
 
+  /* ---------------- 偷拿手机：短信 / 私信发消息 + 动态点赞 ----------------
+     配置读 yanio.reply.v1.steal；冷却写 yanio.chat.v1.meta.lastStealAt，三端共用。
+     偷发落库仍是被用账号 + viaPhone，由小标写真实按键人。 */
+  function stealRootCfg() {
+    try {
+      const R = window.Y && window.Y.reply;
+      return (R && R.load ? R.load() : null);
+    } catch (e) { return null; }
+  }
+  function lastStealAt() {
+    const d = chatData();
+    return Number(d && d.meta && d.meta.lastStealAt) || 0;
+  }
+  function markStealAt(ts) {
+    try {
+      const d = chatData();
+      if (!d) return;
+      d.meta = d.meta || {};
+      d.meta.lastStealAt = Number(ts) || Date.now();
+      const st = window.Y && window.Y.store;
+      if (st && st.saveChat) st.saveChat(d);
+      else localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+    } catch (e) {}
+  }
+  function stealCoolMs(s) { return Math.max(1, Number(s && s.cool) || 20) * 60e3; }
+
+  /* 找一条能偷点的动态：优先联系人自己的动态，没有再退回我的动态 */
+  function findStealLikePost() {
+    const posts = H.S && Array.isArray(H.S.moments) ? H.S.moments : [];
+    const c = typeof H.contact === 'function' ? H.contact('moments') : null;
+    if (!c) return null;
+    const cid = String(c.id || 'ta');
+    const cname = String(c.name || '联系人').trim() || '联系人';
+    const liked = function (m) {
+      return (Array.isArray(m && m.likes) ? m.likes : []).some(function (l) {
+        if (!l) return false;
+        if (l.byId && String(l.byId) === cid) return true;
+        return String(l.by || '') === cname;
+      });
+    };
+    const ok = function (m) { return m && !m.hidden && !liked(m); };
+    const own = posts.filter(function (m) {
+      return m && m.by && ok(m) && (String(m.byId || '') === cid || String(m.by) === cname);
+    }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    if (own.length) return own[0];
+    const mine = posts.filter(function (m) { return m && !m.by && ok(m); })
+      .sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    return mine[0] || null;
+  }
+  H.stealLikeReady = function () { return !!findStealLikePost(); };
+  H.stealLikeFromPhone = function (opts) {
+    try {
+      if (dndOn()) return false;
+      const cfg = stealRootCfg();
+      const s = (cfg && cfg.steal) || {};
+      if (!s.on || s.like === false) return false;
+      if (!(opts && opts.force)) {
+        const last = lastStealAt();
+        if (last && Date.now() - last < stealCoolMs(s)) return false;
+      }
+      const post = findStealLikePost();
+      const c = typeof H.contact === 'function' ? H.contact('moments') : null;
+      if (!post || !c) return false;
+      const at = Date.now();
+      post.likes = Array.isArray(post.likes) ? post.likes : [];
+      post.likes.push({ by: String(c.name || '联系人'), byId: String(c.id || 'ta'), at: at, viaPhone: 1 });
+      H.save();
+      markStealAt(at);
+      emit('yanio:social', { at: at, stealLike: 1, postId: post.id });
+      return true;
+    } catch (e) { return false; }
+  };
+  /* 回完话后按概率偷一次：当前会话偷发一条，或去动态偷点一个赞 */
+  H.maybeStealPhone = function (thread, channel, onSteal) {
+    if (!thread || !Array.isArray(thread.msgs)) return false;
+    const R = window.Y && window.Y.reply;
+    if (!R || !R.pickSteal || !R.makeStealRecord) return false;
+    const cfg = R.load ? R.load() : null;
+    const s = (cfg && cfg.steal) || {};
+    if (!s.on || dndOn()) return false;
+    const last = lastStealAt();
+    if (last && Date.now() - last < stealCoolMs(s)) return false;
+    const pct = Number(s.pct) || 0;
+    if (!(pct > 0 && Math.random() * 100 < pct)) return false;
+    const cd = chatData() || {};
+    const fake = { profile: cd.profile || {}, messages: thread.msgs };
+    let picked = null;
+    try { picked = R.pickSteal(fake, cfg); } catch (e) { picked = null; }
+    const canMsg = !!(picked && picked.item);
+    const canLike = !!(s.like !== false && H.stealLikeReady && H.stealLikeReady());
+    if (!canMsg && !canLike) return false;
+    const doLike = canLike && (!canMsg || Math.random() < 0.5);
+    setTimeout(function () {
+      try {
+        if (dndOn()) return;
+        const cfg2 = R.load ? R.load() : cfg;
+        const s2 = (cfg2 && cfg2.steal) || {};
+        if (!s2.on) return;
+        const last2 = lastStealAt();
+        if (last2 && Date.now() - last2 < stealCoolMs(s2)) return;
+        if (doLike) {
+          if (H.stealLikeFromPhone && H.stealLikeFromPhone()) {
+            if (typeof onSteal === 'function') { try { onSteal(thread, null, 'like'); } catch (e) {} }
+          }
+          return;
+        }
+        if (!canMsg) return;
+        const rec = R.makeStealRecord(picked.item) || null;
+        if (!rec) return;
+        rec.from = 'me';
+        rec.viaPhone = 1;
+        rec.at = Date.now();
+        thread.msgs.push(rec);
+        H.save();
+        markStealAt(rec.at);
+        if (typeof onSteal === 'function') { try { onSteal(thread, rec, 'msg'); } catch (e) {} }
+      } catch (e) {}
+    }, 1200 + Math.random() * 2400);
+    return true;
+  };
+
   /* 已读不回（私信同款）：上一轮没回，这一轮必回 */
   let dmLastSilent = false;
   H.contactReply = function (thread, text, hooks) {
@@ -213,7 +334,20 @@
         while (lines.some(function (x) { return cardText(x) === cardText(line); }) && guard++ < 6) line = cardFor('dm');
         lines.push(line);
       }
-      deliver(thread, lines, 0, hooks);
+      const prevDone = hooks && hooks.onDone;
+      const nextHooks = Object.assign({}, hooks, {
+        onDone: function () {
+          if (typeof prevDone === 'function') { try { prevDone(); } catch (e) {} }
+          if (typeof H.maybeStealPhone === 'function') {
+            H.maybeStealPhone(thread, 'dm', function (t) {
+              if (t && typeof H.refreshDmThread === 'function') {
+                try { H.refreshDmThread(t); } catch (e) {}
+              }
+            });
+          }
+        }
+      });
+      deliver(thread, lines, 0, nextHooks);
     }, wait);
   };
 

@@ -242,8 +242,9 @@
       const isNew = fresh && i === part.length - 1 ? ' new' : '';
       /* 小标写真实按键人：from:them 是我用梦角手机发的→标我的昵称；
          from:me 是梦角偷用我手机发的→标梦角昵称（同一个被用账号的另一方） */
-      const viaMark = (m) => m.viaPhone
-        ? '<div class="sms-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') + '">由 ' +
+      const viaMark = (m, center) => m.viaPhone
+        ? '<div class="sms-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') +
+          (center ? ' center' : '') + '">由 ' +
           esc(m.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户')) + ' 发送</div>'
         : '';
       /* 已加载区间的第一行带一个时间，翻到顶部也知道这些是哪会儿的 */
@@ -262,6 +263,7 @@
           if (r.m.text) line = (r.m.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' ' + r.m.text;
         }
         html += '<div class="sms-poke-line' + isNew + '" data-i="' + ai + '">' + esc(line) + '</div>';
+        html += viaMark(r.m, true);
         return;
       }
       /* 旧的贴纸消息：有文字的按普通消息显示（不再放大），图片贴纸直接不显示 */
@@ -410,7 +412,15 @@
   }
 
   function deliver(t, items, i) {
-    if (!t || i >= items.length) return;
+    if (!t || i >= items.length) {
+      /* 回完短信后按偷拿手机概率：偷发一条或去动态点赞 */
+      if (t && H && typeof H.maybeStealPhone === 'function') {
+        H.maybeStealPhone(t, 'sms', function () {
+          if (active && active.thread === t) paintActive();
+        });
+      }
+      return;
+    }
     let token = 0;
     if (i > 0) token = showTyping(t, true);
     setTimeout(function () {

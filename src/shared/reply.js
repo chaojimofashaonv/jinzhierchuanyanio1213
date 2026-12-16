@@ -36,8 +36,8 @@ window.Y = window.Y || {};
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
     recall: { on: true, pct: 25, refixPct: 35 },
-    /* TA 偷偷拿我的手机发消息：字卡 / 我说过的话 / 转发现成消息 */
-    steal: { on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true }
+    /* TA 偷偷拿我的手机发消息 / 给动态点赞：字卡 / 我说过的话 / 转发现成消息 / 动态点赞 */
+    steal: { on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true, like: true }
   };
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -143,7 +143,8 @@ window.Y = window.Y || {};
       cool: num(o.cool, def.cool, 1, 720),
       cards: bool(o.cards, def.cards),
       mine: bool(o.mine, def.mine),
-      fwd: bool(o.fwd, def.fwd)
+      fwd: bool(o.fwd, def.fwd),
+      like: bool(o.like, def.like)
     };
   }
 
@@ -384,12 +385,20 @@ window.Y = window.Y || {};
         }
         return;
       }
-      if (k === 'sticker' && m.text) out.push({ kind: 'sticker', text: m.text });
+      if (k === 'sticker') {
+        const ref = String(m.img || m.src || '');
+        if (ref) out.push({ kind: 'sticker', src: ref, text: m.text || '表情包' });
+        else if (m.text) out.push({ kind: 'sticker', text: m.text });
+      }
       else if (k === 'card') out.push({ kind: 'card', text: m.text || '', card: m.card, url: m.url });
       else if (k === 'voice') out.push({ kind: 'voice', dur: Number(m.dur) || 4, audio: m.audio || '' });
       else if (k === 'image' || k === 'pic') {
         const ref = String(m.img || m.src || '');
         if (ref) out.push({ kind: 'image', src: ref, sticker: m.sticker ? 1 : 0, text: m.text || '' });
+      }
+      else if (k === 'gif') {
+        const ref = String(m.img || m.src || '');
+        if (ref) out.push({ kind: 'gif', src: ref, text: m.text || '[GIF]' });
       }
     });
     return out;

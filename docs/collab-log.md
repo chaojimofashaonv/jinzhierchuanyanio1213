@@ -1,3 +1,5 @@
+- 2026-12-16 版号从 0.1.18 升到 0.2.0（今日新增大功能），构建号升 20261216ab，同步 version.json、notice.js 与三入口；check-site 绿。
+- 2026-12-16 触碰修 5 处：弹层焦点归还/跳转清理、共享返回栏 inert 泄漏、主动关闭重开与待回应时补算、时间线点选跳顶、开关无障碍名；改 home/touch.js；check-site 绿。
 - 2026-12-16 补全 v0.1.18 公告：补问心房间大厅、雪迹重做、装修透明度与三张小组件、表情拍一拍皮肤、POV 拍一拍、手机夜间与保活诊断等；同步 version.json notes/history 与 notice.js，改 notice/version/三入口；build 20261216aa；check-site 绿。
 - 2026-12-16 触碰头像改读聊天真实头像（含 mref 解析），未设置显示默认人形矢量；去掉触碰全部动画与过渡；改 home/touch.js、css/home/touch.css；check-site 绿。
 - 2026-12-16 触碰再清 10 项：记录搜索/删除动作快照高亮/旧留言迁移/留言与动作编辑弹层无障碍/清空重置按钮冷却/间隔0文案/离线标记/面板栏 inert/目录映射缓存/自定义动作首字图标；改 touch、cards、css、AGENTS/FILEMAP/公告、构建；check-site 绿，Chrome 实测。
