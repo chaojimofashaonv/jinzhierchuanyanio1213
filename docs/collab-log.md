@@ -1,3 +1,5 @@
+- 2026-12-17 发版 0.3.3 / 构建 20261215a：公告日期归组修正（0.3.2 及更早全部归入 2026-12-15）；改 notice.js、version.json、三入口；check-site 绿。
+- 2026-12-17 修正公告日期：0.3.2 与 0.3.1 及之前全部归入 2026-12-15；改 version.json、notice.js；check-site 绿。
 - 2026-12-16 发版 0.3.2 / 构建 20261216ae：公告拆出 12-16 更新（MiniMax 清洗含日韩文、情绪否定与 8 档、模型拉取胶囊）；改 notice.js、version.json、三入口；check-site 绿。
 - 2026-12-16 MiniMax 语音优化：解析 emoji/颜文字（含 ASCII/括号/装饰假名/2333）不念、放开日文假名与韩文；自动情绪加否定识别并扩 8 档；新增 IndexedDB yanio-voice 持久缓存（80 条/18MB，MiniMax 页可看/清）、模型拉取 chips、短信/私信/手机短信朗读键与长按朗读（voice-ui.js）、切回桌面/关面板/离开应用停播；改 control.js、shared/{voice-ui,store}.js、home/{sms,moments,core}.js、phone/home-host.js、css/home/sms.css、两入口、AGENTS、FILEMAP；check-site 绿，无头 Edge 实测缓存/模型/菜单/停播。
 - 2026-12-16 补全 0.3.1 公告：补短信/私信朗读、语音持久缓存与清空、面板关闭停播、转推计数通知、导入清空落盘；改 notice.js、version.json；check-site 绿。

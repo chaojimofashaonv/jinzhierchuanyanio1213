@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.2', build: '20261216ae', date: '2026-12-16', name: '初雪内测' };
+  const APP = { version: '0.3.3', build: '20261215a', date: '2026-12-15', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -22,7 +22,13 @@
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
     {
-      v: '0.3.2', d: '2026-12-16', name: "MiniMax 语音优化 · 情绪 8 档与模型选择",
+      v: '0.3.3', d: '2026-12-15', name: "公告日期归组修正",
+      items: [
+        "修正更新公告日期归组：0.3.2 及更早全部版本记录统一归入 2026-12-15"
+      ]
+    },
+    {
+      v: '0.3.2', d: '2026-12-15', name: "MiniMax 语音优化 · 情绪 8 档与模型选择",
       items: [
         "MiniMax 朗读文本清洗升级：更完整识别 emoji、括号内颜文字、装饰假名与 2333 / 666 等数字笑声不念，放开日文假名与韩文正常朗读",
         "MiniMax 自动情绪新增否定句识别（不 / 没 / 未 / 别等），情绪方式扩展到 8 档：自动 / 中性 / 开心 / 难过 / 生气 / 不安 / 惊讶 / 平静",
