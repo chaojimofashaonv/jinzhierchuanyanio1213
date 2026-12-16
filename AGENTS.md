@@ -76,7 +76,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 |---|---|
 | `yanio.glass.home.v1` | 桌面状态（动态/相册/短信/通话/搜索；动态可选 `by/byId/comments/likes`、`vis:'contacts'` 仅联系人可见、`shot`（TA 截的聊天/短信/私信截图卡片，含 `look` 美化快照：壁纸/气泡/字体/头像形状）；相册含 `photoCats` 与照片 `cat` 分类字段；小组件可选 `widgets`（`wall.me/peer` 照片、`anniv.start` 纪念日、`weather.name/lat/lon` 城市），旧数据自动补空） |
 | `yanio.chat.v1` | 聊天消息与角色档案（聊天视图、手机、桌面收藏共用；消息 `kind:'poke'` 存拍一拍动作原文，可选 `pokeFmt`/`pokeTpl` 记发送时的念法） |
-| `yanio.chat.style.v1` | 聊天外观（昵称/背景/气泡/头像；可选 `smsName` 旧通讯录昵称、`avaLib` 头像库、`nickLib` 昵称库、`swap` 自动轮换概率/间隔；`idPool` 为 `split` 独立库 / `shared` 共用池，`idViews.{sms,moments}` 各存一套当前昵称头像与 `nickLib`/`avaLib`，root 字段在独立库下即聊天那一套） |
+| `yanio.chat.style.v1` | 聊天外观（昵称/背景/气泡/头像；可选 `smsName` 旧通讯录昵称、`avaLib` 头像库、`nickLib` 昵称库、`swap` 自动轮换概率/间隔；`idPool` 为 `shared` 共用池（默认）/ `split` 独立库，`idViews.{sms,moments}` 各存一套当前昵称头像与 `nickLib`/`avaLib`，root 字段在独立库下即聊天那一套） |
 | `yanio.chat.cleared.v1` | 聊天是否被清空过 |
 | `yanio.chat.names.v2` | 昵称迁移标记（旧昵称字段迁到新结构后写一次，避免重复迁移） |
 | `yanio.reply.v1` | 回复设置（桌面设置写入，聊天页读取；`pace` 统一节奏，`channels.mode='split'` 时聊天 / 短信 / 私信各用 `channels.{chat,sms,dm}` 的节奏，默认 `unified`；`poke` 含拍一拍代替回话概率 `pct/on` 与念法 `fmt(std/raw/subj/tpl)/tpl`、按分组单独绑定念法 `fmtByGroup`；`steal` 为偷拿手机的概率 / 冷却 / 来源） |
@@ -92,7 +92,7 @@ _legacy/                   旧版与拆分前快照（不参与运行，不要�
 | `yanio.decor.v1` | 桌面装修（壁纸 / 小组件背景 / 应用图标 / 玻璃与文字颜色） |
 | `yanio.system.v1` | 控制中心设置（音效总开关/音量/按事件 `sound.ev.*`：TA 发来、我发出、点按、拨号按键、语音来电、视频来电，各含 `on/preset/custom`（拨号按键实际走 DTMF 双音）；后台保活 `keep.on/at`（切后台静音 WebAudio）；通知弹窗 `notify.on/banner/msg/call/social/sound/dur`（可选 `migrated` 旧档默认开启迁移、`keepAuto` 手机自动保活已决定、`asked` 自动权限询问已做过）；MiniMax `voice.on/key/group/host/model/voice/speed/pitch/emotion/emo(auto|neutral|happy|sad)/q(hd|lite)/voices`；夜间模式 `night.on/level`；免打扰 `dnd.on/mode(ask/auto/off)/nightOn/by/askedDay`；我的锁屏 `lock`（壁纸/压暗 `dim`/模糊 `blur`/时钟字体与字号/文案/通知/左右快捷键 `quickL/quickR`/4 位密码 `pass`/旧默认字体迁移标记 `uiV2`）；诊断错误记录） |
 | `yanio.prefs.v1` | 壁纸/主题等偏好 |
-| `yanio.backup.v1` | 最近一次成功导出备份的时间戳（`at`；进站时据此提醒超过 7 天未备份） |
+| `yanio.backup.v1` | 最近一次成功导出/导入备份的时间戳（`at`；进站时据此提醒超过 7 天未备份；可选 `snoozeUntil` 点「3 天后再提醒」后 3 天内不再提醒） |
 | `yanio.x.ui.v1` | 动态（X 页）外观、喜欢/书签/已读、动态昵称 `name`（仅 UI，默认 yanio） |
 | `yanio.relay.v1` | 主动消息 / 监视转发设置（概率、闲置、延迟、冷却） |
 | `yanio.x.social.v1` | 动态社交待触发队列与下一条发圈时间（联系人发帖 / 点赞 / 评论 / 截图，按 due 补齐；`lastShotAt` 记截图冷却） |
