@@ -855,20 +855,16 @@
       AVA_ME +
       '<div class="body">' +
         '<div class="bubble"></div>' +
-        '<div class="meta"><span class="mtime">' + now + '</span><span class="receipt">已送达</span>' +
-          '<button class="msg-ops" type="button" data-msg-ops aria-label="消息操作" title="消息操作">⋯</button></div>' +
+        '<div class="meta"><span class="mtime">' + now + '</span><span class="receipt">已送达</span></div>' +
       '</div>';
     const bubble = article.querySelector('.bubble');
-    if(quote && quote.text){
+    if(quote && (quote.text || quote.img)){
       const q = document.createElement('div');
       q.className = 'msg-quote';
-      const who = document.createElement('b');
-      who.textContent = quoteName(quote);
-      const txt = document.createElement('span');
-      txt.textContent = quote.text;
-      q.appendChild(who);
-      q.appendChild(txt);
+      q.innerHTML = quoteHead(quote) + quotePicHtml(quote) +
+        (quote.text ? '<span class="mq-text">' + escHtml(quote.text) + '</span>' : '');
       bubble.appendChild(q);
+      hydrateQuoteImgs(q);
       const body = document.createElement('span');
       body.className = 'txt';
       body.textContent = text;
@@ -933,11 +929,40 @@
       : '';
     return '<div class="mq-head"><b>' + escHtml(name) + '</b>' + badge + '</div>';
   }
+  /* 引用的图片 / 表情包缩略图：img 存的是媒体引用（mref）或 dataURL，
+     和消息图片同一套解析，取不到地址时先留 data-mref 等异步补上。 */
+  function quotePicHtml(quote){
+    if(!quote || !quote.img) return '';
+    var ref = String(quote.img || '');
+    if(!ref) return '';
+    var direct = /^mref:/.test(ref) ? mediaSrcSync(ref) : ref;
+    var sticker = !!quote.sticker;
+    return '<div class="mq-pic' + (sticker ? ' sticker' : '') + '">' +
+      '<img' + (direct ? ' src="' + escHtml(direct) + '"' : ' data-mref="' + escHtml(ref) + '"') +
+      ' decoding="async" alt="' + (sticker ? '表情包' : '图片') + '"></div>';
+  }
+  function hydrateQuoteImgs(root){
+    if(!root || !root.querySelectorAll) return;
+    var imgs = root.querySelectorAll('.msg-quote img[data-mref], .rc-quote img[data-mref]');
+    for(var i = 0; i < imgs.length; i++){
+      (function(img){
+        var ref = img.getAttribute('data-mref');
+        if(!ref || img.dataset.qLoading === '1') return;
+        img.dataset.qLoading = '1';
+        camSrc({ img: ref }).then(function(src){
+          if(!src) return;
+          img.src = src;
+          img.removeAttribute('data-mref');
+        });
+      })(imgs[i]);
+    }
+  }
   function textInner(item){
     var quote = '';
     if(item.quote){
-      quote = '<div class="msg-quote">' + quoteHead(item.quote) +
-        '<span>' + escHtml(item.quote.text) + '</span></div>';
+      quote = '<div class="msg-quote">' + quoteHead(item.quote) + quotePicHtml(item.quote) +
+        (item.quote.text ? '<span class="mq-text">' + escHtml(item.quote.text) + '</span>' : '') +
+        '</div>';
     }
     /* 整条只有表情：和表情面板发出的走同一档字号；带引用 / 带颜文字时保持普通气泡 */
     var pureEmoji = !quote && !item.kao && isEmojiOnly(item.text);
@@ -1017,10 +1042,10 @@
       inner = textInner(item);
     }
     const meta = '<div class="meta"><span class="mtime">' + now + '</span>' +
-      (side === 'me' ? '<span class="receipt">已送达</span>' : '<span class="receipt">已读</span>') +
-      '<button class="msg-ops" type="button" data-msg-ops aria-label="消息操作" title="消息操作">⋯</button></div>';
+      (side === 'me' ? '<span class="receipt">已送达</span>' : '<span class="receipt">已读</span>') + '</div>';
     article.innerHTML = (side === 'me' ? AVA_ME : AVA_TA) +
       '<div class="body">' + inner + meta + '</div>';
+    hydrateQuoteImgs(article);
     /* 普通文字里的网址：自动补链接卡（存进记录以后再进页面也照样出） */
     if(!item.kind || item.kind === 'text') decorateLink(article, item.text);
     if(item.sticker) lockStickerAR(article.querySelector('.msg-pic.sticker img'));
@@ -1309,8 +1334,9 @@
     }
     var quote = '';
     if(item.quote){
-      quote = '<div class="rc-quote">' + quoteHead(item.quote) +
-        '<span>' + escHtml(item.quote.text) + '</span></div>';
+      quote = '<div class="rc-quote">' + quoteHead(item.quote) + quotePicHtml(item.quote) +
+        (item.quote.text ? '<span class="mq-text">' + escHtml(item.quote.text) + '</span>' : '') +
+        '</div>';
     }
     return '<div class="rc-bubble">' + quote +
       '<span class="rc-text">' + escHtml(item.text) + '</span>' +

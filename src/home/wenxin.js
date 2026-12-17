@@ -1117,10 +1117,8 @@
         }
         if (txt) parts.push((p.name || '联系人') + '：' + txt);
       });
-      if (s.allowUserFirst) {
-        const ua = s.userAnswers[q.id];
-        if (ua && ua.done && !ua.skipped && q.type !== 'vote') parts.push('我：' + userAnswerPlain(q, ua));
-      }
+      const ua = s.userAnswers[q.id];
+      if (ua && ua.done && !ua.skipped && q.type !== 'vote') parts.push('我：' + userAnswerPlain(q, ua));
       if (parts.length) return trunc(parts.join('；'), 60);
       if (s.questions.length > 1) return '共 ' + s.questions.length + ' 道题';
       return '尚未作答';
@@ -3118,6 +3116,23 @@
   }
 
   /* ---------------- 结果页 ---------------- */
+  function origOptionsHtml(s, q) {
+    if (q.type !== 'single' && q.type !== 'multi' && q.type !== 'judge') return '';
+    const opts = effectiveOptions(q);
+    if (!opts.length) return '';
+    const picked = {};
+    const map = s.answers[q.id] || {};
+    Object.keys(map).forEach(function (pid) {
+      const a = map[pid];
+      if (a && Array.isArray(a.picks)) a.picks.forEach(function (i) { picked[i] = 1; });
+    });
+    const ua = s.userAnswers[q.id];
+    if (ua && ua.done && !ua.skipped && Array.isArray(ua.picks)) ua.picks.forEach(function (i) { picked[i] = 1; });
+    return '<div class="wx-origopts" aria-label="题卡全部选项"><span class="wx-origopts-k">全部选项</span>' +
+      opts.map(function (o, i) {
+        return '<span class="wx-origopt' + (picked[i] ? ' picked' : '') + '"><i aria-hidden="true">' + ('ABCDEFGHIJ'[i] || (i + 1)) + '</i>' + esc(o) + '</span>';
+      }).join('') + '</div>';
+  }
   function renderResultQuestion(s, q, qi) {
     const info = TYPE_INFO[q.type] || TYPE_INFO.single;
     let meta = '';
@@ -3127,7 +3142,8 @@
     else if (q.type === 'vote') meta = '每人 ' + (q.config.votesPerPerson || 1) + ' 票' + (q.config.allowRepeat ? ' · 可重复' : '') + (q.config.userJoins ? ' · 我也参与' : '');
     else if (q.type === 'relay') meta = '共 ' + relayTotal(s, q) + ' 棒' + (q.config.userJoins ? ' · 我也参与' : '');
     let inner = '<div class="wx-qsec-head"><span class="wx-qsec-no">题卡 ' + (qi + 1) + '</span><span class="wx-typebadge">' + typeIcon(q.type) + esc(info.name) + '</span></div>' +
-      '<p class="wx-question">' + esc(q.text || '') + '</p>' + (meta ? '<p class="wx-qmeta">' + esc(meta) + '</p>' : '');
+      '<p class="wx-question">' + esc(q.text || '') + '</p>' + (meta ? '<p class="wx-qmeta">' + esc(meta) + '</p>' : '') +
+      origOptionsHtml(s, q);
     if (q.type === 'relay') {
       const st = relayState(s, q);
       inner += '<div class="wx-relay-theme"><span>起始</span>' + esc(q.text || '') + '</div>' +
@@ -3143,7 +3159,7 @@
       return '<div class="rp-card wx-qsec">' + inner + '</div>';
     }
     const ua = s.userAnswers[q.id];
-    if (q.type !== 'rquestion' && (q.userFirst === true || (q.userFirst === undefined && !!s.allowUserFirst)) && ua && ua.done && !ua.skipped) {
+    if (q.type !== 'rquestion' && q.type !== 'vote' && q.type !== 'relay' && ua && ua.done && !ua.skipped) {
       inner += '<div class="wx-resp wx-resp-me"><div class="wx-dhead">' + meAvaHtml() + '<b>我的回答</b><span class="wx-btag">先作答</span></div>' + userAnswerCueHtml(q, ua) + '</div>';
     }
     const map = s.answers[q.id] || {};

@@ -367,9 +367,26 @@
 .msg-quote .quote-via,.rc-quote .quote-via{
   margin:0;padding:0 5px;font-size:8px;letter-spacing:.01em;
 }
-.bubble .msg-quote span{
+.bubble .msg-quote .mq-text{
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   overflow:hidden;word-break:break-word;
+}
+/* 引用里的图片 / 表情包缩略图 */
+.msg-quote .mq-pic,.rc-quote .mq-pic{
+  display:block;flex:none;align-self:flex-start;
+  width:64px;height:64px;margin:3px 0 2px;
+  border-radius:10px;overflow:hidden;
+  background:rgba(38,36,31,.06);
+  border:1px solid rgba(38,36,31,.05);
+}
+.msg-quote .mq-pic img,.rc-quote .mq-pic img{
+  display:block;width:100%;height:100%;object-fit:cover;
+}
+.msg-quote .mq-pic.sticker,.rc-quote .mq-pic.sticker{
+  width:58px;height:58px;border-color:transparent;background:transparent;
+}
+.msg-quote .mq-pic.sticker img,.rc-quote .mq-pic.sticker img{
+  object-fit:contain;border-radius:9px;
 }
 .bubble.emoji-only{
   padding:8px 14px;font-size:22px;line-height:1.25;

@@ -88,6 +88,8 @@ html.night .bubble .txt{color:inherit}
 html.night .bubble .msg-quote{background:rgba(255,255,255,.07)}
 html.night .bubble .msg-quote b{color:rgba(236,233,225,.66)}
 html.night .bubble .msg-quote span{color:rgba(236,233,225,.5)}
+html.night .msg-quote .mq-pic,html.night .rc-quote .mq-pic{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.08)}
+html.night .msg-quote .mq-pic.sticker,html.night .rc-quote .mq-pic.sticker{background:transparent;border-color:transparent}
 html.night .bubble.voice{background:linear-gradient(150deg,rgba(46,49,58,.96),rgba(34,36,43,.9))}
 html.night .bubble.card{background:linear-gradient(158deg,rgba(46,49,58,.96),rgba(30,32,38,.94));color:#ece9e1}
 html.night .bubble.card .card-quote{color:rgba(236,233,225,.6)}

@@ -1344,6 +1344,47 @@
   function absAsset(p) {
     try { return new URL(p, location.href).href; } catch (e) { return p; }
   }
+  /* 联系人头像：通知弹窗优先显示 TA 的头像，没设头像再退回应用图标。
+     头像按场景取对应身份库（聊天 / 通讯录 / 动态及私信），独立库时互不串；
+     mref 走媒体库换成 dataURL，系统通知直接拿这份 dataURL 当 icon。 */
+  function resolveAvaSrc(v) {
+    const s = String(v || '').trim();
+    if (!s) return '';
+    if (s.indexOf('mref:') === 0) {
+      try {
+        const m = window.Y && Y.store && Y.store.media;
+        return m && m.src ? (m.src(s) || '') : '';
+      } catch (e) { return ''; }
+    }
+    return /^(data:image\/|blob:|https?:\/\/|\/|\.\/|assets\/)/i.test(s) ? s : '';
+  }
+  function peerAvatar(ctx) {
+    ctx = ctx === 'sms' ? 'sms' : ctx === 'moments' ? 'moments' : 'chat';
+    let src = '';
+    try {
+      const ID = window.Y && Y.store && Y.store.identity;
+      const v = ID && ID.get ? ID.get(ctx) : null;
+      if (v && v.peerAvatar) src = v.peerAvatar;
+    } catch (e) {}
+    if (!src) {
+      try {
+        const raw = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || 'null');
+        if (raw) {
+          const view = raw.idPool === 'split' && raw.idViews ? raw.idViews[ctx] : null;
+          if (view && view.peerAvatar) src = view.peerAvatar;
+          if (!src) src = raw.peerAvatar || '';
+        }
+      } catch (e) {}
+    }
+    return resolveAvaSrc(src);
+  }
+  /* 只有联系人发来的通知才挂联系人头像；测试 / 系统提醒（yanio、动态提醒）仍用应用图标 */
+  function notifyAvatar(kind, name) {
+    const n = String(name || '').trim();
+    if (!n || n === 'yanio' || n === '动态提醒' || n.indexOf('yanio ·') === 0) return '';
+    const ctx = kind === 'sms' ? 'sms' : (kind === 'social' || kind === 'dm') ? 'moments' : 'chat';
+    return peerAvatar(ctx);
+  }
   function ensureSW() {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
     /* 后台通知离不开 SW；本机调试也注册，但默认不带 local=1，
@@ -1437,12 +1478,12 @@
     if (ctl && typeof ctl.routeNotify === 'function') return ctl.routeNotify(route, dmId);
     return routeNotify(route, dmId);
   }
-  function pageNotify(title, body, tag, route, dmId, silent) {
+  function pageNotify(title, body, tag, route, dmId, silent, iconUrl) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
       const n = new Notification(title, {
         body: body, tag: tag || 'yanio-msg',
-        icon: absAsset(NOTIFY_ICON), badge: absAsset(NOTIFY_BADGE),
+        icon: iconUrl || absAsset(NOTIFY_ICON), badge: absAsset(NOTIFY_BADGE),
         silent: !!silent
       });
       n.onclick = function () {
@@ -1467,10 +1508,12 @@
     const baseTag = tag || 'yanio-msg';
     /* 整体音效关掉 / notify.sound 关掉 / 免打扰生效时，系统通知也静音，不额外响一声 */
     const silent = !S.sound.on || S.notify.sound === false || dndActive();
+    const ava = resolveAvaSrc(opts.avatar);
+    const iconUrl = ava || absAsset(NOTIFY_ICON);
     const payload = {
       body: String(body || '收到一条新消息').slice(0, 160),
       tag: baseTag + '-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36),
-      icon: absAsset(NOTIFY_ICON),
+      icon: iconUrl,
       badge: absAsset(NOTIFY_BADGE),
       renotify: true,
       silent: silent,
@@ -1484,7 +1527,7 @@
     }
     return ensureSW().then(function (reg) {
       if (!reg || typeof reg.showNotification !== 'function') {
-        return pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent);
+        return pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl);
       }
       const show = function (p) {
         try { return Promise.resolve(reg.showNotification(title, p)).then(function () { return true; }, function () { return false; }); }
@@ -1503,7 +1546,7 @@
           /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag 与跳转数据再试 */
           const bare = { body: payload.body, tag: payload.tag, data: payload.data, silent: payload.silent };
           return show(bare).then(function (ok3) {
-            return ok3 ? true : pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent);
+            return ok3 ? true : pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl);
           });
         });
       });
@@ -1555,8 +1598,21 @@
     if (/^(data:|blob:|https?:|\/|\.\/|assets\/)/i.test(s)) return s;
     return '';
   }
-  function paintBannerIcon(icEl, kind) {
+  function paintBannerIcon(icEl, kind, avaSrc) {
     if (!icEl) return;
+    const src = resolveAvaSrc(avaSrc);
+    if (src) {
+      icEl.classList.add('has-ava');
+      icEl.innerHTML = '';
+      const img = document.createElement('img');
+      img.className = 'cb-ava';
+      img.alt = '';
+      img.decoding = 'async';
+      img.src = src;
+      icEl.appendChild(img);
+      return;
+    }
+    icEl.classList.remove('has-ava');
     icEl.innerHTML = '<svg viewBox="0 0 24 24">' + (BANNER_IC[kind] || BANNER_IC.msg) + '</svg>';
   }
   /* 图片 / 表情包预览单独占右侧缩略位，不顶掉左侧的事件图标 */
@@ -1607,7 +1663,7 @@
     bannerEl.style.right = 'auto';
     bannerEl.style.top = 'calc(' + Math.round(r.top) + 'px + 9px + var(--safe-t))';
   }
-  function showBanner(name, text, action, kind, thumbRef) {
+  function showBanner(name, text, action, kind, thumbRef, avaSrc) {
     /* 页面在后台时不画横幅：那一刻交给系统通知，回来也不会补一条旧横幅 */
     if (document.hidden) return;
     if (!bannerEl) {
@@ -1629,7 +1685,7 @@
       document.body.appendChild(bannerEl);
     }
     bannerSeq++;
-    paintBannerIcon(bannerEl.querySelector('.cb-ic'), kind);
+    paintBannerIcon(bannerEl.querySelector('.cb-ic'), kind, avaSrc === undefined ? notifyAvatar(kind, name) : avaSrc);
     paintBannerThumb(bannerEl.querySelector('.cb-pic'), thumbRef, bannerSeq);
     bannerAction = typeof action === 'function' ? action : null;
     bannerEl.hidden = false;
@@ -1801,8 +1857,8 @@
     }
     const last = freshTa[freshTa.length - 1];
     const name = peerName();
-    if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last), null, 'msg', msgImageRef(last));
-    if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', { route: 'chat' });
+    if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last), null, 'msg', msgImageRef(last), peerAvatar('chat'));
+    if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', { route: 'chat', avatar: peerAvatar('chat') });
   });
 
   /* 聊天 / 查手机的 iframe 盖在桌面上时，里面的面板虽还开着也不算「正在看」 */
@@ -1850,8 +1906,9 @@
           if (typeof H.openMomentsDm === 'function') H.openMomentsDm(id);
           else if (H.current !== 'moments') H.openApp('moments');
         };
-    if (S.notify.banner) showBanner(name, text, action, isSms ? 'sms' : 'social', thumb);
-    systemNotify(name, text, 'yanio-msg', { route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id });
+    const ava = isSms ? peerAvatar('sms') : peerAvatar('moments');
+    if (S.notify.banner) showBanner(name, text, action, isSms ? 'sms' : 'social', thumb, ava);
+    systemNotify(name, text, 'yanio-msg', { route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id, avatar: ava });
   });
 
   /* ================= 信息诊断 ================= */
@@ -2902,10 +2959,11 @@
       try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
       try { action(); } catch (e) {}
     } : null;
-    if (S.notify.banner) showBanner(title, body, bannerAct, icon, opts && (opts.thumb || opts.image || opts.img));
+    const ava = opts && opts.avatar !== undefined ? resolveAvaSrc(opts.avatar) : notifyAvatar(kind, title);
+    if (S.notify.banner) showBanner(title, body, bannerAct, icon, opts && (opts.thumb || opts.image || opts.img), ava);
     const route = (opts && opts.route) || (kind === 'social' ? 'moments' : kind === 'sms' ? 'sms' : kind === 'dm' ? 'dm' : 'chat');
     systemNotify(title, body, 'yanio-' + (kind || 'event'), {
-      call: kind === 'call', route: route, dmId: opts && opts.dmId
+      call: kind === 'call', route: route, dmId: opts && opts.dmId, avatar: ava
     });
     return true;
   };

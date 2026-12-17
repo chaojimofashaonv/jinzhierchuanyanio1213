@@ -120,9 +120,30 @@
   function isMsg(el){
     return !!el && el.tagName === 'ARTICLE' && el.classList.contains('msg') && !el.classList.contains('typing');
   }
+  function mediaRefSrc(ref){
+    if(!ref) return '';
+    if(!/^mref:/.test(String(ref))) return String(ref);
+    try {
+      var w = window;
+      if(w.Y && w.Y.store && w.Y.store.media && w.Y.store.media.src){
+        var s = w.Y.store.media.src(ref);
+        if(s) return s;
+      }
+    } catch(e) {}
+    try {
+      var p = window.parent;
+      if(p && p !== window && p.Y && p.Y.store && p.Y.store.media && p.Y.store.media.src){
+        var ps = p.Y.store.media.src(ref);
+        if(ps) return ps;
+      }
+    } catch(e) {}
+    return '';
+  }
   function msgOf(article){
     if(!isMsg(article)) return null;
-    var kind = 'text', text = '';
+    var sid = article.dataset.mid || '';
+    var stored = sid ? findMsg(sid) : null;
+    var kind = 'text', text = '', img = '', thumb = '', stickerImg = false;
     var card = article.querySelector('.bubble.card .card-quote');
     var pic = article.querySelector('.msg-pic');
     var sticker = article.querySelector('.msg-sticker');
@@ -130,7 +151,15 @@
     var emoji = article.querySelector('.bubble.emoji-only');
     var txt = article.querySelector('.bubble .txt');
     if(card){ kind = 'card'; text = clean(card); }
-    else if(pic){ kind = 'image'; text = '[图片]'; }
+    else if(pic){
+      kind = 'image';
+      stickerImg = !!(stored && stored.sticker) || pic.classList.contains('sticker');
+      var pImg = pic.querySelector('img');
+      var domSrc = pImg ? String(pImg.getAttribute('src') || pImg.currentSrc || '') : '';
+      img = (stored && (stored.img || stored.src)) || domSrc || '';
+      thumb = mediaRefSrc(img) || domSrc || (img && !/^mref:/.test(img) ? img : '');
+      text = stickerImg ? '[表情包]' : '[图片]';
+    }
     else if(sticker){ kind = 'sticker'; text = '[表情] ' + clean(sticker); }
     else if(voice){
       kind = 'voice';
@@ -140,8 +169,6 @@
     else if(emoji){ kind = 'emoji'; text = clean(emoji); }
     else if(txt){ text = clean(txt); }
     else { text = clean(article.querySelector('.bubble')); }
-    var sid = article.dataset.mid || '';
-    var stored = sid ? findMsg(sid) : null;
     var visualFrom = article.classList.contains('right') ? 'me' : 'ta';
     return {
       el: article,
@@ -151,7 +178,10 @@
       viaPhone: stored ? !!stored.viaPhone : (article.dataset.viaPhone === '1'),
       fwdVia: stored && stored.fwdVia ? stored.fwdVia : '',
       kind: kind,
-      text: text
+      text: text,
+      img: img,
+      thumb: thumb,
+      stickerImg: stickerImg
     };
   }
 
@@ -243,6 +273,8 @@
   var quoteBar = null;
   var quoteText = null;
   var quoteLabel = null;
+  var quotePic = null;
+  var quotePicImg = null;
 
   function buildQuoteBar(){
     if(quoteBar) return;
@@ -251,10 +283,13 @@
     quoteBar.hidden = true;
     quoteBar.innerHTML =
       '<span class="qb-label"></span>' +
+      '<span class="qb-pic" hidden><img alt=""></span>' +
       '<span class="qb-text"></span>' +
       '<button class="qb-x" type="button" aria-label="取消引用">×</button>';
     quoteLabel = quoteBar.querySelector('.qb-label');
     quoteText = quoteBar.querySelector('.qb-text');
+    quotePic = quoteBar.querySelector('.qb-pic');
+    quotePicImg = quotePic ? quotePic.querySelector('img') : null;
     quoteBar.querySelector('.qb-x').addEventListener('click', function(){ clearQuote(); });
     if(composerWrap && form) composerWrap.insertBefore(quoteBar, form);
   }
@@ -266,7 +301,7 @@
     var ta = String(p.name || '').trim() || '联系人';
     return q && q.from === 'me' ? ta : me;
   }
-  function setQuote(q){
+  function setQuote(q, thumb){
     buildQuoteBar();
     if(!quoteBar) return;
     pendingQuote = q;
@@ -284,6 +319,19 @@
       quoteLabel.appendChild(badge);
     } else {
       quoteLabel.textContent = '引用 ' + (q.from === 'me' ? '你' : peerName());
+    }
+    var picSrc = q.img ? (thumb || mediaRefSrc(q.img) || (/^mref:/.test(String(q.img)) ? '' : q.img)) : '';
+    if(quotePic && quotePicImg){
+      if(picSrc){
+        quotePicImg.src = picSrc;
+        quotePicImg.alt = q.sticker ? '表情包' : '图片';
+        quotePic.classList.toggle('sticker', !!q.sticker);
+        quotePic.hidden = false;
+      } else {
+        quotePic.hidden = true;
+        quotePic.classList.remove('sticker');
+        quotePicImg.removeAttribute('src');
+      }
     }
     quoteText.textContent = q.text || '（空消息）';
     quoteBar.hidden = false;
@@ -303,6 +351,25 @@
     },
     clearQuote: clearQuote
   };
+
+  function copyText(text){
+    text = String(text == null ? '' : text);
+    if(!text){ fwdToast('这条没有可复制的文字'); return; }
+    var fallback = function(){
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(e) {}
+      ta.remove();
+      fwdToast(ok ? '已复制' : '复制失败');
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ fwdToast('已复制'); }, fallback);
+    } else fallback();
+  }
 
   /* ---------- 操作菜单：贴着被按的消息上方弹出（不是整页面板） ---------- */
   var menuPop = null;
@@ -354,6 +421,8 @@
     host.innerHTML =
       '<div class="ma-card" role="dialog" aria-label="消息操作">' +
         '<button type="button" data-ma="quote"><i>❝</i><span>引用</span></button>' +
+        (item.kind === 'text' || item.kind === 'card' || item.kind === 'emoji'
+          ? '<button type="button" data-ma="copy"><i>⧉</i><span>复制</span></button>' : '') +
         (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak() && speakableText(item.text)
           ? '<button type="button" data-ma="speak"><i>♪</i><span>朗读</span></button>' : '') +
         '<button type="button" data-ma="fwd" title="转发到短信 / 私信"><i>↗</i><span>转发</span></button>' +
@@ -376,11 +445,22 @@
       var act = btn.dataset.ma;
       if(act === 'quote'){
         closeMenu();
-        setQuote({
+        var q = {
           from: item.rawFrom || item.from,
           viaPhone: item.viaPhone,
           text: item.text
-        });
+        };
+        if(item.kind === 'image' && item.img){
+          q.kind = 'image';
+          q.img = item.img;
+          if(item.stickerImg) q.sticker = 1;
+        }
+        setQuote(q, item.thumb);
+        return;
+      }
+      if(act === 'copy'){
+        closeMenu();
+        copyText(item.text);
         return;
       }
       if(act === 'speak'){
@@ -568,15 +648,6 @@
     var t = pointerKind(e);
     return t === 'touch' || t === 'pen';
   }
-  /* 文字气泡在触屏上长按交给浏览器原生选择与复制（带系统复制工具条）；
-     图片 / 语音 / 表情包、头像与时间行仍走站内长按菜单；菜单也可点时间旁的 ⋯ 打开 */
-  function isNativeTextTarget(el){
-    if(!el || !el.closest) return false;
-    if(el.closest('.msg-ops, .msg-voice-btn, .msg-voice-guard')) return false;
-    var bub = el.closest('.bubble');
-    if(!bub || bub.classList.contains('voice')) return false;
-    return !!(bub.textContent && bub.textContent.trim());
-  }
   function hasSelectionIn(el){
     try {
       var sel = window.getSelection();
@@ -605,7 +676,6 @@
     if(selecting || (e.button && e.button !== 0)) return;
     var art = e.target.closest('article.msg');
     if(!isMsg(art)) return;
-    if(isTouchPointer(e) && isNativeTextTarget(e.target)) return;
     pressEl = art;
     startX = e.clientX;
     startY = e.clientY;
@@ -640,24 +710,12 @@
     e.stopPropagation();
   }, true);
 
-  /* 时间旁 ⋯：触屏上文字长按归浏览器原生复制后，站内操作菜单从这里打开 */
-  chat.addEventListener('click', function(e){
-    var ops = e.target.closest ? e.target.closest('.msg-ops') : null;
-    if(!ops || selecting) return;
-    var art = ops.closest('article.msg');
-    if(!isMsg(art)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    var it = msgOf(art);
-    if(it) openMenu(it);
-  }, true);
-
   chat.addEventListener('contextmenu', function(e){
     var art = e.target.closest('article.msg');
     if(!isMsg(art)) return;
-    /* 触屏文字长按 → 浏览器原生选择 / 复制工具条；
-       桌面先划选文字再右键 → 放行浏览器原生菜单（复制 / 搜索等），没选区才弹站内菜单 */
-    if(isNativeTextTarget(e.target) && (isTouchPointer(e) || hasSelectionIn(art))) return;
+    /* 桌面先划选文字再右键 → 放行浏览器原生菜单（复制 / 搜索等），没选区才弹站内菜单；
+       触屏长按统一弹站内操作菜单 */
+    if(!isTouchPointer(e) && hasSelectionIn(art)) return;
     e.preventDefault();
     var it = msgOf(art);
     if(it) openMenu(it);

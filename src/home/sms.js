@@ -34,6 +34,60 @@
     if(k === 'poke') return m.text || '[拍一拍]';
     return String(m.text || '').trim();
   }
+  /* 引用里的图片 / 表情包：消息对象里保留原图引用，引用条和气泡都显示缩略图 */
+  function smsQuoteMedia(m){
+    if(!m) return null;
+    const k = m.kind || 'text';
+    if(k !== 'image' && k !== 'gif' && k !== 'sticker') return null;
+    const ref = String(m.img || m.src || '');
+    if(!ref) return null;
+    return { img: ref, sticker: k === 'sticker' || !!m.sticker };
+  }
+  function smsQuoteRefSrc(ref){
+    if(!ref) return '';
+    if(String(ref).indexOf('mref:') !== 0) return String(ref);
+    try {
+      const M = window.Y && window.Y.store && window.Y.store.media;
+      if(M){
+        if(M.src){ const s = M.src(ref); if(s) return s; }
+        if(M.raw){ const r = M.raw(ref); if(r) return r; }
+      }
+    } catch(e) {}
+    return '';
+  }
+  function smsResolveQuoteRef(ref, cb){
+    if(!ref){ cb(''); return; }
+    if(String(ref).indexOf('mref:') !== 0){ cb(String(ref)); return; }
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    if(!M || !M.getRaw){ cb(''); return; }
+    let name = String(ref);
+    try { name = M.nameFrom ? M.nameFrom(ref) : String(ref).replace(/^mref:/, ''); } catch(e) {}
+    try { M.getRaw(name).then(function(v){ cb(v || ''); }, function(){ cb(''); }); } catch(e){ cb(''); }
+  }
+  function smsQuoteImgHtml(q, inBar){
+    if(!q || !q.img) return '';
+    const ref = String(q.img || '');
+    if(!ref) return '';
+    const src = smsQuoteRefSrc(ref);
+    const tag = inBar ? 'span' : 'div';
+    const cls = (inBar ? 'sms-quote-pic' : 'sms-qpic') + (q.sticker ? ' sticker' : '');
+    return '<' + tag + ' class="' + cls + '"><img' +
+      (src ? ' src="' + esc(src) + '"' : ' data-sms-qref="' + esc(ref) + '"') +
+      ' alt="' + (q.sticker ? '表情包' : '图片') + '" decoding="async"></' + tag + '>';
+  }
+  function hydrateSmsQuoteImgs(root){
+    if(!root || !root.querySelectorAll) return;
+    Array.prototype.forEach.call(root.querySelectorAll('img[data-sms-qref]'), function(img){
+      const ref = img.getAttribute('data-sms-qref');
+      if(!ref || img.dataset.qrefLoading === '1') return;
+      img.dataset.qrefLoading = '1';
+      smsResolveQuoteRef(ref, function(src){
+        if(!src) return;
+        img.src = src;
+        img.removeAttribute('data-sms-qref');
+      });
+    });
+  }
   function copyText(text){
     text = String(text == null ? '' : text);
     if(!text){ if(H.toast) H.toast('这条没有可复制的文字'); return; }
@@ -287,7 +341,7 @@
     a.from = start;
     const part = msgs.slice(start);
     const quoteHtml = function(m){
-      if(!m || !m.quote || !m.quote.text) return '';
+      if(!m || !m.quote || !(m.quote.text || m.quote.img)) return '';
       const q = m.quote;
       const qMine = POV ? q.from === 'them' : q.from === 'me';
       const who = qMine ? '你' : (POV ? (a.c.me || '用户') : (a.c.name || '联系人'));
@@ -299,7 +353,8 @@
         via = '<i class="via-mark quote-via">由 <b>' + esc(real) + '</b> 发送</i>';
       }
       return '<div class="sms-quote"><div class="mq-head"><b>' + esc(who) + '</b>' + via + '</div>' +
-        '<span>' + esc(String(q.text).slice(0, 90)) + '</span></div>';
+        smsQuoteImgHtml(q, false) +
+        (q.text ? '<span class="mq-text">' + esc(String(q.text).slice(0, 90)) + '</span>' : '') + '</div>';
     };
     const favStar = function(m){
       return favOn(m, POV) ? '<span class="sms-fav-star" title="已收藏" aria-label="已收藏">★</span>' : '';
@@ -427,6 +482,7 @@
       '<b>还没有短信</b>' +
       '<span>给' + esc(POV ? (a.c.me || '用户') : (a.c.name || '联系人')) + '发第一条短信吧。</span>' +
       '</div>');
+    hydrateSmsQuoteImgs(a.log);
     if (toBottom) {
       /* 图片 / GIF 是异步解码的：刚渲染完时高度还没撑开，滚底落在旧高度上。
          记下"我们落下的位置"，图片加载完若用户没动过滚动条就再补一次。 */
@@ -658,6 +714,7 @@
         '</div>' +
         '<div class="sms-quote-bar" id="sms-quote-bar" hidden>' +
           '<span class="sms-quote-label" id="sms-quote-label">引用</span>' +
+          '<span class="sms-quote-pic" id="sms-quote-pic" hidden><img alt=""></span>' +
           '<span class="sms-quote-text" id="sms-quote-text"></span>' +
           '<button class="sms-quote-x" id="sms-quote-x" type="button" aria-label="取消引用">×</button>' +
         '</div>' +
@@ -695,14 +752,18 @@
     const plus = $('#sms-plus', el);
     const quoteBar = $('#sms-quote-bar', el);
     const quoteLabel = $('#sms-quote-label', el);
+    const quotePic = $('#sms-quote-pic', el);
+    const quotePicImg = quotePic ? quotePic.querySelector('img') : null;
     const quoteText = $('#sms-quote-text', el);
     const quoteX = $('#sms-quote-x', el);
     let pendingQuote = null;
     function setQuote(m){
       if(!m) return;
       const txt = smsMsgText(m);
-      if(!txt){ if(H.toast) H.toast('这条没有可引用的文字'); return; }
+      const media = smsQuoteMedia(m);
+      if(!txt && !media){ if(H.toast) H.toast('这条没有可引用的文字'); return; }
       pendingQuote = { from: m.from, viaPhone: !!m.viaPhone, fwdVia: m.fwdVia || '', text: txt.slice(0, 90) };
+      if(media){ pendingQuote.kind = 'image'; pendingQuote.img = media.img; if(media.sticker) pendingQuote.sticker = 1; }
       let who;
       if(pendingQuote.viaPhone || pendingQuote.fwdVia){
         const real = pendingQuote.viaPhone
@@ -725,7 +786,31 @@
         who = mine ? '你' : (POV ? (c.me || '用户') : (c.name || '联系人'));
         if(quoteLabel) quoteLabel.textContent = '引用 ' + who;
       }
-      if(quoteText) quoteText.textContent = pendingQuote.text;
+      if(quoteText) quoteText.textContent = pendingQuote.text || '';
+      if(quotePic && quotePicImg){
+        const src = media ? smsQuoteRefSrc(media.img) : '';
+        if(media && media.img){
+          quotePic.classList.toggle('sticker', !!media.sticker);
+          quotePicImg.alt = media.sticker ? '表情包' : '图片';
+          if(src){
+            quotePicImg.src = src;
+            quotePic.hidden = false;
+          } else {
+            quotePic.hidden = true;
+            quotePicImg.removeAttribute('src');
+            const qImg = media.img;
+            smsResolveQuoteRef(qImg, function(v){
+              if(!v || !pendingQuote || pendingQuote.img !== qImg) return;
+              quotePicImg.src = v;
+              quotePic.hidden = false;
+            });
+          }
+        } else {
+          quotePic.hidden = true;
+          quotePic.classList.remove('sticker');
+          quotePicImg.removeAttribute('src');
+        }
+      }
       if(quoteBar) quoteBar.hidden = false;
       if(input) input.focus();
     }
@@ -733,6 +818,8 @@
       pendingQuote = null;
       if(quoteBar) quoteBar.hidden = true;
       if(quoteText) quoteText.textContent = '';
+      if(quotePic) quotePic.hidden = true;
+      if(quotePicImg) quotePicImg.removeAttribute('src');
     }
     if(quoteX) quoteX.addEventListener('click', clearQuote);
     let emojiCats = [];
@@ -1427,6 +1514,11 @@
       if (POV) msg.viaPhone = 1;
       if (pendingQuote) {
         msg.quote = { from: pendingQuote.from, text: pendingQuote.text };
+        if (pendingQuote.kind === 'image' && pendingQuote.img) {
+          msg.quote.kind = 'image';
+          msg.quote.img = pendingQuote.img;
+          if (pendingQuote.sticker) msg.quote.sticker = 1;
+        }
         if (pendingQuote.viaPhone) msg.quote.viaPhone = 1;
         if (pendingQuote.fwdVia) msg.quote.fwdVia = pendingQuote.fwdVia;
       }

@@ -1628,12 +1628,27 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
   background:var(--x-chip);font-size:12px;color:var(--x-dim);
 }
 .x-dm-quote-k{flex:none;font-weight:700;color:var(--x-blue)}
+.x-dm-quote-pic{
+  flex:none;width:26px;height:26px;border-radius:6px;overflow:hidden;
+  background:var(--x-line);
+}
+.x-dm-quote-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.x-dm-quote-pic.sticker{background:transparent}
+.x-dm-quote-pic.sticker img{object-fit:contain}
 .x-dm-quote-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .x-dm-quote-x{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:var(--x-dim);background:var(--x-line)}
 .x-dm-quote-x .x-ic{width:12px;height:12px}
 .x-dm-quote{display:flex;flex-direction:column;gap:2px;margin-bottom:5px;padding-left:7px;border-left:2px solid currentColor;opacity:.72;font-size:12px;line-height:1.35}
 .x-dm-quote b{font-size:10px;font-weight:700;opacity:.9}
 .x-dm-quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.x-dm-quote .x-dm-qpic{
+  display:block;flex:none;align-self:flex-start;
+  width:54px;height:54px;margin:2px 0 1px;border-radius:8px;overflow:hidden;
+  background:var(--x-line);
+}
+.x-dm-quote .x-dm-qpic img{display:block;width:100%;height:100%;object-fit:cover}
+.x-dm-quote .x-dm-qpic.sticker{width:50px;height:50px;background:transparent}
+.x-dm-quote .x-dm-qpic.sticker img{object-fit:contain;border-radius:7px}
 .x-dm-quote .mq-head{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .x-dm-quote .quote-via,.x-dm-quote-bar .qb-via{margin:0;padding:0 5px;font-size:8px;letter-spacing:.01em}
 .x-dm-fav-star{flex:none;align-self:flex-end;margin:0 4px 5px;font-size:11px;line-height:1;color:#e0a63a}

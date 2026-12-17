@@ -1,3 +1,8 @@
+- 2026-12-17 发版 0.3.7 / 构建 20261217d：公告补引用图片表情缩略图、触屏长按菜单与复制、通知显示联系人头像、问心历史全部选项与我的回答；改 version.json、notice.js、三入口；check-site 绿。
+- 2026-12-17 跨归属改home/sms.js、moments.js及css/home两份：修短信/私信引用图片与表情包缩略图缺失；check-site绿，浏览器实测。
+- 2026-12-17 问心历史/记录补全：单/多选/判断显示「全部选项」并标已选；有我的作答即显示，不再依赖 userFirst 标记；改 home/wenxin.js、css/home/wenxin.css、docs/collab-log.md；check-site 绿，无头 Chrome 实测单选/多选/记录页。
+- 2026-12-17 聊天引用图片/表情包补缩略图（引用条/气泡/历史/撤回原文，mref异步）；改chat/actions,core、css/chat三份；check-site绿，实测通过。
+- 2026-12-17 恢复聊天触屏长按消息弹引用/复制/转发/收藏/删除菜单，移除已读旁常驻⋯；改 chat/{core,actions}.js、css/chat/actions.css；check-site 绿。
 - 2026-12-17 发版 0.3.6 / 构建 20261217c：补全更新公告（问心多互动室、雪迹画板、静默事件、音效与键盘修复等 16 条）；改 version.json、notice.js、三入口；check-site 绿。
 - 2026-12-17 动态主页补转推：帖子列表含账号转推并标「转推了」，喜欢页与点赞/转推按钮按账号状态读写可取消；改 home/moments.js、css/home/moments.css、docs/collab-log.md；check-site 绿，双视角实测。
 - 2026-12-17 问心设置「多人答题方式」仅当桌边有 2 位及以上联系人时才显示，单人时隐藏并在设置说明写明门槛；改 home/wenxin.js、docs/collab-log.md；check-site 绿。

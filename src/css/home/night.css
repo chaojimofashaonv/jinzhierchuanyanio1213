@@ -275,6 +275,7 @@ body.night .ctrl-banner{
   box-shadow:0 18px 34px -22px rgba(0,0,0,.7);
 }
 body.night .cb-ic{background:rgba(255,255,255,.12);color:#f6f3ec}
+body.night .cb-ic.has-ava{border-color:rgba(255,255,255,.16)}
 body.night .cb-pic{background:rgba(255,255,255,.12)}
 body.night .ctrl-ask-card{
   background:
