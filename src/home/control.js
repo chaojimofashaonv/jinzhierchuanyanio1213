@@ -624,13 +624,16 @@
     return seq.reduce(function (m, x) { return Math.max(m, x[1] + x[2]); }, 0);
   }
   function playTone(preset, mul) {
+    const vol = Math.max(0, Math.min(100, S.sound.vol)) / 100;
+    if (vol <= 0) return false;
     const ctx = acGet();
     if (!ctx) return false;
     const seq = TONE_SEQ[preset] || TONE_SEQ.ding;
-    const vol = Math.max(0, Math.min(100, S.sound.vol)) / 100;
     const master = ctx.createGain();
-    master.gain.value = Math.max(0.02, vol) * (mul == null ? 1 : mul);
+    master.gain.value = vol * (mul == null ? 1 : mul);
     master.connect(ctx.destination);
+    /* 播完断开总线节点，长挂机反复响铃 / 连点试听不往音频图里堆死节点 */
+    setTimeout(function () { try { master.disconnect(); } catch (e) {} }, Math.round((toneLen(preset) + 0.2) * 1000));
     const t0 = ctx.currentTime + 0.012;
     seq.forEach(function (n) {
       const o = ctx.createOscillator();
@@ -654,11 +657,13 @@
   }
   function playAudioSrc(src, loop, onFail) {
     if (!src) return false;
+    const vol = Math.max(0, Math.min(100, S.sound.vol)) / 100;
+    if (vol <= 0) { stopPreviewAudio(); return false; }
     stopPreviewAudio();
     try {
       const a = new Audio(src);
       a.loop = !!loop;
-      a.volume = Math.max(0.05, Math.min(1, S.sound.vol / 100));
+      a.volume = vol;
       a.addEventListener('ended', function () { if (previewAudio === a) previewAudio = null; });
       a.play().catch(function () {
         if (previewAudio === a) previewAudio = null;
@@ -687,7 +692,7 @@
     stopPreviewAudio();
     if (c.custom) {
       const src = mediaSrc(c.custom);
-      if (src) return playAudioSrc(src, false);
+      if (src) return playAudioSrc(src, false, function () { playTone(c.preset, 0.42); });
     }
     return playTone(c.preset, 0.42);
   }
@@ -696,7 +701,10 @@
     const c = evCfg(key);
     if (c.custom) {
       const src = mediaSrc(c.custom);
-      if (src) { playAudioSrc(src, false, function () { toast('这段音频播不了，换一个'); }); return; }
+      if (src) {
+        playAudioSrc(src, false, function () { toast('这段音频播不了，换一个'); playTone(c.preset, 0.42); });
+        return;
+      }
     }
     playTone(c.preset, 0.42);
   }
@@ -706,9 +714,10 @@
   }
 
   /* ================= 来电铃声 ================= */
-  let ringNext = null, ringOn = false, ringAudio = null;
+  let ringNext = null, ringOn = false, ringAudio = null, ringPrevTimer = null;
   function stopRing(silent) {
     ringOn = false;
+    if (ringPrevTimer) { clearTimeout(ringPrevTimer); ringPrevTimer = null; }
     if (ringNext) { clearTimeout(ringNext); ringNext = null; }
     if (ringAudio) {
       try { ringAudio.pause(); } catch (e) {}
@@ -722,33 +731,53 @@
     const key = video ? 'callVideo' : 'call';
     const c = evCfg(key);
     if (!force && !c.on) return;
+    /* 音量拉到 0 就是静音：试听也不响，免得看起来像关不掉 */
+    if (Math.max(0, Math.min(100, S.sound.vol)) <= 0) return;
     ringOn = true;
+    const ringPreset = function () {
+      const gap = Math.max(1200, Math.round(toneLen(c.preset) * 1000) + 500);
+      const fire = function () {
+        if (!ringOn) return;
+        playTone(c.preset, force ? 0.32 : 0.5);
+        ringNext = setTimeout(fire, gap);
+      };
+      fire();
+    };
     if (c.custom) {
       const src = mediaSrc(c.custom);
       if (src) {
         try {
-          ringAudio = new Audio(src);
-          ringAudio.loop = true;
-          ringAudio.volume = Math.max(0.05, Math.min(1, (force ? 55 : S.sound.vol) / 100));
-          ringAudio.play().catch(function () { ringAudio = null; });
+          const a = new Audio(src);
+          ringAudio = a;
+          a.loop = true;
+          a.volume = Math.max(0, Math.min(1, S.sound.vol / 100));
+          const pr = a.play();
+          if (pr && pr.catch) pr.catch(function () {
+            if (ringAudio !== a) return;
+            try { a.pause(); } catch (e) {}
+            ringAudio = null;
+            if (ringOn) ringPreset();
+          });
           return;
         } catch (e) { ringAudio = null; }
       }
     }
-    const gap = Math.max(1200, Math.round(toneLen(c.preset) * 1000) + 500);
-    const fire = function () {
-      if (!ringOn) return;
-      playTone(c.preset, force ? 0.32 : 0.5);
-      ringNext = setTimeout(fire, gap);
-    };
-    fire();
+    ringPreset();
   }
   function previewRing(video) {
     stopPreviewAudio();
     stopRing(true);
     ringStart(video, true);
-    setTimeout(function () { if (ringOn) stopRing(true); }, 6000);
+    ringPrevTimer = setTimeout(function () {
+      ringPrevTimer = null;
+      if (ringOn) stopRing(true);
+    }, 6000);
   }
+  /* 关掉设置面板时停掉试听，别让自定义长音频在桌面接着响 */
+  window.addEventListener('yanio:panel-close', function () {
+    stopPreviewAudio();
+    stopRing(true);
+  });
 
   /* ================= 后台保活 =================
      两种策略，用户自己按场景选：
@@ -758,7 +787,9 @@
      · bg（后台优先）：<audio> 循环 18kHz WAV + MediaSession + audioSession=playback，
        锁屏后更稳，但会占用音频通道、暂停其他 App 的视频 / 音乐。
      自定义保活音频（要出声）在两种模式下都走 <audio> + playback。
-     关掉保活时把 <audio>、AudioContext、MediaSession 与 audioSession 全部释放干净。 */
+     关掉保活时把 <audio>、AudioContext、MediaSession 与 audioSession 全部释放干净。
+     不建 WebRTC / RTCPeerConnection：Android 会把它当成通话中，把整页音频（含音效）
+     路由到通话音量通道，导致媒体音量关不掉声音、音量面板只剩通话条。 */
   /* 18kHz 正弦（44100Hz / 1 秒循环），振幅安卓 0.02 / iOS 0.002；
      太小会被系统当成静音通道挂起，太大又怕有人听得到。 */
   const KA_RATE = 44100, KA_SECS = 1, KA_GAIN = 0.2;
@@ -776,7 +807,9 @@
     const ms = Math.max(0, Math.round(kaMs));
     if (!force && S.keep.ms === ms) return;
     S.keep.ms = ms;
-    if (force) saveNow(); else save();
+    /* 保活计时每 5 秒自动落盘一次，不是用户改设置：别让它触发「已保存」 */
+    const write = function () { if (force) saveNow(); else save(); };
+    if (Y.util && Y.util.quiet) Y.util.quiet(write); else write();
   }
   function kaAliveTick() {
     if (!S.keep.on) { kaBreakAlive(); return; }
@@ -1052,109 +1085,11 @@
     kaWatchStep = 0;
     kaWatchSchedule();
   }
-  /* 回环 WebRTC 连接锚点（照言字卡）：只在切到后台时建一对本地 RTCPeerConnection，
-     给系统一条「页面正在通话/活跃」的硬凭据；回前台立刻关掉，不烧前台 CPU。
-     不配 STUN/TURN，不走外网。 */
-  let kaPc1 = null, kaPc2 = null, kaCand1 = [], kaCand2 = [];
-  let kaRtcRebuildTimer = null, kaRtcDiscTimer = null, kaRtcOkAt = 0, kaRtcDelay = 0, kaRtcGen = 0;
-  function kaRtcStop() {
-    kaRtcGen++;
-    if (kaRtcRebuildTimer) { clearTimeout(kaRtcRebuildTimer); kaRtcRebuildTimer = null; }
-    if (kaRtcDiscTimer) { clearTimeout(kaRtcDiscTimer); kaRtcDiscTimer = null; }
-    const p1 = kaPc1, p2 = kaPc2;
-    kaPc1 = null; kaPc2 = null;
-    try { if (p1) p1.onconnectionstatechange = null; } catch (e) {}
-    try { if (p1) p1.onicecandidate = null; } catch (e) {}
-    try { if (p2) p2.onicecandidate = null; } catch (e) {}
-    try { if (p1) p1.close(); } catch (e) {}
-    try { if (p2) p2.close(); } catch (e) {}
-    kaCand1 = []; kaCand2 = [];
-  }
-  function kaRtcScheduleRebuild() {
-    if (kaRtcOkAt && Date.now() - kaRtcOkAt > 300000) kaRtcDelay = 0;
-    kaRtcDelay = kaRtcDelay ? Math.min(kaRtcDelay * 2, 900000) : 30000;
-    if (S.keep.on && !kaRtcRebuildTimer) {
-      kaRtcRebuildTimer = setTimeout(function () {
-        kaRtcRebuildTimer = null;
-        if (!S.keep.on || !document.hidden) return;
-        kaRtcStart();
-      }, kaRtcDelay);
-    }
-  }
-  function kaRtcStart() {
-    if (kaPc1 || kaPc2 || !S.keep.on || !document.hidden) return;
-    if (typeof RTCPeerConnection === 'undefined') return;
-    if (kaRtcRebuildTimer) { clearTimeout(kaRtcRebuildTimer); kaRtcRebuildTimer = null; }
-    if (kaRtcDiscTimer) { clearTimeout(kaRtcDiscTimer); kaRtcDiscTimer = null; }
-    const gen = ++kaRtcGen;
-    try {
-      const p1 = new RTCPeerConnection(), p2 = new RTCPeerConnection();
-      p1.onicecandidate = function (e) { if (e.candidate) kaCand1.push(e.candidate); };
-      p2.onicecandidate = function (e) { if (e.candidate) kaCand2.push(e.candidate); };
-      try { p1.createDataChannel('yanio-ka'); } catch (e) {}
-      const wire = function (a, b) {
-        return a.createOffer()
-          .then(function (o) { return a.setLocalDescription(o); })
-          .then(function () { return b.setRemoteDescription(a.localDescription); })
-          .then(function () { return b.createAnswer(); })
-          .then(function (ans) { return b.setLocalDescription(ans); })
-          .then(function () { return a.setRemoteDescription(b.localDescription); });
-      };
-      const gathered = function (pc) {
-        return new Promise(function (res) {
-          let done = false;
-          const fin = function () { if (!done) { done = true; res(); } };
-          try { if (pc.iceGatheringState === 'complete') { fin(); return; } } catch (e) { fin(); return; }
-          try {
-            pc.addEventListener('icegatheringstatechange', function () {
-              try { if (pc.iceGatheringState === 'complete') fin(); } catch (e) { fin(); }
-            });
-          } catch (e) { fin(); }
-          setTimeout(fin, 3000);
-        });
-      };
-      const flush = function () {
-        try { for (let i = 0; i < kaCand2.length; i++) p1.addIceCandidate(kaCand2[i]); } catch (e) {}
-        try { for (let i = 0; i < kaCand1.length; i++) p2.addIceCandidate(kaCand1[i]); } catch (e) {}
-      };
-      wire(p1, p2).then(function () {
-        if (gen !== kaRtcGen) return;
-        return Promise.all([gathered(p1), gathered(p2)]);
-      }).then(function () {
-        if (gen !== kaRtcGen) return;
-        flush();
-      }).catch(function () {
-        if (gen !== kaRtcGen) return;
-        kaRtcStop(); kaRtcScheduleRebuild();
-      });
-      p1.onconnectionstatechange = function () {
-        if (gen !== kaRtcGen) return;
-        const st = p1.connectionState;
-        if (st === 'connected') { kaRtcOkAt = Date.now(); kaRtcDelay = 0; return; }
-        if (st === 'disconnected') {
-          if (kaRtcDiscTimer) return;
-          kaRtcDiscTimer = setTimeout(function () {
-            kaRtcDiscTimer = null;
-            if (!kaPc1) return;
-            if (kaPc1.connectionState === 'connected') { kaRtcOkAt = Date.now(); return; }
-            kaRtcStop(); kaRtcScheduleRebuild();
-          }, 8000);
-          return;
-        }
-        if (st === 'failed' || st === 'closed') { kaRtcStop(); kaRtcScheduleRebuild(); }
-      };
-      kaPc1 = p1; kaPc2 = p2;
-    } catch (e) {
-      if (gen !== kaRtcGen) return;
-      kaRtcStop(); kaRtcScheduleRebuild();
-    }
-  }
   function kaSync() {
     if (!S.keep.on) {
       kaArmed = false;
       kaTickStop();
       kaWatchStop();
-      kaRtcStop();
       kaStop();
       return;
     }
@@ -1164,7 +1099,6 @@
     if (document.hidden) kaWatchStart(); else kaWatchStop();
     kaApplyToneVolume();
     kaPlay();
-    if (document.hidden) kaRtcStart();
   }
   function keepState() {
     const elPlaying = !!(kaEl && !kaEl.paused && !kaEl.ended);
@@ -1192,7 +1126,6 @@
       } : null,
       wantEl: kaUseEl(),
       session: session,
-      rtc: kaPc1 ? (kaPc1.connectionState || 'new') : 'off',
       watch: kaWatchTimer ? Math.max(0, kaWatchDue - Date.now()) : 0,
       lastOk: kaLastOkAt || 0
     };
@@ -1216,8 +1149,6 @@
       st.el ? (st.el.state + ' · 音量 ' + st.el.volume + ' · ready ' + st.el.readyState)
         : (st.wantEl ? '未创建（点一下页面可重试）' : '未创建（当前策略不需要）'));
     add('音频会话', true, 'ok', st.session ? st.session : '浏览器不支持 audioSession');
-    const rtcBad = !(st.rtc === 'off' || st.rtc === 'new' || st.rtc === 'connecting' || st.rtc === 'connected');
-    add('RTC 锚点', !rtcBad, rtcBad ? 'warn' : 'ok', st.rtc === 'off' ? '未启用（前台/未开启时不建）' : st.rtc);
     add('最后一次起播', true, 'ok', st.lastOk ? new Date(st.lastOk).toLocaleTimeString('zh-CN') : '—');
     add('隐藏补播', true, 'ok', st.watch ? ('已排程 · 约 ' + Math.max(1, Math.round(st.watch / 1000)) + 's 后检查') : '前台不跑定时器 / 未开启');
     return rows;
@@ -1255,7 +1186,6 @@
     if (document.hidden) {
       kaAliveTick();
       kaPersistMs(true);
-      kaRtcStart();
       kaWatchStart();
       const retry = function () {
         if (!S.keep.on || !document.hidden) return;
@@ -1269,7 +1199,6 @@
       setTimeout(retry, 1800);
     } else {
       kaWatchStop();
-      kaRtcStop();
     }
   });
   window.addEventListener('pageshow', function () {
@@ -1279,8 +1208,8 @@
       if (!kaAudioAlive()) kaBreakAlive();
       kaPlay();
     }
-    if (document.hidden) { kaRtcStart(); kaWatchStart(); }
-    else { kaWatchStop(); kaRtcStop(); }
+    if (document.hidden) { kaWatchStart(); }
+    else { kaWatchStop(); }
   });
   window.addEventListener('pagehide', function () {
     if (!S.keep.on) return;
@@ -1375,7 +1304,9 @@
       if (!S.notify.on || !('Notification' in window) || Notification.permission !== 'default') return;
       if (S.notify.asked === true) return;
       S.notify.asked = true;
-      saveNow();
+      /* 首次点击触发的权限询问记账，不是用户改设置 */
+      const askWrite = function () { saveNow(); };
+      if (Y.util && Y.util.quiet) Y.util.quiet(askWrite); else askWrite();
       requestNotify().then(function (res) {
         if (res === 'granted') {
           ensureSW();
@@ -1506,12 +1437,13 @@
     if (ctl && typeof ctl.routeNotify === 'function') return ctl.routeNotify(route, dmId);
     return routeNotify(route, dmId);
   }
-  function pageNotify(title, body, tag, route, dmId) {
+  function pageNotify(title, body, tag, route, dmId, silent) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
       const n = new Notification(title, {
         body: body, tag: tag || 'yanio-msg',
-        icon: absAsset(NOTIFY_ICON), badge: absAsset(NOTIFY_BADGE)
+        icon: absAsset(NOTIFY_ICON), badge: absAsset(NOTIFY_BADGE),
+        silent: !!silent
       });
       n.onclick = function () {
         try { window.focus(); } catch (e) {}
@@ -1533,13 +1465,15 @@
     /* tag 每条唯一：同一 tag 会让安卓/桌面 Chrome 把旧通知原地替换、不重新弹横幅/响铃；
        时间戳 + 随机尾数保留来源前缀，方便排查又不互相顶掉 */
     const baseTag = tag || 'yanio-msg';
+    /* 整体音效关掉 / notify.sound 关掉 / 免打扰生效时，系统通知也静音，不额外响一声 */
+    const silent = !S.sound.on || S.notify.sound === false || dndActive();
     const payload = {
       body: String(body || '收到一条新消息').slice(0, 160),
       tag: baseTag + '-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36),
       icon: absAsset(NOTIFY_ICON),
       badge: absAsset(NOTIFY_BADGE),
       renotify: true,
-      silent: false,
+      silent: silent,
       urgency: 'high',
       timestamp: Date.now(),
       data: { url: route === 'chat' ? './#chat' : ('./#notify=' + encodeURIComponent(route)), route: route, dmId: dmId }
@@ -1550,7 +1484,7 @@
     }
     return ensureSW().then(function (reg) {
       if (!reg || typeof reg.showNotification !== 'function') {
-        return pageNotify(title, payload.body, payload.tag, route, dmId);
+        return pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent);
       }
       const show = function (p) {
         try { return Promise.resolve(reg.showNotification(title, p)).then(function () { return true; }, function () { return false; }); }
@@ -1567,9 +1501,9 @@
         return show(minimal).then(function (ok2) {
           if (ok2) return true;
           /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag 与跳转数据再试 */
-          const bare = { body: payload.body, tag: payload.tag, data: payload.data };
+          const bare = { body: payload.body, tag: payload.tag, data: payload.data, silent: payload.silent };
           return show(bare).then(function (ok3) {
-            return ok3 ? true : pageNotify(title, payload.body, payload.tag, route, dmId);
+            return ok3 ? true : pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent);
           });
         });
       });
@@ -1621,34 +1555,39 @@
     if (/^(data:|blob:|https?:|\/|\.\/|assets\/)/i.test(s)) return s;
     return '';
   }
-  function paintBannerIcon(icEl, kind, thumbRef, seq) {
+  function paintBannerIcon(icEl, kind) {
     if (!icEl) return;
-    const icon = function () {
+    icEl.innerHTML = '<svg viewBox="0 0 24 24">' + (BANNER_IC[kind] || BANNER_IC.msg) + '</svg>';
+  }
+  /* 图片 / 表情包预览单独占右侧缩略位，不顶掉左侧的事件图标 */
+  function paintBannerThumb(picEl, thumbRef, seq) {
+    if (!picEl) return;
+    const show = function (src) {
       if (seq !== bannerSeq) return;
-      icEl.innerHTML = '<svg viewBox="0 0 24 24">' + (BANNER_IC[kind] || BANNER_IC.msg) + '</svg>';
-      if (bannerEl) bannerEl.classList.remove('has-pic');
-    };
-    const pic = function (src) {
-      if (seq !== bannerSeq) return;
-      icEl.innerHTML = '';
+      picEl.innerHTML = '';
       const img = document.createElement('img');
       img.className = 'cb-thumb';
       img.alt = '';
       img.decoding = 'async';
       img.src = src;
-      icEl.appendChild(img);
-      if (bannerEl) bannerEl.classList.add('has-pic');
+      picEl.appendChild(img);
+      picEl.hidden = false;
+    };
+    const hide = function () {
+      if (seq !== bannerSeq) return;
+      picEl.innerHTML = '';
+      picEl.hidden = true;
     };
     const ref = String(thumbRef || '').trim();
-    if (!ref) { icon(); return; }
+    if (!ref) { hide(); return; }
     const src = bannerThumbSrc(ref);
-    if (src) { pic(src); return; }
-    icon();
+    if (src) { show(src); return; }
+    hide();
     if (/^mref:/.test(ref) && window.Y && Y.store && Y.store.media && Y.store.media.getRaw) {
       try {
         Promise.resolve(Y.store.media.getRaw(ref.slice(5))).then(function (raw) {
           if (seq !== bannerSeq || !raw) return;
-          pic(raw);
+          show(raw);
         }).catch(function () {});
       } catch (e) {}
     }
@@ -1676,7 +1615,8 @@
       bannerEl.type = 'button';
       bannerEl.className = 'ctrl-banner';
       bannerEl.innerHTML = '<span class="cb-ic"><svg viewBox="0 0 24 24">' + BANNER_IC.msg + '</svg></span>' +
-        '<span class="cb-tx"><b></b><span></span></span><time class="cb-time"></time>';
+        '<span class="cb-tx"><b></b><span></span></span>' +
+        '<span class="cb-pic" hidden></span><time class="cb-time"></time>';
       bannerEl.addEventListener('click', function () {
         const act = bannerAction;
         hideBanner();
@@ -1689,7 +1629,8 @@
       document.body.appendChild(bannerEl);
     }
     bannerSeq++;
-    paintBannerIcon(bannerEl.querySelector('.cb-ic'), kind, thumbRef, bannerSeq);
+    paintBannerIcon(bannerEl.querySelector('.cb-ic'), kind);
+    paintBannerThumb(bannerEl.querySelector('.cb-pic'), thumbRef, bannerSeq);
     bannerAction = typeof action === 'function' ? action : null;
     bannerEl.hidden = false;
     bannerEl.querySelector('.cb-tx b').textContent = name || 'TA';
@@ -1757,6 +1698,15 @@
     const kind = String(m.kind || '');
     if (kind !== 'image' && kind !== 'pic' && kind !== 'gif' && kind !== 'sticker') return '';
     return String(m.img || m.src || '').trim();
+  }
+  function contactMsgText(d) {
+    const k = String(d.kind || '');
+    const thumb = String(d.img || '').trim();
+    if (k === 'voice' || k === 'audio') return '[语音]';
+    if (thumb) return (k === 'sticker' || d.sticker) ? '[表情包]' : '[图片]';
+    if (k === 'image' || k === 'pic' || k === 'gif') return '[图片]';
+    if (k === 'sticker') return String(d.text || '') || '[表情]';
+    return String(d.text || '').slice(0, 90) || '发来一条消息';
   }
   /* 通知尊重「已读」：已读位置由 badges.js / moments.js 记在 yanio.x.ui.v1，
      这里读它 —— 前台读过的消息，切到后台后不能再当成新消息弹一遍。
@@ -1889,8 +1839,7 @@
     if (S.notify.msg === false) return;
     const name = String(d.name || '').trim() || peerName();
     const thumb = String(d.img || '').trim();
-    const picKind = d.kind === 'sticker' || d.sticker ? '[表情包]' : '[图片]';
-    const text = thumb ? picKind : (String(d.text || '').slice(0, 90) || '发来一条消息');
+    const text = contactMsgText(d);
     const action = isSms
       ? function () {
           try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
@@ -2943,6 +2892,7 @@
   Y.system.notify = function (kind, title, body, opts) {
     if (kind === 'social') playEvent('socialMsg');
     if (dndActive()) return false;
+    if ((!kind || kind === 'msg' || kind === 'sms' || kind === 'dm') && S.notify.msg === false) return false;
     if (kind === 'social' && S.notify.social === false) return false;
     if (kind === 'call' && S.notify.call === false) return false;
     const action = opts && typeof opts.action === 'function' ? opts.action : null;
@@ -3183,7 +3133,9 @@
           const M = media();
           if (!M) { toast('本机存储不可用'); return; }
           M.put('sound-' + key + '-' + Date.now(), String(reader.result || '')).then(function (ref) {
+            const old = S.sound.ev[key].custom;
             S.sound.ev[key].custom = ref;
+            if (old && old !== ref) pruneEvCustom(old);
             saveNow();
             paintGrid();
             if (H.current === 'sound') H.openApp('sound');
@@ -3384,8 +3336,12 @@
         const M = media();
         if (!M) { toast('本机存储不可用'); return; }
         M.put('keep-' + Date.now(), String(reader.result || '')).then(function (ref) {
+          const old = S.keep.custom;
           kaDropAudio();
           S.keep.custom = ref;
+          if (old && old !== ref && M.remove) {
+            try { M.remove(M.nameFrom ? M.nameFrom(old) : old); } catch (e) {}
+          }
           saveNow();
           if (S.keep.on) kaSync();
           paintGrid();
@@ -4091,7 +4047,7 @@
         ' · 实际保活=' + elapsedText(ks.ms || 0) +
         ' · 播放' + (ks.audio ? '是' : '否') + ' · ctx=' + ks.ctx +
         ' · audio=' + (ks.el ? (ks.el.state + '@' + ks.el.volume) : '无') +
-        ' · session=' + (ks.session || '不支持') + ' · rtc=' + ks.rtc +
+        ' · session=' + (ks.session || '不支持') +
         ' · 最近起播=' + (ks.lastOk ? new Date(ks.lastOk).toLocaleTimeString('zh-CN') : '—'));
     } catch (e) {}
     add('错误记录', (S.diag.errors || []).length + ' 条');
@@ -4130,7 +4086,7 @@
         card('保活状态', { text: '实时' }, null,
           '<div class="diag-checks" data-keep-diag>正在读取…</div>' +
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="keepdiag-run">刷新保活状态</button></div>' +
-          '<p class="rp-hint">查手机锁屏后收不到消息时看这里：保活策略、AudioContext、音频元素、audioSession、RTC 锚点与隐藏补播是否真的在跑。</p>')) +
+          '<p class="rp-hint">查手机锁屏后收不到消息时看这里：保活策略、AudioContext、音频元素、audioSession 与隐藏补播是否真的在跑。</p>')) +
       group('g-diag', '04', '现场报告',
         card('现场报告', { text: '本机生成' }, null,
           '<pre class="yg-report" data-diag-out>正在读取…</pre>' +
@@ -4360,7 +4316,10 @@
 
   /* 启动时恢复保活 / 免打扰 / 夜间（只按用户手动存下的 S.keep.on，不自动开启） */
   if (S.keep.on) {
-    if (!S.keep.at) { S.keep.at = Date.now(); save(); }
+    if (!S.keep.at) {
+      const write = function () { S.keep.at = Date.now(); save(); };
+      if (Y.util && Y.util.quiet) Y.util.quiet(write); else write();
+    }
     setTimeout(function () { kaSync(); }, 1200);
   }
   applyNight();

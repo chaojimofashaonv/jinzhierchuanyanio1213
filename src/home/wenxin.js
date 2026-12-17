@@ -10,7 +10,6 @@
   const Y = window.Y || {};
   const MAT = Y.materials || null;
   const KEY = 'yanio.wenxin.v1';
-  const MAIN_ID = 'main';
   const FALLBACK_POOL = 'reply.通用';
   const INVITE_ACCEPT_PCT = 60;
   let lastInvite = null;
@@ -85,6 +84,7 @@
      补充回答是结束后独立再判一次概率，不放进这个池子。 */
   const DEFAULT_WEIGHTS = { normal: 56, naughty: 9, random: 12, all: 4, hesitate: 8, earnest: 7, reverse: 8 };
   const DEFAULT_SUPP_PCT = 12;
+  const DEFAULT_REPLY = { mode: 'random', unit: 's', min: 1, max: 2, fixed: 2 };
   const RECENT_N = 3;
   const RECENT_FACTOR = 0.35;
 
@@ -235,6 +235,37 @@
     });
     return out;
   }
+  function normReply(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const mode = r.mode === 'fixed' ? 'fixed' : 'random';
+    const unit = r.unit === 'min' ? 'min' : 's';
+    const maxAllowed = unit === 'min' ? 1440 : 3600;
+    function clampV(v, fb) {
+      const n = Number(v);
+      if (!isFinite(n)) return fb;
+      return Math.max(0, Math.min(maxAllowed, Math.round(n * 100) / 100));
+    }
+    const fixed = clampV(r.fixed, DEFAULT_REPLY.fixed);
+    let min = clampV(r.min, DEFAULT_REPLY.min);
+    let max = clampV(r.max, DEFAULT_REPLY.max);
+    if (max < min) max = min;
+    return { mode: mode, unit: unit, min: min, max: max, fixed: fixed };
+  }
+  function replySummary(r) {
+    const u = r.unit === 'min' ? '分钟' : '秒';
+    return r.mode === 'fixed'
+      ? ('固定 ' + r.fixed + ' ' + u)
+      : ('随机 ' + r.min + ' ~ ' + r.max + ' ' + u);
+  }
+  function replyDelayMs() {
+    const r = normReply(DATA.reply);
+    const mult = r.unit === 'min' ? 60000 : 1000;
+    if (r.mode === 'fixed') return Math.max(0, Math.round(r.fixed * mult));
+    const lo = Math.min(r.min, r.max);
+    const hi = Math.max(r.min, r.max);
+    const v = lo + Math.random() * (hi - lo);
+    return Math.max(0, Math.round(v * mult));
+  }
   function syncParticipants(s) {
     const out = [];
     (s.invites || []).forEach(function (it) {
@@ -296,7 +327,7 @@
   function loadData() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
-    const base = { v: 1, sessions: [], roomId: '', weights: normWeights(null), suppPct: DEFAULT_SUPP_PCT };
+    const base = { v: 1, sessions: [], roomId: '', weights: normWeights(null), suppPct: DEFAULT_SUPP_PCT, reply: normReply(null) };
     if (!raw || typeof raw !== 'object') return base;
     if (Array.isArray(raw.sessions)) {
       raw.sessions.forEach(function (s) { if (s && typeof s === 'object' && s.id) { ensureSession(s); base.sessions.push(s); } });
@@ -305,6 +336,7 @@
     base.weights = normWeights(raw.weights);
     const sp = Number(raw.suppPct);
     base.suppPct = isFinite(sp) && sp >= 0 && sp <= 100 ? sp : DEFAULT_SUPP_PCT;
+    base.reply = normReply(raw.reply);
     return base;
   }
   let DATA = loadData();
@@ -1097,19 +1129,51 @@
 
   /* ---------------- 视图切换 / 清理 ---------------- */
   let draft = null;
+  let feedAsc = false;
   let composeMode = false;
   let runToken = 0;
   let activeRoot = null;
+  let activeTab = 'home';
+  let recordFilter = 'all';
+  let archiveReturn = 'rooms';
   function cancelRun() { runToken++; }
   function alive(token, root) {
     return token === runToken && !!root && root.isConnected && root === activeRoot;
   }
-  function swap(el, html, keepScroll) {
-    const top = keepScroll ? el.scrollTop : 0;
-    el.innerHTML = html;
+  function navHtml(tab) {
+    return '<nav class="wx-nav" aria-label="问心导航">' +
+      '<button type="button" data-wx-tab="home"' + (tab === 'home' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wenxin"/></svg><span>互动室</span></button>' +
+      '<button type="button" data-wx-tab="records"' + (tab === 'records' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-history"/></svg><span>记录</span></button>' +
+      '<button type="button" data-wx-tab="settings"' + (tab === 'settings' ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></button>' +
+    '</nav>';
+  }
+  function swap(el, html, keepScroll, opts) {
+    const oldScroll = el.querySelector('.wx-scroll');
+    const top = keepScroll && oldScroll ? oldScroll.scrollTop : 0;
+    const showNav = !(opts && opts.nav === false);
+    const tab = (opts && opts.tab) || activeTab;
+    el.innerHTML = '<div class="pg-wenxin wx-root wx-app">' +
+      '<div class="wx-scroll">' + html + '</div>' +
+      (showNav ? navHtml(tab) : '') +
+    '</div>';
     const root = el.firstElementChild;
     activeRoot = root;
-    el.scrollTop = top;
+    const sc = root.querySelector('.wx-scroll');
+    if (sc) sc.scrollTop = top;
+    if (showNav) {
+      root.addEventListener('click', function (e) {
+        const b = e.target && e.target.closest ? e.target.closest('[data-wx-tab]') : null;
+        if (!b) return;
+        e.preventDefault();
+        const t = b.dataset.wxTab;
+        if (t === 'home') showHome(el);
+        else if (t === 'records') showRecords(el);
+        else if (t === 'settings') showSettings(el);
+      });
+    }
     return root;
   }
   function sleepAlive(ms, token, root) {
@@ -1149,17 +1213,34 @@
     if (d.getFullYear() !== now.getFullYear()) return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
     return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
   }
-  function defaultMainRoom() {
+  function makeRoom(src) {
     const now = Date.now();
     const pn = peerName() || '联系人';
+    const participants = [{ id: 'peer', name: pn }];
+    const seen = { peer: 1 };
+    ((src && Array.isArray(src.participants)) ? src.participants : []).forEach(function (p) {
+      if (!p || !p.id || !p.name || p.id === 'peer' || seen[p.id]) return;
+      seen[p.id] = 1;
+      participants.push({ id: p.id, name: String(p.name).trim().slice(0, 16) || '联系人' });
+    });
     return {
-      id: MAIN_ID, title: '问心', desc: '',
+      id: uid('wx'), title: '', desc: '',
       createdAt: now, completedAt: 0, status: 'active', savedAt: 0,
-      mode: 'oneByOne', allowUserFirst: false, allowRetry: true,
-      invites: [{ id: 'peer', name: pn, status: 'accepted', builtin: true, at: now, decidedAt: now }],
-      participants: [{ id: 'peer', name: pn }],
+      mode: (src && src.mode === 'together') ? 'together' : 'oneByOne',
+      allowUserFirst: false, allowRetry: true,
+      invites: participants.map(function (p) {
+        return { id: p.id, name: p.name, status: 'accepted', builtin: p.id === 'peer', at: now, decidedAt: now };
+      }),
+      participants: participants,
       questions: [], answers: {}, userAnswers: {}, relay: {}, recent: {}, relayOrder: {}
     };
+  }
+  function createRoom(src) {
+    const next = makeRoom(src || null);
+    DATA.sessions.unshift(next);
+    DATA.roomId = next.id;
+    saveData();
+    return next;
   }
   function syncMain(room) {
     const pn = peerName() || '联系人';
@@ -1178,44 +1259,44 @@
     }).map(function (p) {
       return { id: p.id, name: p.id === 'peer' ? pn : String(p.name).trim().slice(0, 16) || '联系人' };
     });
-    room.status = 'active';
-    room.completedAt = 0;
     const baseAt = Number(room.createdAt) || Date.now();
     room.invites = room.participants.map(function (p) {
       return { id: p.id, name: p.name, status: 'accepted', builtin: p.id === 'peer', at: baseAt, decidedAt: baseAt };
     });
   }
-  function mergeIntoMain(main, s) {
-    if (!s || typeof s !== 'object') return;
-    ensureSession(s);
-    (s.participants || []).forEach(function (p) {
-      if (!p || !p.name) return;
-      if (p.id === 'peer') return;
-      if ((main.participants || []).some(function (x) { return x.id === p.id || x.name === p.name; })) return;
-      main.participants.push({ id: p.id || uid('c'), name: p.name });
-    });
-    (s.questions || []).forEach(function (q) {
-      if (!q || !q.id) return;
-      if ((main.questions || []).some(function (x) { return x.id === q.id; })) return;
-      if (!q.createdAt) q.createdAt = inferQuestionTime(s, q);
-      main.questions.push(q);
-      if (s.answers && s.answers[q.id] && !main.answers[q.id]) main.answers[q.id] = s.answers[q.id];
-      if (s.userAnswers && s.userAnswers[q.id] && !main.userAnswers[q.id]) main.userAnswers[q.id] = s.userAnswers[q.id];
-      if (s.relay && s.relay[q.id] && !main.relay[q.id]) main.relay[q.id] = s.relay[q.id];
-      if (s.relayOrder && s.relayOrder[q.id] && !main.relayOrder[q.id]) main.relayOrder[q.id] = s.relayOrder[q.id];
-    });
-  }
-  function ensureMain() {
-    let main = DATA.sessions.filter(function (s) { return s && s.id === MAIN_ID; })[0] || null;
-    const others = DATA.sessions.filter(function (s) { return s && s.id !== MAIN_ID; });
+  function ensureSessions() {
+    if (!Array.isArray(DATA.sessions)) DATA.sessions = [];
+    DATA.sessions = DATA.sessions.filter(function (s) { return s && typeof s === 'object' && s.id; });
     let changed = false;
-    if (!main) { main = defaultMainRoom(); DATA.sessions.unshift(main); changed = true; }
-    if (others.length) {
-      others.forEach(function (s) { mergeIntoMain(main, s); });
-      DATA.sessions = [main];
+    DATA.sessions.forEach(function (s) { ensureSession(s); });
+    let cur = DATA.roomId ? DATA.sessions.filter(function (s) { return s.id === DATA.roomId; })[0] : null;
+    if (!cur || cur.deleted || cur.status === 'done') {
+      const actives = DATA.sessions.filter(function (s) { return !s.deleted && s.status !== 'done'; }).sort(function (a, b) {
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+      cur = actives[0] || null;
+      if (!cur) { cur = makeRoom(null); DATA.sessions.unshift(cur); }
+      DATA.roomId = cur.id;
       changed = true;
     }
-    if (DATA.roomId !== MAIN_ID) { DATA.roomId = MAIN_ID; changed = true; }
+    if (changed) saveData();
+    return cur;
+  }
+  function roomOrder() {
+    return DATA.sessions.slice().sort(function (a, b) {
+      return (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id));
+    });
+  }
+  function roomIndex(s) {
+    const arr = roomOrder();
+    const i = arr.findIndex(function (x) { return x && s && x.id === s.id; });
+    return i >= 0 ? i + 1 : arr.length + 1;
+  }
+  function roomLabel(s) {
+    return '互动室 ' + roomIndex(s);
+  }
+  function ensureMain() {
+    const main = ensureSessions();
     syncMain(main);
     ensureSession(main);
     syncMain(main);
@@ -1224,11 +1305,369 @@
     }).map(function (x) { return x.q; });
     if (sorted.some(function (q, i) { return q !== main.questions[i]; })) {
       main.questions = sorted;
-      changed = true;
+      saveData();
     }
-    if (changed) saveData();
     return main;
   }
+  function roomPreviewHtml(room) {
+    const n = (room.questions || []).length;
+    return '<span class="wx-room-preview" aria-hidden="true">' +
+      '<span class="wx-rp-card">?</span><span class="wx-rp-count">' + n + ' 条</span>' +
+    '</span>';
+  }
+  function roomMiniPreviewHtml(room) {
+    const n = (room.questions || []).length;
+    return '<span class="wx-rvprev" aria-hidden="true">' +
+      '<span class="wx-rvnum">' + roomIndex(room) + '</span>' +
+      '<span class="wx-rvcnt">' + n + ' 条</span>' +
+    '</span>';
+  }
+  function endAndNewRoom(el, room) {
+    cancelRun();
+    draft = null;
+    composeMode = false;
+    const qn = (room.questions || []).length;
+    const msg = qn
+      ? '当前互动室里的 ' + qn + ' 条记录会收进互动室列表，然后新开一间空的互动室。'
+      : '当前互动室会收进互动室列表，然后新开一间空的互动室。';
+    return Promise.resolve(H.confirm ? H.confirm('结束并新开互动室', msg, '结束并新开') : true).then(function (ok) {
+      if (!ok) return;
+      room.status = 'done';
+      room.completedAt = Date.now();
+      room.savedAt = room.completedAt;
+      createRoom(room);
+      H.toast('已结束当前互动室，并新开了一间');
+      showRoom(el);
+    });
+  }
+
+  /* ---------------- 问心首页（多互动室） ---------------- */
+  function showHome(el) {
+    cancelRun();
+    composeMode = false;
+    draft = null;
+    activeTab = 'home';
+    const room = ensureMain();
+    const list = DATA.sessions.filter(function (s) { return !s.deleted; });
+    const visibleSorted = roomOrder().filter(function (s) { return !s.deleted; });
+    const curIdx = Math.max(1, visibleSorted.findIndex(function (s) { return s.id === room.id; }) + 1);
+    const qn = (room.questions || []).length;
+    const doneCount = list.filter(function (s) { return s.status === 'done'; }).length;
+    const totalRecords = DATA.sessions.reduce(function (n, s) { return n + ((s.questions || []).length); }, 0);
+    const pending = nextStep(room);
+    const latestQ = (room.questions || []).slice().sort(function (a, b) { return qTime(b) - qTime(a); })[0];
+    const latestTime = latestQ ? qTime(latestQ) : room.createdAt;
+    const peopleText = (room.participants || []).map(function (p) { return p.name; }).join('、') || '还没有人入座';
+    const html = '<div class="rp-sec rp-page wx-screen wx-home">' +
+      '<div class="wx-head">' +
+        '<span class="wx-room-kicker"><i></i>WENXIN · 问心</span>' +
+        '<h1 class="wx-home-title">问心</h1>' +
+        '<p class="wx-home-desc">一间互动室就是一张独立的桌子：写题卡、抽卡回答、留下互动记录。可以同时开多间，也可以结束当前这间、另开新的一桌。</p>' +
+      '</div>' +
+      '<button type="button" class="wx-current" data-wx-enter-room>' +
+        roomPreviewHtml(room) +
+        '<span class="wx-current-info">' +
+          '<span class="wx-current-k">当前互动室 · 第 ' + curIdx + ' / ' + list.length + ' 间' + (pending ? ' · 有一张题卡没答完' : '') + '</span>' +
+          '<b>' + esc(roomLabel(room)) + '</b>' +
+          '<span class="wx-current-people">' + avatarsStack(room, 4) + '<span>' + esc(peopleText) + '</span></span>' +
+          '<span class="wx-current-sub">' + qn + ' 条互动记录 · ' + esc(H.dayLabel(latestTime)) + '</span>' +
+        '</span>' +
+      '</button>' +
+      '<div class="wx-create">' +
+        '<button type="button" class="wx-create-btn" data-wx-enter-room><span>进入互动室</span><em>看记录 / 写一张题卡</em></button>' +
+        '<button type="button" class="wx-create-btn" data-wx-quick-endnew><span>结束并新开</span><em>收好当前记录，另开一间</em></button>' +
+      '</div>' +
+      '<div class="wx-new-pair">' +
+        '<button type="button" class="wx-home-new" data-wx-new-room><span>＋ 新开互动室</span><em>保留当前这间</em></button>' +
+        '<button type="button" class="wx-home-new" data-wx-open-rooms><span>互动室列表</span><em>共 ' + list.length + ' 间 · 切换 / 回看</em></button>' +
+      '</div>' +
+      '<div class="wx-home-group"><h4><span>01</span>互动室记录</h4>' +
+        '<div class="wx-links">' +
+          '<button type="button" data-wx-enter-room><b>当前互动室</b><em>' + qn + ' 条</em></button>' +
+          '<button type="button" data-wx-open-rooms><b>全部互动室</b><em>' + list.length + ' 间</em></button>' +
+          '<button type="button" data-wx-tab="records"><b>历史记录</b><em>' + totalRecords + ' 条</em></button>' +
+        '</div>' +
+      '</div>' +
+      '<p class="wx-footnote">所有互动室与记录只保存在这台设备的浏览器里，不会发送到普通聊天。回答来自题目选项、预设规则或字卡库，不接 AI。</p>' +
+    '</div>';
+    const root = swap(el, html, false);
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-enter-room]')) { showRoom(el); return; }
+      if (t.closest('[data-wx-open-rooms]')) { showRooms(el); return; }
+      if (t.closest('[data-wx-new-room]')) {
+        cancelRun(); draft = null; composeMode = false;
+        createRoom(room);
+        H.toast('新开了一间互动室');
+        showRoom(el);
+        return;
+      }
+      if (t.closest('[data-wx-quick-endnew]')) { await endAndNewRoom(el, room); return; }
+    });
+  }
+
+  /* ---------------- 互动室列表 ---------------- */
+  function showRooms(el, keepScroll) {
+    cancelRun();
+    composeMode = false;
+    draft = null;
+    activeTab = 'home';
+    if (!DATA.sessions.length) ensureSessions();
+    const list = DATA.sessions.filter(function (s) { return !s.deleted; }).sort(function (a, b) {
+      return (b.createdAt || 0) - (a.createdAt || 0) || String(b.id).localeCompare(String(a.id));
+    });
+    const rows = list.map(function (s) {
+      const cur = s.id === DATA.roomId && s.status !== 'done';
+      const done = s.status === 'done';
+      const qn = (s.questions || []).length;
+      const people = (s.participants || []).map(function (p) { return p.name; }).join('、') || '还没人入座';
+      const latest = (s.questions || []).slice().sort(function (a, b) { return qTime(b) - qTime(a); })[0];
+      const summary = latest ? trunc(latest.text, 34) : (done ? '这间互动室没有留下题卡。' : '桌上还空着，点开写第一张题卡。');
+      const when = done ? ('结束于 ' + H.dayLabel(s.completedAt || s.createdAt)) : ('创建于 ' + H.dayLabel(s.createdAt));
+      return '<div class="wx-rvitem' + (cur ? ' current' : '') + '">' +
+        '<button type="button" class="wx-rvopen" data-wx-room-open="' + esc(s.id) + '">' +
+          roomMiniPreviewHtml(s) +
+          '<span class="wx-rvinfo">' +
+            '<span class="wx-rvrow"><b>' + esc(roomLabel(s)) + '</b>' +
+              (cur ? '<em class="wx-rvtag">当前</em>' : '') +
+              (done ? '<em class="wx-rvtag done">已结束</em>' : (cur ? '' : '<em class="wx-rvtag live">进行中</em>')) +
+            '</span>' +
+            '<span class="wx-rvsub">' + esc(people) + '</span>' +
+            '<span class="wx-rvsub">' + qn + ' 条互动记录 · ' + esc(when) + '</span>' +
+            '<span class="wx-rvsub wx-rvsum">' + esc(summary) + '</span>' +
+          '</span>' +
+        '</button>' +
+        '<button type="button" class="wx-rvdel" data-wx-room-del="' + esc(s.id) + '">删除互动室</button>' +
+      '</div>';
+    }).join('');
+    const html = '<div class="rp-sec rp-page wx-screen wx-rooms">' +
+      '<button type="button" class="wx-back" data-wx-home>‹ 问心</button>' +
+      '<div class="wx-head">' +
+        '<span class="wx-room-kicker"><i></i>WENXIN · ROOMS</span>' +
+        '<h2 class="wx-page-title">互动室列表</h2>' +
+        '<p class="wx-home-desc">每间互动室独立保存题卡与记录；进行中的可切换为当前互动室，已结束的可点开回看或重新打开。</p>' +
+      '</div>' +
+      '<div class="wx-rvlist">' + (rows || '<div class="wx-empty">还没有互动室。回问心新开一间吧。</div>') + '</div>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll);
+    root.addEventListener('click', async function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-home]')) { showHome(el); return; }
+      const open = t.closest('[data-wx-room-open]');
+      if (open) {
+        const s = findSession(open.dataset.wxRoomOpen);
+        if (!s || s.deleted) return;
+        if (s.status === 'done') { archiveReturn = 'rooms'; showArchive(el, s); return; }
+        cancelRun(); draft = null; composeMode = false;
+        DATA.roomId = s.id;
+        saveData();
+        showRoom(el);
+        return;
+      }
+      const del = t.closest('[data-wx-room-del]');
+      if (del) {
+        const s = findSession(del.dataset.wxRoomDel);
+        if (!s) return;
+        const qn = (s.questions || []).length;
+        const msg = qn
+          ? ('这间互动室会从互动室列表移除，但里面的 ' + qn + ' 条互动记录会保留在「记录」里，不会丢失。')
+          : ('删除 ' + roomLabel(s) + '。');
+        const ok = H.confirm ? await H.confirm('删除互动室', msg, '删除') : true;
+        if (!ok) return;
+        if (qn > 0) {
+          s.deleted = true;
+          s.deletedAt = Date.now();
+          if (s.status !== 'done') { s.status = 'done'; s.completedAt = s.deletedAt; }
+        } else {
+          DATA.sessions = DATA.sessions.filter(function (x) { return x.id !== s.id; });
+        }
+        if (DATA.roomId === s.id) DATA.roomId = '';
+        const visible = DATA.sessions.filter(function (x) { return !x.deleted; });
+        const cur = DATA.roomId ? findSession(DATA.roomId) : null;
+        if (!cur || cur.deleted || cur.status === 'done') {
+          const act = visible.filter(function (x) { return x.status !== 'done'; }).sort(function (a, b) {
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          })[0];
+          if (act) DATA.roomId = act.id;
+          else {
+            const next = makeRoom(visible[0] || null);
+            DATA.sessions.unshift(next);
+            DATA.roomId = next.id;
+          }
+        }
+        saveData();
+        H.toast(qn > 0 ? '已删除互动室，历史记录已保留' : '已删除互动室');
+        showRooms(el, true);
+        return;
+      }
+    });
+  }
+
+  /* ---------------- 已结束互动室回看 ---------------- */
+  function showArchive(el, s) {
+    cancelRun();
+    composeMode = false;
+    draft = null;
+    if (!s) { showRooms(el); return; }
+    activeTab = archiveReturn === 'records' ? 'records' : 'home';
+    ensureSession(s);
+    const deleted = !!s.deleted;
+    const questions = s.questions || [];
+    const order = questions.map(function (q, i) { return { q: q, i: i }; }).sort(function (a, b) {
+      return feedAsc
+        ? ((qTime(a.q) - qTime(b.q)) || (a.i - b.i))
+        : ((qTime(b.q) - qTime(a.q)) || (b.i - a.i));
+    });
+    const people = (s.participants || []).map(function (p) {
+      return '<span class="wx-people-tag">' + avaHtml(p, 'sm') + '<span>' + esc(p.name) + '</span></span>';
+    }).join('');
+    const feed = order.length
+      ? order.map(function (it) {
+          return '<article class="wx-feed-item" data-wx-feed="' + esc(it.q.id) + '">' +
+            renderResultQuestion(s, it.q, it.i) +
+            '<div class="wx-feed-foot"><span class="wx-feed-when">' + esc(fmtWhen(qTime(it.q) || s.createdAt)) + '</span>' +
+              '<span class="wx-feed-acts"><em class="wx-rv-readonly">' + (deleted ? '已删除互动室 · 只读' : '已结束 · 只读') + '</em></span></div>' +
+          '</article>';
+        }).join('')
+      : '<div class="wx-empty wx-feed-empty">这间互动室没有留下互动记录。</div>';
+    const html = '<div class="rp-sec rp-page wx-screen wx-archive">' +
+      '<div class="wx-room-topbar"><button type="button" class="wx-back" data-wx-rooms-back>‹ ' + (archiveReturn === 'records' ? '互动记录' : '互动室列表') + '</button>' +
+        '<div class="wx-room-tools">' + (deleted ? '' : '<button type="button" class="wx-room-tool" data-wx-archive-reopen>重新打开</button>') + '</div></div>' +
+      '<section class="wx-main-head wx-archive-head">' +
+        '<div class="wx-main-top"><span class="wx-room-kicker"><i></i>WENXIN · ' + (deleted ? '已删除' : '已结束') + '</span></div>' +
+        '<h1 class="wx-room-title">' + esc(roomLabel(s)) + '</h1>' +
+        '<p class="wx-room-sub">' + (deleted
+          ? ('这间互动室已被删除，但历史记录完整保留在这里，共 ' + questions.length + ' 条。')
+          : ('这间互动室已于 ' + esc(H.dayLabel(s.completedAt || s.createdAt)) + ' 结束，共 ' + questions.length + ' 条互动记录。')) + '</p>' +
+        '<div class="wx-people-row"><span class="wx-people-k">桌边的人</span>' + (people || '<span class="wx-people-tag">还没人入座</span>') + '</div>' +
+      '</section>' +
+      '<section class="wx-shelf wx-feed-shelf">' +
+        '<div class="wx-shelf-head"><span class="wx-shelf-k">互动记录</span>' +
+          '<span class="wx-shelf-tools"><em>' + questions.length + ' 条</em>' +
+            (questions.length > 1 ? '<button type="button" class="wx-sort-btn" data-wx-sort aria-label="切换互动记录排序">' +
+              '<i aria-hidden="true">' + (feedAsc ? '↑' : '↓') + '</i>' + (feedAsc ? '最早在前' : '最新在前') + '</button>' : '') +
+          '</span></div>' +
+        feed +
+      '</section>' +
+      '<div class="wx-new-pair' + (deleted ? ' single' : '') + '">' +
+        (deleted ? '' : '<button type="button" class="wx-home-new" data-wx-archive-reopen><span>重新打开</span><em>回到这间继续写题卡</em></button>') +
+        '<button type="button" class="wx-home-new" data-wx-archive-new><span>＋ 新开互动室</span><em>复制桌边的人，空白开始</em></button>' +
+      '</div>' +
+      '<p class="wx-footnote">' + (deleted
+        ? '互动室已删除，但它的历史记录仍保存在「记录」里；需要新开一间时点上面的按钮。'
+        : '已结束的互动室只读保存在本机；重新打开后会恢复为当前互动室。') + '</p>' +
+    '</div>';
+    const root = swap(el, html, false);
+    root.addEventListener('click', function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-rooms-back]')) {
+        if (archiveReturn === 'records') showRecords(el); else showRooms(el);
+        return;
+      }
+      if (t.closest('[data-wx-sort]')) { feedAsc = !feedAsc; showArchive(el, s); return; }
+      if (t.closest('[data-wx-archive-reopen]')) {
+        if (s.deleted) return;
+        s.status = 'active'; s.completedAt = 0; s.savedAt = 0;
+        DATA.roomId = s.id;
+        saveData();
+        H.toast('已重新打开 ' + roomLabel(s));
+        showRoom(el);
+        return;
+      }
+      if (t.closest('[data-wx-archive-new]')) {
+        createRoom(s);
+        H.toast('新开了一间互动室');
+        showRoom(el);
+      }
+    });
+  }
+
+  /* ---------------- 全部互动记录（含已删除互动室） ---------------- */
+  function allRecordEntries() {
+    const out = [];
+    DATA.sessions.forEach(function (s) {
+      if (!s || !Array.isArray(s.questions)) return;
+      ensureSession(s);
+      s.questions.forEach(function (q, i) {
+        out.push({ s: s, q: q, i: i, t: qTime(q) || s.createdAt || s.completedAt || 0 });
+      });
+    });
+    out.sort(function (a, b) {
+      const d = feedAsc ? (a.t - b.t) : (b.t - a.t);
+      return d || (feedAsc ? (a.i - b.i) : (b.i - a.i));
+    });
+    return out;
+  }
+  function showRecords(el, keepScroll) {
+    cancelRun();
+    composeMode = false;
+    draft = null;
+    activeTab = 'records';
+    ensureSessions();
+    const all = allRecordEntries();
+    const activeCount = all.filter(function (e) { return !e.s.deleted && e.s.status !== 'done'; }).length;
+    const doneCount = all.filter(function (e) { return e.s.deleted || e.s.status === 'done'; }).length;
+    let list = all;
+    if (recordFilter === 'active') list = all.filter(function (e) { return !e.s.deleted && e.s.status !== 'done'; });
+    else if (recordFilter === 'done') list = all.filter(function (e) { return e.s.deleted || e.s.status === 'done'; });
+    const tabs = [['all', '全部', all.length], ['active', '进行中', activeCount], ['done', '已结束', doneCount]];
+    const seg = '<div class="wx-seg wx-filter" role="group" aria-label="记录筛选">' +
+      tabs.map(function (t) {
+        return '<button type="button" data-wx-rec-filter="' + t[0] + '"' + (recordFilter === t[0] ? ' class="on"' : '') + '>' + t[1] + ' <em>' + t[2] + '</em></button>';
+      }).join('') + '</div>';
+    const items = list.map(function (e) {
+      const s = e.s;
+      const deleted = !!s.deleted;
+      const done = deleted || s.status === 'done';
+      const tag = deleted
+        ? '<em class="wx-rec-tag del">已删除</em>'
+        : (done ? '<em class="wx-rec-tag done">已结束</em>' : '<em class="wx-rec-tag live">进行中</em>');
+      return '<article class="wx-rec-item">' +
+        '<div class="wx-rec-top">' +
+          '<button type="button" class="wx-rec-src" data-wx-rec-room="' + esc(s.id) + '">' + esc(roomLabel(s)) + '</button>' +
+          tag +
+          '<span class="wx-rec-time">' + esc(fmtWhen(e.t)) + '</span>' +
+        '</div>' +
+        renderResultQuestion(s, e.q, e.i) +
+      '</article>';
+    }).join('');
+    const empty = '<div class="wx-empty wx-feed-empty">' + (all.length ? '这个分类下还没有互动记录。' : '还没有任何互动记录。去互动室写一张题卡吧。') + '</div>';
+    const html = '<div class="rp-sec rp-page wx-screen wx-records">' +
+      '<div class="wx-head">' +
+        '<span class="wx-room-kicker"><i></i>WENXIN · RECORDS</span>' +
+        '<h2 class="wx-page-title">互动记录</h2>' +
+        '<p class="wx-home-desc">所有互动室的题卡与回答都留在这里，包括已结束和已删除互动室的历史记录。</p>' +
+      '</div>' +
+      seg +
+      '<div class="wx-shelf wx-feed-shelf">' +
+        '<div class="wx-shelf-head"><span class="wx-shelf-k">全部记录</span>' +
+          '<span class="wx-shelf-tools"><em>' + list.length + ' 条</em>' +
+            (list.length > 1 ? '<button type="button" class="wx-sort-btn" data-wx-sort aria-label="切换互动记录排序">' +
+              '<i aria-hidden="true">' + (feedAsc ? '↑' : '↓') + '</i>' + (feedAsc ? '最早在前' : '最新在前') + '</button>' : '') +
+          '</span></div>' +
+        (items || empty) +
+      '</div>' +
+      '<p class="wx-footnote">记录只保存在这台设备的浏览器里；删除互动室不会删除这里的互动记录。</p>' +
+    '</div>';
+    const root = swap(el, html, !!keepScroll, { tab: 'records' });
+    root.addEventListener('click', function (e) {
+      const t = e.target;
+      if (t.closest('[data-wx-sort]')) { feedAsc = !feedAsc; showRecords(el, true); return; }
+      const f = t.closest('[data-wx-rec-filter]');
+      if (f) { recordFilter = f.dataset.wxRecFilter || 'all'; showRecords(el, true); return; }
+      const roomBtn = t.closest('[data-wx-rec-room]');
+      if (roomBtn) {
+        const s = findSession(roomBtn.dataset.wxRecRoom);
+        if (!s) return;
+        if (s.deleted || s.status === 'done') { archiveReturn = 'records'; showArchive(el, s); return; }
+        cancelRun(); draft = null; composeMode = false;
+        DATA.roomId = s.id;
+        saveData();
+        showRoom(el);
+      }
+    });
+  }
+
   function feedItemHtml(room, q, qi) {
     const when = fmtWhen(qTime(q) || room.createdAt);
     return '<article class="wx-feed-item" data-wx-feed="' + esc(q.id) + '">' +
@@ -1245,11 +1684,14 @@
   function showRoom(el, keepScroll) {
     cancelRun();
     composeMode = false;
+    activeTab = 'home';
     const room = ensureMain();
     const questions = room.questions || [];
     const pending = nextStep(room);
     const order = questions.map(function (q, i) { return { q: q, i: i }; }).sort(function (a, b) {
-      return (qTime(b.q) - qTime(a.q)) || (b.i - a.i);
+      return feedAsc
+        ? ((qTime(a.q) - qTime(b.q)) || (a.i - b.i))
+        : ((qTime(b.q) - qTime(a.q)) || (b.i - a.i));
     });
     const people = (room.participants || []).map(function (p) {
       return '<span class="wx-people-tag">' + avaHtml(p, 'sm') + '<span>' + esc(p.name) + '</span></span>';
@@ -1257,14 +1699,20 @@
     const feed = order.length
       ? order.map(function (it) { return feedItemHtml(room, it.q, it.i); }).join('')
       : '<div class="wx-empty wx-feed-empty">还没有互动记录。点上面的「写一张题卡」，开始第一次互动。</div>';
-    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-main">' +
+    const html = '<div class="rp-sec rp-page wx-screen wx-main">' +
+      '<div class="wx-room-topbar">' +
+        '<button type="button" class="wx-back" data-wx-home>‹ 问心</button>' +
+        '<div class="wx-room-tools">' +
+          '<button type="button" class="wx-room-tool" data-wx-settings>设置</button>' +
+          '<button type="button" class="wx-room-tool wx-room-tool-end" data-wx-endnew>结束并新开</button>' +
+        '</div>' +
+      '</div>' +
       '<section class="wx-main-head">' +
         '<div class="wx-main-top">' +
-          '<span class="wx-room-kicker"><i></i>WENXIN · 互动室</span>' +
-          '<button type="button" class="wx-room-tool" data-wx-settings>设置</button>' +
+          '<span class="wx-room-kicker"><i></i>WENXIN · ' + esc(roomLabel(room)) + '</span>' +
         '</div>' +
-        '<h1 class="wx-room-title">问心</h1>' +
-        '<p class="wx-room-sub">写一张题卡放到桌上，联系人当场抽卡回答。每次记录都会自动保存在这里。</p>' +
+        '<h1 class="wx-room-title">' + esc(roomLabel(room)) + '</h1>' +
+        '<p class="wx-room-sub">写一张题卡放到桌上，联系人当场抽卡回答。每次记录都会自动保存在这间互动室。</p>' +
         '<div class="wx-people-row"><span class="wx-people-k">桌边的人</span>' + people + '</div>' +
         '<button type="button" class="wx-enter-btn wx-newcard-btn" data-wx-compose><span class="wx-enter-plus">＋</span>写一张题卡</button>' +
       '</section>' +
@@ -1273,7 +1721,11 @@
         '<button type="button" class="wx-btn-main wx-btn-sm" data-wx-resume>继续回答</button>' +
       '</section>' : '') +
       '<section class="wx-shelf wx-feed-shelf">' +
-        '<div class="wx-shelf-head"><span class="wx-shelf-k">互动记录</span><em>' + questions.length + ' 条</em></div>' +
+        '<div class="wx-shelf-head"><span class="wx-shelf-k">互动记录</span>' +
+          '<span class="wx-shelf-tools"><em>' + questions.length + ' 条</em>' +
+            (questions.length > 1 ? '<button type="button" class="wx-sort-btn" data-wx-sort aria-label="切换互动记录排序">' +
+              '<i aria-hidden="true">' + (feedAsc ? '↑' : '↓') + '</i>' + (feedAsc ? '最早在前' : '最新在前') + '</button>' : '') +
+          '</span></div>' +
         feed +
       '</section>' +
       '<p class="wx-footnote">所有记录只保存在这台设备的浏览器里，不会发送到普通聊天。回答来自题目选项、预设规则或字卡库，不接 AI。</p>' +
@@ -1281,7 +1733,10 @@
     const root = swap(el, html, !!keepScroll);
     root.addEventListener('click', async function (e) {
       const t = e.target;
+      if (t.closest('[data-wx-home]')) { showHome(el); return; }
+      if (t.closest('[data-wx-endnew]')) { await endAndNewRoom(el, room); return; }
       if (t.closest('[data-wx-settings]')) { showSettings(el); return; }
+      if (t.closest('[data-wx-sort]')) { feedAsc = !feedAsc; showRoom(el, true); return; }
       if (t.closest('[data-wx-compose]')) {
         if (nextStep(room)) { H.toast('先点「继续回答」把桌上那张题卡答完', 2200); return; }
         startCompose(el, room);
@@ -1340,40 +1795,75 @@
     animateTally(root);
   }
 
+  function replySettingsHtml() {
+    const r = normReply(DATA.reply);
+    const unitTxt = r.unit === 'min' ? '分钟' : '秒';
+    const numHtml = r.mode === 'fixed'
+      ? '<div class="wx-reply-row"><span class="wx-reply-k">固定等待</span>' +
+          '<input type="search" inputmode="decimal" class="wx-in" data-wx-reply-num="fixed" value="' + esc(String(r.fixed)) + '" aria-label="固定等待时间">' +
+          '<em>' + unitTxt + '</em></div>'
+      : '<div class="wx-reply-row"><span class="wx-reply-k">最短等待</span>' +
+          '<input type="search" inputmode="decimal" class="wx-in" data-wx-reply-num="min" value="' + esc(String(r.min)) + '" aria-label="最短等待时间">' +
+          '<em>' + unitTxt + '</em></div>' +
+        '<div class="wx-reply-row"><span class="wx-reply-k">最长等待</span>' +
+          '<input type="search" inputmode="decimal" class="wx-in" data-wx-reply-num="max" value="' + esc(String(r.max)) + '" aria-label="最长等待时间">' +
+          '<em>' + unitTxt + '</em></div>';
+    return '<section class="rp-card wx-set-card wx-set-reply">' +
+      '<div class="wx-set-head"><span class="wx-shelf-k">联系人回复时间</span><em>作答前等待</em></div>' +
+      '<p class="wx-invite-hint">联系人抽卡作答前要等多久：可以每次在区间里随机，也可以固定一个时间；单位支持秒或分钟（秒 0–3600，分钟 0–1440）。</p>' +
+      '<div class="wx-reply-modes">' +
+        '<div class="wx-seg wx-reply-mode">' +
+          '<button type="button" data-wx-reply-mode="random"' + (r.mode === 'random' ? ' class="on"' : '') + '>随机区间</button>' +
+          '<button type="button" data-wx-reply-mode="fixed"' + (r.mode === 'fixed' ? ' class="on"' : '') + '>固定时间</button>' +
+        '</div>' +
+        '<div class="wx-seg wx-reply-unit">' +
+          '<button type="button" data-wx-reply-unit="s"' + (r.unit === 's' ? ' class="on"' : '') + '>秒</button>' +
+          '<button type="button" data-wx-reply-unit="min"' + (r.unit === 'min' ? ' class="on"' : '') + '>分钟</button>' +
+        '</div>' +
+      '</div>' +
+      numHtml +
+      '<p class="wx-reply-now" data-wx-reply-now>当前：' + esc(replySummary(r)) + '</p>' +
+    '</section>';
+  }
+
   /* ---------------- 互动室设置 ---------------- */
   function showSettings(el, keepScroll) {
     cancelRun();
     composeMode = false;
+    activeTab = 'settings';
     const room = ensureMain();
+    const multi = (room.participants || []).length > 1;
     const rows = (room.participants || []).map(function (p) {
       return '<div class="wx-set-person">' + avaHtml(p, 'md') +
         '<span class="wx-set-name">' + esc(p.name) + (p.id === 'peer' ? '<em>默认联系人</em>' : '') + '</span>' +
         (p.id === 'peer' ? '' : '<button type="button" class="wx-set-x" data-wx-pdel="' + esc(p.id) + '" aria-label="移除 ' + esc(p.name) + '">×</button>') +
       '</div>';
     }).join('');
-    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-settings">' +
+    const html = '<div class="rp-sec rp-page wx-screen wx-settings">' +
       '<button type="button" class="wx-back" data-wx-settings-back>‹ 回互动室</button>' +
       '<div class="wx-make-head">' +
         '<span class="wx-room-kicker"><i></i>ROOM SETTINGS</span>' +
-        '<h2 class="wx-make-title">互动室设置</h2>' +
-        '<p class="wx-room-sub">这间互动室固定保存在本机。默认联系人一直在座，也可以再加联系人；这里还能改发言方式或清空记录。</p>' +
+        '<h2 class="wx-make-title">问心设置</h2>' +
+        '<p class="wx-room-sub">这间互动室固定保存在本机。默认联系人一直在座，也可以再加联系人；有 2 位及以上联系人时可设置轮流 / 一起作答，还能设置联系人回复时间或清空记录。</p>' +
       '</div>' +
       '<section class="rp-card wx-set-card">' +
         '<div class="wx-set-head"><span class="wx-shelf-k">桌边的人</span><em>不用邀请，直接入座</em></div>' +
         '<div class="wx-set-people">' + rows + '</div>' +
         '<button type="button" class="wx-invite-add" data-wx-padd><i>＋</i>添加联系人</button>' +
       '</section>' +
-      '<section class="rp-card wx-set-card">' +
-        '<div class="wx-set-head"><span class="wx-shelf-k">发言方式</span><em>回答顺序</em></div>' +
+      (multi ? '<section class="rp-card wx-set-card">' +
+        '<div class="wx-set-head"><span class="wx-shelf-k">多人答题方式</span><em>回答顺序</em></div>' +
         '<div class="wx-mode-pick wx-mode-horizontal">' +
           '<button type="button" data-wx-setmode="oneByOne" class="' + (room.mode !== 'together' ? 'on' : '') + '"><b>轮流</b><small>一位答完再下一位</small></button>' +
-          '<button type="button" data-wx-setmode="together" class="' + (room.mode === 'together' ? 'on' : '') + '"><b>一起</b><small>同时抽卡回答</small></button>' +
+          '<button type="button" data-wx-setmode="together" class="' + (room.mode === 'together' ? 'on' : '') + '"><b>一起作答</b><small>同时抽卡回答</small></button>' +
         '</div>' +
-      '</section>' +
+        '<p class="wx-invite-hint wx-mode-hint">仅当桌边有 2 位及以上联系人时生效：轮流＝按顺序逐个抽卡作答；一起作答＝所有联系人同时抽卡、各自翻牌出结果。联系人只在问心里抽卡答题，不会在普通聊天里发言。</p>' +
+      '</section>' : '') +
+      replySettingsHtml() +
       '<section class="rp-card wx-set-card wx-set-danger">' +
-        '<div class="wx-set-head"><span class="wx-shelf-k">清空记录</span><em>无法恢复</em></div>' +
-        '<p class="wx-invite-hint">会删除这间互动室里的全部题卡和回答，联系人与设置保留。</p>' +
-        '<button type="button" class="wx-ghost-btn" data-wx-clear>清空全部互动记录</button>' +
+        '<div class="wx-set-head"><span class="wx-shelf-k">清空当前互动室记录</span><em>无法恢复</em></div>' +
+        '<p class="wx-invite-hint">会删除当前互动室里的全部题卡和回答（互动室保留，历史记录里也会一起移除），联系人与设置保留。</p>' +
+        '<button type="button" class="wx-ghost-btn" data-wx-clear>清空当前互动室记录</button>' +
       '</section>' +
       '<div class="wx-startbar"><button type="button" class="wx-btn-main" data-wx-settings-back>完成</button></div>' +
     '</div>';
@@ -1407,8 +1897,22 @@
         showSettings(el, true);
         return;
       }
+      const rmode = t.closest('[data-wx-reply-mode]');
+      if (rmode) {
+        DATA.reply = normReply(Object.assign({}, DATA.reply, { mode: rmode.dataset.wxReplyMode }));
+        saveData();
+        showSettings(el, true);
+        return;
+      }
+      const runit = t.closest('[data-wx-reply-unit]');
+      if (runit) {
+        DATA.reply = normReply(Object.assign({}, DATA.reply, { unit: runit.dataset.wxReplyUnit }));
+        saveData();
+        showSettings(el, true);
+        return;
+      }
       if (t.closest('[data-wx-clear]')) {
-        const yes = H.confirm ? await H.confirm('清空互动记录', '这间互动室里的全部题卡和回答会一起删除，无法恢复。', '清空') : false;
+        const yes = H.confirm ? await H.confirm('清空当前互动室记录', '当前互动室里的全部题卡和回答会一起删除（历史记录里也会移除），无法恢复。', '清空') : false;
         if (!yes) return;
         room.questions = [];
         room.answers = {};
@@ -1421,12 +1925,31 @@
         showRoom(el);
       }
     });
+    root.addEventListener('change', function (e) {
+      const inp = e.target && e.target.closest ? e.target.closest('[data-wx-reply-num]') : null;
+      if (!inp) return;
+      const key = inp.dataset.wxReplyNum;
+      const r = normReply(DATA.reply);
+      const n = Number(inp.value);
+      if (isFinite(n)) r[key] = n;
+      if (key === 'min' && r.min > r.max) r.max = r.min;
+      if (key === 'max' && r.max < r.min) r.min = r.max;
+      if (key === 'fixed') r.fixed = n;
+      DATA.reply = normReply(r);
+      saveData();
+      root.querySelectorAll('[data-wx-reply-num]').forEach(function (x) {
+        x.value = String(DATA.reply[x.dataset.wxReplyNum]);
+      });
+      const now = root.querySelector('[data-wx-reply-now]');
+      if (now) now.textContent = '当前：' + replySummary(DATA.reply);
+      H.toast('已保存回复时间');
+    });
   }
 
   /* ---------------- 写题卡 ---------------- */
   function makeComposerDraft(room, type) {
     return {
-      title: room.title || '', desc: room.desc || '',
+      title: roomLabel(room), desc: room.desc || '',
       contacts: (room.participants || []).map(function (p) { return { id: p.id, name: p.name, builtin: p.id === 'peer', on: true }; }),
       mode: room.mode === 'together' ? 'together' : 'oneByOne',
       allowUserFirst: false,
@@ -1449,7 +1972,7 @@
     const q = draft.questions[0];
     const info = TYPE_INFO[q.type] || TYPE_INFO.single;
     const canUserFirst = q.type !== 'vote' && q.type !== 'relay';
-    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-compose">' +
+    const html = '<div class="rp-sec rp-page wx-screen wx-compose">' +
       '<button type="button" class="wx-back" data-wx-compose-cancel>‹ 回互动室</button>' +
       '<div class="wx-make-head">' +
         '<span class="wx-room-kicker"><i></i>NEW CARD</span>' +
@@ -1467,7 +1990,7 @@
       '</div>' +
       '<p class="wx-footnote">题卡内容只来自你写下的选项与字卡库，不会调用 AI 生成，也不会自动发送到普通聊天。</p>' +
     '</div>';
-    const root = swap(el, html, !!keepScroll);
+    const root = swap(el, html, !!keepScroll, { nav: false });
     bindCreate(root, el);
   }
   function validateQuestionDraft(dq) {
@@ -1574,6 +2097,8 @@
   function optionsEditorHtml(q, qi, key, placeholder) {
     const arr = Array.isArray(q.config[key]) ? q.config[key] : [];
     const isItems = key === 'items';
+    const noun = isItems ? '项目' : (key === 'options' && q.type === 'vote' ? '投票选项' : '选项');
+    const btnLabel = isItems ? '项目' : (key === 'options' && q.type === 'vote' ? '答案选项' : '选项');
     return '<div class="wx-opts">' + arr.map(function (v, oi) {
       const mark = isItems ? String(oi + 1) : ('ABCDEFGHIJ'[oi] || String(oi + 1));
       return '<div class="wx-optrow"><span class="wx-optletter" aria-hidden="true">' + mark + '</span>' +
@@ -1581,7 +2106,15 @@
         (arr.length > 2 ? '<button type="button" class="wx-rowx" data-wx-optdel="' + qi + '" data-wx-key="' + key + '" data-wx-idx="' + oi + '" aria-label="删除这一项">×</button>' : '') +
       '</div>';
     }).join('') +
-      '<button type="button" class="wx-optadd" data-wx-optadd="' + qi + '" data-wx-key="' + key + '"><span>＋</span>写下一个' + (isItems ? '项目' : '选项') + '</button></div>';
+      '<div class="wx-optacts">' +
+        '<button type="button" class="wx-optadd" data-wx-optadd="' + qi + '" data-wx-key="' + key + '"><span>＋</span>写下一个' + (isItems ? '项目' : '选项') + '</button>' +
+        '<button type="button" class="wx-optbulk-btn" data-wx-optbulk="' + qi + '" data-wx-key="' + key + '">批量输入（一行一个' + esc(btnLabel) + '）</button>' +
+      '</div>' +
+      '<div class="wx-optbulk" data-wx-bulkbox="' + qi + '-' + key + '" hidden>' +
+        '<textarea class="id-input wx-ta" data-wx-bulktext="' + qi + '" rows="4" maxlength="3000" placeholder="每行一个' + esc(noun) + '，粘贴或输入后点导入"></textarea>' +
+        '<div class="wx-optbulk-acts"><button type="button" class="wx-btn-main wx-btn-sm" data-wx-bulkapply="' + qi + '" data-wx-key="' + key + '">导入为' + (isItems ? '项目' : '选项') + '</button>' +
+          '<button type="button" class="wx-ghost-btn wx-ghost-sm" data-wx-bulkcancel="' + qi + '" data-wx-key="' + key + '">取消</button></div>' +
+      '</div></div>';
   }
   function poolChipsHtml(qi, selected, field) {
     const pools = textPools();
@@ -1888,11 +2421,81 @@
         const q = draft.questions[qi];
         if (!q || !key) return;
         if (!Array.isArray(q.config[key])) q.config[key] = [];
-        if (q.config[key].length >= 10) { H.toast('最多添加 10 项'); return; }
+        if (q.config[key].length >= 50) { H.toast('最多添加 50 项'); return; }
         q.config[key].push('');
         if (key === 'items') {
           q.config.keyOrder = q.config.items.map(function (_, i) { return i; });
         }
+        rerenderDraftView(el);
+        return;
+      }
+      const bulkBtn = t.closest('[data-wx-optbulk]');
+      if (bulkBtn) {
+        const qi = parseInt(bulkBtn.dataset.wxOptbulk, 10);
+        const key = bulkBtn.dataset.wxKey || 'options';
+        const q = draft.questions[qi];
+        if (!q) return;
+        const box = root.querySelector('[data-wx-bulkbox="' + qi + '-' + key + '"]');
+        if (!box) return;
+        const ta = box.querySelector('[data-wx-bulktext]');
+        if (box.hidden) {
+          if (ta) {
+            const cur = Array.isArray(q.config[key]) ? q.config[key] : [];
+            ta.value = cur.map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean).join('\n');
+          }
+          box.hidden = false;
+          if (ta) {
+            try { ta.focus(); } catch (e) {}
+            if (ta.scrollIntoView) { try { ta.scrollIntoView({ block: 'center' }); } catch (e2) {} }
+          }
+        } else {
+          box.hidden = true;
+        }
+        return;
+      }
+      const bulkCancel = t.closest('[data-wx-bulkcancel]');
+      if (bulkCancel) {
+        const qi = parseInt(bulkCancel.dataset.wxBulkcancel, 10);
+        const key = bulkCancel.dataset.wxKey || 'options';
+        const box = root.querySelector('[data-wx-bulkbox="' + qi + '-' + key + '"]');
+        if (box) box.hidden = true;
+        return;
+      }
+      const bulkApply = t.closest('[data-wx-bulkapply]');
+      if (bulkApply) {
+        const qi = parseInt(bulkApply.dataset.wxBulkapply, 10);
+        const key = bulkApply.dataset.wxKey || 'options';
+        const q = draft.questions[qi];
+        if (!q) return;
+        const box = root.querySelector('[data-wx-bulkbox="' + qi + '-' + key + '"]');
+        const ta = box ? box.querySelector('[data-wx-bulktext]') : null;
+        const rawLines = String(ta ? ta.value : '').split(/\r?\n/);
+        const lines = [];
+        const seen = {};
+        let cut = false;
+        rawLines.forEach(function (line) {
+          const v = String(line == null ? '' : line).trim().slice(0, 30);
+          if (!v || seen[v]) return;
+          if (lines.length >= 50) { cut = true; return; }
+          seen[v] = 1;
+          lines.push(v);
+        });
+        if (!lines.length) { H.toast('还没有填写内容，每行写一个'); return; }
+        while (lines.length < 2) lines.push('');
+        q.config[key] = lines;
+        if (key === 'items') {
+          q.config.keyOrder = lines.map(function (_, i) { return i; });
+        } else if (key === 'options') {
+          if (q.type === 'multi') {
+            const n = lines.filter(function (x) { return String(x || '').trim(); }).length || lines.length;
+            q.config.min = Math.max(1, Math.min(parseInt(q.config.min, 10) || 1, n));
+            q.config.max = Math.max(q.config.min, Math.min(parseInt(q.config.max, 10) || 1, n));
+          } else if (q.type === 'judge' && q.config.keyIdx >= lines.length) {
+            q.config.keyIdx = 0;
+          }
+        }
+        if (cut) H.toast('最多导入 50 项，多出的已忽略');
+        else H.toast('已导入 ' + lines.filter(function (x) { return x; }).length + ' 项');
         rerenderDraftView(el);
         return;
       }
@@ -2175,8 +2778,8 @@
       body = singleBodyHtml(s, q, step, donePids);
     }
     const pct = Math.round((step.qi / Math.max(1, total)) * 100);
-    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-answer">' +
-      '<div class="wx-abar wx-live-head"><button type="button" class="wx-back" data-wx-leave>‹ 离开</button><span class="wx-abar-room"><i aria-hidden="true"></i>问心 · 互动室</span>' +
+    const html = '<div class="rp-sec rp-page wx-screen wx-answer">' +
+      '<div class="wx-abar wx-live-head"><button type="button" class="wx-back" data-wx-leave>‹ 离开</button><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(roomLabel(s)) + '</span>' +
         '<span class="wx-step-pill">' + (step.qi + 1) + ' / ' + total + '</span></div>' +
       '<div class="wx-progress"><span>第 ' + (step.qi + 1) + ' / ' + total + ' 张题卡 · ' + esc(info.name) + '</span><i><b style="width:' + pct + '%"></b></i></div>' +
       '<div class="wx-question-card">' +
@@ -2189,7 +2792,7 @@
         (q.type === 'relay' ? '<p class="wx-qmeta">共 ' + relayTotal(s, q) + ' 棒' + (q.config.userJoins ? ' · 你也参与' : '') + '</p>' : '') +
       '</div>' + body +
     '</div>';
-    const root = swap(el, html, false);
+    const root = swap(el, html, false, { nav: false });
     const back = root.querySelector('[data-wx-leave]');
     if (back) back.addEventListener('click', function () { cancelRun(); showRoom(el); });
     return root;
@@ -2197,12 +2800,7 @@
 
   /* ---------------- 思考 / 选择动画 ---------------- */
   function thinkDuration(behavior) {
-    if (reduceMotion()) return 160;
-    if (behavior === 'hesitate') return 1250;
-    if (behavior === 'earnest') return 1050;
-    if (behavior === 'naughty') return 780;
-    if (behavior === 'all') return 900;
-    return 720;
+    return replyDelayMs();
   }
   function thinkingLabel(q, behavior) {
     if (behavior === 'hesitate') return '犹豫了一下…';
@@ -2230,8 +2828,9 @@
       const nodes = Array.prototype.slice.call(container.querySelectorAll('[data-wx-aopt]'));
       if (!reduceMotion() && nodes.length) {
         const t0 = Date.now();
+        const animMs = Math.min(dur, 2200);
         let stepI = 0;
-        while (Date.now() - t0 < dur) {
+        while (Date.now() - t0 < animMs) {
           if (!alive(token, root)) return false;
           nodes.forEach(function (n) { n.classList.remove('hot'); });
           let idx;
@@ -2240,9 +2839,14 @@
           else idx = stepI % nodes.length;
           nodes[idx].classList.add('hot');
           stepI++;
-          const left = dur - (Date.now() - t0);
+          const left = animMs - (Date.now() - t0);
           const waitMs = behavior === 'hesitate' ? 150 : behavior === 'earnest' ? 170 : 105;
           const ok = await sleepAlive(Math.min(waitMs, Math.max(1, left)), token, root);
+          if (!ok) return false;
+        }
+        const rest = dur - (Date.now() - t0);
+        if (rest > 0) {
+          const ok = await sleepAlive(rest, token, root);
           if (!ok) return false;
         }
       } else {
@@ -2348,8 +2952,8 @@
     } else {
       pickerHtml = '<textarea class="id-input wx-ta" data-wx-utext maxlength="400" placeholder="写下你的回答…"></textarea>';
     }
-    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-answer">' +
-      '<div class="wx-abar wx-live-head"><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(s.title || '互动室') + '</span>' +
+    const html = '<div class="rp-sec rp-page wx-screen wx-answer">' +
+      '<div class="wx-abar wx-live-head"><button type="button" class="wx-back" data-wx-leave>‹ 离开</button><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(roomLabel(s)) + '</span>' +
         '<span class="wx-step-pill">' + (isVote ? '我的投票' : '我先说') + '</span></div>' +
       '<div class="wx-progress"><span>第 ' + (step.qi + 1) + ' / ' + total + ' 张题卡 · ' + esc(info.name) + '</span><i><b style="width:' + Math.round((step.qi / Math.max(1, total)) * 100) + '%"></b></i></div>' +
       '<div class="wx-question-card"><span class="wx-qtape" aria-hidden="true"></span><span class="wx-qquote" aria-hidden="true">“</span><p class="wx-question">' + esc(q.text || '') + '</p></div>' +
@@ -2368,7 +2972,7 @@
       '</div>' +
       '<p class="wx-footnote">' + (choice ? '你的选择只影响自己这部分记录，不会改变联系人按代码随机抽取的结果。' : '你的文字只保存在问心记录里，不会触发联系人理解或生成后续内容。') + '</p>' +
     '</div>';
-    const root = swap(el, html, false);
+    const root = swap(el, html, false, { nav: false });
     const picked = [];
     const counts = opts.map(function () { return 0; });
     const confirmBtn = root.querySelector('[data-wx-uconfirm]');
@@ -2479,8 +3083,8 @@
     const info = TYPE_INFO[q.type] || TYPE_INFO.relay;
     const total = s.questions.length;
     const st = relayState(s, q);
-    const html = '<div class="rp-sec rp-page pg-wenxin wx-root wx-answer">' +
-      '<div class="wx-abar wx-live-head"><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(s.title || '互动室') + '</span>' +
+    const html = '<div class="rp-sec rp-page wx-screen wx-answer">' +
+      '<div class="wx-abar wx-live-head"><button type="button" class="wx-back" data-wx-leave>‹ 离开</button><span class="wx-abar-room"><i aria-hidden="true"></i>' + esc(roomLabel(s)) + '</span>' +
         '<span class="wx-step-pill">轮到我</span></div>' +
       '<div class="wx-progress"><span>第 ' + (step.qi + 1) + ' / ' + total + ' 张题卡 · ' + esc(info.name) + '</span><i><b style="width:' + Math.round((step.qi / Math.max(1, total)) * 100) + '%"></b></i></div>' +
       '<div class="wx-question-card"><span class="wx-qtape" aria-hidden="true"></span><span class="wx-qquote" aria-hidden="true">“</span><p class="wx-question">' + esc(q.text || '') + '</p>' +
@@ -2495,7 +3099,7 @@
         '<div class="wx-useracts"><button type="button" class="wx-btn-main wx-btn-sm" data-wx-uconfirm disabled>接上</button></div>' +
       '</div>' +
     '</div>';
-    const root = swap(el, html, false);
+    const root = swap(el, html, false, { nav: false });
     const ta = root.querySelector('[data-wx-utext]');
     const okBtn = root.querySelector('[data-wx-uconfirm]');
     root.addEventListener('click', function (e) {
@@ -2539,7 +3143,7 @@
       return '<div class="rp-card wx-qsec">' + inner + '</div>';
     }
     const ua = s.userAnswers[q.id];
-    if ((q.userFirst === true || (q.userFirst === undefined && !!s.allowUserFirst)) && ua && ua.done && !ua.skipped) {
+    if (q.type !== 'rquestion' && (q.userFirst === true || (q.userFirst === undefined && !!s.allowUserFirst)) && ua && ua.done && !ua.skipped) {
       inner += '<div class="wx-resp wx-resp-me"><div class="wx-dhead">' + meAvaHtml() + '<b>我的回答</b><span class="wx-btag">先作答</span></div>' + userAnswerCueHtml(q, ua) + '</div>';
     }
     const map = s.answers[q.id] || {};
@@ -2550,7 +3154,7 @@
     });
     if (q.type === 'vote') {
       const t = tallyVote(s, q);
-      inner += '<div class="wx-resp wx-resp-tally"><div class="wx-dhead"><b>票数与占比</b></div>' + tallyHtml(q, t) + '</div>';
+      inner += '<div class="wx-resp wx-resp-tally"><div class="wx-dhead"><b>' + (q.config.showPct ? '票数与占比' : '票数结果') + '</b></div>' + tallyHtml(q, t) + '</div>';
       if (ua && ua.done && !ua.skipped && Array.isArray(ua.picks) && ua.picks.length) {
         const opts = effectiveOptions(q);
         inner += '<div class="wx-resp wx-resp-me"><div class="wx-dhead">' + meAvaHtml() + '<b>我的投票</b></div>' +
@@ -2569,7 +3173,13 @@
   /* ---------------- 注册桌面应用 ---------------- */
   H.register('wenxin', {
     title: '问心',
-    build: function (el) { draft = null; composeMode = false; showRoom(el); }
+    build: function (el) { draft = null; composeMode = false; showHome(el); }
+  });
+
+  window.addEventListener('yanio:panel-close', function () {
+    cancelRun();
+    draft = null;
+    composeMode = false;
   });
 
   /* 供调试 / 测试查看数据结构（不暴露写入口） */

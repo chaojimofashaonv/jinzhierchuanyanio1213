@@ -199,12 +199,17 @@
   }
   function chatIdbDel() {
     return chatDB().then(function (db) {
-      if (!db) return;
-      try {
-        const tx = db.transaction(CHAT_STORE, 'readwrite');
-        tx.objectStore(CHAT_STORE).delete(CHAT_REC);
-      } catch (e) {}
-    }).catch(function () {});
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(CHAT_STORE, 'readwrite');
+          tx.objectStore(CHAT_STORE).delete(CHAT_REC);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    }).catch(function () { return false; });
   }
   function chatFireStorage(raw) {
     try {
@@ -840,8 +845,13 @@
       for (let i = 0; i < cur.bgList.length; i++) cur.bgList[i] = repl(cur.bgList[i]);
     }
     if (typeof cur.bg === 'string') cur.bg = repl(cur.bg);
-    try { localStorage.setItem(STYLE_KEY, JSON.stringify(cur)); }
-    catch (e) { return false; }
+    /* 旧图迁移也是启动后的后台整理，不是用户改设置，不触发「已保存」 */
+    const writeMigrated = function () {
+      try { localStorage.setItem(STYLE_KEY, JSON.stringify(cur)); return true; }
+      catch (e) { return false; }
+    };
+    const migrated = (U && U.quiet) ? U.quiet(writeMigrated) : writeMigrated();
+    if (!migrated) return false;
     try { window.dispatchEvent(new CustomEvent('yanio-media-updated')); } catch (e) {}
     return true;
   }
@@ -1074,12 +1084,14 @@
       const db = await openDB();
       if (!db) return '';
       try {
-        return await new Promise((resolve) => {
+        const raw = await new Promise((resolve) => {
           const tx = db.transaction(DB_STORE, 'readonly');
           const r = tx.objectStore(DB_STORE).get(name);
           r.onsuccess = () => resolve(r.result || '');
           r.onerror = () => resolve('');
         });
+        if (raw) { memRaw.set(name, raw); memUrl.set(name, raw); }
+        return raw;
       } catch (e) {
         return '';
       }

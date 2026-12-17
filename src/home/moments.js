@@ -152,6 +152,83 @@
     if (!item || !item.viaPhone) return '';
     return '<i class="x-via-tag">由 ' + esc(viaRealName(item, fallback)) + ' 发送</i>';
   }
+  /* 动态互动归属：账号＝内容挂在谁名下（me / 用户名），viaPhone + viaSender 标真实按键人。
+     偷拿手机的动作落在我（用户）的账号上；旧版误记到联系人名下的记录读到时自动归位。 */
+  function itemAccountIsUser(x) {
+    if (!x) return false;
+    if (x.me) return true;
+    if (x.viaPhone && x.viaSender === 'contact') return true;
+    if (x.viaPhone && x.viaSender === 'user') return false;
+    const cid = contactId();
+    if (cid && String(x.byId || '') === cid) return false;
+    if (!x.byId) {
+      if (String(x.by || '') === dataContactName()) return false;
+      if (String(x.by || '') === dataUserName()) return true;
+    }
+    return false;
+  }
+  function normalizeMomentsData() {
+    const moments = Array.isArray(H.S && H.S.moments) ? H.S.moments : [];
+    if (!moments.length) return false;
+    const cid = contactId();
+    const userN = dataUserName();
+    const contactN = dataContactName();
+    const legacyAuthor = function (item) {
+      if (!item) return false;
+      if (cid) return String(item.byId || '') === cid;
+      return String(item.by || '') === contactN;
+    };
+    let dirty = false;
+    moments.forEach(function (m) {
+      if (!m) return;
+      const comments = Array.isArray(m.comments) ? m.comments : [];
+      comments.forEach(function (c) {
+        if (!c || c.me) return;
+        if (c.viaPhone && c.viaSender === 'contact' && legacyAuthor(c)) {
+          c.me = true;
+          c.by = userN;
+          delete c.byId;
+          dirty = true;
+        }
+      });
+      /* 旧回复只存了「回复 某人」没存原评论：往前找最近一条同一账号的评论补上摘录 */
+      comments.forEach(function (c, idx) {
+        if (!c || !c.to || c.toId || c.toText) return;
+        const target = String(c.to || '').trim();
+        for (let j = idx - 1; j >= 0; j--) {
+          const prev = comments[j];
+          if (!prev) continue;
+          const prevUser = itemAccountIsUser(prev);
+          const prevName = String(prev.by || '').trim() || (prevUser ? userN : contactN);
+          const match = target === prevName || (prevUser ? target === userN : target === contactN);
+          if (!match) continue;
+          if (!prev.id) prev.id = uid('c');
+          c.toId = prev.id;
+          c.toText = String(prev.text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+          dirty = true;
+          break;
+        }
+      });
+      (Array.isArray(m.likes) ? m.likes : []).forEach(function (l) {
+        if (!l) return;
+        if (l.viaPhone && l.viaSender === 'contact' && legacyAuthor(l)) {
+          l.by = userN;
+          delete l.byId;
+          dirty = true;
+        }
+      });
+      (Array.isArray(m.reposts) ? m.reposts : []).forEach(function (r) {
+        if (!r) return;
+        if (r.viaPhone && r.viaSender === 'contact' && legacyAuthor(r)) {
+          r.by = userN;
+          delete r.byId;
+          dirty = true;
+        }
+      });
+    });
+    if (dirty) H.save();
+    return dirty;
+  }
   function posterOf(name) {
     const nm = String(name == null ? '' : name).trim();
     if (POV) {
@@ -266,34 +343,84 @@
       view: Math.floor((320 + r() * 21000) * grow(3))
     };
   }
-  /* 当前视角点过的赞是否已经写进 m.likes（viaPhone 是别人偷点的，不算自己点的） */
-  function viewerLikeRecorded(m) {
+  /* 当前视角账号的记录：账号是我的就算（偷拿手机用我的号留下的也算我账号里的） */
+  function recordMatchesViewer(x) {
+    if (!x || (!x.by && !x.me)) return false;
+    return itemAccountIsUser(x) === !POV;
+  }
+  function viewerLikeRecords(m) {
     const arr = Array.isArray(m && m.likes) ? m.likes : [];
-    const myName = meName();
-    return arr.some(function (l) {
-      if (!l) return false;
-      if (l.viaPhone && l.viaSender !== 'user') return false;
-      if (POV) return (contactId() && String(l.byId || '') === contactId()) || String(l.by || '') === myName;
-      return !l.byId && String(l.by || '') === myName;
-    });
+    return arr.filter(function (l) { return recordMatchesViewer(l); });
+  }
+  function viewerRepostRecords(m) {
+    const arr = Array.isArray(m && m.reposts) ? m.reposts : [];
+    return arr.filter(function (r) { return recordMatchesViewer(r); });
+  }
+  function viewerLikeRecorded(m) { return viewerLikeRecords(m).length > 0; }
+  function viewerRepostRecorded(m) { return viewerRepostRecords(m).length > 0; }
+  function viewerLiked(m) {
+    return !!(m && (liked.has(m.id) || viewerLikeRecorded(m)));
+  }
+  function viewerReposted(m) {
+    return !!(m && (reposted.has(m.id) || viewerRepostRecorded(m)));
   }
   function likeDisplay(m, onLike) {
     const st = stats(m);
     return st.like + ((onLike && !viewerLikeRecorded(m)) ? 1 : 0);
   }
-  function viewerRepostRecorded(m) {
-    const arr = Array.isArray(m && m.reposts) ? m.reposts : [];
-    const myName = meName();
-    return arr.some(function (r) {
-      if (!r) return false;
-      if (r.viaPhone && r.viaSender !== 'user') return false;
-      if (POV) return (contactId() && String(r.byId || '') === contactId()) || String(r.by || '') === myName;
-      return !r.byId && String(r.by || '') === myName;
-    });
-  }
   function repostDisplay(m, onRep) {
     const st = stats(m);
     return st.repost + ((onRep && !viewerRepostRecorded(m)) ? 1 : 0);
+  }
+  /* 某个账号在某条动态下最近一次转推记录（用于主页「转推了」小标与真实操作人 via 小标） */
+  function accountRepostRecord(m, accountIsUser) {
+    const arr = Array.isArray(m && m.reposts) ? m.reposts : [];
+    let best = null;
+    arr.forEach(function (r) {
+      if (!r || (!r.by && !r.me)) return;
+      if (itemAccountIsUser(r) !== !!accountIsUser) return;
+      if (!best || (Number(r.at) || 0) > (Number(best.at) || 0)) best = r;
+    });
+    return best;
+  }
+  /* 统一的主页动态列表：自己发的 + 账号转推的（转推的别人动态带「转推了」小标）。 */
+  function buildProfileItems(authoredList, accountIsUser, includeReposts) {
+    const authored = {};
+    (authoredList || []).forEach(function (m) { if (m && m.id) authored[m.id] = 1; });
+    const out = [];
+    momentsSorted().forEach(function (m) {
+      if (!m) return;
+      const isAuthored = !!authored[m.id];
+      const rpRec = includeReposts ? accountRepostRecord(m, accountIsUser) : null;
+      if (!isAuthored && !rpRec) return;
+      const baseAt = Number(m.at) || 0;
+      const rpAt = rpRec ? (Number(rpRec.at) || 0) : 0;
+      out.push({
+        m: m,
+        repostRec: isAuthored ? null : rpRec,
+        sortAt: Math.max(baseAt, rpAt)
+      });
+    });
+    out.sort(function (a, b) { return b.sortAt - a.sortAt; });
+    return out;
+  }
+  function viewerProfileItems() {
+    const mine = momentsSorted().filter(function (m) { return isMyPost(m); });
+    return buildProfileItems(mine, !POV, true);
+  }
+  function profileItemsHtml(items, key, accountName) {
+    const shown = shownOf(key);
+    return items.slice(0, shown).map(function (it) {
+      const rec = it.repostRec;
+      if (!rec) return postHtml(it.m);
+      return '<section class="x-rp-item">' +
+        '<div class="x-rp-head">' + IC.repost +
+          '<b>' + esc(accountName) + '</b>' +
+          viaTagHtml(rec, 'user') +
+          '<span>转推了</span></div>' +
+        postHtml(it.m) +
+      '</section>';
+    }).join('') + moreListHtml(key, items.length);
   }
   function topicOf(text) {
     const seg = String(text || '').split(/[，。！？、,.!?…\s]+/).filter(Boolean);
@@ -421,6 +548,9 @@
   /* 私信分页：一次只铺最近 DM_PAGE 条，滚到顶再往前补 */
   const DM_PAGE = 40;
   let dmShown = DM_PAGE, renderedDmId = null, dmRenderedAt = 0;
+  /* 私信贴底：打开会话 / 发新消息后，图片与字卡表情是异步载入的，载入后高度会变；
+     这段时间里每次图片载入都重新贴到底部，用户自己上滑就立刻放手。 */
+  let dmHoldBottom = false, dmPinRaf = 0, suppressDmHold = false;
   /* 时间线分页：一次只铺最近 LIST_PAGE 条，按上下文分别记已经铺到哪。
      老数据几百条时整块 innerHTML 会生成 6 万+ 节点、6MB HTML，联系人每发
      一条动态又整页重画一次（600 条实测 800ms）；分页后首屏只画 30 条，
@@ -702,176 +832,164 @@
   }
 
   function notifList() {
-    /* 通知只来自真实的互动：对方给我动态点的赞 / 评论 / 转推，以及跨手机偷点、偷评论、偷转推 */
+    /* 通知只来自真实的互动；账号名按内容归属显示（偷拿手机落在我的账号上），
+       viaPhone 的再由小标写出真实按键人。 */
     const out = [];
+    const userN = dataUserName();
+    const contactN = dataContactName();
+    const viewerName = meName();
+    const viewerIsUser = !POV;
+    const acctNameOf = function (isUser) { return isUser ? userN : contactN; };
+    const acctIdOf = function (isUser) { return isUser ? '' : contactId(); };
+    const viaNameOf = function (item, acctUser) {
+      if (!item || !item.viaPhone) return '';
+      const realUser = item.viaSender ? item.viaSender === 'user' : !acctUser;
+      return realUser ? userN : contactN;
+    };
+    const toViewer = function (c) {
+      return !!(c && c.to && String(c.to) === viewerName);
+    };
+    const labelFor = function (kind, acctUser, postAcctUser, c) {
+      const postIsViewerOwn = postAcctUser === viewerIsUser;
+      const acctIsViewer = acctUser === viewerIsUser;
+      const sameAcct = acctUser === postAcctUser;
+      const postOwnerName = postAcctUser ? userN : contactN;
+      if (kind === 'like' || kind === 'repost') {
+        const verb = kind === 'like' ? '喜欢' : '转推';
+        if (sameAcct) return verb + '了自己的帖子';
+        if (postIsViewerOwn) return verb + '了你的帖子';
+        return verb + '了' + postOwnerName + '的帖子';
+      }
+      if (c && c.to) {
+        const target = String(c.to);
+        if (target === viewerName) return acctIsViewer ? '回复了自己的评论' : '回复了你的评论';
+        if (acctIsViewer) return '回复了 ' + target + ' 的评论';
+        return '回复了自己的评论';
+      }
+      if (sameAcct) return '评论了自己的帖子';
+      if (postIsViewerOwn) return '回复了你的帖子';
+      return '评论了' + postOwnerName + '的帖子';
+    };
+    const pushLike = function (m, l) {
+      const acctUser = itemAccountIsUser(l);
+      out.push({
+        id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(String(l.by)),
+        kind: 'like', toMe: false,
+        actor: acctNameOf(acctUser), byId: acctIdOf(acctUser),
+        at: Number(l.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+        label: labelFor('like', acctUser, !m.by, null),
+        viaPhone: l.viaPhone ? 1 : 0, viaName: viaNameOf(l, acctUser)
+      });
+    };
+    const pushRepost = function (m, r) {
+      const acctUser = itemAccountIsUser(r);
+      out.push({
+        id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
+        kind: 'repost', toMe: false,
+        actor: acctNameOf(acctUser), byId: acctIdOf(acctUser),
+        at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
+        label: labelFor('repost', acctUser, !m.by, null),
+        viaPhone: r.viaPhone ? 1 : 0, viaName: viaNameOf(r, acctUser)
+      });
+    };
+    const pushComment = function (m, c) {
+      const acctUser = itemAccountIsUser(c);
+      out.push({
+        id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(String(c.by || '') + '|' + String(c.text || '')),
+        kind: 'reply', toMe: toViewer(c),
+        actor: acctNameOf(acctUser), byId: acctIdOf(acctUser),
+        at: Number(c.at) || Date.now(), snippet: m.text, quote: c.text || '', postId: m.id,
+        label: labelFor('reply', acctUser, !m.by, c),
+        viaPhone: c.viaPhone ? 1 : 0, viaName: viaNameOf(c, acctUser)
+      });
+    };
+
     if (POV) {
-      /* 联系人手机视角：通知来自用户在联系人动态下面的点赞 / 评论 / 回复 */
+      /* 联系人手机视角：只推联系人自己动态下面来自用户账号的互动 */
       momentsSorted().forEach((m) => {
         if (!m || !m.by) return;
         if (m.viaPhone && m.viaSender === 'user') {
           out.push({
-            id: 'np-' + m.id, kind: 'post', toMe: false, actor: meName(), byId: contactId() || '',
-            at: Number(m.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
-            self: 1, viaPhone: 1, viaName: viaRealName(m, 'user')
+            id: 'np-' + m.id, kind: 'post', toMe: false,
+            actor: contactN, byId: contactId(), at: Number(m.at) || Date.now(),
+            snippet: m.text, quote: '', postId: m.id,
+            label: '用手机发了一条动态', viaPhone: 1, viaName: userN
           });
         }
         (Array.isArray(m.likes) ? m.likes : []).forEach((l) => {
           if (!l || !l.by) return;
-          const selfSteal = !!(l.viaPhone && (
-            (l.byId && contactId() && String(l.byId) === contactId()) ||
-            String(l.by) === meName()
-          ));
-          if (!selfSteal) {
-            if (l.byId && contactId() && String(l.byId) === contactId()) return;
-            if (String(l.by) === meName()) return;
-          }
-          out.push({
-            id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(String(l.by)),
-            kind: 'like', toMe: false,
-            actor: selfSteal ? meName() : IDENT.peer,
-            byId: selfSteal ? (contactId() || '') : '',
-            at: Number(l.at) || Date.now(),
-            snippet: m.text, quote: '', postId: m.id,
-            self: selfSteal ? 1 : 0,
-            viaPhone: l.viaPhone ? 1 : 0,
-            viaName: l.viaPhone ? viaRealName(l, selfSteal ? 'contact' : 'user') : ''
-          });
+          const acctUser = itemAccountIsUser(l);
+          if (!acctUser && !(l.viaPhone && l.viaSender === 'user')) return;
+          pushLike(m, l);
         });
         (Array.isArray(m.comments) ? m.comments : []).forEach((c) => {
-          if (!c || !c.by) return;
-          const selfSteal = !!(c.viaPhone && c.viaSender === 'contact');
-          if (!selfSteal && !c.me) return;
-          const toMe = !!c.to && c.to === meName();
-          out.push({
-            id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(String(c.by || IDENT.peer) + '|' + String(c.text || '')),
-            kind: 'reply', toMe: toMe,
-            actor: selfSteal ? meName() : IDENT.peer,
-            byId: selfSteal ? (contactId() || '') : '',
-            at: Number(c.at) || Date.now(),
-            snippet: m.text, quote: c.text || '', postId: m.id,
-            self: selfSteal ? 1 : 0,
-            viaPhone: c.viaPhone ? 1 : 0,
-            viaName: c.viaPhone ? viaRealName(c, 'contact') : ''
-          });
+          if (!c) return;
+          if (!itemAccountIsUser(c)) return;
+          pushComment(m, c);
         });
         (Array.isArray(m.reposts) ? m.reposts : []).forEach((r) => {
           if (!r || !r.by) return;
-          const via = !!r.viaPhone;
-          const senderUser = r.viaSender === 'user';
-          const byContact = !!((contactId() && String(r.byId || '') === contactId()) || String(r.by || '') === meName());
-          if (via && senderUser) {
-            out.push({
-              id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
-              kind: 'repost', toMe: false, actor: meName(), byId: contactId() || '',
-              at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
-              self: 1, viaPhone: 1, viaName: viaRealName(r, 'user')
-            });
-          } else if (via && r.viaSender === 'contact' && byContact) {
-            out.push({
-              id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
-              kind: 'repost', toMe: false, actor: meName(), byId: contactId() || '',
-              at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
-              self: 1, viaPhone: 1, viaName: viaRealName(r, 'contact')
-            });
-          } else if (!via && !byContact) {
-            out.push({
-              id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
-              kind: 'repost', toMe: false, actor: IDENT.peer, byId: r.byId || '',
-              at: Number(r.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
-              self: 0, viaPhone: 0, viaName: ''
-            });
-          }
+          const acctUser = itemAccountIsUser(r);
+          if (!acctUser && !(r.viaPhone && r.viaSender === 'user')) return;
+          pushRepost(m, r);
         });
       });
       out.sort((a, b) => b.at - a.at);
       return out.slice(0, 60);
     }
+
     momentsSorted().forEach((m) => {
-      if (m && m.viaPhone && !m.by && m.viaSender === 'contact') {
+      if (!m) return;
+      if (m.viaPhone && !m.by && m.viaSender === 'contact') {
         out.push({
-          id: 'np-' + m.id, kind: 'post', toMe: false, actor: dataContactName(), byId: contactId() || '',
-          at: Number(m.at) || Date.now(), snippet: m.text, quote: '', postId: m.id,
-          self: 0, viaPhone: 1, viaName: viaRealName(m, 'contact')
+          id: 'np-' + m.id, kind: 'post', toMe: false,
+          actor: userN, byId: '', at: Number(m.at) || Date.now(),
+          snippet: m.text, quote: '', postId: m.id,
+          label: '用手机发了一条动态', viaPhone: 1, viaName: contactN
         });
       }
       (Array.isArray(m.likes) ? m.likes : []).forEach((l) => {
         if (!l || !l.by) return;
+        const acctUser = itemAccountIsUser(l);
         if (m.by) {
-          /* 联系人偷用我手机给 TA 自己的动态点了个赞：提醒里显示是联系人自己点的 */
+          /* 联系人自己的动态：只推跨手机偷点的赞；我自己正常点的赞不推 */
           if (!l.viaPhone) return;
-          out.push({
-            id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(String(l.by)),
-            kind: 'like', actor: l.by, byId: l.byId || '', at: Number(l.at) || Date.now(),
-            snippet: m.text, quote: '', postId: m.id, self: 1, viaPhone: 1,
-            viaName: viaRealName(l, 'contact')
-          });
+          pushLike(m, l);
           return;
         }
-        out.push({
-          id: 'nl-' + m.id + '-' + (l.at || 0) + '-' + hashStr(l.by),
-          kind: 'like', actor: l.by, byId: l.byId || '', at: Number(l.at) || Date.now(),
-          snippet: m.text, quote: '', postId: m.id, self: 0,
-          viaPhone: l.viaPhone ? 1 : 0,
-          viaName: l.viaPhone ? viaRealName(l, 'contact') : ''
-        });
+        if (!l.viaPhone && acctUser && !l.byId) return;
+        pushLike(m, l);
       });
       (Array.isArray(m.comments) ? m.comments : []).forEach((c) => {
-        if (!c || !c.by) return;
-        const isVia = !!c.viaPhone;
-        const selfSteal = !!(isVia && c.viaSender === 'contact');
+        if (!c) return;
+        const acctUser = itemAccountIsUser(c);
+        const via = !!c.viaPhone;
+        const senderContact = via && c.viaSender === 'contact';
+        const senderUser = via && c.viaSender === 'user';
         if (m.by) {
-          if (selfSteal) {
-            out.push({
-              id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(c.by + '|' + String(c.text || '')),
-              kind: 'reply', toMe: false, actor: c.by, byId: c.byId || '', at: Number(c.at) || Date.now(),
-              snippet: m.text, quote: c.text || '', postId: m.id,
-              self: 1, viaPhone: 1, viaName: viaRealName(c, 'contact')
-            });
+          /* 联系人自己的动态：回我的评论、自己追加的评论、偷拿我手机用我账号留的评论 */
+          if (acctUser) {
+            if (!senderContact) return;
+          } else if (senderUser) {
             return;
           }
-          if (c.me) return;
-          const toMe = c.to === meName();
-          /* TA 自己动态下面只推「回我的评论」 */
-          if (!toMe) return;
-          out.push({
-            id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(c.by + '|' + String(c.text || '')),
-            kind: 'reply', toMe: toMe, actor: c.by, byId: c.byId || '', at: Number(c.at) || Date.now(),
-            snippet: m.text, quote: c.text || '', postId: m.id,
-            self: 0, viaPhone: isVia ? 1 : 0,
-            viaName: isVia ? viaRealName(c, 'contact') : ''
-          });
+          pushComment(m, c);
           return;
         }
-        if (c.me) return;
-        const toMe = c.to === meName();
-        out.push({
-          id: 'nc-' + m.id + '-' + (c.at || 0) + '-' + hashStr(c.by + '|' + String(c.text || '')),
-          kind: 'reply', toMe: toMe, actor: c.by, byId: c.byId || '', at: Number(c.at) || Date.now(),
-          snippet: m.text, quote: c.text || '', postId: m.id,
-          self: 0, viaPhone: isVia ? 1 : 0,
-          viaName: isVia ? viaRealName(c, 'contact') : ''
-        });
+        /* 我的动态：联系人的评论 / 偷拿我手机用我账号留的评论；我自己正常评论不推 */
+        if (acctUser && !senderContact) return;
+        pushComment(m, c);
       });
       (Array.isArray(m.reposts) ? m.reposts : []).forEach((r) => {
         if (!r || !r.by) return;
+        const acctUser = itemAccountIsUser(r);
         if (m.by) {
           if (!r.viaPhone) return;
-          out.push({
-            id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
-            kind: 'repost', actor: r.by, byId: r.byId || '', at: Number(r.at) || Date.now(),
-            snippet: m.text, quote: '', postId: m.id,
-            self: 1, viaPhone: 1, viaName: viaRealName(r, 'contact')
-          });
+          pushRepost(m, r);
           return;
         }
-        if (!r.viaPhone && String(r.by || '') === meName()) return;
-        out.push({
-          id: 'nr-' + m.id + '-' + (r.at || 0) + '-' + hashStr(String(r.by)),
-          kind: 'repost', actor: r.by, byId: r.byId || '', at: Number(r.at) || Date.now(),
-          snippet: m.text, quote: '', postId: m.id,
-          self: 0, viaPhone: r.viaPhone ? 1 : 0,
-          viaName: r.viaPhone ? viaRealName(r, 'user') : ''
-        });
+        if (!r.viaPhone && acctUser) return;
+        pushRepost(m, r);
       });
     });
     out.sort((a, b) => b.at - a.at);
@@ -967,16 +1085,23 @@
   /* ---------------- 帖子 ---------------- */
   function commentMine(c) {
     if (!c) return false;
-    if (!POV) return !!c.me;
-    if (c.me) return false;
-    if (c.byId && contactId() && String(c.byId) === contactId()) return true;
-    return !!c.by && String(c.by) === meName();
+    const isUser = itemAccountIsUser(c);
+    return POV ? !isUser : isUser;
   }
   function commentName(c) {
     if (!c) return '联系人';
-    if (POV) return commentMine(c) ? meName() : IDENT.peer;
-    if (c.me) return meName();
-    return c.by ? String(c.by) : '联系人';
+    if (itemAccountIsUser(c)) return dataUserName();
+    if (POV) return dataContactName();
+    return String(c.by || '').trim() || dataContactName();
+  }
+  function commentTargetText(c, all) {
+    if (!c) return '';
+    if (c.toText) return String(c.toText).replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (c.toId) {
+      const t = (all || []).filter(function (x) { return x && String(x.id || '') === String(c.toId); })[0];
+      if (t && t.text) return String(t.text).replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
+    return '';
   }
   function commentsHtml(m) {
     const all = Array.isArray(m.comments) ? m.comments : [];
@@ -986,11 +1111,15 @@
       const c = raw || {};
       const who = commentName(c);
       const mineC = commentMine(c);
+      const refTxt = commentTargetText(c, all);
+      const refHtml = (c.to || refTxt)
+        ? '<i class="x-cmt-to">回复' + (c.to ? ' ' + esc(c.to) : '') + (refTxt ? '：「' + esc(refTxt) + '」' : '') + '</i>'
+        : '';
       return '<div class="x-cmt">' +
-        '<span class="x-cmt-ava x-userlink" data-xuser="' + esc(who) + '" data-xuid="' + esc(c.byId || '') + '"><img src="' + (mineC ? meAvatar() : avatarFor(who)) + '" alt=""></span>' +
-        '<div class="x-cmt-body"><b class="x-userlink" data-xuser="' + esc(who) + '" data-xuid="' + esc(c.byId || '') + '">' + esc(who) + '</b>' +
+        '<span class="x-cmt-ava x-userlink" data-xuser="' + esc(who) + '" data-xuid="' + esc(mineC ? '' : (c.byId || '')) + '"><img src="' + (mineC ? meAvatar() : avatarFor(who)) + '" alt=""></span>' +
+        '<div class="x-cmt-body"><b class="x-userlink" data-xuser="' + esc(who) + '" data-xuid="' + esc(mineC ? '' : (c.byId || '')) + '">' + esc(who) + '</b>' +
           viaTagHtml(c, 'user') +
-          (c.to ? '<i class="x-cmt-to">回复 ' + esc(c.to) + '</i>' : '') +
+          refHtml +
           '<span>' + esc(c.text || '') + '</span>' +
           '<time>' + esc(ago(c.at)) + '</time></div>' +
         '<button class="x-cmt-reply" type="button" data-xcmt="' + esc(m.id) + '" data-cidx="' + (from + i) + '" aria-label="回复 ' + esc(who) + '">' + IC.reply + '</button>' +
@@ -1148,18 +1277,26 @@
       ';border-bottom-' + (mine ? 'left' : 'right') + '-radius:' + Math.min(6, r) + 'px' +
       ';font-size:' + fs + 'px;padding:' + py + 'px ' + pad + 'px';
   }
+  function shotMsgImgHtml(ref, alt) {
+    const src = shotBgSrc(ref);
+    if (src) return '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '">';
+    return '<img data-shot-img="' + esc(ref) + '" alt="' + esc(alt || '') + '">';
+  }
   function shotMsgHtml(m, look, ava) {
     const mine = m && m.from === 'me';
     const ts = Number(m && m.at) || Date.now();
+    const imgRef = m && m.img ? String(m.img) : '';
     let body;
     if (m && m.kind === 'sticker') {
-      body = '<div class="x-shot-bubble sticker">' + esc(m.text || '表情') + '</div>';
+      if (imgRef) body = '<div class="x-shot-bubble sticker">' + shotMsgImgHtml(imgRef, m.text || '表情') + '</div>';
+      else body = '<div class="x-shot-bubble sticker">' + esc(m.text || '表情') + '</div>';
     } else if (m && m.kind === 'voice') {
       const dur = String(Math.max(1, Number(m.dur) || 4)).padStart(2, '0');
       body = '<div class="x-shot-bubble voice"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
         '<span class="x-shot-voice-ic">▶</span><em>0:' + dur + '</em></div>';
     } else if (m && m.kind === 'image') {
-      body = '<div class="x-shot-bubble image"><span>图片</span></div>';
+      body = '<div class="x-shot-bubble image">' +
+        (imgRef ? shotMsgImgHtml(imgRef, '图片') : '<span>图片</span>') + '</div>';
     } else {
       body = '<div class="x-shot-bubble"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
         esc((m && m.text) || '') + '</div>';
@@ -1274,6 +1411,21 @@
       if (sync) { done(sync); return; }
       try { M.getRaw(M.nameFrom(ref)).then(done, function () {}); } catch (e) {}
     });
+    /* 截图里的聊天图片 / 表情包：引用在媒体库 IndexedDB 时异步补地址 */
+    bodyEl.querySelectorAll('img[data-shot-img]').forEach(function (img) {
+      const ref = img.dataset.shotImg;
+      if (!ref || String(ref).indexOf('mref:') !== 0) return;
+      const M = window.Y && window.Y.store && window.Y.store.media;
+      if (!M) return;
+      let sync = '';
+      try { sync = M.src(ref) || ''; } catch (e) {}
+      if (sync) { img.src = sync; img.removeAttribute('data-shot-img'); return; }
+      try {
+        M.getRaw(M.nameFrom(ref)).then(function (v) {
+          if (v && img.isConnected) { img.src = v; img.removeAttribute('data-shot-img'); }
+        }, function () {});
+      } catch (e) {}
+    });
   }
   /* 私信里从字卡库发来的表情包：mref 先同步取，取不到异步补上 */
   function paintDmStickers() {
@@ -1315,7 +1467,7 @@
     });
     if (!urls.length) return '';
     if (urls.length === 1) {
-      return '<div class="x-post-photo"><img src="' + esc(urls[0]) + '" alt="" loading="lazy" decoding="async"></div>';
+      return '<div class="x-post-photo' + (m.snow ? ' snow' : '') + '"><img src="' + esc(urls[0]) + '" alt="" loading="lazy" decoding="async"></div>';
     }
     const cols = urls.length >= 3 ? ' cols3' : '';
     return '<div class="x-post-photos' + cols + '">' + urls.map(function (u) {
@@ -1330,7 +1482,7 @@
     const aid = postAuthorId(m);
     const handle = isMe ? meHandle() : handleFor(author, aid);
     const ava = isMe ? meAvatar() : avatarFor(author);
-    const onLike = liked.has(m.id), onRep = reposted.has(m.id), onSave = saved.has(m.id);
+    const onLike = viewerLiked(m), onRep = viewerReposted(m), onSave = saved.has(m.id);
     const onFav = POV ? !!m.taFav : !!m.fav;
     const hiddenTag = POV && m.hidden
       ? '<span class="x-vis">' + IC.lock + (m.hiddenMode === 'delete' ? '已删除' : '已隐藏') + '</span>' : '';
@@ -1441,7 +1593,7 @@
         : n.kind === 'like' ? IC.like
         : n.kind === 'reply' ? IC.reply
         : n.kind === 'post' ? IC.plus : IC.repost;
-      const label = n.toMe ? '回复了你的评论' : (n.self ? (selfLabels[n.kind] || labels[n.kind]) : labels[n.kind]);
+      const label = n.label || (n.toMe ? '回复了你的评论' : (n.self ? (selfLabels[n.kind] || labels[n.kind]) : labels[n.kind]));
       return '<button class="x-notif" type="button" data-xnotif="' + esc(n.id) + '">' +
         '<span class="x-notif-ava x-userlink" data-xuser="' + esc(n.actor) + '" data-xuid="' + esc(n.byId || '') + '"><img src="' + avatarFor(n.actor) + '" alt=""><i class="' + n.kind + '">' + glyph + '</i></span>' +
         '<span class="x-notif-main">' +
@@ -1539,8 +1691,8 @@
           src = window.Y.store.media.raw(ref) || '';
         }
         html += '<div class="x-dm-line ' + side + '" data-mi="' + mi + '">' +
-          '<div class="x-dm-bubble media ' + side + (m.kind === 'gif' ? ' gif' : '') + '">' +
-            (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : '<span class="x-dm-media-ph">图片</span>') +
+          '<div class="x-dm-bubble media ' + side + (m.kind === 'gif' ? ' gif' : '') + (m.snow ? ' snow' : '') + '">' +
+            (src ? '<img src="' + esc(src) + '" alt="" decoding="async">' : '<span class="x-dm-media-ph">图片</span>') +
           '</div>' + dmFavMark(m) + '</div>';
         html += viaMark(m);
         return;
@@ -1628,22 +1780,53 @@
     if (!t) return emptyHtml('会话不存在', '返回私信列表看看。', false);
     return '<div class="x-dm-body">' + dmBodyInner(t) + '</div>';
   }
+  function dmScrollEl() { return bodyEl ? $('#x-scroll', bodyEl) : null; }
+  function dmPinBottomNow() {
+    if (!dmHoldBottom || page !== 'dm' || !dmId) return;
+    const sc = dmScrollEl();
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  }
+  function dmPinBottomSoon() {
+    dmPinBottomNow();
+    if (dmPinRaf) cancelAnimationFrame(dmPinRaf);
+    dmPinRaf = requestAnimationFrame(function () {
+      dmPinRaf = 0;
+      dmPinBottomNow();
+    });
+  }
+  /* 私信里的图片（含异步补上的字卡表情）：载入后高度才撑开，贴底状态下跟着再贴一次 */
+  function dmWatchImages() {
+    if (!bodyEl) return;
+    bodyEl.querySelectorAll('.x-dm-body img').forEach(function (img) {
+      if (img.dataset.dmPinBound) return;
+      img.dataset.dmPinBound = '1';
+      const settle = function () {
+        if (dmHoldBottom && page === 'dm' && dmId) dmPinBottomSoon();
+      };
+      img.addEventListener('load', settle);
+      img.addEventListener('error', settle);
+      if (img.complete && img.naturalWidth) settle();
+    });
+  }
   function refreshDmBody(t, keepScroll, forceBottom) {
     if (!t || page !== 'dm' || dmId !== t.id) return;
     const body = bodyEl && bodyEl.querySelector('.x-dm-body');
     if (!body) return;
-    const sc = $('#x-scroll', bodyEl);
+    const sc = dmScrollEl();
     const prevTop = sc ? sc.scrollTop : 0;
     const prevH = sc ? sc.scrollHeight : 0;
     const nearBottom = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 280 : true;
     body.innerHTML = dmBodyInner(t);
+    if (keepScroll) dmHoldBottom = false;
+    else dmHoldBottom = !!(forceBottom || nearBottom);
+    dmWatchImages();
     paintDmStickers();
     if (!sc) return;
     if (keepScroll) {
       /* 往前补了更早的消息：把新增高度补进 scrollTop，视野不跳 */
       sc.scrollTop = prevTop + (sc.scrollHeight - prevH);
-    } else if (forceBottom || nearBottom) {
-      sc.scrollTop = sc.scrollHeight;
+    } else if (dmHoldBottom) {
+      dmPinBottomSoon();
     } else {
       /* 正在往上翻旧消息：新消息只进数据，不把阅读位置拽走 */
       sc.scrollTop = Math.min(prevTop, sc.scrollHeight);
@@ -1790,6 +1973,18 @@
       openDmFwd(bub, e.clientX, e.clientY);
     });
     bodyEl.addEventListener('scroll', closeDmFwd, true);
+    /* 贴底期间用户自己上滑：让开，不再跟图片载入抢视野 */
+    bodyEl.addEventListener('wheel', function (e) {
+      if (dmHoldBottom && page === 'dm' && dmId && e.deltaY < 0) dmHoldBottom = false;
+    }, { passive: true });
+    let dmTouchY = 0;
+    bodyEl.addEventListener('touchstart', function (e) {
+      if (page === 'dm' && dmId && e.touches && e.touches[0]) dmTouchY = e.touches[0].clientY;
+    }, { passive: true });
+    bodyEl.addEventListener('touchmove', function (e) {
+      if (!dmHoldBottom || page !== 'dm' || !dmId || !e.touches || !e.touches[0]) return;
+      if (e.touches[0].clientY > dmTouchY + 8) dmHoldBottom = false;
+    }, { passive: true });
     /* 私信滚到顶：下一帧补一页更早的消息 */
     let dmMoreTimer = 0;
     bodyEl.addEventListener('scroll', function (e) {
@@ -1806,7 +2001,7 @@
   }
 
   function meHtml() {
-    const mine = momentsSorted().filter(m => isMyPost(m));
+    const mine = viewerProfileItems();
     const posts = mine.length;
     const photos = profilePhotos().length;
     const following = followingCount();
@@ -1822,10 +2017,10 @@
             '</button>').join('') + '</div>'
         : emptyHtml('还没有照片', '相册里的照片会出现在这里。', false);
     } else if (meTab === 'likes') {
-      const list = momentsSorted().filter(m => liked.has(m.id));
+      const list = momentsSorted().filter(m => viewerLiked(m));
       body = list.length ? pagedPosts(list, 'likes') : emptyHtml('还没有喜欢的帖子', '在时间线上点心，喜欢的帖子会留在这里。', false);
     } else {
-      body = mine.length ? pagedPosts(mine, 'me') : emptyHtml('还没有帖子', '你的动态会出现在这里。', true);
+      body = mine.length ? profileItemsHtml(mine, 'me', meName()) : emptyHtml('还没有帖子', '你的动态会出现在这里。', true);
     }
     return '<div class="x-prof-banner">' +
         (meBanner() ? '<img src="' + esc(meBanner()) + '" alt="">' : '') +
@@ -1912,7 +2107,13 @@
   }
   function userHtml() {
     const nm = userName || '联系人';
-    const list = userPosts(nm, userId);
+    const authored = userPosts(nm, userId);
+    /* 对面账号的转推也要出现在 TA 主页（按账号归属，不按谁按的键） */
+    const otherIsUser = POV; // 联系人视角下对面是用户账号，否则对面是联系人账号
+    const knownOther = POV
+      ? (nm === IDENT.peer || IDENT.peerAlias.indexOf(nm) >= 0)
+      : (IDENT.peerAlias.indexOf(nm) >= 0 || (!!userId && !!contactId() && String(userId) === contactId()) || authored.length > 0);
+    const list = buildProfileItems(authored, otherIsUser, knownOther);
     const posts = list.length;
     const followers = 20 + (hashStr(nm + '|f') % 240);
     const follows = 6 + (hashStr(nm + '|g') % 19);
@@ -1938,7 +2139,7 @@
         '<div class="x-prof-meta"><span>' + IC.cal + '加入于 2026年12月</span></div>' +
         '<div class="x-prof-stats"><span><b>' + posts + '</b> 帖子</span><span><b>' + follows + '</b> 正在关注</span><span><b>' + followers + '</b> 关注者</span></div>' +
       '</div>' +
-      (list.length ? pagedPosts(list, 'user') : emptyHtml('还没有帖子', '对方发过的动态会出现在这里。', false));
+      (list.length ? profileItemsHtml(list, 'user', nm) : emptyHtml('还没有帖子', '对方发过的动态会出现在这里。', false));
   }
 
   /* ---------------- 编辑资料 ----------------
@@ -2427,6 +2628,104 @@
       st.savePrefs(p);
     } catch (e) {}
   }
+  /* 表情面板上次停留的位置：三端共用 yanio.stk.v1（不挤占 prefs，互不覆盖）
+     字段：字卡来源 book / 分类 cat / 分组 group / 分组卡片指纹 groupKeys / 网格滚动 scroll */
+  const STK_POS_KEY = 'yanio.stk.v1';
+  let stkPosTimer = 0;
+  /* 本地存储不可用时（禁用 / 无痕 / 配额满）用本次会话内存兜底，至少面板重开不丢位置 */
+  let stkPosMem = null, stkPosMemDirty = false, stkPosWarned = false;
+  function warnStkPosFail() {
+    if (stkPosWarned) return;
+    stkPosWarned = true;
+    try {
+      if (window.Y && Y.util && Y.util.saveFail) Y.util.saveFail('本地存储不可用，表情面板位置只在本次打开内记住');
+      else console.warn('[yanio] 本地存储不可用，表情面板位置只在本次打开内记住');
+    } catch (e) {}
+  }
+  function readStkPos() {
+    if (!stkPosMemDirty || !stkPosMem) {
+      try {
+        const raw = localStorage.getItem(STK_POS_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d && typeof d === 'object') { stkPosMem = d; stkPosMemDirty = false; return d; }
+        }
+      } catch (e) {}
+    }
+    if (stkPosMem) return stkPosMem;
+    /* 旧版曾记在 prefs.stkPos，读到就顺手沿用 */
+    try {
+      const st = window.Y && window.Y.store;
+      const legacy = st && st.prefs ? ((st.prefs() || {}).stkPos) : null;
+      if (legacy && typeof legacy === 'object') {
+        if (legacy.book || legacy.cat || legacy.group) return legacy;
+        const pick = legacy.dm || legacy.chat || legacy.sms;
+        if (pick && typeof pick === 'object') return pick;
+      }
+    } catch (e) {}
+    return {};
+  }
+  function stkItemSig(it) {
+    return String((it && it.src) || '') + '|' + String((it && it.text) || '');
+  }
+  function stkCurrentGroupKeys() {
+    const cat = stkCats[stkActive];
+    const groups = stkGroupsOf(cat);
+    if (!cat || stkGroup === 'all') return [];
+    const g = groups.filter(function (x) { return x.name === stkGroup; })[0];
+    return g ? g.items.slice(0, 20).map(stkItemSig) : [];
+  }
+  /* 分组改名后按组内卡片指纹找回；真删掉了才回退「全部」 */
+  function resolveStkGroup(groups, saved) {
+    const want = saved && saved.group ? String(saved.group) : 'all';
+    if (want === 'all') return { name: 'all', ok: true };
+    if (groups.some(function (g) { return g.name === want; })) return { name: want, ok: true };
+    const sig = saved && Array.isArray(saved.groupKeys) ? saved.groupKeys : [];
+    if (sig.length) {
+      let best = '', bestHit = 0;
+      groups.forEach(function (g) {
+        const keys = {};
+        g.items.forEach(function (it) { keys[stkItemSig(it)] = 1; });
+        let hit = 0;
+        sig.forEach(function (k) { if (keys[k]) hit++; });
+        if (hit > bestHit) { bestHit = hit; best = g.name; }
+      });
+      if (best && bestHit > 0) return { name: best, ok: true };
+    }
+    return { name: 'all', ok: false };
+  }
+  function saveStkPos() {
+    const grid = bodyEl && bodyEl.querySelector('.x-stk-grid');
+    const cat = stkCats[stkActive];
+    const state = {
+      book: stkBook,
+      cat: (cat && cat.key) || '',
+      group: stkGroup,
+      groupKeys: stkCurrentGroupKeys(),
+      scroll: grid ? Math.max(0, Math.round(grid.scrollTop || 0)) : 0
+    };
+    stkPosMem = state;
+    try {
+      localStorage.setItem(STK_POS_KEY, JSON.stringify(state));
+      stkPosMemDirty = false;
+    } catch (e) {
+      stkPosMemDirty = true;
+      warnStkPosFail();
+    }
+  }
+  function scheduleSaveStkPos() {
+    clearTimeout(stkPosTimer);
+    stkPosTimer = setTimeout(function () { stkPosTimer = 0; saveStkPos(); }, 140);
+  }
+  function restoreStkScroll(v) {
+    const grid = bodyEl && bodyEl.querySelector('.x-stk-grid');
+    if (!grid || !(v > 0)) return;
+    grid.scrollTop = v;
+    requestAnimationFrame(function () {
+      const g = bodyEl && bodyEl.querySelector('.x-stk-grid');
+      if (g) g.scrollTop = v;
+    });
+  }
   function paintStkStyleBtn(sheet) {
     const b = sheet && sheet.querySelector('[data-xstk-style]');
     if (!b) return;
@@ -2581,6 +2880,10 @@
     }
     const packsEl = sheet.querySelector('.x-stk-packs');
     const gridEl = sheet.querySelector('.x-stk-grid');
+    if (gridEl && !gridEl.dataset.stkScrollBound) {
+      gridEl.dataset.stkScrollBound = '1';
+      gridEl.addEventListener('scroll', scheduleSaveStkPos, { passive: true });
+    }
     const titleEl = sheet.querySelector('.x-stk-title b');
     const countEl = sheet.querySelector('.x-stk-count');
     const groupsEl = sheet.querySelector('.x-stk-groups');
@@ -2647,17 +2950,35 @@
     const keep = inp ? inp.value : '';
     gifOpen = false;
     stkOpen = true;
-    stkBook = 'preset';
+    const saved = readStkPos();
+    stkBook = saved.book === 'added' ? 'added' : 'preset';
     stkCats = buildStkCats();
-    stkActive = defaultStkCat();
-    stkGroup = 'all';
+    const catKey = String(saved.cat || '');
+    let ci = -1;
+    if (catKey) {
+      for (let i = 0; i < stkCats.length; i++) {
+        if (stkCats[i].key === catKey) { ci = i; break; }
+      }
+    }
+    /* 空分类（字卡被删光）不再停在空页，回退到第一个有内容的分类 */
+    const catMatched = ci >= 0 && stkCats[ci].count > 0;
+    stkActive = catMatched ? ci : defaultStkCat();
+    const gr = resolveStkGroup(stkGroupsOf(stkCats[stkActive]), saved);
+    stkGroup = gr.name;
     stkAutoClose = readStkAutoClose();
     stkBig = readStkBig();
     render();
+    if (catMatched && gr.ok && (gr.name !== 'all' || !saved.group || saved.group === 'all')) {
+      restoreStkScroll(Number(saved.scroll) || 0);
+    }
+    saveStkPos();
     const next = $('#x-dm-input', bodyEl);
     if (next && keep) next.value = keep;
   }
   function closeStk() {
+    clearTimeout(stkPosTimer);
+    stkPosTimer = 0;
+    if (stkOpen) saveStkPos();
     stkOpen = false;
     const sheet = bodyEl && bodyEl.querySelector('.x-stk-sheet');
     if (sheet) sheet.remove();
@@ -2843,7 +3164,7 @@
   /* ---------------- 发帖弹层 / 图片查看 ---------------- */
   function replyHintHtml() {
     if (!replyCtx) return '';
-    const to = replyCtx.toName ? '回复 ' + replyCtx.toName : '回复这条动态';
+    const to = replyCtx.toName ? '回复 ' + replyCtx.toName : (replyCtx.toId ? '回复这条评论' : '回复这条动态');
     return '<div class="x-reply-hint"><span>' + esc(to) + '</span>' +
       (replyCtx.quote ? '<small>「' + esc(String(replyCtx.quote).slice(0, 48)) + '」</small>' : '') +
       '<button type="button" data-xreply-cancel aria-label="取消回复">' + IC.close + '</button></div>';
@@ -2918,9 +3239,11 @@
         return;
       }
       const cmt = POV
-        ? { by: meName(), byId: contactId(), text: v, at: Date.now(), viaPhone: 1, viaSender: 'user' }
-        : { by: meName(), me: true, text: v, at: Date.now() };
+        ? { id: uid('c'), by: meName(), byId: contactId(), text: v, at: Date.now(), viaPhone: 1, viaSender: 'user' }
+        : { id: uid('c'), by: meName(), me: true, text: v, at: Date.now() };
       if (ctx.toName) cmt.to = ctx.toName;
+      if (ctx.toId) cmt.toId = ctx.toId;
+      if (ctx.toText) cmt.toText = String(ctx.toText).slice(0, 40);
       post.comments = Array.isArray(post.comments) ? post.comments : [];
       post.comments.push(cmt);
       H.save();
@@ -3008,14 +3331,17 @@
       (lightbox ? lightboxHtml() : '') +
       (povDraftsOpen ? povDraftsHtml() : '') +
     '</div>';
+    const dmOpen = page === 'dm' && !!dmId;
+    dmHoldBottom = dmOpen && !suppressDmHold;
     bodyEl.onclick = onClick;
     wire();
     paintShotAssets();
     paintDmStickers();
     if (stkOpen) drawStk();
-    const sc = $('#x-scroll', bodyEl);
-    if (page === 'dm' && dmId) dmRenderedAt = Date.now();
-    if (sc) sc.scrollTop = page === 'dm' && dmId ? sc.scrollHeight : 0;
+    const sc = dmScrollEl();
+    if (dmOpen) dmRenderedAt = Date.now();
+    if (sc) sc.scrollTop = dmOpen ? sc.scrollHeight : 0;
+    if (dmHoldBottom) dmPinBottomSoon();
     if (sheetOpen) {
       const ta = $('#x-sheet-ta', bodyEl);
       if (ta) setTimeout(function () { ta.focus(); }, 30);
@@ -3026,7 +3352,9 @@
   function renderKeepScroll() {
     const sc = bodyEl && $('#x-scroll', bodyEl);
     const top = sc ? sc.scrollTop : 0;
+    suppressDmHold = true;
     render();
+    suppressDmHold = false;
     const next = bodyEl && $('#x-scroll', bodyEl);
     if (next) next.scrollTop = top;
   }
@@ -3047,6 +3375,7 @@
   function go(p) {
     page = p;
     dmId = null;
+    if (stkOpen) saveStkPos();
     stkOpen = false;
     gifOpen = false;
     sheetOpen = false;
@@ -3087,64 +3416,57 @@
     const base = Number(btn.dataset.base || 0);
     const nEl = btn.querySelector('.x-act-n');
     if (kind === 'like') {
-      const on = !liked.has(id);
+      const on = !viewerLiked(m);
       on ? liked.add(id) : liked.delete(id);
       btn.classList.toggle('on', on);
       saveUI();
-      /* 给对方的动态点赞也落进数据里的 likes：联系人手机 / 用户桌面才能收到「喜欢了你的帖子」通知 */
-      if (m && !isMyPost(m)) {
+      /* 账号归属：偷拿我的手机用我的号点的赞也算我点过；取消时一并删掉我账号的那条记录 */
+      if (m) {
+        let dirty = false;
         m.likes = Array.isArray(m.likes) ? m.likes : [];
-        const myName = meName(), myId = POV ? contactId() : '';
-        const same = function (l) {
-          if (!l) return false;
-          if (POV) {
-            if (l.viaPhone && l.viaSender !== 'user') return false;
-            return (myId && String(l.byId || '') === myId) || String(l.by) === myName;
-          }
-          return !l.byId && String(l.by) === myName;
-        };
         if (on) {
-          if (!m.likes.some(same)) {
+          /* 自己的动态仍不落 like 数据（保持原口径）；对方的动态最多一条我账号的记录 */
+          if (!isMyPost(m) && !m.likes.some(recordMatchesViewer)) {
+            const myName = meName(), myId = POV ? contactId() : '';
             const rec = { by: myName, byId: myId, at: Date.now() };
             if (POV) { rec.viaPhone = 1; rec.viaSender = 'user'; }
             m.likes.push(rec);
+            dirty = true;
           }
         } else {
-          m.likes = m.likes.filter(function (l) { return !same(l); });
+          const before = m.likes.length;
+          m.likes = m.likes.filter(function (l) { return !recordMatchesViewer(l); });
+          if (m.likes.length !== before) dirty = true;
         }
-        H.save();
+        if (dirty) H.save();
       }
       /* 写完 m.likes 再按真实计数刷新，避免别人动态点一次赞后重画多算 1 */
       if (nEl && m) nEl.textContent = fmt(likeDisplay(m, on));
       if (page === 'me' && meTab === 'likes') { renderKeepScroll(); return; }
     } else if (kind === 'repost') {
-      const on = !reposted.has(id);
+      const on = !viewerReposted(m);
       on ? reposted.add(id) : reposted.delete(id);
       btn.classList.toggle('on', on);
       saveUI();
       if (m) {
         m.reposts = Array.isArray(m.reposts) ? m.reposts : [];
-        const myName = meName(), myId = POV ? contactId() : '';
-        const same = function (r) {
-          if (!r) return false;
-          if (POV) {
-            if (r.viaPhone && r.viaSender !== 'user') return false;
-            return (myId && String(r.byId || '') === myId) || String(r.by || '') === myName;
-          }
-          return !r.byId && String(r.by || '') === myName;
-        };
         if (on) {
-          if (!m.reposts.some(same)) {
+          if (!m.reposts.some(recordMatchesViewer)) {
+            const myName = meName(), myId = POV ? contactId() : '';
             const rec = { by: myName, byId: myId, at: Date.now() };
             if (POV) { rec.viaPhone = 1; rec.viaSender = 'user'; }
             m.reposts.push(rec);
+            H.save();
           }
         } else {
-          m.reposts = m.reposts.filter(function (r) { return !same(r); });
+          const before = m.reposts.length;
+          m.reposts = m.reposts.filter(function (r) { return !recordMatchesViewer(r); });
+          if (m.reposts.length !== before) H.save();
         }
-        H.save();
       }
       if (nEl && m) nEl.textContent = fmt(repostDisplay(m, on));
+      /* 主页列表里的转推项随取消/转推即时增减 */
+      if ((page === 'me' && meTab === 'posts') || page === 'user') { renderKeepScroll(); return; }
     } else if (kind === 'fav') {
       const on = POV ? !m.taFav : !m.fav;
       if (POV) {
@@ -3175,16 +3497,17 @@
     }
   }
 
-  /* 点某条评论右下的小箭头：回复这一条（回复对象写进评论里） */
+  /* 点某条评论右下的小箭头：回复这一条（记下对象 + 原评论摘录，动态里能看出回的是哪条） */
   function openCommentReply(postId, idx) {
     const m = H.S.moments.filter(x => x.id === postId)[0];
     const c = m && Array.isArray(m.comments) ? m.comments[idx] : null;
     if (!c) return;
+    if (!c.id) { c.id = uid('c'); try { H.save(); } catch (e) {} }
     replyCtx = {
       postId: postId,
-      toName: POV
-        ? (commentMine(c) ? '' : IDENT.peer)
-        : (c.me ? '' : (c.by ? String(c.by) : '')),
+      toName: commentMine(c) ? '' : commentName(c),
+      toId: c.id,
+      toText: String(c.text || '').replace(/\s+/g, ' ').trim().slice(0, 40),
       quote: String(c.text || '').slice(0, 48)
     };
     sheetOpen = true;
@@ -3316,7 +3639,7 @@
     if (e.target.closest('[data-xbm-back]')) { page = 'settings'; render(); return; }
     const dm = e.target.closest('[data-xdm]');
     if (dm) { dmId = dm.dataset.xdm; dmQuote = null; readThreads.add(dmId); saveUI(); render(); return; }
-    if (e.target.closest('[data-xdm-back]')) { dmId = null; dmQuote = null; stkOpen = false; gifOpen = false; render(); return; }
+    if (e.target.closest('[data-xdm-back]')) { if (stkOpen) saveStkPos(); dmId = null; dmQuote = null; stkOpen = false; gifOpen = false; render(); return; }
     if (e.target.closest('[data-xdm-more]')) { loadOlderDm(); return; }
     if (e.target.closest('[data-xpoke]')) {
       if (page === 'dm' && dmId && typeof H.contactPoke === 'function') {
@@ -3347,6 +3670,7 @@
         stkCats = buildStkCats();
         stkActive = defaultStkCat();
         drawStk();
+        saveStkPos();
       }
       return;
     }
@@ -3356,7 +3680,7 @@
     const stkGchip = e.target.closest('[data-xstk-gname]');
     if (stkGchip) {
       const name = stkGchip.dataset.xstkGname || 'all';
-      if (name !== stkGroup) { stkGroup = name; drawStk(); }
+      if (name !== stkGroup) { stkGroup = name; drawStk(); saveStkPos(); }
       return;
     }
     const stkGpickSet = e.target.closest('[data-xstk-gpickset]');
@@ -3364,6 +3688,7 @@
       stkGroup = stkGpickSet.dataset.xstkGpickset || 'all';
       closeStkGpick();
       drawStk();
+      saveStkPos();
       return;
     }
     const stkPack = e.target.closest('[data-xstk-pack]');
@@ -3374,6 +3699,7 @@
         stkGroup = 'all';
         closeStkGpick();
         drawStk();
+        saveStkPos();
       }
       return;
     }
@@ -3596,15 +3922,7 @@
     }
     const stkq = $('#x-stk-gpick-q', bodyEl);
     if (stkq) stkq.addEventListener('input', function () { paintStkGpick(stkq.value); });
-    bodyEl.querySelectorAll('.x-dm-bubble.media img').forEach(function (img) {
-      function toBottom() {
-        const sc = $('#x-scroll', bodyEl);
-        if (!sc || page !== 'dm' || !dmId) return;
-        if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 320) sc.scrollTop = sc.scrollHeight;
-      }
-      if (img.complete) toBottom();
-      else img.addEventListener('load', toBottom, { once: true });
-    });
+    dmWatchImages();
     const dfile = $('#x-dm-file', bodyEl);
     if (dfile) {
       dfile.addEventListener('change', function () {
@@ -3771,6 +4089,7 @@
     closeMenu();
     bindDmBubbles();
     bindStkOutside();
+    try { normalizeMomentsData(); } catch (e) {}
     /* 先补齐联系人已经到时间的动态 / 互动，再画页面 */
     if (H.social) {
       try { H.social.flush(); } catch (e) {}
@@ -3891,6 +4210,9 @@
     if (H.current === 'moments' && page === 'dm' && dmId === t.id) refreshDmBody(t, false, true);
   };
 
+  /* 老版本偷拿手机互动被误记到联系人名下：启动时归位到我的账号（只改旧记录字段） */
+  try { normalizeMomentsData(); } catch (e) {}
+
   /* 桌面角标用：动态的总未读 = 新动态 + 通知 + 私信 */
   H.momentsUnreadCount = function () {
     return unreadPosts() + unreadNotifs() + unreadDms();
@@ -3903,7 +4225,7 @@
   H.momentsView = function () { return { page: page, dmId: dmId }; };
   /* 桌面第二页「动态主页」小组件用：当前用户的动态主页资料与数字 */
   H.momentsProfileSummary = function () {
-    const mine = momentsSorted().filter(m => isMyPost(m));
+    const mine = viewerProfileItems();
     return {
       name: meName(),
       handle: meHandle(),

@@ -88,7 +88,7 @@
   function allMsgs() {
     const d = chatDoc();
     const list = d && Array.isArray(d.messages) ? d.messages : [];
-    return list.filter(function (m) { return m && typeof m === 'object' && (+m.at || 0) > 0; });
+    return list.filter(function (m) { return m && typeof m === 'object' && (+m.at || 0) > 0 && m.kind !== 'quiet'; });
   }
   function kindOf(m) {
     const k = String(m && m.kind != null ? m.kind : 'text').toLowerCase();

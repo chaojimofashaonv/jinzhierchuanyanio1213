@@ -114,7 +114,8 @@
       if (!toneCtx) toneCtx = new Ctx();
       if (toneCtx.state === 'suspended') toneCtx.resume();
       const vol = Math.max(0, Math.min(100, snd.vol == null ? 55 : Number(snd.vol) || 0)) / 100;
-      const peak = Math.max(0.02, vol) * 0.09;
+      if (vol <= 0) return false;
+      const peak = vol * 0.09;
       const t0 = toneCtx.currentTime + 0.005;
       const dur = 0.085;
       pair.forEach(function (f) {
@@ -141,7 +142,8 @@
     let sys = {};
     try { sys = JSON.parse(localStorage.getItem('yanio.system.v1') || 'null') || {}; } catch (e) {}
     const snd = sys.sound || {};
-    const silent = snd.on === false;
+    const vol = Math.max(0, Math.min(100, snd.vol == null ? 55 : Number(snd.vol) || 0)) / 100;
+    const silent = snd.on === false || vol <= 0;
     let stopped = false;
     let ctx = null, src = null, vib = null, master = null, amp = null;
     function stop() {
@@ -165,10 +167,9 @@
       if (!toneCtx) toneCtx = new Ctx();
       if (toneCtx.state === 'suspended') toneCtx.resume();
       ctx = toneCtx;
-      const vol = Math.max(0, Math.min(100, snd.vol == null ? 55 : Number(snd.vol) || 0)) / 100;
       const t0 = ctx.currentTime + 0.01;
       master = ctx.createGain();
-      master.gain.value = Math.max(0.02, vol) * 0.22;
+      master.gain.value = vol * 0.22;
       master.connect(ctx.destination);
       src = ctx.createOscillator();
       src.type = 'sawtooth';
@@ -410,6 +411,8 @@
     savedTimer = setTimeout(function () {
       const root = document.getElementById('toast-root');
       if (root) {
+        /* 已经有一枚明确提示（比如「已恢复默认外观」）亮着时不再叠加通用「已保存」 */
+        if (root.querySelector('.toast:not([data-saved]):not(.out)')) return;
         const old = root.querySelector('.toast[data-saved]');
         if (old) old.remove();
         const el = document.createElement('div');
@@ -423,14 +426,18 @@
         }, 1000);
         return;
       }
-      /* 桌面没有 #toast-root，回落桌面那枚 #toast */
+      /* 桌面没有 #toast-root，回落桌面那枚 #toast；已有明确提示时不覆盖 */
+      const desk = document.getElementById('toast');
+      if (desk && desk.classList.contains('show')) return;
       if (window.Home && typeof window.Home.toast === 'function') window.Home.toast(msg, 1200);
     }, 320);
   };
   (function hookSaves() {
     const KEYS = {};
+    /* 只认真正的设置键；yanio.prefs.v1 里放的是表情面板停留位置 / 临时样式这类
+       顺手记的偏好，不能算「用户改了设置」，不然点开一次表情面板就弹「已保存」。 */
     ['yanio.system.v1', 'yanio.reply.v1', 'yanio.chat.style.v1', 'yanio.x.social.cfg.v1',
-      'yanio.relay.v1', 'yanio.decor.v1', 'yanio.prefs.v1', 'yanio.status.cfg.v1'
+      'yanio.relay.v1', 'yanio.decor.v1', 'yanio.status.cfg.v1'
     ].forEach(function (k) { KEYS[k] = 1; });
     let lastAct = 0;
     ['pointerdown', 'keydown', 'input', 'change', 'click'].forEach(function (t) {
@@ -450,8 +457,13 @@
       if (typeof ls.setItem !== 'function') return;
       const rawShim = ls.setItem;
       ls.setItem = function (k, v) {
+        const key = String(k);
+        const val = String(v);
+        let prev = null;
+        try { prev = this.getItem(key); } catch (e) {}
         const r = rawShim.call(this, k, v);
-        afterWrite(String(k));
+        /* 同一个值反复写回（定时任务 / pagehide 落盘）不算一次新的保存 */
+        if (prev !== val) afterWrite(key);
         return r;
       };
       return;
@@ -460,8 +472,12 @@
     if (!proto || typeof proto.setItem !== 'function') return;
     const raw = proto.setItem;
     proto.setItem = function (k, v) {
+      const key = String(k);
+      const val = String(v);
+      let prev = null;
+      try { prev = this.getItem(key); } catch (e) {}
       raw.call(this, k, v);
-      afterWrite(k);
+      if (prev !== val) afterWrite(key);
     };
   })();
 

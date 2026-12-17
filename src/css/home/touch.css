@@ -498,14 +498,6 @@ button.tc-live:active{transform:scale(.985)}
   width:44px;height:44px;font-size:16px;
   box-shadow:0 8px 16px -10px rgba(20,24,30,.45),inset 0 0 0 1px rgba(255,255,255,.5);
 }
-.tc-stage-hand{
-  position:absolute;z-index:3;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;
-  display:grid;place-items:center;color:var(--tc-accent-2);
-  background:radial-gradient(circle at 35% 30%,#fff,#f1e5df 75%);
-  border:1px solid rgba(176,138,126,.25);
-  box-shadow:0 5px 10px -6px rgba(143,108,97,.45);
-}
-.tc-stage-hand svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tc-stage-ripples{position:absolute;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none}
 .tc-stage-ripples i{position:absolute;width:36px;height:36px;border-radius:50%;border:1px solid rgba(176,138,126,.28)}
 .tc-stage-ripples i:nth-child(n+2){display:none}
@@ -551,7 +543,6 @@ button.tc-live:active{transform:scale(.985)}
 .tc-stage-empty em{font-style:normal;font-size:9.5px;line-height:1.7;color:var(--ink-3);max-width:230px}
 .tc-stage-empty .tc-btn{margin-top:4px;height:34px;padding:0 16px;font-size:10.5px}
 .tc-stage-empty .tc-stage-ripples i{opacity:.35}
-.tc-stage-empty .tc-stage-hand{opacity:.72}
 .tc-timeline{display:flex;flex-direction:column;gap:6px}
 .tc-tl-item{
   display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;border-radius:15px;text-align:left;
@@ -710,11 +701,6 @@ body.night .pg-touch .tc-tl-item{
 }
 body.night .pg-touch .tc-stage::after{background:radial-gradient(circle,rgba(200,160,146,.12),rgba(200,160,146,0) 68%)}
 body.night .pg-touch .tc-stage-empty{border-style:dashed;border-color:rgba(255,255,255,.12)}
-body.night .pg-touch .tc-stage-hand{
-  background:radial-gradient(circle at 35% 30%,#2e2825,#231d1b 75%);
-  border-color:rgba(200,160,146,.25);color:#d6b3a2;
-  box-shadow:0 5px 10px -6px rgba(0,0,0,.65);
-}
 body.night .pg-touch .tc-stage-deck{
   background:linear-gradient(135deg,rgba(200,160,146,.14),rgba(200,160,146,.04));
   border-color:rgba(200,160,146,.2);

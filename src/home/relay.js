@@ -104,7 +104,13 @@
     return id.indexOf('fwd-') === 0 || !!m.fwd || text.indexOf('【转发 · ') === 0;
   }
 
-  function mark(s) { s.last = Date.now(); save(s); }
+  /* 监视转发消耗冷却的自动写盘，不是用户改设置：静音，别触发「已保存」 */
+  function mark(s) {
+    s.last = Date.now();
+    const write = function () { save(s); };
+    if (window.Y && window.Y.util && window.Y.util.quiet) window.Y.util.quiet(write);
+    else write();
+  }
   function ready(s) {
     return !!(s.fwd.on && (!s.last || Date.now() - s.last >= s.fwd.cool * 60e3));
   }

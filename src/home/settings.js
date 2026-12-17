@@ -1067,7 +1067,10 @@
           if (Array.isArray(v.avaLib)) v.avaLib = slimLib(v.avaLib, map);
         });
       }
-      if (writeJSON(STYLE_KEY, st)) {
+      /* 头像瘦身是启动后的后台整理，不是用户刚改了设置，别触发「已保存」 */
+      const writeSlim = function () { return writeJSON(STYLE_KEY, st); };
+      const slimOk = (Y.util && Y.util.quiet) ? Y.util.quiet(writeSlim) : writeSlim();
+      if (slimOk) {
         try { afterIdentity(false); } catch (e) {}
         if (identityEl) syncIdentity(identityEl);
         flushSlim(true);
@@ -1610,6 +1613,7 @@
       like: o.likeProbability + '% · ' + o.likeMinSec + '~' + o.likeMaxSec + ' 秒',
       comment: o.taCommentOnMyPostProbability + '% · ' + o.commentMinSec + '~' + o.commentMaxSec + ' 秒',
       reply: o.taReplyToMyCommentProbability + '% · ' + o.replyMinSec + '~' + o.replyMaxSec + ' 秒',
+      selfComment: o.selfCommentProbability + '% · ' + o.selfCommentMinSec + '~' + o.selfCommentMaxSec + ' 秒',
       hide: o.hideProbability + '% · ' + o.hideAfterMin + '~' + o.hideAfterMax + ' 分钟后隐藏/删除',
       content: '发圈 ' + o.useEmojiProb + '/' + o.useKaomojiProb + ' · 评论 ' + o.useEmojiInComment + '/' + o.useKaomojiInComment,
       postText: '发动态 ' + o.postMomentCardProb + '% · 聊天 ' + o.postChatCardProb + '% · 配图 ' + o.postImageProb + '%',
@@ -1659,7 +1663,14 @@
             mnum('maxPublishIntervalMin', o.maxPublishIntervalMin, 1, 1440) + '<em>分钟</em></div></div>' +
           '<div class="rp-line"><span class="rp-k">发完一条歇一歇</span>' +
             '<div class="rp-num">' + mnum('publishCooldownMin', o.publishCooldownMin, 0, 1440) + '<em>分钟</em></div></div>' +
-          '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。可设区间：到点就发的概率 0–100%，每天最多 0–99 条，发圈间隔 1–1440 分钟，发完歇一歇 0–1440 分钟。</p>')
+          '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。可设区间：到点就发的概率 0–100%，每天最多 0–99 条，发圈间隔 1–1440 分钟，发完歇一歇 0–1440 分钟。</p>') +
+        mcard('selfComment', '发完自己追加评论', s.selfComment, '',
+          '<div class="rp-grid">' +
+            tile('概率', mnum('selfCommentProbability', o.selfCommentProbability, 0, 100) + '<em>%</em>') +
+            tile('间隔', mnum('selfCommentMinSec', o.selfCommentMinSec, 1, 3600) + '<em>–</em>' +
+              mnum('selfCommentMaxSec', o.selfCommentMaxSec, 1, 3600) + '<em>秒</em>') +
+          '</div>' +
+          '<p class="rp-hint">TA 发完一条动态后，按概率过一会儿用自己的账号在下面追加一条评论（显示联系人账号，不带「由…发送」小标）。「偷评论」则是偷用你的手机、用你的账号评论，会显示你的账号并标「由联系人发送」。可设区间：概率 0–100%，间隔 1–3600 秒。</p>')
       ) +
 
       group('mm-g-text', '02', '发圈文字与配图',
@@ -1773,9 +1784,9 @@
       group('mm-g-ranges', '07', '数值范围一览',
         mcard('ranges', '可调数值范围一览', '', '',
           '<p class="rp-hint">所有输入框都可以直接修改，超出区间会自动收回到边界内：<br>' +
-          '· 概率类：0–100%（发圈概率、发动态 / 聊天字卡、带图片、截图触发、截图配文来源、追加图片、隐藏 / 删除、点赞、评论、回复、emoji / 颜文字、截图存相册）。<br>' +
+          '· 概率类：0–100%（发圈概率、发动态 / 聊天字卡、带图片、截图触发、截图配文来源、追加图片、隐藏 / 删除、点赞、评论、回复、自己追加评论、emoji / 颜文字、截图存相册）。<br>' +
           '· 每天最多：发圈 0–99 条；截图 0–99 条。<br>' +
-          '· 时间间隔：发圈间隔 1–1440 分钟；发完歇一歇 0–1440 分钟；隐藏 / 删除生效 1–1440 分钟；截图冷却 0–1440 分钟；点赞 / 评论 / 回复间隔 1–3600 秒；截图多久后发出来 1–3600 秒。<br>' +
+          '· 时间间隔：发圈间隔 1–1440 分钟；发完歇一歇 0–1440 分钟；隐藏 / 删除生效 1–1440 分钟；截图冷却 0–1440 分钟；点赞 / 评论 / 回复 / 自己追加评论间隔 1–3600 秒；截图多久后发出来 1–3600 秒。<br>' +
           '· 图片数量：正常发圈「最多几张图」1–9 张；截图动态「最多追加」1–9 张；「每次最多截图」1–6 张。<br>' +
           '· 顶部栏字卡权重：0–100（字卡库 → 顶部栏；系统预设与自行添加都可改，聊天状态默认 5、心情默认 1，填 0 不参与随机）。</p>')
       ) +

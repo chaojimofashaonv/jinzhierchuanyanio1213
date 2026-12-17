@@ -1,3 +1,50 @@
+- 2026-12-17 发版 0.3.6 / 构建 20261217c：补全更新公告（问心多互动室、雪迹画板、静默事件、音效与键盘修复等 16 条）；改 version.json、notice.js、三入口；check-site 绿。
+- 2026-12-17 动态主页补转推：帖子列表含账号转推并标「转推了」，喜欢页与点赞/转推按钮按账号状态读写可取消；改 home/moments.js、css/home/moments.css、docs/collab-log.md；check-site 绿，双视角实测。
+- 2026-12-17 问心设置「多人答题方式」仅当桌边有 2 位及以上联系人时才显示，单人时隐藏并在设置说明写明门槛；改 home/wenxin.js、docs/collab-log.md；check-site 绿。
+- 2026-12-17 修触碰点输入栏时底部页签顶在键盘上方：键盘弹起统一收起底部页签；问心/雪迹/动态/通话与手机底条同修；改 shared/mobile.js、css/home|phone/mobile.css；check-site 绿，Chrome 实测。
+- 2026-12-17 问心写题卡选项/排序项目新增「批量输入（一行一个）」：展开多行文本框粘贴逐行导入、去重、最多 50 项并同步多选/判断配置；改 home/wenxin.js、css/home/wenxin.css、docs/collab-log.md；check-site 绿。
+- 2026-12-17 修桌面心率「今日心跳」长期顶到 160：同一时刻只取最强一次事件抬升，不再线性叠加（TA 心跳与 TA 感知同步）；改 home/heartbeat.js；check-site 绿。
+- 2026-12-17 问心设置「多人答题方式」改为仅当桌边有 2 位及以上联系人时才显示，单人时隐藏并在设置说明里写明门槛；改 home/wenxin.js、docs/collab-log.md；check-site 绿。
+- 2026-12-17 问心设置把「发言方式」改为「多人答题方式」：按钮「一起」改「一起作答」，补说明（只控制多位联系人逐个/同时抽卡作答，联系人不在普通聊天发言，单人时两种方式相同）；改 home/wenxin.js、css/home/wenxin.css、docs/collab-log.md；check-site 绿。
+- 2026-12-17 修华为浏览器首页聊天打不开：隐藏视图改 visibility 隐藏，打开先显示容器并加加载遮罩，避免 display:none 内 iframe 不加载导致死锁；改 index.html、css/home/views.css；无头 Chrome 模拟隐藏 iframe 不加载/断脚本重试/手机视图均通过。
+- 2026-12-17 雪迹新增画板比例与大小选择（每块雪地保存），联系人新作按当前画板生成；聊天/私信/动态雪迹图按原比例完整显示不裁切（跨线改 chat/core.js、messages.css）；改 home/{xueji,moments}.js、css/home/{xueji,moments}.css；check-site 绿，无头 Chrome 实测切换/保存。
+- 2026-12-17 问心设置新增「联系人回复时间」：可切换随机区间/固定时间、单位秒/分钟（秒 0–3600，分钟 0–1440），存 yanio.wenxin.v1 的 reply（默认随机 1~2 秒），联系人抽卡作答前按配置等待；同步 AGENTS；改 home/wenxin.js、css/home/wenxin.css、AGENTS.md；check-site 绿，浏览器实测设置保存与回复等待。
+- 2026-12-17 已读不回原因接入字卡库「查手机 → 已读不回原因」：20 张系统预设（含正在想怎么回复/删字/重读 4 条）+ 自行添加（支持 你看到 → 联系人手机看到、句末 | 阻挡）；聊天静默改从字卡库池抽取；改 shared/materials.js、chat/core.js、home/cards.js、css/home/cards.css；check-site 绿。
+2026-12-17 修手机夜间样式整份缺 }、底条 pointer-events:none 点不到：重写 phone/night.css，底条按 shell 态放大可点区，check-site 增 CSS 花括号校验；改 css/phone/{night,shell}.css、phone/ui.js、tools/check-site.py；无头 Chrome 实测解锁/返回/关闭/夜间通过。
+- 2026-12-17 问心：外壳改成触碰/雪迹同款全高滚动 + 底部导航「互动室 / 记录 / 设置」；新增「记录」页汇总全部互动室题卡（全部/进行中/已结束分段筛选、最新/最早排序，可回看已结束/已删除互动室）；删除有记录的互动室改为隐藏保留（deleted/deletedAt），历史记录不丢；同步 AGENTS/FILEMAP；改 home/wenxin.js、css/home/wenxin.css、AGENTS.md、FILEMAP.md；check-site 绿，浏览器实测底部导航/筛选/记录保留/删除回看。
+- 2026-12-17 修复公告日期：恢复 0.3.2/0.3.1 独立条目，0.3.2/0.3.1/0.3.0/0.2.0 归回 2026-12-16（撤销并入 12-15）；改 version.json、notice.js；check-site 绿。
+2026-12-17 修查手机真机按键无反应/退出卡死：ui.js 延迟执行后未补 bindShell，改按 readyState 立即绑定关闭键/底条/申请与偷偷进入；改 phone/ui.js；check-site 绿。
+- 2026-12-17 静默事件改为 16 个信号/字卡意外成对事件（5 个真信号阻挡），联系人侧去掉「你开启屏障」等主动操作文案；信号恢复自动/点事件条/TA 回话；改 chat/core.js、css/chat/pov.css；check-site 绿。
+- 2026-12-17 桌面翻页两页之间补间隙：轨道加响应式 gap（clamp 12-18px），页宽/位移步长同步扣间隙，翻到第二页仍严丝合缝；改 css/home/shell.css、home/pager.js；无头 Chrome 实测拖到一半可见间隙、落位对齐、无横向溢出。
+- 2026-12-17 动态：偷评/点赞归用户账号并标真实操作人，评论回复写明原评论，新增联系人自己追加评论；改 home/{moments,contacts,social,settings,heartbeat}、shared/moments-config；check-site 绿，双视角实测通过。
+- 2026-12-17 静默事件扩充为 11 个成对事件（含 2 个真阻挡的静心屏障）：随机触发、屏障期间消息不进联系人手机（1–3 分钟/可在 POV 点「放下屏障」或 TA 回消息解除），双视角文案落库；改 chat/core.js、css/chat/pov.css；check-site 绿。
+- 2026-12-17 问心改为多互动室：首页做成触碰/雪迹同款版式（当前互动室卡、进入/结束并新开、新开互动室、互动室列表、记录入口），新增互动室列表（切换/回看已结束只读/重新打开/删除）与「结束并新开」流程（复制在座联系人）；文档同步 AGENTS/FILEMAP；改 home/wenxin.js、css/home/wenxin.css、AGENTS.md、FILEMAP.md；check-site 绿，浏览器实测多室/结束/列表/回看/切换。
+- 2026-12-17 补修桌面手机框窗口高度：520px+ 宽时框高=视口-62px，媒体查询同步按框高折算，短窗口首页/第二页不再内部滚动；改 css/home/{widgets,page2,mobile}.css；无头 Chrome 1440 宽 641-900 高与手机多尺寸 0 溢出。
+- 2026-12-17 音频补漏：聊天切后台/离页停语音播放；提示音 WebAudio 节点播完断开；改 chat/core.js、home/control.js、version/notice；check-site 绿。
+- 2026-12-17 修 IndexedDB 启动竞态：装好 shim 后清除 8 秒超时定时器，旧聊天库清理改后台，避免超时误标 native 导致后续写入不落盘；旧库删除等事务完成；改 shared/{idb-storage,store}.js；语法与 check-site 绿。
+- 2026-12-17 通知再补两处：短信/私信语音等消息横幅文案按 kind 归一（[语音]/[图片]/[表情包]），手机 iframe 仅对联系人来信派发 contact-message（不再把用户自己发的当来信）；改 home/control.js、phone/home-host.js；check-site 绿。
+- 2026-12-17 音频补修：自定义事件音失败回退内置音、铃声试听音量对齐总音量、关面板停试听、离开聊天视图发 hidden 停语音与录音；改 home/control、chat/core、index.html、notice/version；check-site 绿。
+- 2026-12-17 补修「已保存」剩余误触发：监视转发冷却写盘、通知权限询问记账静音；已有明确提示时不叠通用「已保存」。改 shared/util.js、home/{relay,control}.js；check-site 绿，无头 Chrome 实测不覆盖、不重复。
+- 2026-12-17 表情面板位置存储失败兜底：本地存储不可用时本次会话用内存记住，控制台告警一次；改 chat/stickers.js、home/{sms,moments}.js；check-site 绿。
+- 2026-12-17 聊天操作菜单补漏：桌面划选右键放行原生菜单、长按后 click 抑制不再误吞 ⋯、扩大 ⋯ 触控区；改 chat/actions.js、css/chat/actions.css；JS 通过（check-site 被 stickers.js 未登记键阻塞）。
+- 2026-12-17 补修：系统通知跟随静音/免打扰；自定义铃声失败回退预设并清理旧音频；聊天切后台/离页释放麦克风；相机兜底出错停流；改 home/control、chat/core、index.html、notice/version；check-site 绿。
+- 2026-12-17 静默提示补联系人视角完整文案：四句用户侧提示各配一句 TA 侧（已读·暂未回复等）存 taText，联系人手机聊天页按 POV 渲染自己的版本；改 chat/core.js；check-site 绿。
+- 2026-12-17 修桌面第一页可上下滑动与随机「已保存」：同步只在余量内补差、矮屏收拢布局（641px 起不溢出）；保存提示去掉 prefs 并静音保活/迁移写盘。改 home/{pager,control,settings,decor}、shared/{util,store}、css/home/widgets.css；无头 Chrome 多尺寸 0 溢出、后台写盘不弹。
+- 2026-12-17 表情面板补全：三端共用 yanio.stk.v1，恢复网格滚动、空分类回退、分组改名按卡片指纹找回；改 chat/stickers.js、home/{sms,moments}.js、AGENTS；check-site 绿。
+- 2026-12-17 聊天站内长按菜单去掉「复制」（统一走浏览器原生复制）；改 chat/actions.js；check-site 绿。
+- 2026-12-17 聊天设置：壁纸图库加默认格、头像默认行常驻，取色加自由取色与图片/壁纸吸色；改 chat/settings.js、chat/{settings,night}.css、views/chat/index.html；check-site 绿，无头 Chrome 实测通过。
+- 2026-12-17 修截图动态/相册截图不显示图片与图片表情包：快照保留 img，H5 与 SVG 渲染原图；改 home/{social,moments}.js、css/home/moments.css；无头 Chrome 实测通过。
+- 2026-12-17 聊天静默提示（消息被阻挡等）落库为 kind:quiet 系统消息，不再随已读被删，刷新和联系人手机聊天页都保留；改 chat/core.js、home/data.js、phone/chat-data.js（统计跳过）；check-site 绿。
+- 2026-12-17 通知补四处：夜间缩略图底色、media.getRaw 回填内存缓存、手机 iframe 事件透传 kind/sticker/img、Y.system.notify 尊重 notify.msg；改 shared/store.js、phone/home-host.js、home/control.js、css/home/{control,night}.css；check-site 绿。
+- 2026-12-17 聊天触屏长按文字放行浏览器原生选择/复制，操作菜单改由时间旁⋯或非文字长按打开；改 chat/{core,actions}、css/chat/actions.css；check-site 绿，无头 Chrome 实测。
+- 2026-12-17 修聊天麦克风不释放（语音模式提前占麦、录完不关轨道，Android 同样会进通话模式）与音量 0% 仍有底噪、铃声试听定时器误停真实来电；改 chat/core、home/control、shared/util、notice/version；check-site 绿。
+- 2026-12-17 修动态私信打开不贴底：图片/字卡表情异步载入撑高后继续贴底，用户上滑即放手；改 home/moments.js；check-site 绿，无头 Chrome 实测打开与重开均在底部。
+- 2026-12-17 问心：取消写题卡/设置底栏吸底（不再跟随键盘遮挡内容）、互动记录新增最新/最早在前切换、我先说与接龙轮到我步骤补「离开」按钮并可正常回互动室；投票关闭占比时结果标题改「票数结果」；反问题开启我先回答时不再重复显示两份「我的回答」；改 home/wenxin.js、css/home/wenxin.css、docs/collab-log.md；check-site 绿，浏览器实测十种题型/排序/离开/完整答题。
+- 2026-12-17 修音效被当成通话音量：保活切后台的本地 RTC 锚点会让 Android 进入通话模式，移除 RTC 及诊断项；改 home/control.js、version/notice/三入口（0.3.5/20261217b）；check-site 绿。
+- 2026-12-17 修桌面两页小组件底色不一致：decor.css 覆盖第一页时丢了径向高光且夜间留言卡纯色；统一第一/二页纸白玻璃底色与夜间渐变；改 css/home/{decor,night}.css；check-site 绿。
+- 2026-12-17 修前台通知横幅表情包/图片缩略图顶掉左侧图标位：事件图标固定占左，缩略图另放文字右侧独立位；改 home/control.js、css/home/control.css；check-site 绿。
+- 2026-12-17 表情面板记住上次停留的字卡来源/分类/分组（聊天、短信、动态私信三端），存 yanio.prefs.v1 的 stkPos；改 chat/stickers.js、home/{sms,moments}.js；check-site 绿。
+- 2026-12-17 触碰：删掉「当前 TA 在怎么碰我」头像中间那枚圆形动作图标（含空态与夜间样式）；改 home/touch.js、css/home/touch.css；check-site 绿。
 - 2026-12-17 发版 0.3.4 / 构建 20261217a：旧聊天迁移恢复 + 语音字卡真实音频；改 version.json、notice.js、三入口；check-site 绿。
 - 2026-12-17 修复升级 IndexedDB 后旧聊天“消失”：迁移旧 yanio-chat 兜底库并合并进 yanio.chat.v1，shim 模式停用 Storage.prototype 拦截；改 shared/{idb-storage,store,util}.js；check-site 绿，无头 Chrome 实测迁移/重载/合并。
 - 2026-12-17 修联系人空白语音：聊天不再按概率随机生成无声音的模拟语音，只发字卡库「聊天→语音」里上传的真实音频卡，没有就不发；字卡库语音分类支持多选上传音频（IndexedDB mref + 时长）；短信/私信/转发/手机转发同步保留真实语音；改 chat/core、home/{cards,sms,relay,settings}、phone/home-host；check-site 绿。

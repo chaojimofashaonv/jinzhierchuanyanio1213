@@ -788,6 +788,99 @@
         st.savePrefs(p);
       } catch (e) {}
     }
+    /* 表情面板上次停留的位置：三端共用 yanio.stk.v1（不挤占 prefs，互不覆盖）
+       字段：字卡来源 book / 分类 cat / 分组 group / 分组卡片指纹 groupKeys / 网格滚动 scroll */
+    const STK_POS_KEY = 'yanio.stk.v1';
+    let emojiPosTimer = 0;
+    /* 本地存储不可用时（禁用 / 无痕 / 配额满）用本次会话内存兜底，至少面板重开不丢位置 */
+    let emojiPosMem = null, emojiPosMemDirty = false, emojiPosWarned = false;
+    function warnEmojiPosFail() {
+      if (emojiPosWarned) return;
+      emojiPosWarned = true;
+      try {
+        if (window.Y && Y.util && Y.util.saveFail) Y.util.saveFail('本地存储不可用，表情面板位置只在本次打开内记住');
+        else console.warn('[yanio] 本地存储不可用，表情面板位置只在本次打开内记住');
+      } catch (e) {}
+    }
+    function readEmojiPos() {
+      if (!emojiPosMemDirty || !emojiPosMem) {
+        try {
+          const raw = localStorage.getItem(STK_POS_KEY);
+          if (raw) {
+            const d = JSON.parse(raw);
+            if (d && typeof d === 'object') { emojiPosMem = d; emojiPosMemDirty = false; return d; }
+          }
+        } catch (e) {}
+      }
+      if (emojiPosMem) return emojiPosMem;
+      /* 旧版曾记在 prefs.stkPos，读到就顺手沿用 */
+      try {
+        const st = window.Y && window.Y.store;
+        const legacy = st && st.prefs ? ((st.prefs() || {}).stkPos) : null;
+        if (legacy && typeof legacy === 'object') {
+          if (legacy.book || legacy.cat || legacy.group) return legacy;
+          const pick = legacy.sms || legacy.chat || legacy.dm;
+          if (pick && typeof pick === 'object') return pick;
+        }
+      } catch (e) {}
+      return {};
+    }
+    function emojiItemSig(it) {
+      return String((it && it.src) || '') + '|' + String((it && it.text) || '');
+    }
+    function emojiCurrentGroupKeys() {
+      const cat = emojiCats[emojiActive];
+      const groups = emojiGroupsOf(cat);
+      if (!cat || emojiGroup === 'all') return [];
+      const g = groups.filter(function (x) { return x.name === emojiGroup; })[0];
+      return g ? g.items.slice(0, 20).map(emojiItemSig) : [];
+    }
+    /* 分组改名后按组内卡片指纹找回；真删掉了才回退「全部」 */
+    function resolveEmojiGroup(groups, saved) {
+      const want = saved && saved.group ? String(saved.group) : 'all';
+      if (want === 'all') return { name: 'all', ok: true };
+      if (groups.some(function (g) { return g.name === want; })) return { name: want, ok: true };
+      const sig = saved && Array.isArray(saved.groupKeys) ? saved.groupKeys : [];
+      if (sig.length) {
+        let best = '', bestHit = 0;
+        groups.forEach(function (g) {
+          const keys = {};
+          g.items.forEach(function (it) { keys[emojiItemSig(it)] = 1; });
+          let hit = 0;
+          sig.forEach(function (k) { if (keys[k]) hit++; });
+          if (hit > bestHit) { bestHit = hit; best = g.name; }
+        });
+        if (best && bestHit > 0) return { name: best, ok: true };
+      }
+      return { name: 'all', ok: false };
+    }
+    function saveEmojiPos() {
+      const cat = emojiCats[emojiActive];
+      const state = {
+        book: emojiBook,
+        cat: (cat && cat.key) || '',
+        group: emojiGroup,
+        groupKeys: emojiCurrentGroupKeys(),
+        scroll: gridEl ? Math.max(0, Math.round(gridEl.scrollTop || 0)) : 0
+      };
+      emojiPosMem = state;
+      try {
+        localStorage.setItem(STK_POS_KEY, JSON.stringify(state));
+        emojiPosMemDirty = false;
+      } catch (e) {
+        emojiPosMemDirty = true;
+        warnEmojiPosFail();
+      }
+    }
+    function scheduleSaveEmojiPos() {
+      clearTimeout(emojiPosTimer);
+      emojiPosTimer = setTimeout(function () { emojiPosTimer = 0; saveEmojiPos(); }, 140);
+    }
+    function restoreEmojiScroll(v) {
+      if (!gridEl || !(v > 0)) return;
+      gridEl.scrollTop = v;
+      requestAnimationFrame(function () { if (gridEl) gridEl.scrollTop = v; });
+    }
     function updateEmojiStyle() {
       if (!seStyle) return;
       seStyle.textContent = emojiBig ? '大表情' : '小气泡';
@@ -1029,6 +1122,9 @@
     }
 
     function hideEmoji() {
+      clearTimeout(emojiPosTimer);
+      emojiPosTimer = 0;
+      if (!sheet.hidden) saveEmojiPos();
       closeEmojiGpick();
       sheet.hidden = true;
       plus.classList.remove('open');
@@ -1041,16 +1137,31 @@
       plus.classList.add('open');
       plus.setAttribute('aria-expanded', 'true');
       input.blur();
-      emojiBook = 'preset';
+      const saved = readEmojiPos();
+      emojiBook = saved.book === 'added' ? 'added' : 'preset';
       emojiCats = buildEmojiCats();
-      emojiActive = emojiDefaultCat();
-      emojiGroup = 'all';
+      const catKey = String(saved.cat || '');
+      let ci = -1;
+      if (catKey) {
+        for (let i = 0; i < emojiCats.length; i++) {
+          if (emojiCats[i].key === catKey) { ci = i; break; }
+        }
+      }
+      /* 空分类（字卡被删光）不再停在空页，回退到第一个有内容的分类 */
+      const catMatched = ci >= 0 && emojiCats[ci].count > 0;
+      emojiActive = catMatched ? ci : emojiDefaultCat();
+      const gr = resolveEmojiGroup(emojiGroupsOf(emojiCats[emojiActive]), saved);
+      emojiGroup = gr.name;
       emojiAutoClose = readEmojiAutoClose();
       emojiBig = readEmojiBig();
       updateEmojiMode();
       updateEmojiStyle();
       closeEmojiGpick();
       drawEmoji();
+      if (catMatched && gr.ok && (gr.name !== 'all' || !saved.group || saved.group === 'all')) {
+        restoreEmojiScroll(Number(saved.scroll) || 0);
+      }
+      saveEmojiPos();
       if (active) active.forceBottom = true;
       requestAnimationFrame(paintActive);
     }
@@ -1248,6 +1359,7 @@
       emojiCats = buildEmojiCats();
       emojiActive = emojiDefaultCat();
       drawEmoji();
+      saveEmojiPos();
     });
     if (seStyle) seStyle.addEventListener('click', function () {
       emojiBig = !emojiBig;
@@ -1263,6 +1375,7 @@
       emojiGroup = 'all';
       closeEmojiGpick();
       drawEmoji();
+      saveEmojiPos();
     });
     gridEl.addEventListener('click', function (e) {
       const b = e.target.closest('.se-item');
@@ -1281,6 +1394,7 @@
       if (name === emojiGroup) return;
       emojiGroup = name;
       drawEmoji();
+      saveEmojiPos();
     });
     if (seGpick) seGpick.addEventListener('click', function (e) {
       if (e.target.closest('.se-gpick-x')) { closeEmojiGpick(); return; }
@@ -1289,10 +1403,12 @@
       emojiGroup = row.dataset.gpickSet || 'all';
       closeEmojiGpick();
       drawEmoji();
+      saveEmojiPos();
     });
     if (seGpickQ) seGpickQ.addEventListener('input', function () {
       paintEmojiGpick(seGpickQ.value);
     });
+    gridEl.addEventListener('scroll', scheduleSaveEmojiPos, { passive: true });
     /* 点到表情面板外面（消息区、输入框、空白）就收起；不抢输入焦点 */
     smsRoot.addEventListener('pointerdown', function (e) {
       if (sheet.hidden) return;

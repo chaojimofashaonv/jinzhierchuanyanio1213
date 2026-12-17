@@ -3,7 +3,10 @@
    手机本身有 data-theme=dark 的一档，这里把同一套令牌抬到 html.night 下，
    夜间接管时不用再改手机自己的主题设置。 */
 
-html.night{color-scheme:dark;background:#07080ahtml.night body{background:#07080ahtml.night .phone-backdrop{background:rgba(0,0,0,.62)html.night .phone-screen{
+html.night{color-scheme:dark;background:#07080a}
+html.night body{background:#07080a}
+html.night .phone-backdrop{background:rgba(0,0,0,.62)}
+html.night .phone-screen{
   --p-ink:#f1f1ee;
   --p-ink-2:#a8a8a3;
   --p-ink-3:#7e7e7a;
@@ -15,27 +18,61 @@ html.night{color-scheme:dark;background:#07080ahtml.night body{background:#07080
   --p-tint:rgba(255,255,255,.06);
   --p-danger:#e08b80;
   background:#101111;
+}
 html.night .phone-wall{
   background:
     radial-gradient(110% 60% at 50% -6%,rgba(118,116,110,.22),transparent 66%),
     radial-gradient(90% 52% at 50% 110%,rgba(0,0,0,.42),transparent 70%),
     linear-gradient(180deg,#232426 0%,#181919 58%,#0f1010 100%);
-html.night .phone-wall::after{opacity:.02html.night .phone-home-bar{background:rgba(255,255,255,.62)html.night .tile-ico{
+}
+html.night .phone-wall::after{opacity:.02}
+html.night .phone-home-bar{background:rgba(255,255,255,.62)}
+html.night .tile-ico{
   background:rgba(255,255,255,.08);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);
   color:#dcdcd8;
-html.night .tile-label{color:rgba(255,255,255,.5)html.night .tile-dot{box-shadow:0 0 0 2px #111html.night .dock{
+}
+html.night .tile-label{color:rgba(255,255,255,.5)}
+html.night .tile-dot{box-shadow:0 0 0 2px #111}
+html.night .dock{
   background:rgba(255,255,255,.06);
   border-color:rgba(255,255,255,.08);
-html.night .dock .tile-ico{background:none;box-shadow:none;color:#dcdcd8html.night .dock .tile-label{color:rgba(255,255,255,.5)html.night .dock .tile-dot{box-shadow:nonehtml.night .n-ico{background:rgba(255,255,255,.08);color:#dcdcd8html.night .search-box{background:#232426;border-color:rgba(255,255,255,.07)html.night .search-box input{color:var(--p-ink)html.night .web-frame{background:#111;border-color:rgba(255,255,255,.08)html.night .pov-chat-frame{background:#111html.night .app-action{color:var(--p-ink-2);background:var(--p-card-solid);border-color:var(--p-line)html.night .lock::before{
+}
+html.night .dock .tile-ico{background:none;box-shadow:none;color:#dcdcd8}
+html.night .dock .tile-label{color:rgba(255,255,255,.5)}
+html.night .dock .tile-dot{box-shadow:none}
+html.night .n-ico{background:rgba(255,255,255,.08);color:#dcdcd8}
+html.night .search-box{background:#232426;border-color:rgba(255,255,255,.07)}
+html.night .search-box input{color:var(--p-ink)}
+html.night .web-frame{background:#111;border-color:rgba(255,255,255,.08)}
+html.night .pov-chat-frame{background:#111}
+html.night .app-action{color:var(--p-ink-2);background:var(--p-card-solid);border-color:var(--p-line)}
+html.night .lock::before{
   background:
     radial-gradient(120% 70% at 50% -8%,rgba(255,255,255,.06),transparent 64%),
     radial-gradient(100% 58% at 50% 112%,rgba(0,0,0,.28),transparent 70%);
-html.night .lock-round{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.1)html.night .unlock-pill{background:rgba(255,255,255,.9);color:#1b1c1ehtml.night .unlock-pill i{background:#1b1c1ehtml.night .notif{background:var(--p-card);border-color:rgba(255,255,255,.08)html.night .home-clock{color:var(--p-ink)html.night .app-empty,html.night .app-note{color:var(--p-ink-3)html.night .pchat-row{border-bottom-color:var(--p-hair)html.night .pbub{background:#262728;border-color:rgba(255,255,255,.08);color:var(--p-ink)html.night .pbrow.me .pbub{background:#4a4844;border-color:#4a4844;color:#fbfaf6html.night .pbtime{color:var(--p-ink-3)html.night .thread-hint{color:var(--p-ink-3)
+}
+html.night .lock-round{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.1)}
+html.night .unlock-pill{background:rgba(255,255,255,.9);color:#1b1c1e}
+html.night .unlock-pill i{background:#1b1c1e}
+html.night .notif{background:var(--p-card);border-color:rgba(255,255,255,.08)}
+html.night .home-clock{color:var(--p-ink)}
+html.night .app-empty,html.night .app-note{color:var(--p-ink-3)}
+html.night .pchat-row{border-bottom-color:var(--p-hair)}
+html.night .pbub{background:#262728;border-color:rgba(255,255,255,.08);color:var(--p-ink)}
+html.night .pbrow.me .pbub{background:#4a4844;border-color:#4a4844;color:#fbfaf6}
+html.night .pbtime{color:var(--p-ink-3)}
+html.night .thread-hint{color:var(--p-ink-3)}
 /* 壁纸档：data-wall 的浅色预设权重比 html.night .phone-wall 高，抬到 .phone-screen 这一层压回来 */
 html.night .phone-screen .phone-wall{
   background:
     radial-gradient(110% 60% at 50% -6%,rgba(118,116,110,.18),transparent 66%),
     radial-gradient(90% 52% at 50% 110%,rgba(0,0,0,.42),transparent 70%),
     linear-gradient(180deg,#232426 0%,#181919 58%,#0f1010 100%);
-html.night .phone-screen[data-wall] .phone-wall{filter:brightness(.42) saturate(.8)html.night .phone-screen[data-wall="1"] .phone-wall{filter:brightness(.42) saturate(.8)html.night .phone-screen[data-wall="2"] .phone-wall{filter:brightness(.42) saturate(.8)html.night .phone-screen[data-wall="3"] .phone-wall{filter:brightness(.42) saturate(.8)html.night .phone-screen[data-wall="4"] .phone-wall{filter:brightness(.42) saturate(.8)html.night .lock-hero,html.night .lock-top,html.night .lock-notifs,html.night .lock-bottom{color:var(--p-ink)
+}
+html.night .phone-screen[data-wall] .phone-wall{filter:brightness(.42) saturate(.8)}
+html.night .phone-screen[data-wall="1"] .phone-wall{filter:brightness(.42) saturate(.8)}
+html.night .phone-screen[data-wall="2"] .phone-wall{filter:brightness(.42) saturate(.8)}
+html.night .phone-screen[data-wall="3"] .phone-wall{filter:brightness(.42) saturate(.8)}
+html.night .phone-screen[data-wall="4"] .phone-wall{filter:brightness(.42) saturate(.8)}
+html.night .lock-hero,html.night .lock-top,html.night .lock-notifs,html.night .lock-bottom{color:var(--p-ink)}

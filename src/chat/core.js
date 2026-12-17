@@ -481,7 +481,120 @@
   ];
   const KAOMOJI = ['(｡･ω･｡)', '(￣▽￣)', '(*/ω＼*)', '(・ω・)', '(｡ì _ í｡)', '(´-ω-`)', '(๑•̀ㅂ•́)و✧', '(´,,•ω•,,)'];
   const EMOJIS = ['🌙', '☕️', '❄️', '🐈', '🫧', '🌿', '🍂', '💭'];
-  const QUIET_LINES = ['对方未读', '消息被阻挡 · 需要静心等待', '对方还没有看到', '那头安静了下来'];
+  /* 静默事件池：默认值挂在字卡库「查手机 → 已读不回原因」（readno.已读不回原因），
+     系统预设与自行添加都从字卡库读取，可开关 / 可增删；这里保留一份默认池做兜底与旧记录归一。
+     每条同时写用户侧（me）和联系人手机视角（ta）的文案；联系人靠抽字卡回话、不一定 100% 控制回复，
+     所以联系人侧不写「你决定 / 你开启」这类主动操作，而是信号、网络、字卡抽取出的意外；
+     block: true 的事件是真的信号被阻挡（消息暂存在门外，联系人手机收不到内容） */
+  const QUIET_CARD_PATH = 'readno.已读不回原因';
+  const QUIET_EVENTS = [
+    { id: 'unread', me: '对方未读', ta: '消息已读 · 暂未回复' },
+    { id: 'unseen', me: '对方还没有看到', ta: '这条消息暂未被查看' },
+    { id: 'quiet', me: '那头安静了下来', ta: '聊天安静了一会儿' },
+    { id: 'busy', me: '对方正忙 · 晚点再看', ta: '暂时没有回复 · 晚点再看' },
+    { id: 'away', me: '对方暂时离开了', ta: '聊天窗口暂时安静着' },
+    { id: 'dnd', me: '消息到达时对方在免打扰', ta: '免打扰时段 · 消息暂未提醒' },
+    { id: 'pause', me: '回复在路上慢了一拍', ta: '字卡翻页停了一下 · 稍后再回' },
+    { id: 'alone', me: '字卡没抽到合适的 · 稍后再看', ta: '这一轮字卡没抽到合适的回复' },
+    { id: 'draw', me: '这一轮字卡还没抽出来', ta: '字卡抽取慢了半拍 · 回复稍后到' },
+    { id: 'deck', me: '字卡库翻页中 · 等一下', ta: '字卡库翻页中 · 暂未抽出回复' },
+    { id: 'door', me: '消息在门口停了一会儿', ta: '消息到达时卡了一下' },
+    { id: 'think', me: '对方正在想怎么回复 · 等一下', ta: '正在想怎么回复这条消息…' },
+    { id: 'draft', me: '对方打了几个字又删掉了', ta: '打了几个字 · 又删掉了' },
+    { id: 'reread', me: '对方又看了一遍你的消息', ta: '重读了一遍这条消息 · 正在想怎么回' },
+    { id: 'cardthink', me: '字卡还在斟酌 · 不是不想回', ta: '字卡斟酌中 · 不是不回' },
+    { id: 'blocked', me: '消息被阻挡 · 需要静心等待', ta: '信号被阻挡 · 一条消息暂未送达', block: true },
+    { id: 'barrier', me: '消息被信号拦下 · 稍后再试', ta: '信号传输中断 · 有一条消息暂存门外', block: true },
+    { id: 'wifi', me: '信号掉了 · 消息还没送出去', ta: '网络波动 · 一条消息被挡在半路', block: true },
+    { id: 'jam', me: '消息卡在半路 · 等待信号恢复', ta: '信号受到干扰 · 一条消息未送达', block: true },
+    { id: 'blind', me: '对方好像进了信号盲区', ta: '信号盲区 · 有消息暂存在门外', block: true }
+  ];
+  /* 信号阻挡持续 1–3 分钟；期间消息不进联系人手机，到期自动恢复（也可在联系人手机点「恢复信号」） */
+  const QUIET_BARRIER_MIN = 60 * 1000;
+  const QUIET_BARRIER_MAX = 180 * 1000;
+  /* 自行添加的原因字卡支持：「你看到的 → 联系人手机看到的」，句末加 [阻挡] / | 阻挡 会真的挡消息 */
+  function parseQuietCardText(raw){
+    let s = String(raw || '').trim();
+    if(!s) return null;
+    let block = false;
+    const blk = /\s*(?:[\[【(（]\s*阻挡\s*[\]】)）]|[|｜]\s*阻挡)\s*$/;
+    if(blk.test(s)){ block = true; s = s.replace(blk, '').trim(); }
+    let me = s, ta = '';
+    const m = s.match(/^(.*?)\s*(?:→|->|｜|\|)\s*(.*)$/);
+    if(m){ me = m[1].trim(); ta = m[2].trim(); }
+    if(!me) return null;
+    return { id: '', me: me, ta: ta || me, block: block };
+  }
+  function quietCardToEvent(x, idx){
+    if(!x) return null;
+    if(typeof x === 'object'){
+      const evId = String(x.ev || x.event || '').trim();
+      if(evId){
+        for(let i = 0; i < QUIET_EVENTS.length; i++){
+          if(QUIET_EVENTS[i].id === evId) return QUIET_EVENTS[i];
+        }
+      }
+    }
+    if(typeof x === 'string') return parseQuietCardText(x);
+    let me = String(x.text || x.title || x.name || '').trim();
+    if(!me) return null;
+    let ta = String(x.ta || x.taText || '').trim();
+    let block = !!(x.block || x.quietBlock);
+    const p = parseQuietCardText(me);
+    if(p){
+      if(p.block) block = true;
+      if(p.me) me = p.me;
+      if(!ta) ta = p.ta;
+    }
+    if(!ta) ta = me;
+    return { id: '', me: me, ta: ta, block: block };
+  }
+  function quietEventOf(m){
+    if(!m) return null;
+    const id = String(m.event || '');
+    if(id){
+      for(let i = 0; i < QUIET_EVENTS.length; i++){
+        if(QUIET_EVENTS[i].id === id) return QUIET_EVENTS[i];
+      }
+    }
+    const text = String(m.text || '').trim();
+    for(let i = 0; i < QUIET_EVENTS.length; i++){
+      if(QUIET_EVENTS[i].me === text) return QUIET_EVENTS[i];
+    }
+    return null;
+  }
+  function quietIsBlock(m){
+    if(m && m.quietBlock) return true;
+    const ev = quietEventOf(m);
+    return !!(ev && ev.block);
+  }
+  function quietLineText(m){
+    if(!m) return '';
+    const ev = quietEventOf(m);
+    /* 事件文案以事件池为准（旧记录里的「你开启静心屏障」等旧文案也顺手归一） */
+    if(ev) return POV ? ev.ta : ev.me;
+    if(POV){
+      if(m.taText) return String(m.taText);
+      return String(m.text || '');
+    }
+    return String(m.text || '');
+  }
+  function quietPool(){
+    const M = window.Y && window.Y.materials;
+    if(M && M.pool){
+      try {
+        if(M.invalidate) M.invalidate();
+        const list = M.pool(matId(), QUIET_CARD_PATH) || [];
+        const out = [];
+        list.forEach(function(x, i){
+          const ev = quietCardToEvent(x, i);
+          if(ev) out.push(ev);
+        });
+        return out;
+      } catch(e) {}
+    }
+    return QUIET_EVENTS.slice();
+  }
 
   function bankFor(text){
     const s = String(text || '');
@@ -742,7 +855,8 @@
       AVA_ME +
       '<div class="body">' +
         '<div class="bubble"></div>' +
-        '<div class="meta"><span class="mtime">' + now + '</span><span class="receipt">已送达</span></div>' +
+        '<div class="meta"><span class="mtime">' + now + '</span><span class="receipt">已送达</span>' +
+          '<button class="msg-ops" type="button" data-msg-ops aria-label="消息操作" title="消息操作">⋯</button></div>' +
       '</div>';
     const bubble = article.querySelector('.bubble');
     if(quote && quote.text){
@@ -876,7 +990,7 @@
       const raw = String(item.src || '');
       const pic = /^mref:/.test(raw) ? mediaSrcSync(raw) : raw;
       if(raw && !pic && /^mref:/.test(raw)) pendingImg = raw;
-      inner = '<figure class="msg-pic' + (item.sticker ? ' sticker' : '') + '"><img' + (pic ? ' src="' + escHtml(pic) + '"' : '') +
+      inner = '<figure class="msg-pic' + (item.sticker ? ' sticker' : '') + (item.snow ? ' snow' : '') + '"><img' + (pic ? ' src="' + escHtml(pic) + '"' : '') +
         (item.lazy ? ' loading="lazy"' : '') + ' decoding="async" alt="图片"></figure>';
     } else if(item.kind === 'sticker'){
       inner = '<div class="msg-sticker" role="img" aria-label="表情">' + escHtml(item.text) + '</div>';
@@ -903,7 +1017,8 @@
       inner = textInner(item);
     }
     const meta = '<div class="meta"><span class="mtime">' + now + '</span>' +
-      (side === 'me' ? '<span class="receipt">已送达</span>' : '<span class="receipt">已读</span>') + '</div>';
+      (side === 'me' ? '<span class="receipt">已送达</span>' : '<span class="receipt">已读</span>') +
+      '<button class="msg-ops" type="button" data-msg-ops aria-label="消息操作" title="消息操作">⋯</button></div>';
     article.innerHTML = (side === 'me' ? AVA_ME : AVA_TA) +
       '<div class="body">' + inner + meta + '</div>';
     /* 普通文字里的网址：自动补链接卡（存进记录以后再进页面也照样出） */
@@ -956,16 +1071,10 @@
       if(r.textContent === '已送达' || r.textContent === '未读') r.textContent = text;
     }
   }
-  /* 「对方未读」这类静默提示：TA 后来读到了就不成立，一并收掉 */
-  function dropQuietLines(){
-    Array.prototype.slice.call(chat.querySelectorAll('.sys-line')).forEach(function(el){
-      if(el.classList.contains('recall') || el.classList.contains('poke')) return;
-      if(QUIET_LINES.indexOf((el.textContent || '').trim()) >= 0) el.remove();
-    });
-  }
+  /* 静默提示（已读不回）现在作为系统消息落库：TA 之后回复也不再收掉，
+     刷新 / 联系人手机里都按同一份聊天记录显示 */
   function markLastRead(){
     markPending('已读');
-    dropQuietLines();
   }
   function markLastUnread(){ markPending('未读'); }
 
@@ -1300,6 +1409,13 @@
     const cfg = replyCfg();
     const isName = job.type === 'name';
     if(isName && !cfg.name.on) return;
+    /* 信号被阻挡期间：这条消息也被挡下，不回复；消息会暂存在门外 */
+    if(barrierActive()){
+      markLastMineBlocked();
+      markLastUnread();
+      setStatus('yanio · 在线', false);
+      return;
+    }
     const fast = isName && cfg.name.mode === 'fast';
 
     const pace = paceOf(cfg);
@@ -1320,10 +1436,33 @@
       markLastUnread();
       await wait(760 + Math.random() * 620);
       if(epoch !== chatEpoch) return;
-      const line = (cfg.rn.tipOn && silentCount > 0 && roll(cfg.rn.tipPct))
-        ? pickOne(QUIET_LINES) : QUIET_LINES[0];
+      const pool = quietPool();
+      let ev = null;
+      if(pool.length){
+        if(cfg.rn.tipOn && roll(cfg.rn.tipPct)){
+          ev = pool[Math.floor(Math.random() * pool.length)];
+        }else{
+          for(let i = 0; i < pool.length; i++){
+            if(!pool[i].block){ ev = pool[i]; break; }
+          }
+          if(!ev) ev = pool[0];
+        }
+      }
+      /* 字卡库里「已读不回原因」整组被关掉时不显示提示，仍按已读不回处理 */
+      if(!ev){
+        silentRun = 1;
+        silentCount++;
+        setStatus('yanio · 在线', false);
+        return;
+      }
+      const line = ev.me;
       const stick = nearBottom();
-      chat.insertBefore(sysEl(line), typing);
+      const at = Date.now();
+      const el = sysEl(line, 'quiet');
+      chat.insertBefore(el, typing);
+      /* 落库（from:'sys'）：两边视角各存一份文案；挡消息的事件同时落信号阻挡状态 */
+      recordQuietEvent(ev, el, at);
+      if(ev.block) scheduleBarrier();
       if(stick) scrollBottom(true);
       silentRun = 1;
       silentCount++;
@@ -1411,6 +1550,7 @@
     scrollBottom(true);
 
     if(POV){
+      if(barrierActive()) releaseBarrier();
       setTimeout(povCaught, 1200);
       return;
     }
@@ -1462,6 +1602,7 @@
     recordMessage(POV ? 'ta' : 'me', item, el, at);
     scrollBottom(true);
     if(POV){
+      if(barrierActive()) releaseBarrier();
       setTimeout(povCaught, 1200);
       return;
     }
@@ -1569,6 +1710,18 @@
     }
     return '';
   }
+  /* 录完 / 取消就立刻关掉麦克风轨道：一直挂着麦克风会让浏览器保持录音状态，
+     Android 会把整页音频当成通话中（音效跑到通话音量通道），也白白亮着麦克风指示。 */
+  function stopMicStream(stream){
+    if(!stream) return;
+    try { stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e) {} }); } catch(e) {}
+  }
+  function releaseMic(){
+    const stream = mic.stream;
+    mic.stream = null;
+    mic.pending = null;
+    stopMicStream(stream);
+  }
   function ensureMic(){
     if(mic.stream) return Promise.resolve(true);
     if(mic.pending) return mic.pending;
@@ -1577,16 +1730,23 @@
       mic.denied = true;
       return Promise.resolve(false);
     }
-    mic.pending = navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
-      mic.stream = stream;
+    const pending = navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+      if(mic.pending !== pending){
+        stopMicStream(stream);
+        return false;
+      }
       mic.pending = null;
+      mic.stream = stream;
       return true;
     }).catch(function(){
-      mic.denied = true;
-      mic.pending = null;
+      if(mic.pending === pending){
+        mic.denied = true;
+        mic.pending = null;
+      }
       return false;
     });
-    return mic.pending;
+    mic.pending = pending;
+    return pending;
   }
   function recHudEl(){
     if(recHud) return recHud;
@@ -1688,13 +1848,15 @@
     if(st.recorder && st.recorder.state !== 'inactive'){
       if(cancel || elapsed < 0.6){
         try { st.recorder.onstop = null; st.recorder.stop(); } catch(e) {}
+        releaseMic();
         return;
       }
       const stopped = new Promise(function(resolve){
         st.recorder.onstop = function(){
+          releaseMic();
           resolve(st.chunks.length ? new Blob(st.chunks, { type: st.recorder.mimeType || 'audio/webm' }) : null);
         };
-        try { st.recorder.stop(); } catch(e) { resolve(null); }
+        try { st.recorder.stop(); } catch(e) { releaseMic(); resolve(null); }
       });
       stopped.then(function(blob){
         if(!blob){ sendVoice(sec, ''); return; }
@@ -1705,6 +1867,7 @@
       });
       return;
     }
+    releaseMic();
     if(cancel || elapsed < 0.6) return;
     sendVoice(sec, '');
   }
@@ -1716,12 +1879,13 @@
     voiceBtn.setAttribute('aria-label', on ? '切换到键盘' : '语音');
     voiceBtn.title = on ? '切换到键盘' : '语音';
     if(on){
-      ensureMic();
+      /* 只在真正按住说话时再开麦克风，切到语音模式不提前占用 */
       setTimeout(function(){
         try { voiceHold.focus({ preventScroll: true }); } catch(e) {}
       }, 30);
     } else {
       finishRecord(true);
+      releaseMic();
     }
     document.dispatchEvent(new CustomEvent('yanio-voice-mode', { detail: { on: on } }));
   }
@@ -1774,6 +1938,19 @@
   window.addEventListener('pointercancel', function(){
     if(recording) finishRecord(true);
   });
+  /* 离开页面 / 切到后台时如果还在录音，立刻收尾并释放麦克风，
+     别让浏览器的录音状态挂在后台（Android 会因此把音频切到通话通道） */
+  window.addEventListener('pagehide', function(){
+    stopVoicePlay();
+    if(recording) finishRecord(true);
+    releaseMic();
+  });
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden) return;
+    stopVoicePlay();
+    if(recording) finishRecord(true);
+    releaseMic();
+  });
   document.addEventListener('keydown', function(e){
     if(e.key !== 'Escape') return;
     if(recording){ finishRecord(true); return; }
@@ -1822,6 +1999,7 @@
       recordMessage(POV ? 'ta' : 'me', stored, el, at);
       scrollBottom(true);
       if(POV){
+        if(barrierActive()) releaseBarrier();
         setTimeout(povCaught, 1200);
         return;
       }
@@ -1938,6 +2116,7 @@
     queue.length = 0;
     silentRun = 0;
     silentCount = 0;
+    if(barrierTimer){ clearTimeout(barrierTimer); barrierTimer = 0; }
     hideTyping();
     setStatus('', false);
     showChatEmpty();
@@ -1947,6 +2126,7 @@
       var d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
       if(d && Array.isArray(d.messages)){
         d.messages = [];
+        if(d.meta) delete d.meta.block;
         localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
       }
     } catch(e) {}
@@ -1974,6 +2154,94 @@
       try { console.warn('[yanio] chat save failed'); } catch(_) {}
       return false;
     }
+  }
+  /* ---------- 信号阻挡（真正挡下消息的事件） ---------- */
+  let barrierTimer = 0;
+  function barrierActive(){
+    const d = readChatDoc();
+    const b = d && d.meta && d.meta.block;
+    return !!(b && Number(b.until) > Date.now());
+  }
+  function scheduleBarrier(){
+    if(barrierTimer){ clearTimeout(barrierTimer); barrierTimer = 0; }
+    const d = readChatDoc();
+    const b = d && d.meta && d.meta.block;
+    if(!b) return;
+    const wait = Number(b.until) - Date.now();
+    if(wait <= 0){ releaseBarrier(); return; }
+    barrierTimer = setTimeout(function(){ barrierTimer = 0; releaseBarrier(); }, Math.min(wait, 6 * 3600 * 1000));
+  }
+  function releaseBarrier(){
+    if(barrierTimer){ clearTimeout(barrierTimer); barrierTimer = 0; }
+    const d = readChatDoc();
+    if(!d) return false;
+    let changed = false;
+    if(d.meta && d.meta.block){ delete d.meta.block; changed = true; }
+    if(Array.isArray(d.messages)){
+      d.messages.forEach(function(m){ if(m && m.blocked){ delete m.blocked; changed = true; } });
+    }
+    if(!changed) return false;
+    writeChatDoc(d);
+    document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
+    if(POV) hydrateChat();
+    return true;
+  }
+  function markLastMineBlocked(){
+    const d = readChatDoc();
+    if(!d || !Array.isArray(d.messages)) return false;
+    let hit = null;
+    for(let i = d.messages.length - 1; i >= 0; i--){
+      const m = d.messages[i];
+      if(m && m.from === 'me' && !m.viaPhone){ hit = m; break; }
+    }
+    if(!hit || hit.blocked) return false;
+    hit.blocked = 1;
+    writeChatDoc(d);
+    document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
+    return true;
+  }
+  function recordQuietEvent(ev, el, at){
+    const doc = readChatDoc() || {
+      v: 1,
+      profile: { id: 'ta', name: '联系人', me: '用户', status: 'yanio · 在线' },
+      messages: [],
+      meta: {}
+    };
+    const ts = Number(at) || Date.now();
+    const m = { id: newMsgId(), from: 'sys', kind: 'quiet', text: String(ev.me || ''), taText: String(ev.ta || ''), at: ts };
+    if(ev.id) m.event = ev.id;
+    if(ev.block) m.quietBlock = 1;
+    doc.messages.push(m);
+    if(!doc.meta) doc.meta = {};
+    doc.meta.lastReplyAt = ts;
+    if(ev.block){
+      let hit = null;
+      for(let i = doc.messages.length - 1; i >= 0; i--){
+        const x = doc.messages[i];
+        if(x && x.from === 'me' && !x.viaPhone){ hit = x; break; }
+      }
+      if(hit) hit.blocked = 1;
+      const dur = QUIET_BARRIER_MIN + Math.floor(Math.random() * Math.max(1, QUIET_BARRIER_MAX - QUIET_BARRIER_MIN + 1));
+      doc.meta.block = { at: ts, until: ts + dur, event: ev.id || '' };
+    }
+    writeChatDoc(doc);
+    if(el){
+      el.dataset.mid = m.id;
+      el.dataset.at = String(ts);
+      el.dataset.yfReady = '1';
+    }
+    document.dispatchEvent(new CustomEvent('yanio-chat-persisted'));
+    return m;
+  }
+  function pruneBarrierDoc(doc){
+    if(!doc || !doc.meta || !doc.meta.block) return doc;
+    if(Number(doc.meta.block.until) > Date.now()) return doc;
+    delete doc.meta.block;
+    if(Array.isArray(doc.messages)){
+      doc.messages.forEach(function(m){ if(m && m.blocked) delete m.blocked; });
+    }
+    writeChatDoc(doc);
+    return doc;
   }
   function newMsgId(){
     return 'msg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
@@ -2130,7 +2398,7 @@
     const fast = mediaSrcSync(m.img || m.src);
     const sticker = isStickerImage(m);
     /* 表情包不懒加载：图还没加载时容器是 0×0，懒加载会一直不触发 */
-    const el = makeMsg(side, { kind: 'image', src: fast, at: ts, lazy: lazy && !sticker, viaPhone: m.viaPhone, fwdVia: m.fwdVia, sticker: sticker });
+    const el = makeMsg(side, { kind: 'image', src: fast, at: ts, lazy: lazy && !sticker, viaPhone: m.viaPhone, fwdVia: m.fwdVia, sticker: sticker, snow: m.snow });
     if(!fast){
       /* 大图在 IndexedDB：先留一条消息占位，取到地址再补；取不到也保留消息，不整条删掉 */
       camSrc(m).then(function(src){
@@ -2154,6 +2422,19 @@
   function msgEl(m, lazy){
     const side = m.from === 'me' ? 'me' : 'ta';
     const ts = msgAt(m) || Date.now();
+    /* 被信号阻挡拦下的消息：用户侧照常显示自己发出的；联系人手机里暂时看不到 */
+    if(POV && m.blocked) return null;
+    if(m.kind === 'quiet'){
+      const sys = sysEl(quietLineText(m), 'quiet');
+      if(POV && quietIsBlock(m) && barrierActive()){
+        sys.classList.add('can-release');
+        sys.setAttribute('role', 'button');
+        sys.setAttribute('tabindex', '0');
+        sys.setAttribute('title', '恢复信号');
+        sys.setAttribute('aria-label', '恢复信号，让挡下的消息进来');
+      }
+      return sys;
+    }
     if(m.kind === 'poke') return pokeLineEl(m);
     if(m.kind === 'pic' || m.kind === 'image'){
       if(!m.img && !m.src){
@@ -2359,7 +2640,7 @@
     /* 触发共享层的一次性示例残留清理（readChatDoc 直读 localStorage，不走 S.chat）；
        老访客存储里已经写进去的示例对话在这里被清掉 */
     try { const ps = parentStore(); if(ps && ps.chat) ps.chat(); } catch(e) {}
-    const doc = readChatDoc();
+    const doc = pruneBarrierDoc(readChatDoc());
     chatList = doc && Array.isArray(doc.messages)
       ? doc.messages.filter(function(m){ return m && m.id; }).sort(byAt)
       : [];
@@ -2387,6 +2668,7 @@
     olderReady = false;
     setTimeout(function(){ olderReady = true; }, 420);
     if(window.YanioChat) window.YanioChat.hydrated = true;
+    scheduleBarrier();
   }
   applyChatStyle();
   /* 等聊天记录的 IndexedDB 兜底读回再铺首屏：localStorage 满时最新记录只在 IDB 里，
@@ -2460,7 +2742,7 @@
   }
   function isDrawn(mid){
     if(!mid) return true;
-    var items = chat.querySelectorAll('article.msg[data-mid], .sys-line.poke[data-mid], .sys-line.recall[data-mid]');
+    var items = chat.querySelectorAll('article.msg[data-mid], .sys-line.poke[data-mid], .sys-line.recall[data-mid], .sys-line.quiet[data-mid]');
     for(var i = 0; i < items.length; i++){
       if(items[i].dataset.mid === mid) return true;
     }
@@ -2481,6 +2763,23 @@
     var stick = nearBottom();
     var added = false;
     var all = doc.messages.filter(function(m){ return m && m.id; }).sort(byAt);
+    /* 联系人手机视角：刚被信号阻挡拦下的消息要从画面上收掉；信号恢复后事件条不再可点 */
+    if(POV){
+      var blockedIds = {};
+      all.forEach(function(m){ if(m && m.blocked) blockedIds[m.id] = 1; });
+      Array.prototype.slice.call(chat.querySelectorAll('article.msg[data-mid]')).forEach(function(el){
+        if(blockedIds[el.dataset.mid] && el.parentNode) el.parentNode.removeChild(el);
+      });
+      if(!(doc.meta && doc.meta.block && Number(doc.meta.block.until) > Date.now())){
+        Array.prototype.slice.call(chat.querySelectorAll('.sys-line.quiet.can-release')).forEach(function(el){
+          el.classList.remove('can-release');
+          el.removeAttribute('role');
+          el.removeAttribute('tabindex');
+          el.removeAttribute('title');
+          el.removeAttribute('aria-label');
+        });
+      }
+    }
     /* 当前已加载区间的第一条：比它更早的消息属于「上滑加载更早消息」的旧页，
        不能因为一次 storage / 广播同步就被补进 DOM，否则时间轴里会突然冒出旧消息 */
     var anchor = (chatList && loadFrom < chatList.length) ? chatList[loadFrom] : null;
@@ -2518,6 +2817,14 @@
     }
     if(added && stick) scrollBottom(false);
   }
+  /* 联系人手机视角：点信号阻挡事件条，恢复信号让挡下的消息进来 */
+  chat.addEventListener('click', function(e){
+    if(!POV) return;
+    const rel = e.target.closest && e.target.closest('.sys-line.quiet.can-release');
+    if(!rel) return;
+    e.preventDefault();
+    releaseBarrier();
+  });
   window.addEventListener('storage', function(e){
     if(e.key === CHAT_KEY) syncNewMessages();
   });
@@ -2528,6 +2835,12 @@
     if(e && e.data === 'yanio:shown'){
       applyTypingPhase();
       setTimeout(function(){ scrollBottom(false); applyTypingPhase(); }, 30);
+      return;
+    }
+    if(e && e.data === 'yanio:hidden'){
+      stopVoicePlay();
+      if(recording) finishRecord(true);
+      releaseMic();
     }
   });
   function initScroll(){

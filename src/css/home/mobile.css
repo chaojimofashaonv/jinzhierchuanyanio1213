@@ -28,10 +28,23 @@
    顶部跟上 iOS visualViewport 的下滑量（--vv-top），不再上留黑边 / 顶栏被切 */
 .panel{top:var(--vv-top,0px);bottom:var(--kb,0px)}
 
+/* 键盘弹起时收起底部页签（触碰 / 问心 / 雪迹 / 动态 / 通话）：
+   不然它们会被顶到键盘上方占掉一截，压住正在看的页面和输入框。
+   html.kb-open 由 src/shared/mobile.js 在确认键盘确实占屏时写进来，
+   收起键盘 / 失焦后自动恢复。 */
+@media (hover:none),(pointer:coarse){
+  html.kb-open .tc-nav,
+  html.kb-open .wx-nav,
+  html.kb-open .xj-nav,
+  html.kb-open .x-nav,
+  html.kb-open .x-fab,
+  html.kb-open .calls-tabbar{display:none}
+}
+
 /* 矮屏 / 横屏手机：一屏放不下时允许桌面纵向滚动。
    390×844 及更高的竖屏不会触发，看起来和原来一样。
    Dock 跟着内容走、不做 sticky：吸底会压在上一行应用名上。 */
-@media (max-height:640px){
+@media (max-height:640px), (min-width:520px) and (min-height:640px) and (max-height:702px){
   .home-ui{
     /* 分页轨道宽 200%，整页纵向滚时必须裁掉横向溢出，
        否则矮屏 / 横屏上 .home-ui 会多出一截可左右拖动的空白 */

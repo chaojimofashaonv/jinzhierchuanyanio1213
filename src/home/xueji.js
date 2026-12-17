@@ -12,6 +12,59 @@
   const Y = window.Y || {};
   const KEY = 'yanio.snow.v1';
   const W = 360, HGT = 520;
+  /* 画板比例与画板大小：每块雪地独立保存，联系人新作品也按当前画板尺寸生成 */
+  const BOARD_RATIOS = [
+    { id: '9:13', label: '竖幅', w: 360, h: 520 },
+    { id: '3:4', label: '3:4', w: 360, h: 480 },
+    { id: '1:1', label: '1:1', w: 360, h: 360 },
+    { id: '4:3', label: '4:3', w: 480, h: 360 },
+    { id: '16:9', label: '16:9', w: 480, h: 270 },
+    { id: '9:16', label: '9:16', w: 360, h: 640 }
+  ];
+  const BOARD_RATIO_MAP = {};
+  BOARD_RATIOS.forEach(function (r) { BOARD_RATIO_MAP[r.id] = r; });
+  const BOARD_SIZES = [
+    { id: 'small', label: '小', scale: 0.74, px: 540 },
+    { id: 'medium', label: '中', scale: 0.88, px: 720 },
+    { id: 'large', label: '大', scale: 1, px: 1080 }
+  ];
+  const BOARD_SIZE_MAP = {};
+  BOARD_SIZES.forEach(function (s) { BOARD_SIZE_MAP[s.id] = s; });
+  function normRatio(id) { return BOARD_RATIO_MAP[id] ? id : '9:13'; }
+  function normSize(id) { return BOARD_SIZE_MAP[id] ? id : 'medium'; }
+  function ratioCfg(id) { return BOARD_RATIO_MAP[normRatio(id)] || BOARD_RATIOS[0]; }
+  function sizeCfg(id) { return BOARD_SIZE_MAP[normSize(id)] || BOARD_SIZES[1]; }
+  function dimsFromRatio(id) {
+    const r = ratioCfg(id);
+    return { w: r.w, h: r.h, ratio: r.id };
+  }
+  function canvasOf(canvasId) {
+    for (let i = 0; i < DATA.canvases.length; i++) if (DATA.canvases[i].id === canvasId) return DATA.canvases[i];
+    return null;
+  }
+  function canvasDims(canvasId) {
+    const c = canvasOf(canvasId);
+    return dimsFromRatio(c ? c.ratio : '9:13');
+  }
+  function canvasSize(canvasId) {
+    const c = canvasOf(canvasId);
+    return normSize(c ? c.size : 'medium');
+  }
+  function workDims(w) {
+    const cw = w && Number(w.cw), ch = w && Number(w.ch);
+    if (cw > 0 && ch > 0) return { w: cw, h: ch };
+    if (w && w.canvasId) {
+      const c = canvasOf(w.canvasId);
+      if (c) return dimsFromRatio(c.ratio);
+    }
+    return { w: W, h: HGT };
+  }
+  function workPixelSize(w) {
+    const d = workDims(w);
+    const cs = sizeCfg(w && w.canvasId ? canvasSize(w.canvasId) : 'medium');
+    const k = Math.min(cs.px / d.w, 1600 / d.h);
+    return { w: Math.max(1, Math.round(d.w * k)), h: Math.max(1, Math.round(d.h * k)) };
+  }
   const LINE = '#8298aa';
   /* 手写感字体栈：优先系统里真正的手写/楷体字，避免一律退成宋体印刷体 */
   const HAND_FONT = '"HanziPen SC","Hannotate SC","Klee","Kaiti SC","STKaiti","KaiTi","楷体","LXGW WenKai","AR PL UKai CN",serif';
@@ -309,7 +362,7 @@
         ext: { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45 }
       },
       customCards: [],
-      canvases: [{ id: 'c1', createdAt: Date.now() }],
+      canvases: [{ id: 'c1', createdAt: Date.now(), ratio: '9:13', size: 'medium' }],
       currentCanvasId: 'c1',
       works: [],
       messages: [],
@@ -397,7 +450,7 @@
       if (!c) return;
       const id = String(c.id || ('c' + (i + 1)));
       if (out.canvases.some(function (x) { return x.id === id; })) return;
-      out.canvases.push({ id: id, createdAt: Number(c.createdAt) || Date.now() });
+      out.canvases.push({ id: id, createdAt: Number(c.createdAt) || Date.now(), ratio: normRatio(c.ratio), size: normSize(c.size) });
     });
     const validCanvas = function (id) { return out.canvases.some(function (c) { return c.id === id; }); };
     if (Array.isArray(d.works)) {
@@ -432,11 +485,16 @@
             };
           }
         }
+        const cobj = out.canvases.filter(function (c) { return c.id === canvasId; })[0];
+        const cdims = dimsFromRatio(cobj ? cobj.ratio : '9:13');
+        const wcw = Number(w.cw) > 0 ? Number(w.cw) : cdims.w;
+        const wch = Number(w.ch) > 0 ? Number(w.ch) : cdims.h;
         const pushed = {
           id: String(w.id), creator: creator, type: type,
           createdAt: Number(w.createdAt) || Date.now(),
           sent: w.sent !== false, read: w.read !== false ? true : (creator === 'user' ? true : !!w.read),
-          canvasId: canvasId, objects: w.objects.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); }),
+          canvasId: canvasId, cw: wcw, ch: wch,
+          objects: w.objects.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); }),
           fav: !!w.fav, trigger: w.trigger || '', to: to, check: !!w.check || !!ci
         };
         if (ci) pushed.checkInfo = ci;
@@ -763,6 +821,8 @@
     return out;
   }
   function canvasDensity(canvasId) {
+    const d = canvasDims(canvasId);
+    const W = d.w, HGT = d.h;
     let area = 0;
     canvasRects(canvasId).forEach(function (r) {
       const x1 = clamp(r.x, 0, W), y1 = clamp(r.y, 0, HGT);
@@ -772,6 +832,8 @@
     return Math.min(1, area / (W * HGT));
   }
   function findSpot(w, h, canvasId, extraRects) {
+    const d = canvasDims(canvasId);
+    const W = d.w, HGT = d.h;
     const existing = canvasRects(canvasId).concat(extraRects || []);
     const hw = Math.min(w, W - 12) / 2, hh = Math.min(h, HGT - 12) / 2;
     for (let i = 0; i < 40; i++) {
@@ -810,8 +872,10 @@
   }
   function brushWidth(id) { return id === 2 ? 2.8 : (id === 7 ? 7.5 : 4.8); }
   /* 兜底：缩放 / 旋转之后也保证作品完整落在画布内，不被屏幕裁掉 */
-  function fitObject(o) {
+  function fitObject(o, dims) {
     if (!o) return;
+    const d = dims || canvasDims(ui ? ui.canvasId : DATA.currentCanvasId);
+    const W = d.w, HGT = d.h;
     if (o.kind === 'text') {
       let m = textMetrics(o);
       let ab = aabb(0, 0, m.w, m.h, o.rotation);
@@ -864,7 +928,7 @@
   function globalDefsMarkup() {
     return '<svg class="xj-defs" width="0" height="0" aria-hidden="true" focusable="false">' +
       '<defs>' +
-        '<linearGradient id="xjInk" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + W + '" y2="' + HGT + '">' +
+        '<linearGradient id="xjInk" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="1">' +
           '<stop offset="0" stop-color="#466783"/><stop offset=".45" stop-color="#84a6bf"/><stop offset="1" stop-color="#557791"/>' +
         '</linearGradient>' +
         '<linearGradient id="xjSnowGrad" x1="0" y1="0" x2="0" y2="1">' +
@@ -878,7 +942,7 @@
           '<circle cx="44" cy="18" r="1.1" fill="#ffffff"/><circle cx="37" cy="47" r="1.4" fill="#d7e6ef"/>' +
           '<circle cx="52" cy="35" r=".8" fill="#c3d7e4"/><circle cx="14" cy="50" r=".7" fill="#ffffff"/>' +
         '</pattern>' +
-        '<filter id="xjSnowBlur" filterUnits="userSpaceOnUse" x="-80" y="-80" width="520" height="680">' +
+        '<filter id="xjSnowBlur" filterUnits="userSpaceOnUse" x="-80" y="-80" width="660" height="820">' +
           '<feGaussianBlur stdDeviation="17"/>' +
         '</filter>' +
         '<filter id="xjGroove" x="-120%" y="-120%" width="340%" height="340%" color-interpolation-filters="sRGB">' +
@@ -1020,7 +1084,9 @@
     });
     return r;
   }
-  function snowSparklesMarkup() {
+  function snowSparklesMarkup(dims) {
+    const d = dims || { w: W, h: HGT };
+    const W = d.w, HGT = d.h;
     let out = '';
     for (let i = 0; i < 18; i++) {
       const x = 10 + hash01(i * 3.17 + 1.3) * (W - 20);
@@ -1033,7 +1099,9 @@
     }
     return out;
   }
-  function snowFlakesMarkup() {
+  function snowFlakesMarkup(dims) {
+    const d = dims || { w: W, h: HGT };
+    const W = d.w;
     let out = '';
     for (let i = 0; i < 14; i++) {
       const x = hash01(i * 4.19 + 2.6) * W;
@@ -1046,33 +1114,42 @@
     }
     return out;
   }
-  function snowSceneMarkup(lite, opts) {
+  function snowSceneMarkup(lite, opts, dims) {
     opts = opts || {};
+    const d = dims || { w: W, h: HGT };
+    const W = d.w, HGT = d.h;
+    const p = function (x, y) { return (W * x).toFixed(1) + ' ' + (HGT * y).toFixed(1); };
     if (lite) {
       return '<rect x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjSnowGrad)"/>' +
-        '<ellipse cx="66" cy="472" rx="200" ry="86" fill="#d3e3ee" opacity=".42"/>' +
-        '<ellipse cx="306" cy="96" rx="154" ry="66" fill="#ffffff" opacity=".55"/>' +
-        '<path d="M0 392 Q72 366 148 386 Q224 406 300 380 Q336 369 360 380 L360 520 L0 520 Z" fill="#dce8f1" opacity=".42"/>' +
+        '<ellipse cx="' + (W * 0.18) + '" cy="' + (HGT * 0.91) + '" rx="' + (W * 0.56) + '" ry="' + (HGT * 0.17) + '" fill="#d3e3ee" opacity=".42"/>' +
+        '<ellipse cx="' + (W * 0.85) + '" cy="' + (HGT * 0.18) + '" rx="' + (W * 0.43) + '" ry="' + (HGT * 0.13) + '" fill="#ffffff" opacity=".55"/>' +
+        '<path d="M0 ' + (HGT * 0.754) + ' Q' + p(0.2, 0.704) + ' ' + p(0.41, 0.742) + ' Q' + p(0.62, 0.781) + ' ' + p(0.83, 0.731) +
+          ' Q' + p(0.93, 0.71) + ' ' + W + ' ' + (HGT * 0.731) + ' L' + W + ' ' + HGT + ' L0 ' + HGT + ' Z" fill="#dce8f1" opacity=".42"/>' +
         '<rect class="xj-snow-tex" x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjTex)"/>';
     }
     return '<rect x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjSnowGrad)"/>' +
       '<g class="xj-snow-drift" aria-hidden="true">' +
         '<g filter="url(#xjSnowBlur)">' +
-          '<ellipse cx="58" cy="474" rx="198" ry="84" fill="#cfe0ec" opacity=".55"/>' +
-          '<ellipse cx="304" cy="104" rx="158" ry="70" fill="#ffffff" opacity=".62"/>' +
-          '<ellipse cx="210" cy="296" rx="116" ry="72" fill="#ffffff" opacity=".26"/>' +
-          '<ellipse cx="104" cy="146" rx="124" ry="62" fill="#d8e6f0" opacity=".32"/>' +
+          '<ellipse cx="' + (W * 0.16) + '" cy="' + (HGT * 0.91) + '" rx="' + (W * 0.55) + '" ry="' + (HGT * 0.162) + '" fill="#cfe0ec" opacity=".55"/>' +
+          '<ellipse cx="' + (W * 0.84) + '" cy="' + (HGT * 0.2) + '" rx="' + (W * 0.44) + '" ry="' + (HGT * 0.135) + '" fill="#ffffff" opacity=".62"/>' +
+          '<ellipse cx="' + (W * 0.58) + '" cy="' + (HGT * 0.57) + '" rx="' + (W * 0.32) + '" ry="' + (HGT * 0.138) + '" fill="#ffffff" opacity=".26"/>' +
+          '<ellipse cx="' + (W * 0.29) + '" cy="' + (HGT * 0.28) + '" rx="' + (W * 0.344) + '" ry="' + (HGT * 0.12) + '" fill="#d8e6f0" opacity=".32"/>' +
         '</g>' +
-        '<path d="M0 392 Q72 366 148 386 Q224 406 300 380 Q336 369 360 380 L360 520 L0 520 Z" fill="#dce8f1" opacity=".55"/>' +
-        '<path d="M0 438 Q90 416 182 432 Q272 448 360 426 L360 520 L0 520 Z" fill="#e7f0f6" opacity=".62"/>' +
-        '<path d="M0 62 Q88 34 168 52 Q258 72 360 44 L360 0 L0 0 Z" fill="#ffffff" opacity=".5"/>' +
+        '<path d="M0 ' + (HGT * 0.754) + ' Q' + p(0.2, 0.704) + ' ' + p(0.41, 0.742) + ' Q' + p(0.62, 0.781) + ' ' + p(0.83, 0.731) +
+          ' Q' + p(0.93, 0.71) + ' ' + W + ' ' + (HGT * 0.731) + ' L' + W + ' ' + HGT + ' L0 ' + HGT + ' Z" fill="#dce8f1" opacity=".55"/>' +
+        '<path d="M0 ' + (HGT * 0.842) + ' Q' + p(0.25, 0.8) + ' ' + p(0.51, 0.831) + ' Q' + p(0.76, 0.862) + ' ' + W + ' ' + (HGT * 0.819) +
+          ' L' + W + ' ' + HGT + ' L0 ' + HGT + ' Z" fill="#e7f0f6" opacity=".62"/>' +
+        '<path d="M0 ' + (HGT * 0.12) + ' Q' + p(0.24, 0.065) + ' ' + p(0.47, 0.1) + ' Q' + p(0.72, 0.138) + ' ' + W + ' ' + (HGT * 0.085) +
+          ' L' + W + ' 0 L0 0 Z" fill="#ffffff" opacity=".5"/>' +
       '</g>' +
-      '<g class="xj-snow-sparkles" aria-hidden="true">' + snowSparklesMarkup() + '</g>' +
+      '<g class="xj-snow-sparkles" aria-hidden="true">' + snowSparklesMarkup(d) + '</g>' +
       '<rect class="xj-snow-grain" x="0" y="0" width="' + W + '" height="' + HGT + '" fill="#fff" filter="url(#xjSnowGrain)" opacity=".42"/>' +
       '<rect class="xj-snow-tex" x="0" y="0" width="' + W + '" height="' + HGT + '" fill="url(#xjTex)"/>' +
-      (opts.animate ? '<g class="xj-snowfall" aria-hidden="true">' + snowFlakesMarkup() + '</g>' : '');
+      (opts.animate ? '<g class="xj-snowfall" aria-hidden="true">' + snowFlakesMarkup(d) + '</g>' : '');
   }
   function thumbSvg(w) {
+    const d = workDims(w);
+    const W = d.w, HGT = d.h;
     const r = unionWorkRect(w);
     let vb = '0 0 ' + W + ' ' + HGT;
     if (r) {
@@ -1082,13 +1159,14 @@
       vb = x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + Math.max(40, x2 - x).toFixed(1) + ' ' + Math.max(40, y2 - y).toFixed(1);
     }
     return '<svg class="xj-thumb" viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
-      snowSceneMarkup(true) +
+      snowSceneMarkup(true, {}, d) +
       (w.objects || []).map(function (o) { return renderObject(o, { animate: false, lite: true }); }).join('') + '</svg>';
   }
   function canvasPreviewSvg(canvasId) {
+    const d = canvasDims(canvasId);
     const ws = DATA.works.filter(function (w) { return w.canvasId === canvasId; });
-    return '<svg class="xj-preview" viewBox="0 0 ' + W + ' ' + HGT + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
-      snowSceneMarkup(true) +
+    return '<svg class="xj-preview" viewBox="0 0 ' + d.w + ' ' + d.h + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+      snowSceneMarkup(true, {}, d) +
       ws.map(function (w) { return renderWork(w, { animate: false, lite: true }); }).join('') + '</svg>';
   }
   function avaHtml(src, name, which) {
@@ -1239,6 +1317,8 @@
     return { fam: fam, pts: pts.map(function (pt) { return [pt[0] * c - pt[1] * sn, pt[0] * sn + pt[1] * c]; }) };
   }
   function makeLineStroke(canvasId, extraRects, scale) {
+    const d = canvasDims(canvasId);
+    const W = d.w, HGT = d.h;
     const gen = randomLinePoints();
     if (!gen.pts.length) return null;
     const sc = Number(scale) || 1;
@@ -1265,13 +1345,15 @@
     return s;
   }
   function makeRandomLineObjects(canvasId) {
+    const dims = canvasDims(canvasId);
+    const W = dims.w, HGT = dims.h;
     const out = [];
     const dense = canvasDensity(canvasId);
     const sc = dense > 0.6 ? 0.72 : (dense > 0.35 ? 0.86 : 1);
     const first = makeLineStroke(canvasId, null, sc);
     if (!first) return out;
     if (Math.random() < 0.45) {
-      const d = makeDecoration(pick(['snowflake', 'star', 'heart', 'dot']));
+      const d = makeDecoration(pick(['snowflake', 'star', 'heart', 'dot']), dims);
       if (d) {
         d.x = clamp(first.bbox.x + (Math.random() < 0.5 ? 0 : first.bbox.w) + rnd(-8, 8), 12, W - 12);
         d.y = clamp(first.bbox.y + (Math.random() < 0.5 ? 0 : first.bbox.h) + rnd(-8, 8), 12, HGT - 12);
@@ -1286,13 +1368,16 @@
     }
     return out;
   }
-  function makeDecoration(assetId) {
+  function makeDecoration(assetId, dims) {
     if (!DECOS[assetId]) return null;
-    return { assetId: assetId, x: W / 2, y: HGT / 2, size: 14, rotation: rnd(-22, 22) };
+    const d = dims || { w: W, h: HGT };
+    return { assetId: assetId, x: d.w / 2, y: d.h / 2, size: 14, rotation: rnd(-22, 22) };
   }
   function createContactWork(type, kind, baseWork) {
     let canvasId = (kind === 'reply' && baseWork) ? baseWork.canvasId : DATA.currentCanvasId;
     if (!DATA.canvases.some(function (c) { return c.id === canvasId; })) canvasId = DATA.currentCanvasId;
+    const dims = canvasDims(canvasId);
+    const W = dims.w, HGT = dims.h;
     const objs = [];
     if (type === 'text') {
       const cards = poolCards();
@@ -1309,7 +1394,7 @@
       const pos = findSpot(m.w + 8, m.h + 8, canvasId);
       o.x = pos.x; o.y = pos.y;
       if (Math.random() < 0.26) {
-        const d = makeDecoration(pick(['snowflake', 'star', 'heart']));
+        const d = makeDecoration(pick(['snowflake', 'star', 'heart']), dims);
         if (d) {
           d.x = clamp(o.x + (Math.random() < 0.5 ? -1 : 1) * (m.w / 2 + rnd(10, 20)), 12, W - 12);
           d.y = clamp(o.y + (Math.random() < 0.5 ? -1 : 1) * (m.h / 2 + rnd(8, 18)), 12, HGT - 12);
@@ -1366,7 +1451,7 @@
       const dcRoll = Math.random();
       const dcCount = dcRoll < 0.3 ? 0 : (dcRoll < 0.62 ? 1 : (dcRoll < 0.86 ? 2 : 3));
       for (let i = 0; i < dcCount; i++) {
-        const d = makeDecoration(pick(DECO_IDS));
+        const d = makeDecoration(pick(DECO_IDS), dims);
         if (!d) continue;
         const ang = rnd(0, Math.PI * 2), dist = size * 0.55 + rnd(7, 26);
         d.x = clamp(o.x + Math.cos(ang) * dist, 10, W - 10);
@@ -1381,7 +1466,7 @@
     return {
       id: uid('w'), creator: 'contact', type: typeFinal,
       createdAt: Date.now(), sent: true, read: false,
-      canvasId: canvasId, objects: objs, fav: false, trigger: kind || ''
+      canvasId: canvasId, cw: W, ch: HGT, objects: objs, fav: false, trigger: kind || ''
     };
   }
   function runEvent(evId) {
@@ -2176,7 +2261,7 @@
       filter: 'all', recCanvas: '', recQuery: '', crowdAsked: '',
       draft: [], undo: [], redo: [], selectedId: null,
       tool: 'select', eraser: false, brush: 4, drawColor: 'snow',
-      sheetOpen: false, focusWorkId: null, liveStroke: null
+      sheetOpen: false, boardOpen: false, focusWorkId: null, liveStroke: null
     };
   }
   function findDraft(id) {
@@ -2194,6 +2279,9 @@
     const taCount = ws.filter(function (w) { return w.creator === 'contact'; }).length;
     const curWorks = ws.filter(function (w) { return w.canvasId === DATA.currentCanvasId; }).sort(function (a, b) { return b.createdAt - a.createdAt; });
     const curCanvasIdx = Math.max(0, DATA.canvases.findIndex(function (c) { return c.id === DATA.currentCanvasId; }));
+    const curCv = canvasOf(DATA.currentCanvasId) || { ratio: '9:13', size: 'medium' };
+    const curDims = dimsFromRatio(curCv.ratio);
+    const curBoardLabel = ratioCfg(curCv.ratio).label + ' ' + curDims.w + '×' + curDims.h + ' · ' + sizeCfg(curCv.size).label;
     const latest = DATA.messages.slice().sort(function (a, b) { return b.createdAt - a.createdAt; })[0];
     const hint = un > 0 ? '这里有新的雪迹' : (curWorks.length ? '雪地上留着 ' + curWorks.length + ' 份作品' : '雪地还是空的，留第一笔吧');
     const msgs = DATA.messages.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 8);
@@ -2229,7 +2317,7 @@
         '<span class="xj-current-info">' +
           '<span class="xj-current-k">当前雪地 · 第 ' + (curCanvasIdx + 1) + ' / ' + DATA.canvases.length + ' 块' + (un ? ' <i class="xj-unread-dot"></i>' : '') + '</span>' +
           '<b>' + esc(hint) + '</b>' +
-          '<span class="xj-current-sub">' + (latest ? esc(dayLabel(latest.createdAt)) + ' · 最近一次创作' : '点一下进入画布') + '</span>' +
+          '<span class="xj-current-sub">画板 ' + esc(curBoardLabel) + (latest ? ' · ' + esc(dayLabel(latest.createdAt)) : '') + '</span>' +
         '</span>' +
       '</button>' +
       '<button type="button" class="xj-canvbar" data-open-canvases><span>雪地列表</span><em>共 ' + DATA.canvases.length + ' 块 · 切换 / 删除空雪地</em><i aria-hidden="true">›</i></button>' +
@@ -2266,7 +2354,7 @@
               (c.id === curId ? '<em class="xj-tag">当前</em>' : '') +
               (dens >= 0.62 ? '<em class="xj-tag fav">较满</em>' : '') +
             '</span>' +
-            '<span class="xj-cvsub">' + ws.length + ' 份作品' + (latest ? ' · ' + esc(dayLabel(latest.createdAt)) : ' · 空雪地') + '</span>' +
+            '<span class="xj-cvsub">' + ws.length + ' 份作品 · 画板 ' + esc(ratioCfg(c.ratio).label + ' ' + dimsFromRatio(c.ratio).w + '×' + dimsFromRatio(c.ratio).h + ' · ' + sizeCfg(c.size).label) + (latest ? ' · ' + esc(dayLabel(latest.createdAt)) : ' · 空雪地') + '</span>' +
             '<span class="xj-cvsub">' + (c.id === curId ? '正在使用，点开继续追加' : '点一下切为当前雪地并进入') + '</span>' +
           '</span>' +
         '</button>' +
@@ -2378,6 +2466,8 @@
     const snowPool = poolCards();
     const curCanvasIdx = Math.max(0, DATA.canvases.findIndex(function (c) { return c.id === DATA.currentCanvasId; }));
     const curWorks = DATA.works.filter(function (w) { return w.canvasId === DATA.currentCanvasId; }).length;
+    const curCv = canvasOf(DATA.currentCanvasId) || { ratio: '9:13', size: 'medium' };
+    const curDims = dimsFromRatio(curCv.ratio);
     const art = artCfg();
     const ext = st.ext || { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45 };
     const catCounts = {};
@@ -2445,8 +2535,9 @@
         '</div></div>' +
       '<div class="xj-group"><h4 class="rp-gt"><span>04</span>雪地与记录</h4>' +
         '<div class="rp-card xj-set">' +
-          '<p class="xj-note">当前是第 ' + (curCanvasIdx + 1) + ' 块雪地，上面有 ' + curWorks + ' 份作品。写字 / 画画会追加到当前雪地；首页或画布右上角可新开雪地，旧作品保留在记录里。</p>' +
+          '<p class="xj-note">当前是第 ' + (curCanvasIdx + 1) + ' 块雪地，上面有 ' + curWorks + ' 份作品。画板比例 ' + esc(ratioCfg(curCv.ratio).label + '（' + curDims.w + '×' + curDims.h + '）') + '，大小 ' + esc(sizeCfg(curCv.size).label) + '；画布右上角「画板」可随时切换比例与大小，联系人新作品也会跟着用同一块画板。写字 / 画画会追加到当前雪地；首页或画布右上角可新开雪地，旧作品保留在记录里。</p>' +
           '<div class="xj-acts">' +
+            '<button type="button" class="id-btn" data-board-from-settings>调整画板比例与大小</button>' +
             '<button type="button" class="id-btn" data-open-canvases>雪地列表（' + DATA.canvases.length + ' 块）</button>' +
             '<button type="button" class="id-btn" data-clear-canvas>清理当前画布（开启新雪地）</button>' +
             '<button type="button" class="id-btn danger" data-clear-records>清理作品记录</button>' +
@@ -2463,6 +2554,12 @@
     const works = DATA.works.filter(function (w) { return w.canvasId === ui.canvasId; });
     const idx = DATA.canvases.findIndex(function (c) { return c.id === ui.canvasId; });
     const name = '雪地 ' + (idx >= 0 ? idx + 1 : 1);
+    const curCv = canvasOf(ui.canvasId) || { ratio: '9:13', size: 'medium' };
+    const curRatio = normRatio(curCv.ratio);
+    const curSize = normSize(curCv.size);
+    const curDims = dimsFromRatio(curRatio);
+    const curRatioLabel = ratioCfg(curRatio).label;
+    const curSizeLabel = sizeCfg(curSize).label;
     const isDraw = ui.tool === 'draw';
     const brushBtns = [2, 4, 7].map(function (b) {
       return '<button type="button" data-brush="' + b + '"' + (ui.brush === b ? ' class="on"' : '') + '>' + (b === 2 ? '细' : (b === 7 ? '粗' : '中')) + '</button>';
@@ -2482,15 +2579,33 @@
         '<div class="xj-sheet-btns"><button type="button" class="ghost" data-sheet-close>取消</button><button type="button" class="pri" data-sheet-ok>写在雪地上</button></div>' +
       '</div>' +
     '</div>';
+    const boardSheet = '<div class="xj-sheet-mask" id="xj-board-sheet"' + (ui.boardOpen ? '' : ' hidden') + '>' +
+      '<div class="xj-sheet xj-board-sheet">' +
+        '<div class="xj-sheet-t">画板比例与大小</div>' +
+        '<div class="xj-sheet-row"><span>比例</span><div class="xj-seg xj-board-seg" data-board-ratio>' +
+          BOARD_RATIOS.map(function (r) {
+            return '<button type="button" data-v="' + r.id + '"' + (r.id === curRatio ? ' class="on"' : '') + '>' + r.label + '</button>';
+          }).join('') +
+        '</div></div>' +
+        '<div class="xj-sheet-row"><span>大小</span><div class="xj-seg xj-board-seg" data-board-size>' +
+          BOARD_SIZES.map(function (s) {
+            return '<button type="button" data-v="' + s.id + '"' + (s.id === curSize ? ' class="on"' : '') + '>' + s.label + '</button>';
+          }).join('') +
+        '</div></div>' +
+        '<p class="xj-board-note">当前画板 ' + curDims.w + '×' + curDims.h + '（' + esc(curRatioLabel) + ' · ' + esc(curSizeLabel) + '）。切换比例会把这块雪地上已有作品按新比例等比排好，联系人之后留下的新作品也会用同一块画板；导出和发送的图片按当前比例与大小生成。</p>' +
+        '<div class="xj-sheet-btns"><button type="button" class="pri" data-board-close>完成</button></div>' +
+      '</div>' +
+    '</div>';
     appRoot.innerHTML = '<div class="xj-cv">' +
       '<div class="xj-cv-bar">' +
         '<button type="button" class="xj-back" data-cv-back>‹ ' + (ui.canvasReturn === 'records' ? '记录' : (ui.canvasReturn === 'canvases' ? '列表' : '雪地')) + '</button>' +
         '<span class="xj-cv-title">' + name + (works.length ? ' · ' + works.length + ' 份' : '') + '</span>' +
+        '<button type="button" class="xj-mini" data-open-board>画板 · ' + esc(curRatioLabel) + '</button>' +
         '<button type="button" class="xj-mini" data-cv-new>新雪地</button>' +
       '</div>' +
       '<div class="xj-stage-wrap">' +
-        '<svg class="xj-canvas' + (DATA.settings.snowBg ? ' xj-snowbg' : '') + (DATA.settings.animOn ? ' xj-anim-bg' : '') + '" viewBox="0 0 ' + W + ' ' + HGT + '" role="img" aria-label="雪地画布">' +
-          snowSceneMarkup(false, { animate: !!DATA.settings.animOn }) +
+        '<svg class="xj-canvas xj-size-' + curSize + (DATA.settings.snowBg ? ' xj-snowbg' : '') + (DATA.settings.animOn ? ' xj-anim-bg' : '') + '" viewBox="0 0 ' + curDims.w + ' ' + curDims.h + '" style="--xj-ar:' + (curDims.w / curDims.h).toFixed(4) + ';--xj-scale:' + sizeCfg(curSize).scale + ';aspect-ratio:' + curDims.w + ' / ' + curDims.h + '" role="img" aria-label="雪地画布">' +
+          snowSceneMarkup(false, { animate: !!DATA.settings.animOn }, curDims) +
           '<g id="xj-layer"></g>' +
         '</svg>' +
         '<div class="xj-hint" id="xj-hint">雪地还是空的，先写一句话，或画一笔吧</div>' +
@@ -2511,6 +2626,7 @@
         '<button type="button" data-act="send" class="pri">发送</button>' +
       '</div>' +
       sheet +
+      boardSheet +
     '</div>';
     svgEl = appRoot.querySelector('.xj-canvas');
     layerEl = appRoot.querySelector('#xj-layer');
@@ -2577,6 +2693,8 @@
 
   /* ---------------- 画布交互 ---------------- */
   function mapPt(e) {
+    const d = canvasDims(ui.canvasId);
+    const W = d.w, HGT = d.h;
     try {
       const m = svgEl.getScreenCTM && svgEl.getScreenCTM();
       if (m && svgEl.createSVGPoint) {
@@ -2644,6 +2762,8 @@
     return false;
   }
   function moveStrokeTo(orig, o, dx, dy) {
+    const d = canvasDims(ui.canvasId);
+    const W = d.w, HGT = d.h;
     const b = orig.bbox || { x: 0, y: 0, w: 0, h: 0 };
     dx = clamp(dx, -b.x + 2, W - (b.x + b.w) - 2);
     dy = clamp(dy, -b.y + 2, HGT - (b.y + b.h) - 2);
@@ -2743,6 +2863,8 @@
     if (ptr.mode === 'erase') { eraseAt(pt, ptr); return; }
     const o = findDraft(ptr.id);
     if (!o) return;
+    const curDims = canvasDims(ui.canvasId);
+    const W = curDims.w, HGT = curDims.h;
     let changed = false;
     if (ptr.mode === 'move') {
       const dx = pt.x - ptr.start.x, dy = pt.y - ptr.start.y;
@@ -2798,7 +2920,10 @@
   /* ---------------- 用户操作 ---------------- */
   function openSheet() {
     ui.sheetOpen = true;
+    ui.boardOpen = false;
     if (appRoot) {
+      const bm = appRoot.querySelector('#xj-board-sheet');
+      if (bm) bm.hidden = true;
       const mask = appRoot.querySelector('#xj-sheet');
       if (mask) {
         mask.hidden = false;
@@ -2823,6 +2948,8 @@
     const colorBtn = colorWrap && colorWrap.querySelector('.on');
     const size = sizeBtn ? sizeBtn.dataset.v : 'medium';
     const colorId = colorBtn ? colorBtn.dataset.v : 'snow';
+    const d = canvasDims(ui.canvasId);
+    const W = d.w, HGT = d.h;
     pushSnapshot();
     const o = {
       id: uid('o'), kind: 'text', text: text, source: 'user_input', cardId: '',
@@ -2855,13 +2982,14 @@
     }
     const objs = ui.draft.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); });
     if (!objs.length) { H.toast('雪地上还没有新作品'); return; }
-    objs.forEach(fitObject);
+    const curDims = canvasDims(ui.canvasId);
+    objs.forEach(function (o) { fitObject(o, curDims); });
     const hasText = objs.some(function (o) { return o.kind === 'text'; });
     const hasDrawing = objs.some(function (o) { return o.kind === 'stroke' || o.kind === 'pattern'; });
     const type = hasText && hasDrawing ? 'mixed' : (hasText ? 'text' : 'drawing');
     const work = {
       id: uid('w'), creator: 'user', type: type, createdAt: Date.now(),
-      sent: !!send, read: true, canvasId: ui.canvasId,
+      sent: !!send, read: true, canvasId: ui.canvasId, cw: curDims.w, ch: curDims.h,
       objects: clone(objs).map(function (o) {
         /* 只保留数据结构字段，运行时字段不落库 */
         return {
@@ -2936,11 +3064,73 @@
   function canvasHasWorks(canvasId) {
     return DATA.works.some(function (w) { return w.canvasId === canvasId; });
   }
-  function pushCanvas() {
+  function pushCanvas(ratio, size) {
     const id = newCanvasId();
-    DATA.canvases.push({ id: id, createdAt: Date.now() });
+    const cur = canvasOf(DATA.currentCanvasId) || { ratio: '9:13', size: 'medium' };
+    DATA.canvases.push({
+      id: id, createdAt: Date.now(),
+      ratio: normRatio(ratio != null ? ratio : cur.ratio),
+      size: normSize(size != null ? size : cur.size)
+    });
     DATA.currentCanvasId = id;
     return id;
+  }
+  function scaleCanvasObjects(objs, sx, sy) {
+    const su = Math.sqrt(Math.max(0.01, sx * sy));
+    (objs || []).forEach(function (o) {
+      if (!o) return;
+      if (o.kind === 'stroke') {
+        o.points = (o.points || []).map(function (p) { return [p[0] * sx, p[1] * sy]; });
+        o.strokeWidth = Math.max(1.2, (Number(o.strokeWidth) || 3.6) * su);
+        finalizeStroke(o);
+      } else if (o.kind === 'text') {
+        o.x = Number(o.x) * sx; o.y = Number(o.y) * sy;
+        o.scale = clamp((Number(o.scale) || 1) * su, 0.4, 4);
+      } else if (o.kind === 'pattern') {
+        o.x = Number(o.x) * sx; o.y = Number(o.y) * sy;
+        o.width = Math.max(16, (Number(o.width) || 60) * su);
+        o.height = Math.max(16, (Number(o.height) || 60) * su);
+        (o.aux || []).forEach(function (a) {
+          if (!a) return;
+          a.x = Number(a.x) * sx; a.y = Number(a.y) * sy;
+          a.width = Math.max(12, (Number(a.width) || 36) * su);
+          a.height = Math.max(12, (Number(a.height) || 36) * su);
+        });
+      }
+      (o.decorations || []).forEach(function (d) {
+        if (!d) return;
+        d.x = Number(d.x) * sx; d.y = Number(d.y) * sy;
+        d.size = Math.max(6, (Number(d.size) || 14) * su);
+      });
+    });
+  }
+  function setCanvasBoard(canvasId, patch) {
+    const c = canvasOf(canvasId);
+    if (!c) return;
+    patch = patch || {};
+    const oldRatio = normRatio(c.ratio);
+    const newRatio = patch.ratio != null ? normRatio(patch.ratio) : oldRatio;
+    const newSize = patch.size != null ? normSize(patch.size) : normSize(c.size);
+    if (oldRatio !== newRatio) {
+      const oldD = dimsFromRatio(oldRatio);
+      const newD = dimsFromRatio(newRatio);
+      const sx = newD.w / oldD.w, sy = newD.h / oldD.h;
+      DATA.works.forEach(function (w) {
+        if (w.canvasId !== canvasId) return;
+        scaleCanvasObjects(w.objects, sx, sy);
+        w.cw = newD.w; w.ch = newD.h;
+      });
+      if (ui && ui.canvasId === canvasId) {
+        scaleCanvasObjects(ui.draft, sx, sy);
+        ui.undo = []; ui.redo = [];
+        if (ui.liveStroke) { ui.liveStroke = null; ptr = null; }
+      }
+      c.ratio = newRatio;
+    }
+    c.size = newSize;
+    save();
+    H.toast('画板已切换为 ' + ratioCfg(c.ratio).label + ' · ' + sizeCfg(c.size).label);
+    if (ui && ui.screen === 'canvas') renderCanvasView(); else if (appRoot) renderApp();
   }
   /* 首页「新雪地写字 / 画画」：当前雪地有作品时新开空白雪地，旧作品保留；空雪地直接复用 */
   function openFreshCanvas(tool) {
@@ -2986,7 +3176,7 @@
       save();
       ui.canvasId = id;
       ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
-      ui.focusWorkId = null; ui.tool = 'select'; ui.eraser = false; ui.sheetOpen = false; ui.crowdAsked = '';
+      ui.focusWorkId = null; ui.tool = 'select'; ui.eraser = false; ui.sheetOpen = false; ui.boardOpen = false; ui.crowdAsked = '';
       H.toast('已开启一块新雪地');
       if (ui.screen === 'canvas') renderCanvasView(); else renderApp();
     }, function () {});
@@ -3004,6 +3194,7 @@
     ui.tool = opts.tool === 'draw' ? 'draw' : 'select';
     ui.eraser = false;
     ui.sheetOpen = opts.tool === 'text';
+    ui.boardOpen = false;
     ui.screen = 'canvas';
     renderApp();
   }
@@ -3015,7 +3206,7 @@
     ui.canvasReturn = ui.screen === 'records' ? 'records' : 'home';
     ui.focusWorkId = w.id;
     ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
-    ui.tool = 'select'; ui.sheetOpen = false; ui.eraser = false;
+    ui.tool = 'select'; ui.sheetOpen = false; ui.boardOpen = false; ui.eraser = false;
     if (DATA.settings.animOn && w.creator === 'contact') animIds[w.id] = 1;
     ui.screen = 'canvas';
     renderApp();
@@ -3023,7 +3214,7 @@
   function leaveCanvas() {
     const doLeave = function () {
       ui.screen = ui.canvasReturn === 'records' ? 'records' : (ui.canvasReturn === 'canvases' ? 'canvases' : 'home');
-      ui.sheetOpen = false; ui.draft = []; ui.undo = []; ui.redo = [];
+      ui.sheetOpen = false; ui.boardOpen = false; ui.draft = []; ui.undo = []; ui.redo = [];
       ui.selectedId = null; ui.liveStroke = null; ui.focusWorkId = null;
       renderApp();
     };
@@ -3038,7 +3229,7 @@
       const id = pushCanvas();
       ui.canvasId = id;
       ui.draft = []; ui.undo = []; ui.redo = []; ui.selectedId = null; ui.liveStroke = null;
-      ui.focusWorkId = null; ui.tool = 'select'; ui.eraser = false; ui.sheetOpen = false;
+      ui.focusWorkId = null; ui.tool = 'select'; ui.eraser = false; ui.sheetOpen = false; ui.boardOpen = false;
       save();
       H.toast('已开启一块新雪地');
       if (ui.screen === 'canvas') renderCanvasView(); else renderApp();
@@ -3058,9 +3249,11 @@
       '.xj-obj{overflow:visible}' +
       '</style>';
     const objs = (w.objects || []).map(function (o) { return renderObject(o, { animate: false }); }).join('');
+    const d = workDims(w);
+    const px = workPixelSize(w);
     return '<?xml version="1.0" encoding="UTF-8"?>' +
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + HGT + '" width="720" height="1040">' +
-      defs + style + snowSceneMarkup(false) + objs + '</svg>';
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + d.w + ' ' + d.h + '" width="' + px.w + '" height="' + px.h + '">' +
+      defs + style + snowSceneMarkup(false, {}, d) + objs + '</svg>';
   }
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -3090,8 +3283,9 @@
     img.onload = function () {
       try {
         const c = document.createElement('canvas');
-        c.width = 720;
-        c.height = 1040;
+        const px = workPixelSize(w);
+        c.width = px.w;
+        c.height = px.h;
         const ctx = c.getContext('2d');
         if (!ctx) { URL.revokeObjectURL(url); cb(''); return; }
         ctx.drawImage(img, 0, 0, c.width, c.height);
@@ -3157,7 +3351,8 @@
   function refreshIfVisible() {
     if (!appRoot || !appRoot.isConnected) return;
     if (ui.screen === 'canvas') {
-      if (!ptr && !ui.sheetOpen) paintCanvas();
+      if (!ptr && !ui.sheetOpen && !ui.boardOpen) paintCanvas();
+      else if (ui.boardOpen) renderCanvasView();
       return;
     }
     if (ui.screen === 'home' || ui.screen === 'records' || ui.screen === 'canvases') {
@@ -3334,6 +3529,16 @@
       /* 画布 */
       if ((el = t.closest('[data-cv-back]'))) { leaveCanvas(); return; }
       if ((el = t.closest('[data-cv-new]'))) { createCanvasConfirm(); return; }
+      if ((el = t.closest('[data-open-board]'))) { ui.boardOpen = true; ui.sheetOpen = false; renderCanvasView(); return; }
+      if ((el = t.closest('[data-board-close]'))) { ui.boardOpen = false; renderCanvasView(); return; }
+      if ((el = t.closest('[data-board-ratio] button'))) { setCanvasBoard(ui.canvasId, { ratio: el.dataset.v }); return; }
+      if ((el = t.closest('[data-board-size] button'))) { setCanvasBoard(ui.canvasId, { size: el.dataset.v }); return; }
+      if ((el = t.closest('[data-board-from-settings]'))) {
+        openCanvas(DATA.currentCanvasId, {});
+        ui.boardOpen = true;
+        renderCanvasView();
+        return;
+      }
       if ((el = t.closest('[data-act]'))) {
         const act = el.dataset.act;
         if (act === 'text') { ui.tool = 'select'; ui.selectedId = null; openSheet(); return; }

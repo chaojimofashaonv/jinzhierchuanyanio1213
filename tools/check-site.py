@@ -12,6 +12,7 @@
 4. JS 语法（本机有 node 时逐个 node --check）
 5. 运行时不引用 _legacy/
 6. 代码里用到的 yanio.* 存储键都在 AGENTS.md「数据键」表里登记
+7. CSS 花括号成对（漏掉 } 会把后面整段规则吞掉）
 
 退出码：0 通过，1 失败。CI 只跑这一条命令。
 """
@@ -268,6 +269,34 @@ def check_typing_scope():
                 problems.append('%s: 顶栏状态不得复用 .typing 类，用 st-typing（会被气泡样式打中）' % name)
 
 
+def check_css_braces():
+    """CSS 花括号必须成对：漏一个 `}` 会让解析器把后面的规则整段吞掉（手机夜间样式曾中招）。"""
+    for path in project_files(('.css',)):
+        try:
+            text = open(path, encoding='utf-8').read()
+        except (UnicodeDecodeError, OSError):
+            continue
+        out = []
+        i, n = 0, len(text)
+        while i < n:
+            if text.startswith('/*', i):
+                j = text.find('*/', i + 2)
+                i = n if j < 0 else j + 2
+            elif text[i] in ('"', "'"):
+                q = text[i]
+                i += 1
+                while i < n and text[i] != q:
+                    i += 2 if text[i] == '\\' else 1
+                i += 1
+            else:
+                out.append(text[i])
+                i += 1
+        clean = ''.join(out)
+        opened, closed = clean.count('{'), clean.count('}')
+        if opened != closed:
+            problems.append('%s: CSS 花括号不成对（{=%d, }=%d）' % (rel(path), opened, closed))
+
+
 def main():
     check_refs()
     check_manifest()
@@ -276,6 +305,7 @@ def main():
     check_legacy()
     check_data_keys()
     check_typing_scope()
+    check_css_braces()
 
     if problems:
         print('检查失败：%d 个问题' % len(problems))
@@ -283,7 +313,7 @@ def main():
             print('  [x] %s' % p)
         return 1
 
-    print('检查通过：入口引用、路径、JSON、JS 语法、_legacy 隔离、存储键、构建号一致全部正常')
+    print('检查通过：入口引用、路径、JSON、JS 语法、CSS 花括号、_legacy 隔离、存储键、构建号一致全部正常')
     return 0
 
 

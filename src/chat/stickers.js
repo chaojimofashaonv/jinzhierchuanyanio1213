@@ -101,6 +101,102 @@
       st.savePrefs(p);
     } catch(e) {}
   }
+  /* 表情面板上次停留的位置：三端共用 yanio.stk.v1（不挤占 prefs，互不覆盖）
+     字段：字卡来源 book / 分类 cat / 分组 group / 分组卡片指纹 groupKeys / 网格滚动 scroll */
+  const STK_POS_KEY = 'yanio.stk.v1';
+  let posTimer = 0;
+  /* 本地存储不可用时（禁用 / 无痕 / 配额满）用本次会话内存兜底，至少面板重开不丢位置 */
+  let posMem = null, posMemDirty = false, posWarned = false;
+  function warnPosFail(){
+    if(posWarned) return;
+    posWarned = true;
+    try {
+      if(window.Y && Y.util && Y.util.saveFail) Y.util.saveFail('本地存储不可用，表情面板位置只在本次打开内记住');
+      else console.warn('[yanio] 本地存储不可用，表情面板位置只在本次打开内记住');
+    } catch(e) {}
+  }
+  function readPosState(){
+    if(!posMemDirty || !posMem){
+      try {
+        const raw = localStorage.getItem(STK_POS_KEY);
+        if(raw){
+          const d = JSON.parse(raw);
+          if(d && typeof d === 'object'){ posMem = d; posMemDirty = false; return d; }
+        }
+      } catch(e) {}
+    }
+    if(posMem) return posMem;
+    /* 旧版曾记在 prefs.stkPos，读到就顺手沿用 */
+    try {
+      const st = prefStore();
+      const legacy = st ? ((st.prefs() || {}).stkPos) : null;
+      if(legacy && typeof legacy === 'object'){
+        if(legacy.book || legacy.cat || legacy.group) return legacy;
+        const pick = legacy.chat || legacy.sms || legacy.dm;
+        if(pick && typeof pick === 'object') return pick;
+      }
+    } catch(e) {}
+    return {};
+  }
+  function itemSig(it){
+    return String((it && it.src) || '') + '|' + String((it && it.text) || '');
+  }
+  function currentGroupKeys(){
+    const cat = cats[active];
+    const groups = groupsOf(cat);
+    if(!cat || activeGroup === 'all') return [];
+    const g = groups.filter(function(x){ return x.name === activeGroup; })[0];
+    return g ? g.items.slice(0, 20).map(itemSig) : [];
+  }
+  /* 分组改名后按组内卡片指纹找回；真删掉了才回退「全部」 */
+  function resolveSavedGroup(groups, saved){
+    const want = saved && saved.group ? String(saved.group) : 'all';
+    if(want === 'all') return { name: 'all', ok: true };
+    if(groups.some(function(g){ return g.name === want; })) return { name: want, ok: true };
+    const sig = saved && Array.isArray(saved.groupKeys) ? saved.groupKeys : [];
+    if(sig.length){
+      let best = '', bestHit = 0;
+      groups.forEach(function(g){
+        const keys = {};
+        g.items.forEach(function(it){ keys[itemSig(it)] = 1; });
+        let hit = 0;
+        sig.forEach(function(k){ if(keys[k]) hit++; });
+        if(hit > bestHit){ bestHit = hit; best = g.name; }
+      });
+      if(best && bestHit > 0) return { name: best, ok: true };
+    }
+    return { name: 'all', ok: false };
+  }
+  function savePosState(){
+    const cat = cats[active];
+    const state = {
+      book: curBook,
+      cat: (cat && cat.key) || '',
+      group: activeGroup,
+      groupKeys: currentGroupKeys(),
+      scroll: gridEl ? Math.max(0, Math.round(gridEl.scrollTop || 0)) : 0
+    };
+    posMem = state;
+    try {
+      localStorage.setItem(STK_POS_KEY, JSON.stringify(state));
+      posMemDirty = false;
+    } catch(e) {
+      posMemDirty = true;
+      warnPosFail();
+    }
+  }
+  function scheduleSavePos(){
+    clearTimeout(posTimer);
+    posTimer = setTimeout(function(){ posTimer = 0; savePosState(); }, 140);
+  }
+  function restoreGridScroll(v){
+    if(!gridEl || !(v > 0)) return;
+    gridEl.scrollTop = v;
+    /* 布局在下一帧稳定后再补一次（图片/标题高度变化时仍能贴住） */
+    requestAnimationFrame(function(){
+      if(gridEl) gridEl.scrollTop = v;
+    });
+  }
 
   function buildCats(){
     const cats = CATS.map(function(c){
@@ -230,6 +326,7 @@
     app.appendChild(sheet);
     packsEl = sheet.querySelector('.stk-packs');
     gridEl = sheet.querySelector('.stk-grid');
+    gridEl.addEventListener('scroll', scheduleSavePos, { passive: true });
     titleEl = sheet.querySelector('.stk-title b');
     countEl = sheet.querySelector('.stk-count');
     groupsEl = sheet.querySelector('.stk-groups');
@@ -249,6 +346,7 @@
       activeGroup = 'all';
       closeGpick();
       draw();
+      savePosState();
     });
 
     booksEl.addEventListener('click', function(e){
@@ -263,6 +361,7 @@
       cats = buildCats();
       active = defaultCat();
       draw();
+      savePosState();
     });
 
     gridEl.addEventListener('click', function(e){
@@ -286,6 +385,7 @@
       if(name === activeGroup) return;
       activeGroup = name;
       draw();
+      savePosState();
     });
 
     styleBtn.addEventListener('click', function(){
@@ -307,6 +407,7 @@
       activeGroup = row.dataset.gpickSet || 'all';
       closeGpick();
       draw();
+      savePosState();
     });
     gpickQEl.addEventListener('input', function(){
       paintGpickRows(gpickQEl.value);
@@ -518,10 +619,21 @@
     emojiBig = readBigPref();
     autoClose = readAutoClosePref();
     updateModeBtn();
-    curBook = 'preset';
+    const saved = readPosState();
+    curBook = saved.book === 'added' ? 'added' : 'preset';
     cats = buildCats();
-    active = defaultCat();
-    activeGroup = 'all';
+    const catKey = String(saved.cat || '');
+    let ci = -1;
+    if(catKey){
+      for(let i = 0; i < cats.length; i++){
+        if(cats[i].key === catKey){ ci = i; break; }
+      }
+    }
+    /* 空分类（字卡被删光）不再停在空页，回退到第一个有内容的分类 */
+    const catMatched = ci >= 0 && cats[ci].count > 0;
+    active = catMatched ? ci : defaultCat();
+    const gr = resolveSavedGroup(groupsOf(cats[active]), saved);
+    activeGroup = gr.name;
     closeGpick();
     draw();
     sheet.hidden = false;
@@ -530,10 +642,16 @@
        不用 rAF：后台标签页里 rAF 会被节流，浮层会一直不出现 */
     void sheet.offsetWidth;
     sheet.classList.add('show');
+    if(catMatched && gr.ok && gr.name !== 'all') restoreGridScroll(Number(saved.scroll) || 0);
+    else if(catMatched && gr.ok && (saved.group || 'all') === 'all') restoreGridScroll(Number(saved.scroll) || 0);
+    savePosState();
   }
 
   function close(){
     if(!sheet || sheet.hidden) return;
+    clearTimeout(posTimer);
+    posTimer = 0;
+    if(sheet.classList.contains('show')) savePosState();
     closeGpick();
     sheet.classList.remove('show');
     btn.setAttribute('aria-expanded', 'false');

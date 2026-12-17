@@ -146,6 +146,20 @@ html.night .cs-note{color:rgba(236,233,225,.5)}
 html.night .cs-subnav button{background:#23252c;color:rgba(236,233,225,.55);border-color:rgba(255,255,255,.06)}
 html.night .cs-subnav button.on{background:#ece9e1;color:#17181d;border-color:transparent;box-shadow:none}
 html.night .cs-folds > * + *{border-top-color:rgba(255,255,255,.07)}
+html.night .cs-color-card{background:#1b1d23;border-color:rgba(255,255,255,.08)}
+html.night .cs-color-head b,html.night .cs-color-now-hex{color:#ece9e1}
+html.night .cs-color-now-rgb{color:rgba(236,233,225,.5)}
+html.night .cs-color-x{background:rgba(255,255,255,.07);color:rgba(236,233,225,.65)}
+html.night .cs-color-tool{background:#23252c;border-color:rgba(255,255,255,.07);color:#ece9e1}
+html.night .cs-color-hex{background:#20222a;border-color:rgba(255,255,255,.1);color:#ece9e1}
+html.night .cs-color-ok{background:#ece9e1;border-color:#ece9e1;color:#17181d}
+html.night .cs-color-eye{border-top-color:rgba(255,255,255,.08)}
+html.night .cs-color-eye-hd,html.night .cs-color-eye-foot{color:rgba(236,233,225,.5)}
+html.night .cs-color-eye-x{background:rgba(255,255,255,.07);color:rgba(236,233,225,.65)}
+html.night .cs-color-eye-stage{background:#23252c;border-color:rgba(255,255,255,.08)}
+html.night .cs-color-sw.on{box-shadow:0 0 0 2px #1b1d23,0 0 0 3.5px #ece9e1}
+html.night .cs-color-eye-pick{box-shadow:0 0 0 2px #1b1d23}
+html.night .cs-bgthumb-def .cs-bgthumb-pick{background:linear-gradient(180deg,#2b2d35,#1b1d23);color:rgba(236,233,225,.6)}
 
 html.night .ma-card{background:linear-gradient(180deg,#22242b,#1a1c21);border-color:rgba(255,255,255,.08);box-shadow:0 20px 44px -20px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.06)}
 html.night .ma-card button{color:#ece9e1}

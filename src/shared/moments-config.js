@@ -54,6 +54,11 @@ window.Y = window.Y || {};
     replyMinSec: 20,
     replyMaxSec: 240,
 
+    /* TA 发完动态后，用自己的账号追加一条评论（不是偷拿手机） */
+    selfCommentProbability: 55,
+    selfCommentMinSec: 10,
+    selfCommentMaxSec: 60,
+
     useKaomojiInComment: 15,
     useEmojiInComment: 15,
 
@@ -105,6 +110,9 @@ window.Y = window.Y || {};
     taReplyToMyCommentProbability: [0, 100],
     replyMinSec: [1, 3600],
     replyMaxSec: [1, 3600],
+    selfCommentProbability: [0, 100],
+    selfCommentMinSec: [1, 3600],
+    selfCommentMaxSec: [1, 3600],
     useKaomojiInComment: [0, 100],
     useEmojiInComment: [0, 100],
     shotChatProb: [0, 100],
@@ -144,6 +152,7 @@ window.Y = window.Y || {};
     if (out.likeMaxSec < out.likeMinSec) out.likeMaxSec = out.likeMinSec;
     if (out.commentMaxSec < out.commentMinSec) out.commentMaxSec = out.commentMinSec;
     if (out.replyMaxSec < out.replyMinSec) out.replyMaxSec = out.replyMinSec;
+    if (out.selfCommentMaxSec < out.selfCommentMinSec) out.selfCommentMaxSec = out.selfCommentMinSec;
     return out;
   }
 

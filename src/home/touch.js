@@ -1702,7 +1702,6 @@
     return '<div class="tc-stage-visual tc-kind-' + kind + '" aria-hidden="true">' +
       '<div class="tc-stage-ripples"><i></i><i></i><i></i></div>' +
       '<span class="tc-stage-pair">' + avaHtml(who, true) + avaHtml(who, false) + '</span>' +
-      '<span class="tc-stage-hand">' + actionGlyphHtml(list[0]) + '</span>' +
       (extras.length ? '<span class="tc-stage-extra">' + extras.map(function (a) {
         const k = actionKindOf(a);
         return '<span class="tc-extra tc-extra-' + k + '">' + actionGlyphHtml(a) + '</span>';

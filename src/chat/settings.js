@@ -333,17 +333,15 @@
     }
     setVar('--cs-ava-peer', pa ? 'url("' + pa + '")' : 'none');
     setVar('--cs-ava-me', ma ? 'url("' + ma + '")' : 'none');
-    [['csAvaPeerPrev', 'csAvaPeerVal', 'csAvaPeerRm'], ['csFeatAvaPeerPrev', 'csFeatAvaPeerVal', 'csFeatAvaPeerRm']].forEach(function(t){
+    [['csAvaPeerPrev', 'csAvaPeerVal', 'csAvaPeerDefVal'], ['csFeatAvaPeerPrev', 'csFeatAvaPeerVal', 'csFeatAvaPeerDefVal']].forEach(function(t){
       paintThumb(t[0], pa);
       setText(t[1], pa ? '已设置' : '默认');
-      var rm = $(t[2]);
-      if(rm) rm.hidden = !pa;
+      setText(t[2], pa ? '切换' : '当前');
     });
-    [['csAvaMePrev', 'csAvaMeVal', 'csAvaMeRm'], ['csFeatAvaMePrev', 'csFeatAvaMeVal', 'csFeatAvaMeRm']].forEach(function(t){
+    [['csAvaMePrev', 'csAvaMeVal', 'csAvaMeDefVal'], ['csFeatAvaMePrev', 'csFeatAvaMeVal', 'csFeatAvaMeDefVal']].forEach(function(t){
       paintThumb(t[0], ma);
       setText(t[1], ma ? '已设置' : '默认');
-      var rm = $(t[2]);
-      if(rm) rm.hidden = !ma;
+      setText(t[2], ma ? '切换' : '当前');
     });
     var shape = st.avatarShape === 'circle' || st.avatarShape === 'square' ? st.avatarShape : 'rounded';
     document.body.classList.toggle('ava-round', shape === 'circle');
@@ -390,12 +388,14 @@
       avaTouched[k] = true;
       if(!PREVIEW) setTimeout(refreshLive, 0);
       applyAvatars();
+      if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('已使用默认头像');
       return;
     }
     st[k] = '';
     avaTouched[k] = true;
     save();
     applyAvatars();
+    if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('已使用默认头像');
   }
   function readAvatar(file, which){
     if(!file || (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|svg)$/i.test(file.name || ''))) return;
@@ -489,8 +489,10 @@
     if(app) app.classList.toggle('has-bg', on);
     setText('csBgCap', on ? '自定义壁纸' : '默认 · 素白');
     setText('csBgVal', on ? '已设置' : '默认');
+    var bgCount = (st.bgList || []).length;
     var rm = $('csBgRm');
-    if(rm) rm.hidden = !on;
+    if(rm) rm.hidden = !(bgCount || on);
+    setText('csBgDefVal', on ? '切换' : '当前');
     document.querySelectorAll('#csFit [data-fit]').forEach(function(b){
       b.classList.toggle('on', b.dataset.fit === st.fit);
     });
@@ -506,18 +508,26 @@
     if(gal) gal.hidden = !list.length && !pendingBgDel;
     if(count) count.textContent = list.length;
     if(!grid) return;
-    var sig = list.join('\u0001') + '#' + st.bgIdx;
+    var curIdx = Number(st.bgIdx);
+    var sig = list.map(function(s2){ return s2.length + ':' + s2.slice(0, 36) + ':' + s2.slice(-24); }).join('|') + '#' + curIdx;
     if(grid.dataset.sig === sig){
       grid.querySelectorAll('.cs-bgthumb').forEach(function(cell){
-        cell.classList.toggle('on', Number(cell.dataset.i) === Number(st.bgIdx));
+        cell.classList.toggle('on', Number(cell.dataset.i) === curIdx);
       });
       return;
     }
     grid.dataset.sig = sig;
     grid.innerHTML = '';
+    /* 默认（无壁纸）永远作为第一格：即使上传过图片，也能随时点回素白默认状态 */
+    var def = document.createElement('div');
+    def.className = 'cs-bgthumb cs-bgthumb-def' + (curIdx < 0 ? ' on' : '');
+    def.dataset.i = '-1';
+    def.innerHTML =
+      '<button type="button" class="cs-bgthumb-pick" data-bgpick="-1" aria-label="使用默认素白背景（无壁纸）"><span>默认</span></button>';
+    grid.appendChild(def);
     list.forEach(function(ref, i){
       var cell = document.createElement('div');
-      cell.className = 'cs-bgthumb' + (i === Number(st.bgIdx) ? ' on' : '');
+      cell.className = 'cs-bgthumb' + (i === curIdx ? ' on' : '');
       cell.dataset.i = String(i);
       cell.innerHTML =
         '<button type="button" class="cs-bgthumb-pick" data-bgpick="' + i + '" aria-label="使用这张壁纸"></button>' +
@@ -768,22 +778,43 @@
     syncBubbleUI();
   }
 
-  /* ---------------- 自制取色层：色板 + 色号输入，代替浏览器原生取色面板 ---------------- */
+  /* ---------------- 自制取色层：色板 + 自由取色 + 色号输入 + 图片吸色 ---------------- */
   var PICK_COLORS = ['#ffffff', '#f6f3ec', '#e9eef2', '#f5e7ea', '#e7efe4', '#f0e6d8', '#dcdcd6', '#8a9a8b', '#d9b24c', '#a8aaa4', '#5c5850', '#2d2c28'];
   var colorSheetEl = null;
   function hexOk(v){ return /^#[0-9a-f]{6}$/i.test(String(v || '')); }
+  function normHex(v){
+    var h = hex(v).toLowerCase();
+    return hexOk(h) ? h : '#ffffff';
+  }
+  function hexRgb(h){
+    h = normHex(h);
+    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  }
   function closeColorPick(){
     if(colorSheetEl){ colorSheetEl.remove(); colorSheetEl = null; }
   }
   function openColorPick(cur, cb){
     closeColorPick();
-    cur = hex(cur);
+    cur = normHex(cur);
+    var wallOn = !!currentBg();
     var el = document.createElement('div');
     el.className = 'cs-color-sheet';
     el.innerHTML =
       '<div class="cs-color-card" role="dialog" aria-modal="true">' +
         '<div class="cs-color-head"><b>自选颜色</b>' +
           '<button type="button" class="cs-color-x" data-csclose aria-label="关闭">×</button></div>' +
+        '<div class="cs-color-show">' +
+          '<span class="cs-color-big" aria-hidden="true"></span>' +
+          '<div class="cs-color-meta"><b class="cs-color-now-hex"></b><span class="cs-color-now-rgb"></span></div>' +
+        '</div>' +
+        '<div class="cs-color-tools">' +
+          '<label class="cs-color-tool cs-color-tool-native">' +
+            '<input type="color" class="cs-color-native" value="' + cur + '" aria-label="自由取色">' +
+            '<span>自由取色</span>' +
+          '</label>' +
+          '<button type="button" class="cs-color-tool" data-cseye="file">图片吸色</button>' +
+          (wallOn ? '<button type="button" class="cs-color-tool" data-cseye="wall">壁纸吸色</button>' : '') +
+        '</div>' +
         '<div class="cs-color-grid">' +
           PICK_COLORS.map(function(c){
             return '<button type="button" class="cs-color-sw' + (cur === c ? ' on' : '') + '" ' +
@@ -794,19 +825,166 @@
           '<input type="search" class="cs-color-hex" maxlength="7" placeholder="#f6f3ec" value="' + esc(cur) + '" spellcheck="false">' +
           '<button type="button" class="cs-color-ok" data-csapply>确定</button>' +
         '</div>' +
+        '<div class="cs-color-eye" hidden>' +
+          '<div class="cs-color-eye-hd"><span>点图片任意位置吸色</span>' +
+            '<button type="button" class="cs-color-eye-x" data-cseyeclose>收起</button></div>' +
+          '<div class="cs-color-eye-stage"><canvas class="cs-color-eye-canvas" aria-label="吸色图片"></canvas></div>' +
+          '<div class="cs-color-eye-foot"><span class="cs-color-eye-pick" aria-hidden="true"></span>' +
+            '<span>轻点或按住拖动取色，可连续比较；按「确定」应用</span></div>' +
+        '</div>' +
+        '<input type="file" accept="image/*" class="cs-color-eye-file" tabindex="-1" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0">' +
       '</div>';
     document.body.appendChild(el);
     colorSheetEl = el;
+
+    var card = el.querySelector('.cs-color-card');
+    var big = el.querySelector('.cs-color-big');
+    var hexInp = el.querySelector('.cs-color-hex');
+    var native = el.querySelector('.cs-color-native');
+    var nowHex = el.querySelector('.cs-color-now-hex');
+    var nowRgb = el.querySelector('.cs-color-now-rgb');
+    var eye = el.querySelector('.cs-color-eye');
+    var canvas = el.querySelector('.cs-color-eye-canvas');
+    var eyePick = el.querySelector('.cs-color-eye-pick');
+    var eyeFile = el.querySelector('.cs-color-eye-file');
+    var draft = cur;
+
+    function paintDraft(v, keepHex){
+      draft = normHex(v);
+      big.style.background = draft;
+      nowHex.textContent = draft.toUpperCase();
+      var rgb = hexRgb(draft);
+      nowRgb.textContent = 'rgb(' + rgb.join(', ') + ')';
+      if(native && native.value.toLowerCase() !== draft) native.value = draft;
+      /* 吸色 / 自由取色时要强制回填，避免输入框还留着旧色号；
+         只有用户在色号框里自己打字时才不打断输入 */
+      if(hexInp && !keepHex) hexInp.value = draft;
+      el.querySelectorAll('[data-cspick]').forEach(function(sw){
+        sw.classList.toggle('on', String(sw.dataset.cspick).toLowerCase() === draft);
+      });
+      if(eyePick) eyePick.style.background = draft;
+    }
+    function applyDraft(){
+      var v = String(hexInp && hexInp.value || draft).trim();
+      if(!hexOk(v)){
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('色号是 # 加六位，例如 #f6f3ec');
+        return;
+      }
+      v = v.toLowerCase();
+      closeColorPick();
+      cb(v);
+    }
+    paintDraft(cur);
+
+    /* 图片吸色：把图片画进 canvas，点 / 拖动取像素，结果写回当前自选色 */
+    function drawEyeImage(img){
+      var iw = img.naturalWidth || img.width || 1;
+      var ih = img.naturalHeight || img.height || 1;
+      var k = Math.min(1, 720 / iw, 720 / ih);
+      var w = Math.max(1, Math.round(iw * k));
+      var h = Math.max(1, Math.round(ih * k));
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      if(!ctx) return;
+      /* 透明图垫白底，吸到的颜色和聊天里看到的接近 */
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      eye.hidden = false;
+      try { card.scrollTop = card.scrollHeight; } catch(_) {}
+    }
+    function showEyeSrc(src){
+      var img = new Image();
+      img.onload = function(){ drawEyeImage(img); };
+      img.onerror = function(){
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('这张图片读不出来，换一张试试');
+      };
+      img.src = src;
+    }
+    function sampleAt(ev){
+      var rect = canvas.getBoundingClientRect();
+      if(!rect.width || !rect.height) return;
+      var x = Math.floor((ev.clientX - rect.left) / rect.width * canvas.width);
+      var y = Math.floor((ev.clientY - rect.top) / rect.height * canvas.height);
+      if(x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return;
+      var ctx = canvas.getContext('2d');
+      if(!ctx) return;
+      try {
+        var d = ctx.getImageData(x, y, 1, 1).data;
+        paintDraft('#' + [d[0], d[1], d[2]].map(function(n){
+          return ('0' + n.toString(16)).slice(-2);
+        }).join(''));
+      } catch(err) {
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('这张图片不能吸色，换一张试试');
+      }
+    }
+    var eyeDown = false;
+    canvas.addEventListener('pointerdown', function(e){
+      if(e.pointerType === 'mouse' && e.button !== 0) return;
+      eyeDown = true;
+      try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
+      sampleAt(e);
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', function(e){ if(eyeDown) sampleAt(e); });
+    canvas.addEventListener('pointerup', function(){ eyeDown = false; });
+    canvas.addEventListener('pointercancel', function(){ eyeDown = false; });
+
+    if(native) native.addEventListener('input', function(){
+      if(hexOk(this.value)) paintDraft(this.value);
+    });
+    if(native) native.addEventListener('change', function(){
+      if(!hexOk(this.value)) return;
+      paintDraft(this.value);
+      applyDraft();
+    });
+    if(hexInp) hexInp.addEventListener('input', function(){
+      var v = String(this.value || '').trim();
+      if(hexOk(v)) paintDraft(v, true);
+    });
+    eyeFile.addEventListener('change', function(){
+      var f = this.files && this.files[0];
+      this.value = '';
+      if(!f) return;
+      if(!/^image\//.test(f.type || '') && !/\.(jpe?g|png|gif|webp|bmp|avif)$/i.test(f.name || '')){
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('请选择图片文件');
+        return;
+      }
+      if(f.size > 24 * 1024 * 1024){
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('图片太大，换一张 24MB 以内的吧');
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function(){ showEyeSrc(String(reader.result || '')); };
+      reader.onerror = function(){
+        if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('图片读取失败，请重试');
+      };
+      reader.readAsDataURL(f);
+    });
+
     el.addEventListener('click', function(e){
       if(e.target === el || e.target.closest('[data-csclose]')){ closeColorPick(); return; }
       var sw = e.target.closest('[data-cspick]');
       if(sw){ closeColorPick(); cb(sw.dataset.cspick); return; }
-      if(e.target.closest('[data-csapply]')){
-        var inp = el.querySelector('.cs-color-hex');
-        var v = String(inp && inp.value || '').trim();
-        if(!hexOk(v)){ window.Y.util.toast('色号是 # 加六位，例如 #f6f3ec'); return; }
-        closeColorPick();
-        cb(v.toLowerCase());
+      if(e.target.closest('[data-csapply]')){ applyDraft(); return; }
+      if(e.target.closest('[data-cseyeclose]')){ eye.hidden = true; return; }
+      var eyeBtn = e.target.closest('[data-cseye]');
+      if(eyeBtn){
+        if(eyeBtn.dataset.cseye === 'file'){ eyeFile.click(); return; }
+        var ref = currentBg();
+        if(!ref){
+          if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('当前没有壁纸，先上传一张吧');
+          return;
+        }
+        resolveRef(ref, function(src){
+          if(!colorSheetEl) return;
+          if(!src){
+            if(window.Y && window.Y.util && window.Y.util.toast) window.Y.util.toast('当前壁纸还没加载好，稍后再试');
+            return;
+          }
+          showEyeSrc(src);
+        });
       }
     });
     el.addEventListener('keydown', function(e){
@@ -1427,7 +1605,9 @@
       if(del){ deleteBgAt(Number(del.dataset.bgdel)); return; }
       var pick = e.target.closest('[data-bgpick]');
       if(!pick) return;
-      st.bgIdx = Number(pick.dataset.bgpick);
+      var idx = Number(pick.dataset.bgpick);
+      var list = st.bgList || [];
+      st.bgIdx = (isFinite(idx) && idx >= 0 && idx < list.length) ? idx : -1;
       save(); applyBg();
     });
     if($('csBgGalUndo')) $('csBgGalUndo').addEventListener('click', undoBgDelete);

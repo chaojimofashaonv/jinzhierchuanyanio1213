@@ -294,7 +294,7 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
 .w-city-empty{padding:10px 2px;font-size:11px;color:var(--ink-3)}
 
 /* 矮屏：收一收照片墙与间距，保证正方形小组件不把 Dock 顶出去 */
-@media (max-height:760px){
+@media (max-height:820px), (min-width:520px) and (min-height:640px) and (max-height:882px){
   .apps-page{padding-top:12px;padding-bottom:6px;gap:6px}
   .home-wall{padding:13px 15px 12px}
   .post-ava{width:48px;height:48px}
@@ -311,10 +311,23 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
   .w-meta{font-size:8px}
 }
 
-/* 更矮的窗口（桌面里缩到 700 以下）：图标与文字再收一档 */
-@media (max-height:700px){
-  .home-wall{padding:11px 14px 10px}
-  .post-ava{width:42px;height:42px}
-  .post-ava-me{margin-left:-10px}
+/* 更矮的窗口（桌面里缩到 720 以下）：图标与文字再收一档；
+   收到 641px 高也不让第一页内部出现几像素的竖向滚动（再矮走整页滚动） */
+@media (max-height:720px), (min-width:520px) and (min-height:640px) and (max-height:782px){
+  .apps-page{padding-top:8px;padding-bottom:4px;gap:4px}
+  .home-wall{padding:8px 14px 7px}
+  .post-ava{width:38px;height:38px}
+  .post-ava-me{margin-left:-8px}
+  .post-handle{margin-top:6px}
+  .post-quote{margin-top:4px}
+  .post-foot{margin-top:2px}
+  .p1-apps{row-gap:6px;padding-top:2px}
+  .apps-page .p2-lower{padding-top:2px}
+  .home-dots{padding-top:4px}
+}
+/* 窄屏手机可能更宽（正方形小组件跟着变高），竖向不能因此顶出几像素滚动：
+   只在矮屏且不矮于整页滚动档时给小组件高度设上限 */
+@media (min-height:641px) and (max-height:820px), (min-width:520px) and (min-height:703px) and (max-height:882px){
+  .w-card{max-height:23vh}
 }
   

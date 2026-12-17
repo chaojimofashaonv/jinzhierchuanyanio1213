@@ -194,6 +194,11 @@
         at: Number(x && x.at) || Number(shot.at) || ev.due
       };
       if (kind === 'voice') out.dur = Math.max(1, Number(x && x.dur) || 4);
+      /* 图片 / 图片表情包：保留原图引用（mref 或 dataURL），渲染时再取地址 */
+      if ((kind === 'image' || kind === 'sticker') && x && x.img) {
+        const img = shotImgRef(x.img);
+        if (img) out.img = img;
+      }
       return out;
     }).filter(function (x) { return x.kind !== 'text' || x.text; });
     if (!msgs.length) return null;
@@ -203,6 +208,27 @@
       msgs: msgs,
       look: shot.look && typeof shot.look === 'object' ? shot.look : null
     };
+  }
+
+  /* 联系人用自己的账号给自己的动态追加一条评论（不是偷拿手机） */
+  function queueSelfComment(post, ev) {
+    if (!post || !post.by) return;
+    const c = conf();
+    const pct = Number(c.selfCommentProbability);
+    if (!(pct > 0)) return;
+    if (!ev.test && !chance(pct)) return;
+    const text = decorate(pick(COMMENTS), c, true);
+    if (!text) return;
+    const lo = Math.max(1, Number(c.selfCommentMinSec) || 10);
+    const hi = Math.max(lo, Number(c.selfCommentMaxSec) || lo);
+    const base = ev.test ? Date.now() : Math.max(Number(ev.due) || Date.now(), Date.now());
+    const due = ev.test ? base + 700 : base + rnd(lo, hi) * 1000;
+    queue({
+      kind: 'comment', postId: post.id, by: ev.by, byId: ev.byId,
+      text: text, selfComment: 1, due: due, test: ev.test ? 1 : 0
+    });
+    save();
+    schedule();
   }
 
   /* 把到时间的互动写进动态数据 */
@@ -237,6 +263,7 @@
         }
       }
       H.save();
+      queueSelfComment(post, ev);
       return true;
     }
     if (ev.kind === 'vanish') {
@@ -273,6 +300,7 @@
       H.S.moments.unshift(shotPost);
       if (ev.saveAlbum) { try { saveShotToAlbum(ev); } catch (e) {} }
       H.save();
+      queueSelfComment(shotPost, ev);
       return true;
     }
     const m = postById(ev.postId);
@@ -291,9 +319,14 @@
       if (!text) return false;
       m.comments = Array.isArray(m.comments) ? m.comments : [];
       if (m.comments.some(function (c) { return c && c.by === ev.by && c.at === ev.due; })) return false;
-      const cmt = { by: ev.by, byId: ev.byId, text: text, at: ev.due };
-      /* 回我的评论：写上回复对象，动态里会显示「回复 我」 */
+      const cmt = {
+        id: H.uid ? H.uid('c') : ('c' + ev.due),
+        by: ev.by, byId: ev.byId, text: text, at: ev.due
+      };
+      /* 回我的评论：写上回复对象和原评论摘录，动态里能看出回的是哪一条 */
       if (ev.to) cmt.to = String(ev.to);
+      if (ev.toId) cmt.toId = String(ev.toId);
+      if (ev.toText) cmt.toText = String(ev.toText).slice(0, 40);
       m.comments.push(cmt);
       H.save();
       return true;
@@ -331,12 +364,14 @@
       try {
         if (apply(ev)) {
           changed = true;
+          if (ev.test) return;
           const text = String(ev.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
           if (ev.kind === 'post') {
             notifySocial(ev.by, text ? '发了新动态：' + text : '发了一条新动态');
           } else if (ev.kind === 'comment') {
-            /* 回我的评论、以及在我的动态下面评论，都走桌面前台横幅 */
-            notifySocial(ev.by, (ev.to ? '回复了你：' : '评论了你的动态：') + (text || '刚刚留了一句'));
+            /* 回我的评论、在我动态下评论、TA 给自己追加评论，都走桌面前台横幅 */
+            const verb = ev.to ? '回复了你：' : (ev.selfComment ? '追加了一条评论：' : '评论了你的动态：');
+            notifySocial(ev.by, verb + (text || '刚刚留了一句'));
           }
         }
       } catch (e) {}
@@ -529,9 +564,11 @@
     if (!chance(c.taReplyToMyCommentProbability)) return;
     const text = decorate(pick(COMMENTS), c, true);
     if (!text) return;
+    const toText = String(cmt.text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     queue({
       kind: 'comment', postId: post.id, by: p.name, byId: p.id,
       text: text, to: myName(),
+      toId: cmt.id || '', toText: toText,
       due: Date.now() + rnd(c.replyMinSec, c.replyMaxSec) * 1000
     });
     save();
@@ -564,7 +601,12 @@
   }
   function buildShots(source, msg, threadMsgs, c) {
     const list = Array.isArray(threadMsgs) && threadMsgs.length ? threadMsgs : [msg];
-    const items = list.map(shotItem).filter(Boolean).slice(-12);
+    /* 只倒着找最近 12 条可用消息：聊天记录很长时别每次截图都把整段历史过一遍 */
+    const items = [];
+    for (let i = list.length - 1; i >= 0 && items.length < 12; i--) {
+      const item = shotItem(list[i], source);
+      if (item) items.unshift(item);
+    }
     if (!items.length) return [];
     const maxCards = Math.max(1, Math.min(6, Math.round(Number(c && c.shotShotsMax) || 1)));
     const want = 1 + Math.floor(Math.random() * maxCards);
@@ -572,7 +614,9 @@
     const at = Date.now();
     const look = captureLook(source);
     if (count <= 1) {
-      return [{ source: source, msgs: items.slice(-6), at: at, look: look }];
+      const shot = { source: source, msgs: items.slice(-6), at: at, look: look };
+      shotHoldMsgs(shot.msgs);
+      return [shot];
     }
     const out = [];
     const base = Math.floor(items.length / count);
@@ -585,6 +629,7 @@
       if (!chunk.length) continue;
       const shot = { source: source, msgs: chunk, at: at };
       if (i === 0) shot.look = look;
+      shotHoldMsgs(shot.msgs);
       out.push(shot);
     }
     return out;
@@ -597,24 +642,71 @@
     } catch (e) { return null; }
   }
 
+  /* 截图里的图片引用：消息里可能是 mref / dataURL / 素材画（art）。 */
+  function shotImgRaw(raw) {
+    let ref = '';
+    if (raw && typeof raw === 'object') ref = String(raw.img || raw.src || '').trim();
+    else ref = String(raw || '').trim();
+    if (!ref && raw && typeof raw === 'object' && raw.art) {
+      try {
+        const draw = window.Y && window.Y.art && window.Y.art.photo;
+        const svg = draw ? draw(raw.art) : '';
+        if (svg) ref = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      } catch (e) {}
+    }
+    return ref;
+  }
+  /* dataURL 落到媒体库换成 mref，别把整串图写进动态记录；取不到就返回空串。 */
+  function shotImgRef(raw) {
+    const ref = shotImgRaw(raw);
+    if (!ref) return '';
+    if (ref.indexOf('data:') === 0) {
+      try {
+        const M = window.Y && window.Y.store && window.Y.store.media;
+        if (M && M.hold) return M.hold(ref, 'shot') || ref;
+      } catch (e) {}
+    }
+    return ref;
+  }
+  /* 只有真正被选进截图的几条才把 dataURL 存进媒体库，避免扫历史时把旧图全写一遍 */
+  function shotHoldMsgs(msgs) {
+    if (!Array.isArray(msgs)) return;
+    for (let i = 0; i < msgs.length; i++) {
+      const m = msgs[i];
+      if (!m || (m.kind !== 'image' && m.kind !== 'sticker') || !m.img) continue;
+      if (String(m.img).indexOf('data:') === 0) m.img = shotImgRef({ img: m.img }) || m.img;
+    }
+  }
   /* 截图时把聊天美化一起存一份：壁纸 / 气泡 / 字号 / 字体 / 头像形状，
      以后用户换美化，这张旧截图仍保持当时的样子。 */
-  function shotItem(m) {
+  function shotItem(m, source) {
     if (!m) return null;
     const from = m.from === 'me' ? 'me' : 'ta';
     const kind = m.kind || 'text';
+    const at = Number(m.at) || Date.now();
     if (kind === 'text' || kind === 'emoji') {
       const t = String(m.text || '').trim();
-      return t ? { from: from, kind: 'text', text: t.slice(0, 120), at: Number(m.at) || Date.now() } : null;
+      return t ? { from: from, kind: 'text', text: t.slice(0, 120), at: at } : null;
     }
     if (kind === 'sticker') {
-      return { from: from, kind: 'sticker', text: String(m.text || '表情').slice(0, 40), at: Number(m.at) || Date.now() };
+      const img = shotImgRaw(m);
+      const out = { from: from, kind: 'sticker', text: String(m.text || '表情').slice(0, 40), at: at };
+      if (img) out.img = img;
+      return out;
     }
     if (kind === 'voice') {
-      return { from: from, kind: 'voice', dur: Math.max(1, Number(m.dur) || 4), at: Number(m.at) || Date.now() };
+      return { from: from, kind: 'voice', dur: Math.max(1, Number(m.dur) || 4), at: at };
     }
     if (kind === 'image' || kind === 'pic' || kind === 'gif') {
-      return { from: from, kind: 'image', at: Number(m.at) || Date.now() };
+      const img = shotImgRaw(m);
+      /* 聊天里图片表情包也是 kind:'image' + sticker:1，截图里按表情包画，不套图片气泡；
+         私信里回话字卡存成 kind:'image' + src（无 img），私信页本来就按表情包显示 */
+      const cardSticker = source === 'dm' && from === 'ta' && !m.sticker && !!m.src && !m.img;
+      const sticker = !!m.sticker || cardSticker;
+      const out = { from: from, kind: sticker ? 'sticker' : 'image', at: at };
+      if (sticker) out.text = String(m.text || '表情').slice(0, 40);
+      if (img) out.img = img;
+      return out;
     }
     return null;
   }
@@ -800,6 +892,17 @@
       default: return '#5fbf6f';
     }
   }
+  /* SVG 里的图片只能内嵌地址：mref 从媒体库取回 dataURL，取不到就先不画 */
+  function shotSvgImg(ref) {
+    const s = String(ref || '');
+    if (!s) return '';
+    if (s.indexOf('mref:') !== 0) return s;
+    try {
+      const M = window.Y && window.Y.store && window.Y.store.media;
+      if (!M) return '';
+      return M.src(s) || (M.raw ? M.raw(s) : '') || '';
+    } catch (e) { return ''; }
+  }
   function buildShotSvg(shot) {
     if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return '';
     const look = shot.look && typeof shot.look === 'object' ? shot.look : {};
@@ -898,6 +1001,8 @@
       const mine = m && m.from === 'me';
       if (m && m.kind === 'sticker') {
         const t = String(m.text || '表情');
+        const img = shotSvgImg(m && m.img);
+        if (img) return { mine: mine, kind: 'sticker', img: img, lines: [t], w: 82, h: 82, fs: 26, at: Number(m.at) || Date.now() };
         return { mine: mine, kind: 'sticker', lines: [t], w: Math.max(40, svgTextW(t, 26) + 4), h: 34, fs: 26, at: Number(m.at) || Date.now() };
       }
       if (m && m.kind === 'voice') {
@@ -905,7 +1010,8 @@
         return { mine: mine, kind: 'voice', lines: [t], w: 92, h: 36, fs: 12, at: Number(m.at) || Date.now() };
       }
       if (m && m.kind === 'image') {
-        return { mine: mine, kind: 'image', lines: ['图片'], w: 128, h: 92, fs: 11, at: Number(m.at) || Date.now() };
+        const img = shotSvgImg(m && m.img);
+        return { mine: mine, kind: 'image', img: img, lines: ['图片'], w: 128, h: 92, fs: 11, at: Number(m.at) || Date.now() };
       }
       const lines = svgWrap((m && m.text) || '', fs, maxTextW - padX * 2);
       let tw = 0;
@@ -924,7 +1030,7 @@
     }
     rows = keep;
     let y = Math.max(contentTop, H - 24 - total);
-    rows.forEach(function (r) {
+    rows.forEach(function (r, ri) {
       const edge = isChat ? 48 : 14;
       const bx = r.mine ? edge : W - edge - r.w;
       if (isChat) {
@@ -957,17 +1063,31 @@
         bstroke = 'rgba(255,255,255,.6)';
       }
       if (r.kind === 'sticker') {
-        out += '<text x="' + (r.mine ? bx : bx + r.w) + '" y="' + (y + 24) + '" text-anchor="' +
-          (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="26">' + xmlEsc(r.lines[0]) + '</text>';
+        if (r.img) {
+          out += '<image href="' + xmlEsc(r.img) + '" x="' + bx + '" y="' + y + '" width="' + r.w + '" height="' + r.h +
+            '" preserveAspectRatio="xMidYMid meet"/>';
+        } else {
+          out += '<text x="' + (r.mine ? bx : bx + r.w) + '" y="' + (y + 24) + '" text-anchor="' +
+            (r.mine ? 'start' : 'end') + '" font-family="sans-serif" font-size="26">' + xmlEsc(r.lines[0]) + '</text>';
+        }
       } else {
         out += '<rect x="' + bx + '" y="' + y + '" width="' + r.w + '" height="' + r.h + '" rx="' + rx +
           '" fill="' + bfill + '" stroke="' + bstroke + '"/>';
         if (r.kind === 'image') {
-          out += '<rect x="' + (bx + 6) + '" y="' + (y + 6) + '" width="' + (r.w - 12) + '" height="' + (r.h - 12) +
-            '" rx="12" fill="' + (isChat ? 'rgba(210,207,200,.9)' : 'rgba(255,255,255,.35)') + '"/>';
-          out += '<text x="' + (bx + r.w / 2) + '" y="' + (y + r.h / 2 + 4) +
-            '" text-anchor="middle" font-family="sans-serif" font-size="11" letter-spacing="1" fill="' +
-            (isChat ? 'rgba(38,36,31,.4)' : bink) + '">图片</text>';
+          if (r.img) {
+            const ix = bx + 3, iy = y + 3, iw = r.w - 6, ih = r.h - 6;
+            const cid = 'shotImgClip' + ri;
+            out += '<defs><clipPath id="' + cid + '"><rect x="' + ix + '" y="' + iy + '" width="' + iw + '" height="' + ih +
+              '" rx="12"/></clipPath></defs>' +
+              '<image href="' + xmlEsc(r.img) + '" x="' + ix + '" y="' + iy + '" width="' + iw + '" height="' + ih +
+              '" preserveAspectRatio="xMidYMid meet" clip-path="url(#' + cid + ')"/>';
+          } else {
+            out += '<rect x="' + (bx + 6) + '" y="' + (y + 6) + '" width="' + (r.w - 12) + '" height="' + (r.h - 12) +
+              '" rx="12" fill="' + (isChat ? 'rgba(210,207,200,.9)' : 'rgba(255,255,255,.35)') + '"/>';
+            out += '<text x="' + (bx + r.w / 2) + '" y="' + (y + r.h / 2 + 4) +
+              '" text-anchor="middle" font-family="sans-serif" font-size="11" letter-spacing="1" fill="' +
+              (isChat ? 'rgba(38,36,31,.4)' : bink) + '">图片</text>';
+          }
         } else {
           const tx = bx + padX, ty = y + padY + fs;
           out += '<text font-family="sans-serif" font-size="' + fs + '" fill="' + bink + '">';
@@ -988,18 +1108,22 @@
     out += '</svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out);
   }
-  function saveShotToAlbum(ev) {
+  async function saveShotToAlbum(ev) {
     const rawShots = Array.isArray(ev && ev.shots) && ev.shots.length ? ev.shots : (ev && ev.shot ? [ev.shot] : []);
     if (!rawShots.length) return false;
     const p = contact();
     if (!p) return false;
+    /* 等媒体库读完再画 SVG：否则 mref 还没进内存，相册截图里的图片会缺 */
+    const M = window.Y && window.Y.store && window.Y.store.media;
+    if (M && M.ready && typeof M.ready.then === 'function') {
+      try { await M.ready; } catch (e) {}
+    }
     const key = 'yanio.phone.shots.v1.' + p.id;
     let arr = [];
     try { arr = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { arr = []; }
     if (!Array.isArray(arr)) arr = [];
     const baseAt = Number(ev.due) || Date.now();
     const firstLook = (rawShots[0] && rawShots[0].look && typeof rawShots[0].look === 'object') ? rawShots[0].look : {};
-    const M = window.Y && window.Y.store && window.Y.store.media;
     let any = false;
     rawShots.forEach(function (shot, idx) {
       const look = (shot.look && typeof shot.look === 'object') ? shot.look : firstLook;

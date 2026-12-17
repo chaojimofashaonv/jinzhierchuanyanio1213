@@ -1422,7 +1422,10 @@
   };
 
   /* ---------------- 启动 ---------------- */
-  window.addEventListener('pagehide', writeNow);
+  window.addEventListener('pagehide', function () {
+    const w = window.Y && window.Y.util;
+    if (w && w.quiet) w.quiet(writeNow); else writeNow();
+  });
   ensureFileInput();
   applyAll();
   /* 盯住三张桌面卡片的 DOM 变化，让打开中的预览跟着真实内容走 */

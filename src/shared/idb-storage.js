@@ -30,6 +30,7 @@
   var flushing = false;
   var flushWaiters = [];
   var failNotifiedAt = 0;
+  var readyTimer = null;
 
   window.YanioStorage = {
     ready: null,
@@ -466,12 +467,17 @@
           var prepare = writes.length ? applyBatch(database, writes) : Promise.resolve(true);
           return prepare.then(function (ok) {
             if (!ok || finished) return false;
+            /* 即将装好 shim：从这里起不再允许超时回退成 native，否则会
+               「shim 已生效但 mode=native」，后续写入不再落 IndexedDB。 */
+            if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
             if (!installShim(stored)) return false;
             cleanupNative(stored, nativeEntries);
             if (!legacyMerged) return true;
             /* 旧聊天已并进 yanio-state：清掉原生副本与旧库，留存更早的旧数据 */
             try { if (nativeLS) nativeLS.removeItem(CHAT_KEY); } catch (e) {}
-            return clearLegacyChat().then(function () { return true; });
+            /* 旧库清理放后台，不阻塞 ready（store.js 在 shim 模式下不再读它） */
+            try { clearLegacyChat().then(function () {}, function () {}); } catch (e) {}
+            return true;
           });
         });
       });
@@ -484,6 +490,7 @@
   function finish(ok) {
     if (finished) return;
     finished = true;
+    if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
     if (ok) {
       mode = 'idb';
       setupChannel();
@@ -503,7 +510,7 @@
     try { resolveReady(!!ok); } catch (e) {}
   }
 
-  setTimeout(function () { if (!finished) finish(false); }, READY_TIMEOUT);
+  readyTimer = setTimeout(function () { if (!finished) finish(false); }, READY_TIMEOUT);
   if (!window.indexedDB) {
     finish(false);
   } else {

@@ -288,7 +288,7 @@
 .p2-favs-foot em{font-style:normal;color:rgba(38,36,31,.5);font-variant-numeric:tabular-nums}
 
 /* 矮屏：收紧应用行距与卡片内边距，跟第一页一起适配 */
-@media (max-height:760px){
+@media (max-height:820px), (min-width:520px) and (min-height:640px) and (max-height:882px){
   .p2-lower{gap:10px;padding-top:4px}
   .p2-apps{column-gap:10px;row-gap:10px}
   .p2-xprof{padding:9px 12px 9px}
@@ -303,6 +303,11 @@
   .p2-sun-art-wrap{width:54px;height:60px}
   .p2-sun-art{width:52px;height:58px}
   .p2-favs{padding:10px 12px 9px}
+}
+/* 更矮一档：与第一页同样收拢 2×2 宫格，保证 641px 高起第二页也不出现几像素滚动 */
+@media (max-height:720px), (min-width:520px) and (min-height:640px) and (max-height:782px){
+  .apps-page .p2-lower{padding-top:0}
+  .p2-apps{row-gap:6px}
 }
 
 /* ---------------- 夜间模式：同第一页暗玻璃 ---------------- */

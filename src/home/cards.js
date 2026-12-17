@@ -610,8 +610,24 @@
       return itemPaths(path, it, added).every(function(p){ return MAT.isCardDisabled(mid, p, it); });
     }
 
+    /* 已读不回原因字卡：显示用户侧文案 + 联系人手机侧文案 + 是否信号阻挡 */
+    function quietDisplay(it){
+      const raw = cardText(it);
+      let s = String(raw || '').trim();
+      let ta = it && typeof it === 'object' ? String(it.ta || it.taText || '').trim() : '';
+      let block = !!(it && typeof it === 'object' && (it.block || it.quietBlock));
+      const blk = /\s*(?:[\[【(（]\s*阻挡\s*[\]】)）]|[|｜]\s*阻挡)\s*$/;
+      if(blk.test(s)){ block = true; s = s.replace(blk, '').trim(); }
+      let me = s;
+      if(!ta){
+        const m = s.match(/^(.*?)\s*(?:→|->|｜|\|)\s*(.*)$/);
+        if(m){ me = m[1].trim(); ta = m[2].trim(); }
+      }
+      return { me: me || raw, ta: ta || '', block: block };
+    }
     function phoneRow(path, it, added){
       const text = cardText(it);
+      const qd = path === 'readno.已读不回原因' ? quietDisplay(it) : null;
       const paths = itemPaths(path, it, added);
       const off = cardOffAt(path, it, added);
       const group = it && typeof it === 'object' && it.group ? it.group : '';
@@ -629,9 +645,13 @@
       const voiceBadge = (path === 'import.语音' && it && typeof it === 'object' && (it.audio || it.src))
         ? '<span class="st-badge lib-group">语音 0:' + String(Math.min(59, Math.max(1, Math.round(Number(it.dur) || 4)))).padStart(2, '0') + '</span>'
         : '';
+      const quietBadge = qd && qd.block ? '<span class="st-badge lib-group">信号阻挡</span>' : '';
+      const quietTa = qd && qd.ta && qd.ta !== qd.me
+        ? '<span class="lib-quiet-ta">联系人手机：' + esc(qd.ta) + '</span>'
+        : '';
       return '<div class="rp-card lib-card' + (off ? ' off' : '') + '">' + chk + thumb +
-        (group ? '<span class="st-badge lib-group">' + esc(group) + '</span>' : '') + voiceBadge +
-        '<p>' + esc(text) + '</p>' + action + '</div>';
+        (group ? '<span class="st-badge lib-group">' + esc(group) + '</span>' : '') + voiceBadge + quietBadge +
+        '<p>' + esc(qd ? qd.me : text) + quietTa + '</p>' + action + '</div>';
     }
 
     function phoneSection(cat, added, showEmpty){
@@ -679,12 +699,15 @@
     function addPhoneHtml(cats){
       if(!cats.length) return '';
       const cur = cats.find(function(c){ return c.path === catFilter; }) || cats[0];
+      const ph = cur.path === 'readno.已读不回原因'
+        ? '写原因，如 对方正在想怎么回复 → 正在组织语言…'
+        : '写一条内容…';
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加查手机字卡</span>' +
         '<span class="rp-badge">' + cats.length + ' 个分类</span></div>' +
         '<div class="rp-fields">' +
           '<button class="id-input" type="button" id="add-phone-cat" data-v="' + esc(cur.path) + '">' +
             esc(MAT.pathLabel(cur.path)) + '</button>' +
-          '<textarea class="id-input" id="add-phone-text" rows="2" maxlength="180" placeholder="写一条内容…"></textarea>' +
+          '<textarea class="id-input" id="add-phone-text" rows="2" maxlength="180" placeholder="' + esc(ph) + '"></textarea>' +
           '<div class="add-row"><span class="rp-hint add-note" id="add-phone-hint"></span>' +
           '<button class="id-btn" type="button" data-add="phone">添加</button></div>' +
         '</div>' + linkBoxHtml('phone') + '</div>';
@@ -972,6 +995,10 @@
       const hint = $('#add-phone-hint', wrap);
       if(!sel || !hint) return;
       const cat = MAT.PATHS.find(function(p){ return p.path === selV(sel); }) || { kind: 'text' };
+      if(cat.path === 'readno.已读不回原因'){
+        hint.textContent = '写原因；可用「你看到的 → 联系人手机看到的」分开两边，句末加 | 阻挡 会真的挡下消息。';
+        return;
+      }
       const map = {
         text: '一句话。会进入对应应用的随机池。',
         photo: '格式：名字|备注'

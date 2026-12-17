@@ -25,6 +25,8 @@
   var vvTop = 0, lastTop = -1;
   var layoutCache = 0;
   var lastViewH = 0;
+  /* 键盘是否真的占着屏幕：写 html.kb-open，底部页签据此收起，别再顶在键盘上方 */
+  var kbOpen = false, restViewH = 0, lastVvW = 0;
   /* 聊天 / 查手机是 iframe：键盘高度只有顶层量得到，由顶层广播进来 */
   var parentKb = 0;
   var isFrame = false;
@@ -234,6 +236,7 @@
     var inner = window.innerHeight || layoutH;
     var vh = Number(vv.height) || layoutH;
     var off = Number(vv.offsetTop) || 0;
+    var viewH = Math.min(layoutH, vh + off);
     if (focused) {
       /* ① 可视区下缘到布局视口下缘的那一截（键盘盖住的）
          ② iOS 独立窗口：100dvh 不跟键盘缩、innerHeight 缩了，
@@ -250,12 +253,28 @@
     if (parentKb > px) px = parentKb;
     if (!isFinite(px)) px = 0;
 
+    /* 键盘是否真的弹起来了（给 CSS 收起底部页签用）：
+       resizes-visual 内核只缩可视区，--kb 大于 0；
+       resizes-content 内核把布局视口一起缩了，--kb 恒为 0，但有输入焦点时
+       可视高度会比「没弹键盘时」矮一大截（键盘本身至少一百多像素）。
+       两种都认；收起键盘后高度回到基线就立刻把底部页签还给页面。 */
+    var vw = Number(vv.width) || 0;
+    if (vw && lastVvW && Math.abs(vw - lastVvW) > 1) restViewH = 0; /* 转屏 / 分屏：基线重来 */
+    if (vw) lastVvW = vw;
+    /* 只记「同一宽度下见过的最高可视高度」当基线：失焦时窗口被缩矮也不会把基线拉低 */
+    if (!restViewH || viewH > restViewH) restViewH = viewH;
+    var shrunkBy = focused ? Math.max(0, restViewH - viewH) : 0;
+    var openNow = focused && (px > 0 || shrunkBy > 120);
+    if (openNow !== kbOpen) {
+      kbOpen = openNow;
+      root.classList.toggle('kb-open', kbOpen);
+    }
+
     /* 有的内核（interactive-widget=resizes-content）弹键盘时把布局视口也一起缩，
        上面算出的 --kb 永远是 0；但 .chat / .panel-body 的可视高度已经变矮，
        只靠「--kb 从 0 变正」那一条永远等不到，最后几条消息就被输入栏和键盘盖住。
        这里补一条「可视高度变矮」的触发：变矮后离底从 0 变成约 shrinkBy 的，就是原本贴底的列表，
        补回底部；如果这之前用户自己上翻过（多出来的距离超过 160），就不硬拽回来。 */
-    var viewH = Math.min(layoutH, vh + off);
     var shrank = lastViewH > 0 && viewH < lastViewH - 1;
     if (shrank && focused) {
       var shrinkBy = lastViewH - viewH;

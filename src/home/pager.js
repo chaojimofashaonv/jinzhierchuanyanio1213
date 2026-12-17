@@ -24,9 +24,19 @@
   function now() {
     return (window.performance && performance.now) ? performance.now() : Date.now();
   }
+  function gap() {
+    try {
+      const cs = window.getComputedStyle(track);
+      const g = parseFloat(cs.columnGap || cs.gap || '0');
+      return isFinite(g) ? g : 0;
+    } catch (e) { return 0; }
+  }
   function width() {
-    const w = pager.clientWidth || track.getBoundingClientRect().width / 2;
-    return w > 0 ? w : 0;
+    const w = pager.clientWidth;
+    if (w > 0) return w;
+    const tw = track.getBoundingClientRect().width;
+    const g = gap();
+    return tw > g ? (tw - g) / 2 : 0;
   }
   function clampPage(n) {
     return Math.max(0, Math.min(MAX, Number(n) || 0));
@@ -92,8 +102,9 @@
   function applyDrag(x) {
     const w = width();
     if (!w) return;
-    const base = -page * w;
-    const min = -MAX * w;
+    const step = w + gap();
+    const base = -page * step;
+    const min = -MAX * step;
     let px = base + (x - sx);
     if (px > 0) px = px * 0.28;
     else if (px < min) px = min + (px - min) * 0.28;
@@ -262,8 +273,26 @@
   const widgetsEl = document.querySelector('.home-widgets');
   const xprofEl = document.querySelector('.p2-xprof');
   const sunEl = document.querySelector('.p2-sun');
+  const p1El = wallEl && wallEl.closest ? wallEl.closest('.apps-page') : null;
+  const p2El = xprofEl && xprofEl.closest ? xprofEl.closest('.apps-page') : null;
   let rowsRaf = 0;
-  function syncRows() {
+  /* 这一页在不滚动的前提下还能多出多少高度：对齐两页顶卡时不能把内容顶到
+     可滚动范围之外，否则第一页会莫名其妙能上下滑几像素。 */
+  function pageSlack(pageEl) {
+    if (!pageEl) return 0;
+    const cs = getComputedStyle(pageEl);
+    const kids = Array.prototype.filter.call(pageEl.children, function (el) {
+      return el.offsetParent !== null || el.getClientRects().length;
+    });
+    const gap = parseFloat(cs.rowGap) || 0;
+    let sum = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    kids.forEach(function (el, i) {
+      sum += el.getBoundingClientRect().height;
+      if (i) sum += gap;
+    });
+    return Math.max(0, pageEl.clientHeight - sum);
+  }
+  function alignRows() {
     if (!wallEl || !widgetsEl || !xprofEl || !sunEl) return;
     wallEl.style.minHeight = '';
     xprofEl.style.minHeight = '';
@@ -272,14 +301,16 @@
     const xprofH = xprofEl.getBoundingClientRect().height;
     const sunH = sunEl.getBoundingClientRect().height;
     const diff = (wallH + widgetsH) - (xprofH + sunH);
-    if (Math.abs(diff) > 0.25) {
-      if (diff > 0) {
-        xprofEl.style.minHeight = (xprofH + diff).toFixed(2) + 'px';
-      } else {
-        wallEl.style.minHeight = (wallH - diff).toFixed(2) + 'px';
-      }
+    if (Math.abs(diff) <= 0.25) return;
+    if (diff > 0) {
+      const add = Math.min(diff, Math.max(0, pageSlack(p2El) - 0.5));
+      if (add > 0.25) xprofEl.style.minHeight = (xprofH + add).toFixed(2) + 'px';
+    } else {
+      const add = Math.min(-diff, Math.max(0, pageSlack(p1El) - 0.5));
+      if (add > 0.25) wallEl.style.minHeight = (wallH + add).toFixed(2) + 'px';
     }
   }
+  function syncRows() { alignRows(); }
   function scheduleRows() {
     if (rowsRaf) return;
     rowsRaf = requestAnimationFrame(function () { rowsRaf = 0; syncRows(); });

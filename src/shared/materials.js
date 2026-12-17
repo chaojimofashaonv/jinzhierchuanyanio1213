@@ -68,6 +68,32 @@
       ]
     },
 
+    /* 查手机 · 已读不回原因：聊天静默事件池（用户侧文案 = text，联系人手机侧 = ta；block 为真信号阻挡） */
+    readno: {
+      '已读不回原因': [
+        { ev: 'unread', text: '对方未读', ta: '消息已读 · 暂未回复' },
+        { ev: 'unseen', text: '对方还没有看到', ta: '这条消息暂未被查看' },
+        { ev: 'quiet', text: '那头安静了下来', ta: '聊天安静了一会儿' },
+        { ev: 'busy', text: '对方正忙 · 晚点再看', ta: '暂时没有回复 · 晚点再看' },
+        { ev: 'away', text: '对方暂时离开了', ta: '聊天窗口暂时安静着' },
+        { ev: 'dnd', text: '消息到达时对方在免打扰', ta: '免打扰时段 · 消息暂未提醒' },
+        { ev: 'pause', text: '回复在路上慢了一拍', ta: '字卡翻页停了一下 · 稍后再回' },
+        { ev: 'alone', text: '字卡没抽到合适的 · 稍后再看', ta: '这一轮字卡没抽到合适的回复' },
+        { ev: 'draw', text: '这一轮字卡还没抽出来', ta: '字卡抽取慢了半拍 · 回复稍后到' },
+        { ev: 'deck', text: '字卡库翻页中 · 等一下', ta: '字卡库翻页中 · 暂未抽出回复' },
+        { ev: 'door', text: '消息在门口停了一会儿', ta: '消息到达时卡了一下' },
+        { ev: 'think', text: '对方正在想怎么回复 · 等一下', ta: '正在想怎么回复这条消息…' },
+        { ev: 'draft', text: '对方打了几个字又删掉了', ta: '打了几个字 · 又删掉了' },
+        { ev: 'reread', text: '对方又看了一遍你的消息', ta: '重读了一遍这条消息 · 正在想怎么回' },
+        { ev: 'cardthink', text: '字卡还在斟酌 · 不是不想回', ta: '字卡斟酌中 · 不是不回' },
+        { ev: 'blocked', text: '消息被阻挡 · 需要静心等待', ta: '信号被阻挡 · 一条消息暂未送达', block: true },
+        { ev: 'barrier', text: '消息被信号拦下 · 稍后再试', ta: '信号传输中断 · 有一条消息暂存门外', block: true },
+        { ev: 'wifi', text: '信号掉了 · 消息还没送出去', ta: '网络波动 · 一条消息被挡在半路', block: true },
+        { ev: 'jam', text: '消息卡在半路 · 等待信号恢复', ta: '信号受到干扰 · 一条消息未送达', block: true },
+        { ev: 'blind', text: '对方好像进了信号盲区', ta: '信号盲区 · 有消息暂存在门外', block: true }
+      ]
+    },
+
     search: {
       '日常': ['明天天气', '降温穿什么', '附近还开着的店', '晚上吃什么不容易胖', '地铁末班车几点', '怎么快速入睡', '房间太干怎么办', '感冒了能不能喝咖啡', '怎么把消息回得自然一点', '一个人吃饭能吃什么', '周末早起可以做什么', '手机相册怎么整理'],
       '兴趣': ['老电影推荐', '适合一个人玩的游戏', '最近有什么新书', '吉他入门要练多久', '城市里安静的咖啡馆', '黑白摄影怎么构图', '值得反复听的专辑', '手工皮具入门', '适合两个人看的电影', '旧相机怎么挑', '手冲咖啡和水温', '可以一起做的小手工', '适合散步的路线'],
@@ -394,6 +420,7 @@
     { path: 'moments.休息', label: '动态 · 休息娱乐', kind: 'text' },
     { path: 'moments.特别', label: '动态 · 特别事件', kind: 'text' },
     { path: 'moments.截图配文', label: '动态 · 截图配文', kind: 'text' },
+    { path: 'readno.已读不回原因', label: '查手机 · 已读不回原因', kind: 'text' },
     { path: 'photos.日常', label: '相册 · 日常', kind: 'photo' },
     { path: 'photos.风景', label: '相册 · 风景', kind: 'photo' },
     { path: 'photos.食物', label: '相册 · 食物', kind: 'photo' },
@@ -430,14 +457,15 @@
   };
 
   /* 手机字卡按应用归类，用来在字卡库里分组。
-     只留查手机里真正会读字卡的应用：草稿 / 浏览器 / 动态 / 相册。
+     只留查手机里真正会读字卡的应用：草稿 / 浏览器 / 动态 / 已读不回原因 / 相册。
      聊天、短信、通话、收藏、相机、天气都用真实数据，不吃字卡。 */
-  M.APP_ORDER = ['unsent', 'search', 'moments', 'photos'];
+  M.APP_ORDER = ['unsent', 'search', 'moments', 'photos', 'readno'];
   M.APP_META = {
     unsent: { label: '草稿' },
     search: { label: '浏览器' },
     moments: { label: '动态' },
-    photos: { label: '相册' }
+    photos: { label: '相册' },
+    readno: { label: '已读不回原因' }
   };
   M.appOf = function (path) {
     return String(path || '').split('.')[0];
@@ -775,14 +803,16 @@
     unsent: 'unsent', 未发送: 'unsent', 未发送消息: 'unsent', 草稿: 'unsent',
     search: 'search', 浏览器: 'search', 搜索: 'search', browser: 'search', 搜索记录: 'search',
     moments: 'moments', 动态: 'moments', 最近动态: 'moments', moment: 'moments',
-    photos: 'photos', 相册: 'photos', photo: 'photos', album: 'photos'
+    photos: 'photos', 相册: 'photos', photo: 'photos', album: 'photos',
+    readno: 'readno', 已读不回: 'readno', 已读不回原因: 'readno', 已读不回的理由: 'readno', quiet: 'readno', 静默: 'readno'
   };
 
   const PHONE_FALLBACK = {
     unsent: 'unsent.想对你说',
     search: 'search.日常',
     moments: 'moments.日常',
-    photos: 'photos.日常'
+    photos: 'photos.日常',
+    readno: 'readno.已读不回原因'
   };
 
   function appBase(raw) {

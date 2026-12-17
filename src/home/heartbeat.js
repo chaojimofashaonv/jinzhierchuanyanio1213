@@ -1,5 +1,5 @@
 /* yanio · 桌面：心跳（第二页应用）
-   - TA 的心跳：沿用查手机「健康」的同一套模型（角色 + 日期做种子，叠加今天真实互动），
+   - TA 的心跳：沿用查手机「健康」的同一套模型（角色 + 日期做种子，由今天真实互动带动），
      桌面面板里重新设计成「今日心跳 + 最心动一刻 + 双曲线 + 波动记录」；
    - TA 感知的你：联系人根据今天的互动推测用户的心跳，大字显示「TA 认为你的心率」，
      同时给出实际推算与偏差，让「联系人感知用户」有数字可看。
@@ -244,9 +244,10 @@
       return base[i] * (1 - f) + base[i + 1] * f;
     }
 
-    /* 事件抬升 + 指数回落（多件事挨着会叠在一起） */
+    /* 事件抬升 + 指数回落：同一时刻只取最强的一次抬升，不把多条消息线性叠加
+       （叠加上限会把整条曲线和「此刻」长期顶到 160，也会高过事件记录里写的 BPM） */
     function valueAt(min) {
-      let v = baseAt(min);
+      let lift = 0;
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         const em = (ev.at - start) / 60000;
@@ -254,9 +255,10 @@
         const dMin = min - em;
         if (dMin > ev.tau * 7) continue;
         const peak = Math.max(0, ev.bpm - baseAt(em));
-        v += peak * Math.exp(-dMin / ev.tau);
+        const add = peak * Math.exp(-dMin / ev.tau);
+        if (add > lift) lift = add;
       }
-      return Math.min(160, Math.max(50, v));
+      return Math.min(160, Math.max(50, baseAt(min) + lift));
     }
 
     /* 曲线只画到今天此刻；事件时间点也单独取样，峰值不会被 5 分钟间隔抹平 */
@@ -400,7 +402,7 @@
       (Array.isArray(m.comments) ? m.comments : []).forEach(function (c, ci) {
         if (!c || !c.by || c.me || !inToday(c.at)) return;
         add('comment', c.at, short(c.text || '', 20), (m.id || ('m' + mi)) + '-' + ci,
-          c.to ? 'TA 回复了你的评论' : 'TA 评论了你的动态');
+          c.to ? 'TA 回复了你的评论' : (m.by ? 'TA 评论了自己的动态' : 'TA 评论了你的动态'));
       });
     });
 
@@ -444,7 +446,7 @@
       const isReal = kind === 'real';
       const baseFn = isReal ? baseAt : baseSenseAt;
       const key = isReal ? 'real' : 'bpm';
-      let v = baseFn(min);
+      let lift = 0;
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         const em = (ev.at - start) / 60000;
@@ -452,8 +454,10 @@
         const dMin = min - em;
         if (dMin > ev.tau * 7) continue;
         const peak = Math.max(0, ev[key] - baseFn(em));
-        v += peak * Math.exp(-dMin / ev.tau);
+        const add = peak * Math.exp(-dMin / ev.tau);
+        if (add > lift) lift = add;
       }
+      const v = baseFn(min) + lift;
       return isReal ? Math.min(160, Math.max(50, v)) : Math.min(168, Math.max(50, v));
     }
 

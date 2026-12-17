@@ -59,7 +59,7 @@
   };
 
   C.stats = function () {
-    const list = C.messages();
+    const list = C.messages().filter((m) => m && m.kind !== 'quiet');
     const byDay = {};
     let pics = 0, stickers = 0, voices = 0;
     list.forEach((m) => {

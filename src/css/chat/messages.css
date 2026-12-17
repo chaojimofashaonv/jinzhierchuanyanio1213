@@ -399,6 +399,14 @@
   display:block;width:100%;height:auto;max-height:300px;
   object-fit:cover;
 }
+/* 雪迹作品（含联系人涂鸦）：按原比例完整显示，不裁切 */
+.msg .body .msg-pic.snow{
+  width:auto;max-width:min(232px,100%);
+}
+.msg .body .msg-pic.snow img{
+  width:auto;max-width:100%;height:auto;max-height:340px;
+  object-fit:contain;
+}
 /* 地址还没从媒体库取到（mref）时先占个位，消息别塌成一条线 */
 .msg .body .msg-pic img:not([src]){
   min-height:132px;

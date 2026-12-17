@@ -314,7 +314,7 @@
 /* ---------------- 雪地画布 ---------------- */
 .xj-cv{height:100%;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden}
 .xj-cv-bar{
-  flex:none;display:flex;align-items:center;gap:8px;padding:8px 14px 4px;
+  flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px 4px;
 }
 .xj-back{
   display:inline-flex;align-items:center;gap:3px;padding:5px 10px;border-radius:999px;
@@ -327,8 +327,9 @@
   font-weight:600;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .xj-mini{
-  flex:none;padding:5px 10px;border-radius:999px;font-size:10px;color:var(--ink-2);
+  flex:none;padding:5px 9px;border-radius:999px;font-size:10px;color:var(--ink-2);
   background:rgba(255,255,255,.8);border:1px solid rgba(38,36,31,.07);
+  white-space:nowrap;
 }
 .xj-stage-wrap{
   flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;
@@ -348,8 +349,11 @@
 .xj-defs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
 .xj-snow-drift{animation:xjDrift 13s ease-in-out infinite alternate}
 @keyframes xjDrift{from{transform:translateY(0)}to{transform:translateY(-4px)}}
-@supports (width: 1cqh){
-  .xj-canvas{width:min(100cqw, calc(100cqh * 360 / 520));height:auto;aspect-ratio:360/520;max-height:100%}
+@supports (width: 1cqw){
+  .xj-canvas{
+    width:min(calc(100cqw * var(--xj-scale,1)), calc(100cqh * var(--xj-ar,.6923) * var(--xj-scale,1)));
+    height:auto;aspect-ratio:var(--xj-ar,.6923);max-height:100%;
+  }
 }
 .xj-canvas:not(.xj-snowbg) .xj-snow-tex,
 .xj-canvas:not(.xj-snowbg) .xj-snow-grain,
@@ -444,6 +448,12 @@
 .xj-sheet-btns button{height:40px;border-radius:14px;font-size:12px;font-weight:600;letter-spacing:.04em}
 .xj-sheet-btns .ghost{background:rgba(38,36,31,.05);color:var(--ink-2);font-weight:500}
 .xj-sheet-btns .pri{background:var(--ink);color:#fbfaf6}
+.xj-board-sheet .xj-sheet-btns{grid-template-columns:1fr}
+.xj-board-sheet .xj-sheet-row{align-items:flex-start}
+.xj-board-sheet .xj-sheet-row > span{padding-top:7px}
+.xj-board-seg{flex-wrap:wrap;justify-content:center;border-radius:16px}
+.xj-board-seg button{flex:1 1 auto;min-width:46px;padding:6px 8px}
+.xj-board-note{margin:12px 0 0;font-size:9.5px;line-height:1.65;color:var(--ink-3);letter-spacing:.01em}
 
 /* ---------------- SVG 作品层 ---------------- */
 .xj-txt{

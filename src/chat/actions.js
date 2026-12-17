@@ -304,25 +304,6 @@
     clearQuote: clearQuote
   };
 
-  function copyText(text){
-    text = String(text == null ? '' : text);
-    if(!text){ fwdToast('这条没有可复制的文字'); return; }
-    var fallback = function(){
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      var ok = false;
-      try { ok = document.execCommand('copy'); } catch(e) {}
-      ta.remove();
-      fwdToast(ok ? '已复制' : '复制失败');
-    };
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(function(){ fwdToast('已复制'); }, fallback);
-    } else fallback();
-  }
-
   /* ---------- 操作菜单：贴着被按的消息上方弹出（不是整页面板） ---------- */
   var menuPop = null;
 
@@ -373,8 +354,6 @@
     host.innerHTML =
       '<div class="ma-card" role="dialog" aria-label="消息操作">' +
         '<button type="button" data-ma="quote"><i>❝</i><span>引用</span></button>' +
-        (item.kind === 'text' || item.kind === 'card' || item.kind === 'emoji'
-          ? '<button type="button" data-ma="copy"><i>⧉</i><span>复制</span></button>' : '') +
         (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak() && speakableText(item.text)
           ? '<button type="button" data-ma="speak"><i>♪</i><span>朗读</span></button>' : '') +
         '<button type="button" data-ma="fwd" title="转发到短信 / 私信"><i>↗</i><span>转发</span></button>' +
@@ -402,11 +381,6 @@
           viaPhone: item.viaPhone,
           text: item.text
         });
-        return;
-      }
-      if(act === 'copy'){
-        closeMenu();
-        copyText(item.text);
         return;
       }
       if(act === 'speak'){
@@ -582,16 +556,56 @@
   var pressEl = null;
   var startX = 0, startY = 0;
   var suppressClick = false;
+  var suppressTimer = null;
+  var lastPointer = 'mouse';
+
+  function pointerKind(e){
+    var t = e && e.pointerType ? e.pointerType : '';
+    if(!t && e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) t = 'touch';
+    return t || lastPointer || 'mouse';
+  }
+  function isTouchPointer(e){
+    var t = pointerKind(e);
+    return t === 'touch' || t === 'pen';
+  }
+  /* 文字气泡在触屏上长按交给浏览器原生选择与复制（带系统复制工具条）；
+     图片 / 语音 / 表情包、头像与时间行仍走站内长按菜单；菜单也可点时间旁的 ⋯ 打开 */
+  function isNativeTextTarget(el){
+    if(!el || !el.closest) return false;
+    if(el.closest('.msg-ops, .msg-voice-btn, .msg-voice-guard')) return false;
+    var bub = el.closest('.bubble');
+    if(!bub || bub.classList.contains('voice')) return false;
+    return !!(bub.textContent && bub.textContent.trim());
+  }
+  function hasSelectionIn(el){
+    try {
+      var sel = window.getSelection();
+      if(!sel || sel.isCollapsed || !sel.rangeCount) return false;
+      var node = sel.getRangeAt(0).commonAncestorContainer;
+      var root = node && node.nodeType === 1 ? node : (node && node.parentNode);
+      return !!(root && el && el.contains(root));
+    } catch(e) { return false; }
+  }
+  function releaseSuppressSoon(){
+    if(!suppressClick) return;
+    if(suppressTimer) clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(function(){
+      suppressTimer = null;
+      suppressClick = false;
+    }, 450);
+  }
 
   function cancelPress(){
     if(timer){ clearTimeout(timer); timer = null; }
     pressEl = null;
   }
   chat.addEventListener('pointerdown', function(e){
+    lastPointer = pointerKind(e);
     /* 鼠标左键按住也算长按（以前只认触屏，桌面按住没反应）；右键走 contextmenu */
     if(selecting || (e.button && e.button !== 0)) return;
     var art = e.target.closest('article.msg');
     if(!isMsg(art)) return;
+    if(isTouchPointer(e) && isNativeTextTarget(e.target)) return;
     pressEl = art;
     startX = e.clientX;
     startY = e.clientY;
@@ -612,19 +626,38 @@
     if(Math.abs(e.clientX - startX) > 9 || Math.abs(e.clientY - startY) > 9) cancelPress();
   }, { passive: true });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(ev){
-    chat.addEventListener(ev, cancelPress, { passive: true });
+    chat.addEventListener(ev, function(){
+      cancelPress();
+      releaseSuppressSoon();
+    }, { passive: true });
   });
 
   chat.addEventListener('click', function(e){
     if(!suppressClick) return;
     suppressClick = false;
+    if(suppressTimer){ clearTimeout(suppressTimer); suppressTimer = null; }
     e.preventDefault();
     e.stopPropagation();
+  }, true);
+
+  /* 时间旁 ⋯：触屏上文字长按归浏览器原生复制后，站内操作菜单从这里打开 */
+  chat.addEventListener('click', function(e){
+    var ops = e.target.closest ? e.target.closest('.msg-ops') : null;
+    if(!ops || selecting) return;
+    var art = ops.closest('article.msg');
+    if(!isMsg(art)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var it = msgOf(art);
+    if(it) openMenu(it);
   }, true);
 
   chat.addEventListener('contextmenu', function(e){
     var art = e.target.closest('article.msg');
     if(!isMsg(art)) return;
+    /* 触屏文字长按 → 浏览器原生选择 / 复制工具条；
+       桌面先划选文字再右键 → 放行浏览器原生菜单（复制 / 搜索等），没选区才弹站内菜单 */
+    if(isNativeTextTarget(e.target) && (isTouchPointer(e) || hasSelectionIn(art))) return;
     e.preventDefault();
     var it = msgOf(art);
     if(it) openMenu(it);

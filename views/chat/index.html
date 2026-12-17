@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<script src="../../src/shared/idb-storage.js?v=20261217a"></script>
+<script src="../../src/shared/idb-storage.js?v=20261217c"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f0f0f0">
 <meta name="description" content="yanio · 蓝黑夜里的极光与字卡。">
@@ -30,21 +30,21 @@ window.addEventListener('error', function(e){
   if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
 }, true);
 </script>
-<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/voice.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261217a">
-<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261217a">
+<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/voice.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261217c">
+<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261217c">
 <script type="text/plain" data-idb-defer>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
@@ -334,7 +334,8 @@ window.addEventListener('error', function(e){
           </button>
           <button class="cs-row" type="button" id="csBgRm" hidden>
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></i>
-            <span class="cs-txt">移除聊天壁纸<em>回到默认的素白背景</em></span>
+            <span class="cs-txt">使用默认壁纸<em>显示无壁纸的素白默认状态，上传的壁纸仍留在图库</em></span>
+            <b class="cs-val" id="csBgDefVal">当前</b>
           </button>
           <div class="cs-row static">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/><path d="M3 9h2M19 9h2M3 15h2M19 15h2"/></svg></i>
@@ -406,18 +407,20 @@ window.addEventListener('error', function(e){
             <span class="cs-txt">更换联系人头像<em>点这里选图，自动按正方形铺满</em></span>
             <b class="cs-val" id="csAvaPeerVal">默认</b>
           </button>
-          <button class="cs-row" type="button" id="csAvaPeerRm" hidden>
+          <button class="cs-row" type="button" id="csAvaPeerRm">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
-            <span class="cs-txt">恢复默认头像<em>移除自定义图片，回到人形占位</em></span>
+            <span class="cs-txt">使用默认头像<em>移除联系人自定义图片；即使上传过，也可以随时切回默认头像</em></span>
+            <b class="cs-val" id="csAvaPeerDefVal">当前</b>
           </button>
           <button class="cs-row" type="button" id="csAvaMeUp">
             <span class="cs-ava" id="csAvaMePrev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
             <span class="cs-txt">更换我的头像<em>出现在顶栏和我发出的消息旁</em></span>
             <b class="cs-val" id="csAvaMeVal">默认</b>
           </button>
-          <button class="cs-row" type="button" id="csAvaMeRm" hidden>
+          <button class="cs-row" type="button" id="csAvaMeRm">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
-            <span class="cs-txt">恢复默认头像<em>移除自定义图片，回到人形占位</em></span>
+            <span class="cs-txt">使用默认头像<em>移除我的自定义图片；即使上传过，也可以随时切回默认头像</em></span>
+            <b class="cs-val" id="csAvaMeDefVal">当前</b>
           </button>
           <div class="cs-row static">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/></svg></i>
@@ -485,18 +488,20 @@ window.addEventListener('error', function(e){
             <span class="cs-txt">更换联系人头像<em>点这里选图，自动按正方形铺满</em></span>
             <b class="cs-val" id="csFeatAvaPeerVal">默认</b>
           </button>
-          <button class="cs-row" type="button" id="csFeatAvaPeerRm" hidden>
+          <button class="cs-row" type="button" id="csFeatAvaPeerRm">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
-            <span class="cs-txt">恢复默认头像<em>移除联系人自定义图片，回到人形占位</em></span>
+            <span class="cs-txt">使用默认头像<em>移除联系人自定义图片；即使上传过，也可以随时切回默认头像</em></span>
+            <b class="cs-val" id="csFeatAvaPeerDefVal">当前</b>
           </button>
           <button class="cs-row" type="button" id="csFeatAvaMeUp">
             <span class="cs-ava" id="csFeatAvaMePrev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg></span>
             <span class="cs-txt">更换我的头像<em>出现在顶栏和我发出的消息旁</em></span>
             <b class="cs-val" id="csFeatAvaMeVal">默认</b>
           </button>
-          <button class="cs-row" type="button" id="csFeatAvaMeRm" hidden>
+          <button class="cs-row" type="button" id="csFeatAvaMeRm">
             <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></i>
-            <span class="cs-txt">恢复默认头像<em>移除我的自定义图片，回到人形占位</em></span>
+            <span class="cs-txt">使用默认头像<em>移除我的自定义图片；即使上传过，也可以随时切回默认头像</em></span>
+            <b class="cs-val" id="csFeatAvaMeDefVal">当前</b>
           </button>
         </div>
         <div class="cs-note">头像会压成小方图存在本机，并自动收进头像库；与桌面「设置 → 形象」共用同一份。</div>
@@ -548,26 +553,26 @@ window.addEventListener('error', function(e){
 
 <div id="toast-root" aria-live="polite"></div>
 
-<script type="text/plain" data-idb-defer src="../../src/shared/config.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/util.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/heart.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/linkcard.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/store.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/reply.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/fav.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/status-config.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/materials.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/core.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/status.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/poke.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/favorites.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/actions.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/voice.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/settings.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/stickers.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/pov.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/mobile.js?v=20261217a"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/img-source.js?v=20261217a"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/config.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/util.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/heart.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/linkcard.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/store.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/reply.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/fav.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/status-config.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/materials.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/core.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/status.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/poke.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/favorites.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/actions.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/voice.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/settings.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/stickers.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/pov.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/mobile.js?v=20261217c"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/img-source.js?v=20261217c"></script>
 <script type="text/plain" data-idb-defer>
 /* 视图中：返回桌面 */
 (function(){

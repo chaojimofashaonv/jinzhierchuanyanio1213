@@ -89,10 +89,11 @@
   }
 
   /* 锁屏 / 桌面：清掉应用标记，手机屏里的 × 才回到右上角 */
-  function shellMode() {
+  function shellMode(mode) {
     document.body.classList.remove('in-app');
     document.body.dataset.app = '';
     document.body.dataset.view = '';
+    document.body.dataset.shell = mode || '';
   }
 
   /* ---------------- 锁屏 ---------------- */
@@ -112,7 +113,7 @@
   }
 
   function renderLock() {
-    shellMode();
+    shellMode('lock');
     const p = profile();
     const d = data();
     const date = new Date();
@@ -265,7 +266,7 @@
   }
 
   function renderHome() {
-    shellMode();
+    shellMode('home');
     const grid = GRID.map((row) => '<div class="grid' + (row.length < 3 ? ' grid-solo' : '') + '">' + row.map((k) => tile(k, false)).join('') + '</div>').join('');
     $('#phone-body').innerHTML =
       '<div class="home-wrap">' +
@@ -315,6 +316,7 @@
     /* 手机屏里的 × 要知道现在在哪个应用 / 哪一层，避免压住应用自己的顶栏控件 */
     document.body.dataset.app = key;
     document.body.dataset.view = ctx.view || '';
+    document.body.dataset.shell = 'app';
     $('#phone-body').innerHTML = '<div class="app-wrap' + (res.bare ? ' bare' : '') + '">' +
       (res.bare ? '' : appHeader(res)) +
       '<div class="app-body" id="app-body">' + (res.body || '') + '</div></div>';
@@ -520,5 +522,8 @@
   };
 
   Y.phoneUI = API;
-  document.addEventListener('DOMContentLoaded', bindShell);
+  /* 入口脚本改为等 IndexedDB 就绪后再执行，此时 DOMContentLoaded 通常已经过了；
+     ui.js 若还只听 DOMContentLoaded，关闭键 / 底条 / 申请与偷偷进入会全都不绑事件 */
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindShell);
+  else bindShell();
 })();

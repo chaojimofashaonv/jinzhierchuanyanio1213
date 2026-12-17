@@ -163,6 +163,14 @@ body[data-app=album][data-view=photo] .phone-close{display:none}
   z-index:45;width:118px;height:5px;border-radius:4px;
   background:rgba(38,36,31,.6);pointer-events:none;
 }
+/* 底条本身绑着点击（桌面收起手机 / 应用回桌面）：
+   首页放大透明可点区；锁屏不拦截，免得挡住上滑偷看 */
+body[data-shell=home] .phone-home-bar,
+body[data-shell=app] .phone-home-bar{pointer-events:auto;cursor:pointer}
+body[data-shell=home] .phone-home-bar::before{
+  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:160px;height:36px;background:transparent;
+}
 .phone-screen[data-theme=dark] .phone-home-bar{background:rgba(255,255,255,.62)}
 
 /* ---------------- 锁屏（新设计：日期在上、衬线大时钟、玻璃通知与三枚底键） ---------------- */

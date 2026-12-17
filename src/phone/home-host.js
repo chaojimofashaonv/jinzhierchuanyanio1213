@@ -45,11 +45,17 @@
       if (!t || !t.id) return;
       const msgs = Array.isArray(t.msgs) ? t.msgs : [];
       const lm = msgs[msgs.length - 1];
+      const kind = lm ? (lm.kind || '') : '';
+      const img = lm ? String(lm.img || lm.src || '').trim() : '';
       out[t.id] = {
         name: t.name || '',
-        lastKey: lm ? [lm.at || 0, lm.from || '', lm.kind || '', String(lm.text || '').slice(0, 20), msgs.length].join('|') : '',
+        lastKey: lm ? [lm.at || 0, lm.from || '', kind, lm.sticker ? 1 : 0, String(lm.text || '').slice(0, 20), img.slice(0, 48), msgs.length].join('|') : '',
         text: lm ? (lm.text || '') : '',
-        at: lm ? (lm.at || 0) : 0
+        at: lm ? (lm.at || 0) : 0,
+        from: lm ? (lm.from || '') : '',
+        kind: kind,
+        sticker: lm && lm.sticker ? 1 : 0,
+        img: img
       };
     });
     return out;
@@ -74,10 +80,10 @@
     try { window.dispatchEvent(new CustomEvent('yanio:contacts-changed', {})); } catch (err) {}
     Object.keys(snap).forEach(function (id) {
       const cur = snap[id], old = prev[id];
-      if (cur && cur.lastKey !== (old && old.lastKey)) {
+      if (cur && cur.from === 'them' && cur.lastKey !== (old && old.lastKey)) {
         try {
           window.dispatchEvent(new CustomEvent('yanio:contact-message', {
-            detail: { id: id, name: cur.name, text: cur.text, at: cur.at }
+            detail: { id: id, name: cur.name, text: cur.text, at: cur.at, kind: cur.kind, sticker: cur.sticker, img: cur.img }
           }));
         } catch (err) {}
       }
