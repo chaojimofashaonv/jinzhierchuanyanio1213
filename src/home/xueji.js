@@ -12,7 +12,7 @@
   const Y = window.Y || {};
   const KEY = 'yanio.snow.v1';
   const W = 360, HGT = 520;
-  /* 画板比例与画板大小：每块雪地独立保存，联系人新作品也按当前画板尺寸生成 */
+  /* 画板比例与画板大小：每块雪地独立保存；联系人新作品按内容自动裁出合适的小画布 */
   const BOARD_RATIOS = [
     { id: '9:13', label: '竖幅', w: 360, h: 520 },
     { id: '3:4', label: '3:4', w: 360, h: 480 },
@@ -482,11 +482,13 @@
         const cdims = dimsFromRatio(cobj ? cobj.ratio : '9:13');
         const wcw = Number(w.cw) > 0 ? Number(w.cw) : cdims.w;
         const wch = Number(w.ch) > 0 ? Number(w.ch) : cdims.h;
+        const wox = isFinite(Number(w.ox)) ? Number(w.ox) : 0;
+        const woy = isFinite(Number(w.oy)) ? Number(w.oy) : 0;
         const pushed = {
           id: String(w.id), creator: creator, type: type,
           createdAt: Number(w.createdAt) || Date.now(),
           sent: w.sent !== false, read: w.read !== false ? true : (creator === 'user' ? true : !!w.read),
-          canvasId: canvasId, cw: wcw, ch: wch,
+          canvasId: canvasId, cw: wcw, ch: wch, ox: wox, oy: woy,
           objects: w.objects.filter(function (o) { return o && (o.kind === 'text' || o.kind === 'stroke' || o.kind === 'pattern'); }),
           fav: !!w.fav, trigger: w.trigger || '', to: to, check: !!w.check || !!ci
         };
@@ -1143,17 +1145,20 @@
   function thumbSvg(w) {
     const d = workDims(w);
     const W = d.w, HGT = d.h;
+    const ox = Number(w && w.ox) || 0, oy = Number(w && w.oy) || 0;
     const r = unionWorkRect(w);
     let vb = '0 0 ' + W + ' ' + HGT;
     if (r) {
       const pad = Math.max(26, Math.max(r.w, r.h) * 0.22);
-      const x = clamp(r.x - pad, 0, W - 20), y = clamp(r.y - pad, 0, HGT - 20);
-      const x2 = clamp(r.x + r.w + pad, 20, W), y2 = clamp(r.y + r.h + pad, 20, HGT);
+      const rx = r.x - ox, ry = r.y - oy;
+      const x = clamp(rx - pad, 0, W - 20), y = clamp(ry - pad, 0, HGT - 20);
+      const x2 = clamp(rx + r.w + pad, 20, W), y2 = clamp(ry + r.h + pad, 20, HGT);
       vb = x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + Math.max(40, x2 - x).toFixed(1) + ' ' + Math.max(40, y2 - y).toFixed(1);
     }
+    const inner = (w.objects || []).map(function (o) { return renderObject(o, { animate: false, lite: true }); }).join('');
+    const body = (ox || oy) ? '<g transform="translate(' + (-ox).toFixed(1) + ' ' + (-oy).toFixed(1) + ')">' + inner + '</g>' : inner;
     return '<svg class="xj-thumb" viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
-      snowSceneMarkup(true, {}, d) +
-      (w.objects || []).map(function (o) { return renderObject(o, { animate: false, lite: true }); }).join('') + '</svg>';
+      snowSceneMarkup(true, {}, d) + body + '</svg>';
   }
   function canvasPreviewSvg(canvasId) {
     const d = canvasDims(canvasId);
@@ -1366,6 +1371,52 @@
     const d = dims || { w: W, h: HGT };
     return { assetId: assetId, x: d.w / 2, y: d.h / 2, size: 14, rotation: rnd(-22, 22) };
   }
+  /* 联系人作品自己的画布：按内容取包围盒，再在合理比例里随机挑一块，
+     这样发到聊天 / 私信 / 动态的作品不会是一整块大片空雪地。 */
+  function workContentRect(objs) {
+    let r = null;
+    (objs || []).forEach(function (o) {
+      const b = objRect(o);
+      if (b) r = unionRect(r, b);
+      (o.decorations || []).forEach(function (d) {
+        if (!d) return;
+        const ds = Number(d.size) || 14;
+        r = unionRect(r, aabb(Number(d.x) || 0, Number(d.y) || 0, ds, ds, Number(d.rotation) || 0));
+      });
+    });
+    return r;
+  }
+  function pickContactFrame(objs, dims) {
+    const r = workContentRect(objs);
+    if (!r) return { ox: 0, oy: 0, cw: dims.w, ch: dims.h };
+    const pad = clamp(Math.sqrt(Math.max(1, r.w * r.h)) * rnd(0.3, 0.42), 16, 46);
+    const fitW = r.w + pad * 2, fitH = r.h + pad * 2;
+    const fitAr = fitW / Math.max(1, fitH);
+    const candidates = [];
+    BOARD_RATIOS.forEach(function (c) {
+      const ar = c.w / c.h;
+      const blank = ar > fitAr ? (ar / fitAr) : (fitAr / ar);
+      /* 只保留不会在内容四周多出一大圈空白的比例，在其中随机挑一块 */
+      if (blank <= 1.35) candidates.push({ ratio: ar });
+    });
+    let cw, ch;
+    if (candidates.length) {
+      const ratio = pick(candidates).ratio;
+      if (fitAr > ratio) { cw = fitW; ch = fitW / ratio; }
+      else { ch = fitH; cw = fitH * ratio; }
+    } else {
+      /* 内容特别细长（比如一行短句）时，直接用贴合内容的画布，不硬套比例 */
+      cw = fitW; ch = fitH;
+    }
+    if (cw < 80 || ch < 80) {
+      const k = Math.max(80 / cw, 80 / ch);
+      cw *= k; ch *= k;
+    }
+    cw = Math.round(cw);
+    ch = Math.round(ch);
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    return { ox: Math.round((cx - cw / 2) * 10) / 10, oy: Math.round((cy - ch / 2) * 10) / 10, cw: cw, ch: ch };
+  }
   function createContactWork(type, kind, baseWork) {
     let canvasId = (kind === 'reply' && baseWork) ? baseWork.canvasId : DATA.currentCanvasId;
     if (!DATA.canvases.some(function (c) { return c.id === canvasId; })) canvasId = DATA.currentCanvasId;
@@ -1456,10 +1507,12 @@
       }
     }
     const typeFinal = (objs.some(function (o) { return o.kind === 'text'; }) && objs.some(function (o) { return o.kind !== 'text'; })) ? 'mixed' : type;
+    const frame = pickContactFrame(objs, dims);
     return {
       id: uid('w'), creator: 'contact', type: typeFinal,
       createdAt: Date.now(), sent: true, read: false,
-      canvasId: canvasId, cw: W, ch: HGT, objects: objs, fav: false, trigger: kind || ''
+      canvasId: canvasId, cw: frame.cw, ch: frame.ch, ox: frame.ox, oy: frame.oy,
+      objects: objs, fav: false, trigger: kind || ''
     };
   }
   function runEvent(evId) {
@@ -2549,7 +2602,7 @@
         '</div></div>' +
       '<div class="xj-group"><h4 class="rp-gt"><span>04</span>雪地与记录</h4>' +
         '<div class="rp-card xj-set">' +
-          '<p class="xj-note">当前是第 ' + (curCanvasIdx + 1) + ' 块雪地，上面有 ' + curWorks + ' 份作品。画板比例 ' + esc(ratioCfg(curCv.ratio).label + '（' + curDims.w + '×' + curDims.h + '）') + '，大小 ' + esc(sizeCfg(curCv.size).label) + '；画布右上角「画板」可随时切换比例与大小，联系人新作品也会跟着用同一块画板。写字 / 画画会追加到当前雪地；首页或画布右上角可新开雪地，旧作品保留在记录里。</p>' +
+          '<p class="xj-note">当前是第 ' + (curCanvasIdx + 1) + ' 块雪地，上面有 ' + curWorks + ' 份作品。画板比例 ' + esc(ratioCfg(curCv.ratio).label + '（' + curDims.w + '×' + curDims.h + '）') + '，大小 ' + esc(sizeCfg(curCv.size).label) + '；画布右上角「画板」可随时切换比例与大小。联系人新作品会按内容自动挑一块合适的画布并随机选比例，不会铺满整块雪地。写字 / 画画会追加到当前雪地；首页或画布右上角可新开雪地，旧作品保留在记录里。</p>' +
           '<div class="xj-acts">' +
             '<button type="button" class="id-btn" data-board-from-settings>调整画板比例与大小</button>' +
             '<button type="button" class="id-btn" data-open-canvases>雪地列表（' + DATA.canvases.length + ' 块）</button>' +
@@ -2606,7 +2659,7 @@
             return '<button type="button" data-v="' + s.id + '"' + (s.id === curSize ? ' class="on"' : '') + '>' + s.label + '</button>';
           }).join('') +
         '</div></div>' +
-        '<p class="xj-board-note">当前画板 ' + curDims.w + '×' + curDims.h + '（' + esc(curRatioLabel) + ' · ' + esc(curSizeLabel) + '）。切换比例会把这块雪地上已有作品按新比例等比排好，联系人之后留下的新作品也会用同一块画板；导出和发送的图片按当前比例与大小生成。</p>' +
+        '<p class="xj-board-note">当前画板 ' + curDims.w + '×' + curDims.h + '（' + esc(curRatioLabel) + ' · ' + esc(curSizeLabel) + '）。切换比例会把这块雪地上已有作品按新比例等比排好；联系人之后留下的新作品会贴合内容自动选画布（并在合理比例里随机挑一块），导出和发送的图片按作品自己的画布比例与大小生成。</p>' +
         '<div class="xj-sheet-btns"><button type="button" class="pri" data-board-close>完成</button></div>' +
       '</div>' +
     '</div>';
@@ -3132,7 +3185,18 @@
       DATA.works.forEach(function (w) {
         if (w.canvasId !== canvasId) return;
         scaleCanvasObjects(w.objects, sx, sy);
-        w.cw = newD.w; w.ch = newD.h;
+        const oldW = Number(w.cw) > 0 ? Number(w.cw) : oldD.w;
+        const oldH = Number(w.ch) > 0 ? Number(w.ch) : oldD.h;
+        const ox = Number(w.ox) || 0, oy = Number(w.oy) || 0;
+        const custom = Math.abs(oldW - oldD.w) > 0.5 || Math.abs(oldH - oldD.h) > 0.5 || ox !== 0 || oy !== 0;
+        if (custom) {
+          w.cw = Math.round(oldW * sx * 100) / 100;
+          w.ch = Math.round(oldH * sy * 100) / 100;
+          w.ox = Math.round(ox * sx * 100) / 100;
+          w.oy = Math.round(oy * sy * 100) / 100;
+        } else {
+          w.cw = newD.w; w.ch = newD.h;
+        }
       });
       if (ui && ui.canvasId === canvasId) {
         scaleCanvasObjects(ui.draft, sx, sy);
@@ -3262,7 +3326,9 @@
       '.xj-txt{font-family:' + HAND_FONT + ';font-weight:400}' +
       '.xj-obj{overflow:visible}' +
       '</style>';
-    const objs = (w.objects || []).map(function (o) { return renderObject(o, { animate: false }); }).join('');
+    const inner = (w.objects || []).map(function (o) { return renderObject(o, { animate: false }); }).join('');
+    const ox = Number(w && w.ox) || 0, oy = Number(w && w.oy) || 0;
+    const objs = (ox || oy) ? '<g transform="translate(' + (-ox).toFixed(1) + ' ' + (-oy).toFixed(1) + ')">' + inner + '</g>' : inner;
     const d = workDims(w);
     const px = workPixelSize(w);
     return '<?xml version="1.0" encoding="UTF-8"?>' +

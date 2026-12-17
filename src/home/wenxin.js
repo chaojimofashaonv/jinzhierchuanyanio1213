@@ -10,7 +10,9 @@
   const Y = window.Y || {};
   const MAT = Y.materials || null;
   const KEY = 'yanio.wenxin.v1';
-  const FALLBACK_POOL = 'reply.通用';
+  /* 问心的字卡类题型默认从「自行添加字卡 → 主字卡」抽；系统预设分类仍可在题卡里手动勾选 */
+  const FALLBACK_POOL = 'import.主字卡';
+  const QUESTION_CARD_PATHS = { 'import.主字卡': 1, 'import.颜文字': 1, 'import.emoji': 1 };
   const INVITE_ACCEPT_PCT = 60;
   let lastInvite = null;
 
@@ -107,14 +109,14 @@
     switch (type) {
       case 'single': return { options: ['', ''], allowOther: false, otherText: '其他', suppOn: false, suppPool: FALLBACK_POOL };
       case 'multi': return { options: ['', '', ''], min: 1, max: 2, allowAll: false, suppOn: false, suppPool: FALLBACK_POOL };
-      case 'text': return { pools: ['reply.通用'], count: 1, suppOn: false };
+      case 'text': return { pools: [FALLBACK_POOL], count: 1, suppOn: false };
       case 'match': return { left: ['', ''], right: ['', ''], hasKey: false, key: [0, 1], allowWrong: true };
       case 'order': return { items: ['', ''], hasKey: false, keyOrder: [0, 1], ruleText: '' };
-      case 'rquestion': return { pools: ['reply.疑问'], count: 1 };
-      case 'blank': return { template: '今天我最想和你一起____。', blanks: [{ pool: 'reply.通用', count: 1 }], suppOn: false, suppPool: FALLBACK_POOL };
+      case 'rquestion': return { pools: [FALLBACK_POOL], count: 1 };
+      case 'blank': return { template: '今天我最想和你一起____。', blanks: [{ pool: FALLBACK_POOL, count: 1 }], suppOn: false, suppPool: FALLBACK_POOL };
       case 'judge': return { options: ['是', '不是', '不好说'], keyOn: false, keyIdx: 0, fixedKey: false, suppOn: false, suppPool: FALLBACK_POOL };
       case 'vote': return { options: ['', '', ''], votesPerPerson: 1, allowRepeat: false, userJoins: false, showPct: true, revealStep: true };
-      case 'relay': return { pools: ['reply.通用'], roundsPerPerson: 1, allowRepeat: false, fixedOrder: true, userJoins: false };
+      case 'relay': return { pools: [FALLBACK_POOL], roundsPerPerson: 1, allowRepeat: false, fixedOrder: true, userJoins: false };
       default: return {};
     }
   }
@@ -451,18 +453,19 @@
       seen[p.path] = 1;
       out.push({ path: p.path, label: short, full: label, group: group });
     }
-    try { (MAT.categories('chat') || []).forEach(function (p) { add(p, '聊天预设'); }); } catch (e) {}
+    /* 自行添加的聊天字卡排在最前，主字卡默认选中；表情包 / 图片 / 语音 / 拍一拍 / 触碰类不是文字回答，不列进来 */
     try {
       (MAT.categories('cards') || []).forEach(function (p) {
-        if (p.path === 'import.图片') return;
-        add(p, '自行添加');
+        if (!QUESTION_CARD_PATHS[p.path]) return;
+        add(p, '自行添加字卡');
       });
     } catch (e) {}
+    try { (MAT.categories('chat') || []).forEach(function (p) { add(p, '系统预设字卡'); }); } catch (e) {}
     try {
       (MAT.categories('phone') || []).forEach(function (p) {
         if (String(p.path).indexOf('photos') === 0 || p.kind === 'photo') return;
         const app = String(p.path).split('.')[0];
-        const g = app === 'unsent' ? '草稿' : app === 'search' ? '浏览器' : app === 'moments' ? '动态' : '';
+        const g = app === 'unsent' ? '查手机 · 草稿' : app === 'search' ? '查手机 · 浏览器' : app === 'moments' ? '查手机 · 动态' : '';
         if (g) add(p, g);
       });
     } catch (e) {}
@@ -2048,7 +2051,7 @@
       if (cfg.max < cfg.min) return { error: '（多选）最多选择不能小于最少选择' };
     } else if (type === 'text') {
       if (!cfg.pools.length) return { error: '（文字题）至少选择一个字卡分类' };
-      if (!collectCards(cfg.pools, false).length) return { error: '（文字题）所选字卡分类里没有可用字卡' };
+      if (!collectCards(cfg.pools, false).length) return { error: '（文字题）所选字卡分类里没有可用字卡，请到桌面「字卡库 → 自行添加字卡 → 主字卡」添加或改选分类' };
       cfg.count = Math.max(1, Math.min(3, parseInt(cfg.count, 10) || 1));
     } else if (type === 'match') {
       cfg.left = cleanArr(cfg.left);
@@ -2064,7 +2067,7 @@
       if (cfg.hasKey && !isPerm(cfg.keyOrder, cfg.items.length)) return { error: '（排序）标准顺序不完整' };
     } else if (type === 'rquestion') {
       if (!cfg.pools.length) return { error: '（反问）至少选择一个字卡分类' };
-      if (!collectCards(cfg.pools, false).length) return { error: '（反问）所选字卡分类里没有可用字卡' };
+      if (!collectCards(cfg.pools, false).length) return { error: '（反问）所选字卡分类里没有可用字卡，请到桌面「字卡库 → 自行添加字卡 → 主字卡」添加或改选分类' };
       cfg.count = Math.max(1, Math.min(3, parseInt(cfg.count, 10) || 1));
     } else if (type === 'blank') {
       cfg.template = String(cfg.template || '');
@@ -2078,7 +2081,7 @@
         b.pool = b.pool || FALLBACK_POOL;
         b.count = Math.max(1, Math.min(3, parseInt(b.count, 10) || 1));
         cfg.blanks[bi] = b;
-        if (!collectCards([b.pool], false).length) return { error: '（填空）空格 ' + (bi + 1) + ' 的字卡分类里没有可用字卡' };
+        if (!collectCards([b.pool], false).length) return { error: '（填空）空格 ' + (bi + 1) + ' 的字卡分类里没有可用字卡，请到桌面「字卡库 → 自行添加字卡 → 主字卡」添加或改选分类' };
       }
     } else if (type === 'judge') {
       cfg.options = cleanArr(cfg.options).filter(Boolean);
@@ -2092,7 +2095,7 @@
       if (!cfg.allowRepeat) cfg.votesPerPerson = Math.min(cfg.votesPerPerson, cfg.options.length);
     } else if (type === 'relay') {
       if (!cfg.pools.length) return { error: '（接龙）至少选择一个字卡分类' };
-      if (!collectCards(cfg.pools, false).length) return { error: '（接龙）所选字卡分类里没有可用字卡' };
+      if (!collectCards(cfg.pools, false).length) return { error: '（接龙）所选字卡分类里没有可用字卡，请到桌面「字卡库 → 自行添加字卡 → 主字卡」添加或改选分类' };
       cfg.roundsPerPerson = Math.max(1, Math.min(5, parseInt(cfg.roundsPerPerson, 10) || 1));
     }
     return { question: { id: uid('q'), text: text.slice(0, 120), type: type, config: cfg } };
@@ -2226,7 +2229,7 @@
         suppBlock(q, qi, false) + '</div>';
     }
     if (q.type === 'text') {
-      return '<div class="wx-cfgblock"><span class="wx-sublabel">联系人可使用的字卡分类（可多选，含系统预设与自行添加）</span>' +
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">联系人可使用的字卡分类（可多选，默认「自行添加字卡 · 主字卡」）</span>' +
         poolChipsHtml(qi, c.pools, 'pools') +
         '<div class="wx-field"><span class="wx-label">抽取张数<small>1–3 张，按抽取顺序展示</small></span>' +
           '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="count" maxlength="1" value="' + esc(String(c.count || 1)) + '"></div>' +
@@ -2276,7 +2279,7 @@
       '</div>';
     }
     if (q.type === 'rquestion') {
-      return '<div class="wx-cfgblock"><span class="wx-sublabel">反问字卡分类（可多选，含系统预设与自行添加）</span>' +
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">反问字卡分类（可多选，默认「自行添加字卡 · 主字卡」）</span>' +
         poolChipsHtml(qi, c.pools, 'pools') +
         '<div class="wx-field"><span class="wx-label">连续提出几个问题</span>' +
           '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="count" maxlength="1" value="' + esc(String(c.count || 1)) + '"></div>' +
@@ -2313,7 +2316,7 @@
         '<p class="wx-hint">每位联系人独立抽取，不共用同一个结果；完成后统一统计，平票会显示并列。</p></div>';
     }
     if (q.type === 'relay') {
-      return '<div class="wx-cfgblock"><span class="wx-sublabel">可抽取的字卡分类（可多选，含系统预设与自行添加）</span>' +
+      return '<div class="wx-cfgblock"><span class="wx-sublabel">可抽取的字卡分类（可多选，默认「自行添加字卡 · 主字卡」）</span>' +
         poolChipsHtml(qi, c.pools, 'pools') +
         '<div class="wx-field"><span class="wx-label">每位联系人接龙次数<small>1–5 次</small></span>' +
           '<input type="search" inputmode="numeric" class="id-input wx-in wx-num" data-wx-q="' + qi + '" data-wx-qf="roundsPerPerson" maxlength="1" value="' + esc(String(c.roundsPerPerson || 1)) + '"></div>' +
