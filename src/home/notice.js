@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.8', build: '20261217e', date: '2026-12-17', name: '初雪内测' };
+  const APP = { version: '0.3.9', build: '20261217f', date: '2026-12-17', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,13 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.9', d: '2026-12-17', name: "MiniMax 语音鉴权提示修复",
+      items: [
+        "MiniMax 语音：自动清洗粘贴 Key 里多带的 Bearer 前缀、引号、空格与零宽字符",
+        "MiniMax 语音：1004 鉴权失败改为中文排查说明，并修掉括号提示重复两遍"
+      ]
+    },
     {
       v: '0.3.8', d: '2026-12-17', name: "公告分类覆盖当天全部更新",
       items: [

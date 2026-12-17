@@ -1,3 +1,5 @@
+- 2026-12-17 发版 0.3.9 / 构建 20261217f：MiniMax Key 清洗与 1004 鉴权提示优化；改 control.js、notice.js、version.json、三入口；check-site 绿。
+- 2026-12-17 MiniMax 鉴权失败提示：清洗 Key 多余前缀/引号/空白，1004 说明更准确并去重复括号；改 home/control.js；check-site 绿。
 - 2026-12-17 发版 0.3.8 / 构建 20261217e：公告「本次更新」分类与列表覆盖当天全部版本并按版本分组；改 notice.js、notice.css、version.json、三入口；check-site 绿，无头 Chrome 实测。
 - 2026-12-17 公告「本次更新」分类与列表改为覆盖当天全部版本（按版本分组、分类统计同步当天总数）；改 home/notice.js、css/home/notice.css；check-site 绿，无头 Chrome 实测全部 28 条/分类筛选/展开收起。
 - 2026-12-17 发版 0.3.7 / 构建 20261217d：公告补引用图片表情缩略图、触屏长按菜单与复制、通知显示联系人头像、问心历史全部选项与我的回答；改 version.json、notice.js、三入口；check-site 绿。

@@ -2060,11 +2060,25 @@
     }
     return list;
   }
+  /* 粘贴时常带上的前缀 / 引号 / 换行 / 零宽字符统一清掉，Key 本身不含空白 */
+  function mmCleanKey(raw) {
+    return String(raw || '')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/^\s*bearer\s+/i, '')
+      .replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, '')
+      .replace(/\s+/g, '');
+  }
+  function mmKey() {
+    return mmCleanKey(S.voice && S.voice.key);
+  }
   function mmAuthErr(e) {
     return !!(e && (e.auth || /auth|token|key|permission|un-author|invalid api/i.test(String(e.message || ''))));
   }
   function mmNetErr(e) {
     return !!(e && (e.timeout || e.net || e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(e.message || ''))));
+  }
+  function mmHint(msg, hint) {
+    return msg.indexOf(hint) >= 0 ? msg : msg + '（' + hint + '）';
   }
   function mmWhy(e) {
     if (e && e.cancelled) return '已停止';
@@ -2072,10 +2086,12 @@
     if ((e && (e.timeout || e.name === 'AbortError'))) return '等 MiniMax 回话超时了，换个网络或稍后再试';
     if (mmNetErr(e)) return '这台设备连不上 MiniMax（CORS / 网络），检查 Key 与网络';
     const low = msg.toLowerCase();
-    if (/token not match group|group\s*id/i.test(low)) return msg + '（Key 和 GroupId 不在同一个账户组：老控制台 Key 去 api.minimax.chat 核对 GroupId；新版平台 Key 把 GroupId 留空）';
-    if (mmAuthErr(e)) return msg + '（Key 失效或填错：旧控制台 Key 与新版平台 Key 不通用）';
-    if (/insufficient|balance|quota|limit/i.test(low)) return msg + '（账户额度不够或被限流，去 MiniMax 控制台看余额）';
-    if (/sensitive|risk/i.test(low)) return msg + '（这句话被内容风控拦下了，换一句试试）';
+    if (/token not match group|group\s*id/i.test(low)) return mmHint(msg, 'Key 和 GroupId 不在同一个账户组：老控制台 Key 去 api.minimax.chat 核对 GroupId；新版平台 Key 把 GroupId 留空');
+    /* MiniMax 对无效 / 过期 / 平台不匹配的 Key 都回这句 1004，并不是真没带 Authorization */
+    if (/carry the api secret key|login fail/i.test(low)) return mmHint(msg, 'Key 没通过校验：确认粘贴的是完整 Key、没有多带 Bearer / 引号 / 空格；旧控制台 Key 要填 GroupId，新版平台 Key 把 GroupId 留空；Key 在控制台被重置过就重新复制一枚');
+    if (mmAuthErr(e)) return mmHint(msg, 'Key 失效或填错：旧控制台 Key 与新版平台 Key 不通用');
+    if (/insufficient|balance|quota|limit/i.test(low)) return mmHint(msg, '账户额度不够或被限流，去 MiniMax 控制台看余额');
+    if (/sensitive|risk/i.test(low)) return mmHint(msg, '这句话被内容风控拦下了，换一句试试');
     return msg || '未知错误';
   }
   async function mmFetchJSON(cand, path, body, ms, track) {
@@ -2101,7 +2117,7 @@
     try {
       const opt = {
         method: body ? 'POST' : 'GET',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + v.key.trim() }
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + mmKey() }
       };
       if (body) opt.body = JSON.stringify(body);
       if (ac) opt.signal = ac.signal;
@@ -2334,7 +2350,7 @@
     if (!text) throw new Error('这条消息里只有表情，没有可念的文字');
     const v = S.voice;
     if (!v.on) throw new Error('MiniMax 语音还没启用');
-    if (!v.key.trim()) throw new Error('先填 MiniMax API Key');
+    if (!mmKey()) throw new Error('先填 MiniMax API Key');
     /* 音色留空＝官方默认，不需要用户先挑一枚预设 */
     const voiceId = v.voice.trim() || MM_DEF_VOICE;
     const lite = v.q === 'lite';
@@ -2519,7 +2535,7 @@
     return out;
   }
   async function mmPullModels() {
-    if (!S.voice.key.trim()) throw new Error('先填 MiniMax API Key');
+    if (!mmKey()) throw new Error('先填 MiniMax API Key');
     const hosts = mmHosts();
     const pulled = [];
     let lastErr = null, answered = false;
@@ -2561,7 +2577,7 @@
     return { models: out, pulled: pulled.length, answered: answered, why: lastErr ? mmWhy(lastErr) : '' };
   }
   async function mmVoices() {
-    if (!S.voice.key.trim()) throw new Error('先填 MiniMax API Key');
+    if (!mmKey()) throw new Error('先填 MiniMax API Key');
     const hosts = mmHosts();
     let lastErr = null;
     const deadline = Date.now() + 20000;
@@ -3642,7 +3658,8 @@
       inp.addEventListener('change', function () {
         const path = inp.dataset.sysText;
         if (path === 'voice.test') return;
-        setP(path, inp.value.trim());
+        if (path === 'voice.key') { inp.value = mmCleanKey(inp.value); setP(path, inp.value); }
+        else setP(path, inp.value.trim());
         saveNow();
         paintGrid();
         syncSys(root);
