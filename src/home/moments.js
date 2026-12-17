@@ -696,11 +696,23 @@
   function momentsSorted() {
     return H.S.moments.filter(visiblePost).sort((a, b) => (b.at || 0) - (a.at || 0));
   }
+  /* 私信里的表情包：kind:'sticker'，以及回话字卡 / 跨页转发遗留的 kind:'image'。
+     这类图都按小表情显示，不能再套图片气泡撑成大图。 */
+  function dmIsSticker(m){
+    if(!m) return false;
+    if(m.kind === 'sticker') return true;
+    if(m.kind !== 'image') return false;
+    if(m.sticker) return true;
+    return !!(m.from === 'them' && m.src && !m.img);
+  }
   /* 私信消息的文字预览（引用 / 复制 / 收藏都用它） */
   function dmMsgText(m){
     if(!m) return '';
     const k = m.kind || 'text';
-    if(k === 'image') return (m.text && m.text !== '[图片]') ? String(m.text) : '[图片]';
+    if(k === 'image') {
+      if(dmIsSticker(m)) return '[表情] ' + (m.text || '');
+      return (m.text && m.text !== '[图片]') ? String(m.text) : '[图片]';
+    }
     if(k === 'gif') return '[GIF]';
     if(k === 'sticker') return '[表情] ' + (m.text || '');
     if(k === 'voice') return '[语音 ' + (m.dur || 4) + '″]';
@@ -714,8 +726,7 @@
     if(k === 'image' || k === 'gif'){
       const ref = String(m.img || m.src || '');
       if(!ref) return null;
-      const cardSticker = m.from === 'them' && k === 'image' && m.src && !m.img;
-      return { img: ref, sticker: !!m.sticker || cardSticker };
+      return { img: ref, sticker: k === 'image' && dmIsSticker(m) };
     }
     if(k === 'sticker'){
       const ref = String(m.src || m.img || '');
@@ -848,7 +859,7 @@
   function threadOf(id) { return dmThreads().filter(t => t.id === id)[0] || null; }
   function msgPreview(m) {
     if (!m) return '还没有消息';
-    if (m.kind === 'image') return '[图片]';
+    if (m.kind === 'image') return dmIsSticker(m) ? ('[表情] ' + (m.text || '')) : '[图片]';
     if (m.kind === 'gif') return '[GIF]';
     if (m.kind === 'sticker') return '[表情] ' + (m.text || '');
     if (m.kind === 'voice') return '[语音]';
@@ -1749,9 +1760,9 @@
       if (d !== day) { day = d; html += '<div class="x-dm-day">' + esc(d) + '</div>'; }
       const me = POV ? m.from === 'them' : m.from === 'me';
       const side = me ? 'me' : 'them';
-      /* 回话字卡把带图的表情包/图片卡存成 kind:'image' + src（没有 img）；
+      /* 回话字卡 / 跨页转发会把带图表情包存成 kind:'image'（可能带 src 或 img + sticker）；
          这类图要按表情包尺寸渲染，跟用户自己发的 kind:'sticker' 一致 */
-      const cardSticker = m.from === 'them' && m.kind === 'image' && m.src && !m.img;
+      const cardSticker = dmIsSticker(m);
       if ((m.kind === 'image' || m.kind === 'gif') && !cardSticker) {
         const ref = m.img || m.src || '';
         let src = m.kind === 'gif' ? ref : (H.photoSrc ? H.photoSrc({ src: ref }) : ref);

@@ -250,8 +250,9 @@ body.night .post-ava{border-color:rgba(255,255,255,.16)}
   width:100%;min-height:40px;padding:0 12px;border-radius:12px;
   background:rgba(255,255,255,.78);border:1px solid var(--line);
   font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;
-  color-scheme:light;
 }
+.w-anniv-date::placeholder{color:var(--ink-3);opacity:.65}
+.w-anniv-date:focus{outline:none;border-color:rgba(38,36,31,.28)}
 /* 自制月历：代替浏览器原生的 date 弹层 */
 .dp{margin-top:2px}
 .dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}

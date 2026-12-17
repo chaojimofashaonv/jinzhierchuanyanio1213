@@ -225,6 +225,40 @@
     }
     return d;
   }
+  /* 切换题型时尽量带走上一题型里同义/通用的填写内容，不把选项文字清空 */
+  const OPTION_TYPES = { single: 1, multi: 1, judge: 1, vote: 1 };
+  function convertConfig(prevType, nextType, prev) {
+    const next = defaultConfig(nextType);
+    const old = prev && typeof prev === 'object' ? prev : {};
+    function hasOptions(arr) {
+      return Array.isArray(arr) && arr.some(function (x) { return String(x == null ? '' : x).trim(); });
+    }
+    if (OPTION_TYPES[prevType] && OPTION_TYPES[nextType] && hasOptions(old.options)) {
+      const opts = old.options.map(function (x) { return String(x == null ? '' : x); });
+      while (opts.length < 2) opts.push('');
+      next.options = opts.slice(0, 50);
+      if (nextType === 'single') {
+        if (typeof old.allowOther === 'boolean') next.allowOther = old.allowOther;
+        if (typeof old.otherText === 'string' && old.otherText.trim()) next.otherText = old.otherText;
+      }
+      if (nextType === 'multi') {
+        const filled = opts.filter(function (x) { return x.trim(); }).length || opts.length;
+        next.max = Math.max(1, Math.min(filled, 2));
+      }
+    }
+    if (('suppOn' in next) && ('suppOn' in old)) {
+      next.suppOn = !!old.suppOn;
+      if (('suppPool' in next) && old.suppPool) next.suppPool = String(old.suppPool);
+    }
+    if (Array.isArray(next.pools) && Array.isArray(old.pools) && old.pools.length) {
+      next.pools = old.pools.map(String);
+    }
+    if (nextType === 'blank') {
+      if (typeof old.template === 'string' && old.template.trim()) next.template = old.template;
+      if (Array.isArray(old.blanks) && old.blanks.length) next.blanks = clone(old.blanks);
+    }
+    return normalizeConfig(nextType, next);
+  }
 
   /* ---------------- 本地数据 ---------------- */
   function normWeights(w) {
@@ -1127,6 +1161,7 @@
 
   /* ---------------- 视图切换 / 清理 ---------------- */
   let draft = null;
+  let optBulk = {};
   let feedAsc = false;
   let composeMode = false;
   let runToken = 0;
@@ -1957,6 +1992,7 @@
   }
   function startCompose(el, room, type) {
     cancelRun();
+    optBulk = {};
     draft = makeComposerDraft(room, type || 'single');
     composeMode = true;
     showComposer(el);
@@ -2097,22 +2133,38 @@
     const isItems = key === 'items';
     const noun = isItems ? '项目' : (key === 'options' && q.type === 'vote' ? '投票选项' : '选项');
     const btnLabel = isItems ? '项目' : (key === 'options' && q.type === 'vote' ? '答案选项' : '选项');
-    return '<div class="wx-opts">' + arr.map(function (v, oi) {
+    const bulkDefault = key === 'options' && (q.type === 'single' || q.type === 'multi');
+    const bulkKey = q.id + '|' + q.type + '|' + key;
+    const bulkMode = optBulk[bulkKey] == null ? bulkDefault : optBulk[bulkKey] === 'bulk';
+    const bulkVal = arr.map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean).join('\n');
+    const rowsHtml = arr.map(function (v, oi) {
       const mark = isItems ? String(oi + 1) : ('ABCDEFGHIJ'[oi] || String(oi + 1));
       return '<div class="wx-optrow"><span class="wx-optletter" aria-hidden="true">' + mark + '</span>' +
         '<input type="search" class="wx-in" data-wx-q="' + qi + '" data-wx-qf="' + key + '" data-wx-idx="' + oi + '" maxlength="30" placeholder="' + esc(placeholder || '选项') + ' ' + (oi + 1) + '" value="' + esc(v) + '">' +
         (arr.length > 2 ? '<button type="button" class="wx-rowx" data-wx-optdel="' + qi + '" data-wx-key="' + key + '" data-wx-idx="' + oi + '" aria-label="删除这一项">×</button>' : '') +
       '</div>';
-    }).join('') +
+    }).join('');
+    /* 单选 / 多选写题卡：选项默认就是批量输入（一行一个），可切回逐项输入 */
+    if (bulkDefault && bulkMode) {
+      return '<div class="wx-opts">' +
+        '<div class="wx-optbulk wx-optbulk-main" data-wx-bulkbox="' + qi + '-' + key + '">' +
+          '<textarea class="id-input wx-ta" data-wx-bulktext="' + qi + '" data-wx-bulkk="' + key + '" rows="5" maxlength="3000" placeholder="每行一个选项（至少两个），粘贴或输入后可直接开始">' + esc(bulkVal) + '</textarea>' +
+          '<div class="wx-optbulk-acts"><button type="button" class="wx-btn-main wx-btn-sm" data-wx-bulkapply="' + qi + '" data-wx-key="' + key + '">导入为选项</button>' +
+            '<button type="button" class="wx-ghost-btn wx-ghost-sm" data-wx-bulkcancel="' + qi + '" data-wx-key="' + key + '">逐项输入</button></div>' +
+        '</div></div>';
+    }
+    return '<div class="wx-opts">' + rowsHtml +
       '<div class="wx-optacts">' +
         '<button type="button" class="wx-optadd" data-wx-optadd="' + qi + '" data-wx-key="' + key + '"><span>＋</span>写下一个' + (isItems ? '项目' : '选项') + '</button>' +
         '<button type="button" class="wx-optbulk-btn" data-wx-optbulk="' + qi + '" data-wx-key="' + key + '">批量输入（一行一个' + esc(btnLabel) + '）</button>' +
       '</div>' +
+      (bulkDefault ? '' :
       '<div class="wx-optbulk" data-wx-bulkbox="' + qi + '-' + key + '" hidden>' +
-        '<textarea class="id-input wx-ta" data-wx-bulktext="' + qi + '" rows="4" maxlength="3000" placeholder="每行一个' + esc(noun) + '，粘贴或输入后点导入"></textarea>' +
+        '<textarea class="id-input wx-ta" data-wx-bulktext="' + qi + '" data-wx-bulkk="' + key + '" rows="4" maxlength="3000" placeholder="每行一个' + esc(noun) + '，粘贴或输入后点导入"></textarea>' +
         '<div class="wx-optbulk-acts"><button type="button" class="wx-btn-main wx-btn-sm" data-wx-bulkapply="' + qi + '" data-wx-key="' + key + '">导入为' + (isItems ? '项目' : '选项') + '</button>' +
           '<button type="button" class="wx-ghost-btn wx-ghost-sm" data-wx-bulkcancel="' + qi + '" data-wx-key="' + key + '">取消</button></div>' +
-      '</div></div>';
+      '</div>') +
+    '</div>';
   }
   function poolChipsHtml(qi, selected, field) {
     const pools = textPools();
@@ -2301,10 +2353,56 @@
     '</article>';
   }
   function bindCreate(root, el) {
+    function syncQuestionInputs(qi) {
+      const q = draft && draft.questions && draft.questions[qi];
+      if (!q) return;
+      root.querySelectorAll('[data-wx-q="' + qi + '"][data-wx-qf]').forEach(function (inp) {
+        const field = inp.dataset.wxQf;
+        const val = inp.value;
+        if (field === 'text') { q.text = val; return; }
+        if (field === 'options' || field === 'left' || field === 'right' || field === 'items') {
+          const idx = parseInt(inp.dataset.wxIdx, 10);
+          if (Array.isArray(q.config[field]) && isFinite(idx)) q.config[field][idx] = val;
+          return;
+        }
+        if (field === 'template') { q.config.template = val; return; }
+        if (field === 'ruleText' || field === 'otherText') { q.config[field] = val; return; }
+      });
+      const bulk = root.querySelector('[data-wx-bulktext="' + qi + '"]');
+      if (bulk && (q.type === 'single' || q.type === 'multi')) {
+        const seen = {};
+        const lines = [];
+        String(bulk.value || '').split(/\r?\n/).forEach(function (line) {
+          const v = String(line == null ? '' : line).trim().slice(0, 30);
+          if (!v || seen[v] || lines.length >= 50) return;
+          seen[v] = 1;
+          lines.push(v);
+        });
+        if (lines.length || !Array.isArray(q.config.options) || !q.config.options.length) q.config.options = lines;
+      }
+    }
     root.addEventListener('input', function (e) {
       const t = e.target;
       if (!t || !t.dataset) return;
       if (t.dataset.wxBasic) { draft[t.dataset.wxBasic] = t.value; return; }
+      if (t.dataset.wxBulktext != null) {
+        /* 单选 / 多选默认批量输入：边敲边同步到选项数组，不点导入也能直接开始 */
+        const bqi = parseInt(t.dataset.wxBulktext, 10);
+        const bkey = t.dataset.wxBulkk || 'options';
+        const bq = draft && draft.questions[bqi];
+        if (!bq || bkey !== 'options') return;
+        if (bq.type !== 'single' && bq.type !== 'multi') return;
+        const seen = {};
+        const lines = [];
+        String(t.value || '').split(/\r?\n/).forEach(function (line) {
+          const v = String(line == null ? '' : line).trim().slice(0, 30);
+          if (!v || seen[v] || lines.length >= 50) return;
+          seen[v] = 1;
+          lines.push(v);
+        });
+        bq.config.options = lines;
+        return;
+      }
       const qi = parseInt(t.dataset.wxQ, 10);
       if (!isFinite(qi)) return;
       const q = draft.questions[qi];
@@ -2406,8 +2504,27 @@
         const nt = typeBtn.dataset.wxType;
         const q = draft.questions[qi];
         if (q && TYPE_INFO[nt] && q.type !== nt) {
+          syncQuestionInputs(qi);
+          const oldType = q.type;
+          const oldCfg = q.config || {};
+          const cache = q.configCache && typeof q.configCache === 'object' ? q.configCache : {};
+          cache[oldType] = clone(oldCfg);
+          let cfg = convertConfig(oldType, nt, oldCfg);
+          const saved = cache[nt];
+          if (saved && typeof saved === 'object') {
+            const keep = {};
+            if (OPTION_TYPES[oldType] && OPTION_TYPES[nt] && Array.isArray(oldCfg.options) && oldCfg.options.some(function (x) { return String(x == null ? '' : x).trim(); })) keep.options = 1;
+            if (Array.isArray(cfg.pools) && Array.isArray(oldCfg.pools) && oldCfg.pools.length) keep.pools = 1;
+            if ('suppOn' in cfg && 'suppOn' in oldCfg) { keep.suppOn = 1; if (oldCfg.suppPool) keep.suppPool = 1; }
+            Object.keys(cfg).forEach(function (k) {
+              if (keep[k]) return;
+              if (saved[k] !== undefined) cfg[k] = clone(saved[k]);
+            });
+            cfg = normalizeConfig(nt, cfg);
+          }
           q.type = nt;
-          q.config = defaultConfig(nt);
+          q.config = cfg;
+          q.configCache = cache;
           rerenderDraftView(el);
         }
         return;
@@ -2433,6 +2550,11 @@
         const key = bulkBtn.dataset.wxKey || 'options';
         const q = draft.questions[qi];
         if (!q) return;
+        if (key === 'options' && (q.type === 'single' || q.type === 'multi')) {
+          optBulk[q.id + '|' + q.type + '|' + key] = 'bulk';
+          rerenderDraftView(el);
+          return;
+        }
         const box = root.querySelector('[data-wx-bulkbox="' + qi + '-' + key + '"]');
         if (!box) return;
         const ta = box.querySelector('[data-wx-bulktext]');
@@ -2455,6 +2577,12 @@
       if (bulkCancel) {
         const qi = parseInt(bulkCancel.dataset.wxBulkcancel, 10);
         const key = bulkCancel.dataset.wxKey || 'options';
+        const q = draft.questions[qi];
+        if (q && key === 'options' && (q.type === 'single' || q.type === 'multi')) {
+          optBulk[q.id + '|' + q.type + '|' + key] = 'list';
+          rerenderDraftView(el);
+          return;
+        }
         const box = root.querySelector('[data-wx-bulkbox="' + qi + '-' + key + '"]');
         if (box) box.hidden = true;
         return;

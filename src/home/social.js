@@ -114,13 +114,17 @@
   /* 发圈 / 评论通知：control.js 比本文件后加载，慢网下开机第一波 flush
      可能赶在 Y.system.notify 挂上之前，不能吞掉（用户看到的就是「没弹窗」）。
      没有接口就每 300ms 再试，最多约 9 秒。 */
-  function notifySocial(by, body, tries) {
+  function notifySocial(by, body, at, tries) {
     const sys = window.Y && window.Y.system;
     if (sys && typeof sys.notify === 'function') {
-      try { sys.notify('social', String(by || '联系人'), body, { action: openMomentsFromBanner }); } catch (e) {}
+      try {
+        sys.notify('social', String(by || '联系人'), body, {
+          action: openMomentsFromBanner, at: Number(at) || Date.now()
+        });
+      } catch (e) {}
       return;
     }
-    if ((tries || 0) < 30) setTimeout(function () { notifySocial(by, body, (tries || 0) + 1); }, 300);
+    if ((tries || 0) < 30) setTimeout(function () { notifySocial(by, body, at, (tries || 0) + 1); }, 300);
   }
 
   /* ---------------- 待触发队列 + 下一条动态的时间 ---------------- */
@@ -367,11 +371,11 @@
           if (ev.test) return;
           const text = String(ev.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
           if (ev.kind === 'post') {
-            notifySocial(ev.by, text ? '发了新动态：' + text : '发了一条新动态');
+            notifySocial(ev.by, text ? '发了新动态：' + text : '发了一条新动态', Number(ev.due) || Date.now());
           } else if (ev.kind === 'comment') {
             /* 回我的评论、在我动态下评论、TA 给自己追加评论，都走桌面前台横幅 */
             const verb = ev.to ? '回复了你：' : (ev.selfComment ? '追加了一条评论：' : '评论了你的动态：');
-            notifySocial(ev.by, verb + (text || '刚刚留了一句'));
+            notifySocial(ev.by, verb + (text || '刚刚留了一句'), Number(ev.due) || Date.now());
           }
         }
       } catch (e) {}

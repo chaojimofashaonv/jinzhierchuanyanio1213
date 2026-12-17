@@ -198,6 +198,15 @@ html.night .st-input{background:rgba(255,255,255,.07);border-color:rgba(255,255,
 html.night .st-input::placeholder{color:rgba(255,255,255,.32)}
 html.night .st-input:focus{border-color:rgba(255,255,255,.3)}
 html.night .st-req-p{color:rgba(255,255,255,.66)}
+html.night .st-hist-link{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:rgba(255,255,255,.68)}
+html.night .st-hist-link::after{color:rgba(255,255,255,.42)}
+html.night .st-hist-tabs button{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.7)}
+html.night .st-hist-tabs button.on{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.34);color:#fff}
+html.night .st-hist-count{color:rgba(255,255,255,.42)}
+html.night .st-hist-item{border-bottom-color:rgba(255,255,255,.08)}
+html.night .st-hist-kind{background:rgba(255,255,255,.08);color:rgba(255,255,255,.5)}
+html.night .st-hist-side time{color:rgba(255,255,255,.45)}
+html.night .st-hist-empty{color:rgba(255,255,255,.42)}
 html.night .sk-sheet{background:linear-gradient(180deg,#15171c,#0e1013);border-color:rgba(255,255,255,.07);color:#ece9e1}
 html.night .sk-tab{color:rgba(236,233,225,.5)}
 html.night .sk-tab.on{background:#23252c;color:#ece9e1}

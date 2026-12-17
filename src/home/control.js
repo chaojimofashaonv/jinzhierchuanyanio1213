@@ -1494,13 +1494,45 @@
       return true;
     } catch (e) { return false; }
   }
+  /* 页面可见性时间线：在事件处理 / 通知派发里主动同步一次，
+     避免后台积压的任务抢在 visibilitychange 事件之前执行时还拿到上一轮状态。
+     visibleSince 只在可见时有效；每次从隐藏回到可见 epoch + 1。 */
+  let visHidden = !!document.hidden;
+  let visSince = visHidden ? 0 : Date.now();
+  let visEpoch = 1;
+  function syncVis() {
+    const h = !!document.hidden;
+    if (h === visHidden) return h;
+    visHidden = h;
+    if (h) visSince = 0;
+    else { visSince = Date.now(); visEpoch++; }
+    return h;
+  }
+  document.addEventListener('visibilitychange', syncVis);
+
   /* 只在页面真在后台时发系统通知；前台交给横幅，避免同一条消息弹两次。
-     opts.force 给设置里的「后台通知测试」用；opts.route / opts.dmId 交给 SW 点击路由。 */
+     opts.force 给设置里的「后台通知测试」用；opts.route / opts.dmId 交给 SW 点击路由。
+     opts.valid 在真正调用 showNotification 前再复查一次（比如这条消息现在是否已经已读）。
+     以前只在进函数时看了一次 document.hidden，之后 ensureSW() 是异步的：
+     若等待期间用户切回前台读完消息，通知仍会在前台补弹出来。 */
   function systemNotify(title, body, tag, opts) {
     opts = opts || {};
     if (!S.notify.on) return Promise.resolve(false);
     if (!('Notification' in window) || Notification.permission !== 'granted') return Promise.resolve(false);
-    if (!document.hidden && !opts.force) return Promise.resolve(false);
+    syncVis();
+    const reqHidden = visHidden;
+    const reqEpoch = visEpoch;
+    if (!reqHidden && !opts.force) return Promise.resolve(false);
+    const checkValid = function () {
+      if (opts.force) return true;
+      syncVis();
+      if (!visHidden || visEpoch !== reqEpoch) return false;
+      if (typeof opts.valid === 'function') {
+        try { return !!opts.valid(); } catch (e) { return false; }
+      }
+      return true;
+    };
+    if (!checkValid()) return Promise.resolve(false);
     const route = String(opts.route || 'chat');
     const dmId = String(opts.dmId || '');
     /* tag 每条唯一：同一 tag 会让安卓/桌面 Chrome 把旧通知原地替换、不重新弹横幅/响铃；
@@ -1510,6 +1542,7 @@
     const silent = !S.sound.on || S.notify.sound === false || dndActive();
     const ava = resolveAvaSrc(opts.avatar);
     const iconUrl = ava || absAsset(NOTIFY_ICON);
+    const stampedAt = Number(opts.at) || Date.now();
     const payload = {
       body: String(body || '收到一条新消息').slice(0, 160),
       tag: baseTag + '-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36),
@@ -1518,7 +1551,7 @@
       renotify: true,
       silent: silent,
       urgency: 'high',
-      timestamp: Date.now(),
+      timestamp: stampedAt,
       data: { url: route === 'chat' ? './#chat' : ('./#notify=' + encodeURIComponent(route)), route: route, dmId: dmId }
     };
     if (opts.call) {
@@ -1526,10 +1559,12 @@
       payload.vibrate = [700, 300, 700, 300, 700, 300];
     }
     return ensureSW().then(function (reg) {
+      if (!checkValid()) return false;
       if (!reg || typeof reg.showNotification !== 'function') {
-        return pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl);
+        return checkValid() ? pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl) : false;
       }
       const show = function (p) {
+        if (!checkValid()) return Promise.resolve(false);
         try { return Promise.resolve(reg.showNotification(title, p)).then(function () { return true; }, function () { return false; }); }
         catch (e) { return Promise.resolve(false); }
       };
@@ -1546,7 +1581,9 @@
           /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag 与跳转数据再试 */
           const bare = { body: payload.body, tag: payload.tag, data: payload.data, silent: payload.silent };
           return show(bare).then(function (ok3) {
-            return ok3 ? true : pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl);
+            if (ok3) return true;
+            if (!checkValid()) return false;
+            return pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl);
           });
         });
       });
@@ -1834,6 +1871,7 @@
 
   window.addEventListener('storage', function (e) {
     if (e.key !== 'yanio.chat.v1' || !e.newValue) return;
+    const hiddenNow = syncVis();
     let d = null;
     try { d = JSON.parse(e.newValue); } catch (er) { return; }
     const list = (d && d.messages) || [];
@@ -1847,18 +1885,25 @@
 
     if (freshMe.length) playEvent('myMsg');
     if (!freshTa.length) return;
-    playEvent('chatMsg');
+    const last = freshTa[freshTa.length - 1];
+    const msgAt = Number(last.at) || Date.now();
+    /* 回到前台后才补到的旧事件（后台积压的 storage / 定时回调）：不补响、不补横幅、不补通知 */
+    const stale = !hiddenNow && visSince > 0 && msgAt < visSince;
+    if (!stale) playEvent('chatMsg');
     if (dndActive()) return;   /* 免打扰：消息照收，不弹不响（声音已在 playEvent 里拦） */
     const chatView = document.getElementById('view-chat');
     /* 正在聊天页里看且页面还亮着，才不重复弹；切到后台后照样发系统通知 */
-    if (chatView && !chatView.hidden && !document.hidden) {
+    if (chatView && !chatView.hidden && !hiddenNow) {
       newTa.forEach(function (m) { bumpRead('chat', '', m.at); });
       return;
     }
-    const last = freshTa[freshTa.length - 1];
+    if (stale) return;
     const name = peerName();
     if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last), null, 'msg', msgImageRef(last), peerAvatar('chat'));
-    if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', { route: 'chat', avatar: peerAvatar('chat') });
+    if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', {
+      route: 'chat', avatar: peerAvatar('chat'), at: msgAt,
+      valid: function () { return !alreadyRead('chat', '', msgAt); }
+    });
   });
 
   /* 聊天 / 查手机的 iframe 盖在桌面上时，里面的面板虽还开着也不算「正在看」 */
@@ -1878,20 +1923,27 @@
     const isDm = id.indexOf('dm-') === 0;
     if (!isSms && !isDm) return;
     if (d.fwd) return;   /* 监视转发落过来的副本：不是 TA 新说的话，不弹 */
+    const hiddenNow = syncVis();
+    const kind = isSms ? 'sms' : 'dm';
+    const rid = isDm ? id : '';
+    const msgAt = Number(d.at) || Date.now();
     /* 已读的不弹：前台看过这条会话的水位已推进，切后台后不再重推同一批消息 */
-    if (alreadyRead(isSms ? 'sms' : 'dm', isDm ? id : '', d.at)) return;
-    playEvent(isSms ? 'smsMsg' : 'dmMsg');
+    if (alreadyRead(kind, rid, msgAt)) return;
+    /* 回到前台后才补到的旧事件（后台积压的回调）：不补响、不补横幅、不补通知 */
+    const stale = !hiddenNow && visSince > 0 && msgAt < visSince;
+    if (!stale) playEvent(isSms ? 'smsMsg' : 'dmMsg');
     if (dndActive()) return;
     /* 正在看这条会话且页面还亮着就不弹；切到后台后照样发系统通知 */
     const over = viewsOverlay();
-    if (isSms && H.current === 'sms' && !document.hidden && !over) {
-      bumpRead('sms', '', d.at);
+    if (isSms && H.current === 'sms' && !hiddenNow && !over) {
+      bumpRead('sms', '', msgAt);
       return;
     }
-    if (isDm && typeof H.momentsDmOpen === 'function' && H.momentsDmOpen(id) && !document.hidden && !over) {
-      bumpRead('dm', id, d.at);
+    if (isDm && typeof H.momentsDmOpen === 'function' && H.momentsDmOpen(id) && !hiddenNow && !over) {
+      bumpRead('dm', id, msgAt);
       return;
     }
+    if (stale) return;
     if (S.notify.msg === false) return;
     const name = String(d.name || '').trim() || peerName();
     const thumb = String(d.img || '').trim();
@@ -1908,7 +1960,10 @@
         };
     const ava = isSms ? peerAvatar('sms') : peerAvatar('moments');
     if (S.notify.banner) showBanner(name, text, action, isSms ? 'sms' : 'social', thumb, ava);
-    systemNotify(name, text, 'yanio-msg', { route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id, avatar: ava });
+    systemNotify(name, text, 'yanio-msg', {
+      route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id, avatar: ava, at: msgAt,
+      valid: function () { return !alreadyRead(kind, rid, msgAt); }
+    });
   });
 
   /* ================= 信息诊断 ================= */
@@ -2963,6 +3018,11 @@
   /* 动态 / 通话这类「不是聊天消息」的事件也走同一套通知开关。
      前台横幅自己会判断页面在不在后台；后台那一发由 systemNotify 交给系统通知。 */
   Y.system.notify = function (kind, title, body, opts) {
+    const hiddenNow = syncVis();
+    const stamp = Number(opts && opts.at) || Date.now();
+    /* 页面已经回到前台，却才处理到后台积压的旧事件（比如动态排期 due 很久以前）：
+       不补提示音 / 横幅 / 通知，免得一切回来就弹一串旧提醒 */
+    if (!hiddenNow && visSince > 0 && stamp < visSince) return false;
     if (kind === 'social') playEvent('socialMsg');
     if (dndActive()) return false;
     if ((!kind || kind === 'msg' || kind === 'sms' || kind === 'dm') && S.notify.msg === false) return false;
@@ -2979,7 +3039,8 @@
     if (S.notify.banner) showBanner(title, body, bannerAct, icon, opts && (opts.thumb || opts.image || opts.img), ava);
     const route = (opts && opts.route) || (kind === 'social' ? 'moments' : kind === 'sms' ? 'sms' : kind === 'dm' ? 'dm' : 'chat');
     systemNotify(title, body, 'yanio-' + (kind || 'event'), {
-      call: kind === 'call', route: route, dmId: opts && opts.dmId, avatar: ava
+      call: kind === 'call', route: route, dmId: opts && opts.dmId, avatar: ava,
+      at: stamp, valid: opts && opts.valid
     });
     return true;
   };

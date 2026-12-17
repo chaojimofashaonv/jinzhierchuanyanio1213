@@ -131,6 +131,7 @@
     };
     if (item.card && typeof item.card === 'object') p.card = item.card;
     if (item.alt) p.alt = String(item.alt);
+    if (item.sticker) p.sticker = 1;
     if (item.big) p.big = 1;
     /* 原消息是跨手机发的：转发时带一个 via 小标，注明原消息由谁发送 */
     if (item.viaPhone) p.fwdVia = (item.rawFrom || item.from) === 'me' ? 'contact' : 'user';
@@ -168,11 +169,13 @@
     if (kind === 'image') {
       m.kind = 'image';
       m.img = p.img;
+      if (p.sticker) m.sticker = 1;
       m.text = '';
     } else if (kind === 'sticker') {
       if (p.img) {
         m.kind = 'image';
         m.img = p.img;
+        m.sticker = 1;
         m.text = '';
       } else {
         m.kind = 'sticker';
@@ -213,9 +216,16 @@
     let kind = p.kind;
     if (kind === 'pic' || kind === 'gif') kind = 'image';
     if (kind === 'image') {
-      m.kind = 'image';
-      m.img = p.img;
-      m.text = p.text || '图片';
+      if (p.sticker) {
+        m.kind = 'sticker';
+        m.src = p.img || '';
+        m.alt = p.alt || '';
+        m.text = p.text || '表情包';
+      } else {
+        m.kind = 'image';
+        m.img = p.img;
+        m.text = p.text || '图片';
+      }
     } else if (kind === 'sticker') {
       m.kind = 'sticker';
       m.src = p.img || '';

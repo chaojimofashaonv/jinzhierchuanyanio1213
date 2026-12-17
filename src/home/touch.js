@@ -103,6 +103,7 @@
       settings: {
         activeOn: true,
         activeCool: 30,
+        activePct: 100,
         acceptPct: 75,
         requestPct: 45,
         manualCool: 1,
@@ -428,6 +429,7 @@
     const s = d.settings && typeof d.settings === 'object' ? d.settings : {};
     out.settings.activeOn = s.activeOn !== false;
     out.settings.activeCool = Math.round(clampNum(s.activeCool, 30, 1, 1440));
+    out.settings.activePct = Math.round(clampNum(s.activePct, 100, 0, 100));
     out.settings.acceptPct = Math.round(clampNum(s.acceptPct, 75, 0, 100));
     out.settings.requestPct = Math.round(clampNum(s.requestPct, 45, 0, 100));
     out.settings.manualCool = Math.round(clampNum(s.manualCool, 1, 0, 1440));
@@ -984,6 +986,7 @@
     const liveTick = lastActiveTickAt > 0;
     lastActiveTickAt = now;
     const cool = Math.max(1, Number(DATA.settings.activeCool) || 30) * 60000;
+    const activePct = clampNum(DATA.settings.activePct, 100, 0, 100);
     const actions = enabledActions();
     if (!actions.length) {
       if (liveTick) DATA.state.lastActiveAt = now;
@@ -1010,6 +1013,8 @@
         for (let i = 0; i < count; i++) {
           const ts = missed > cap ? base + i * cool : base + (i + 1) * cool;
           const isLast = i === count - 1;
+          const hit = activePct >= 100 ? true : (activePct <= 0 ? false : Math.random() * 100 < activePct);
+          if (!hit) continue;
           const makeReq = isLast && Math.random() * 100 < pct;
           const rec = createContactRecord(makeReq, Math.min(ts, now), actions);
           if (rec) {
@@ -1028,6 +1033,8 @@
     }
     if (now - last < cool) return;
     DATA.state.lastActiveAt = now;
+    const hit = activePct >= 100 ? true : (activePct <= 0 ? false : Math.random() * 100 < activePct);
+    if (!hit) { save(); return; }
     const isReq = Math.random() * 100 < clampNum(DATA.settings.requestPct, 45, 0, 100);
     const rec = createContactRecord(isReq, now, actions);
     if (!rec) return;
@@ -2153,6 +2160,7 @@
           '<div class="tc-set-row"><span><b>允许联系人主动</b><em>联系人会随机来碰你，或向你申请一次触碰</em></span>' + sw('activeOn', st.activeOn, '允许联系人主动') + '</div>' +
           '<div class="tc-set-grid">' +
             '<label class="tc-field"><span>主动间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="activeCool" value="' + st.activeCool + '"></label>' +
+            '<label class="tc-field"><span>主动触发概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="activePct" value="' + st.activePct + '"></label>' +
             '<label class="tc-field"><span>同意我的申请（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="acceptPct" value="' + st.acceptPct + '"></label>' +
             '<label class="tc-field"><span>先申请再碰（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="requestPct" value="' + st.requestPct + '"></label>' +
             '<label class="tc-field"><span>按钮间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualCool" value="' + st.manualCool + '"></label>' +
@@ -2163,7 +2171,7 @@
             '<label class="tc-field"><span>触碰动作最少（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="touchMin" value="' + st.touchMin + '"></label>' +
             '<label class="tc-field"><span>触碰动作最多（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="touchMax" value="' + st.touchMax + '"></label>' +
           '</div>' +
-          '<p class="tc-note">联系人主动时，有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你。直接触碰会从开启的动作字卡里随机抽 ' + st.touchMin + '～' + st.touchMax + ' 个动作混合，向你申请会随机抽 ' + st.reqMin + '～' + st.reqMax + ' 个动作混合（范围均为 1～' + MAX_ACTIONS + '，最少 / 最多都设为 1 即只 1 个动作）。你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。联系人的待回应申请最多同时保留 ' + MAX_PENDING_IN + ' 份，达到上限后联系人的新主动会暂停，回应后恢复；你提交的申请可以同时有多份等回应，也能在主页或记录里随时修改 / 撤回，双方的多份申请都会列出并逐条回应。回复联系人的留言卡可连续回复多次，每条回复约 ' + st.replyPct + '% 会得到联系人回应，其余时候会显示未回复提示；联系人回复从「触碰留言」和字卡库「聊天」的主字卡 / 颜文字 / emoji 里随机抽取当前开启的字卡。</p>' +
+          '<p class="tc-note">冷却到点后先按「主动触发概率」掷一次，概率未命中则等待下一个冷却；命中后联系人主动时有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你。直接触碰会从开启的动作字卡里随机抽 ' + st.touchMin + '～' + st.touchMax + ' 个动作混合，向你申请会随机抽 ' + st.reqMin + '～' + st.reqMax + ' 个动作混合（范围均为 1～' + MAX_ACTIONS + '，最少 / 最多都设为 1 即只 1 个动作）。你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。联系人的待回应申请最多同时保留 ' + MAX_PENDING_IN + ' 份，达到上限后联系人的新主动会暂停，回应后恢复；你提交的申请可以同时有多份等回应，也能在主页或记录里随时修改 / 撤回，双方的多份申请都会列出并逐条回应。回复联系人的留言卡可连续回复多次，每条回复约 ' + st.replyPct + '% 会得到联系人回应，其余时候会显示未回复提示；联系人回复从「触碰留言」和字卡库「聊天」的主字卡 / 颜文字 / emoji 里随机抽取当前开启的字卡。</p>' +
           '<p class="tc-note tc-prob-note">联系人回复留言概率 ' + st.replyPct + '% · 联系人未回复留言概率 ' + (100 - st.replyPct) + '%（概率未命中时明确显示「TA 这次没回复」）</p>' +
         '</div></div>' +
       '<div class="tc-group"><h4 class="rp-gt"><span>02</span>字卡来源</h4>' +

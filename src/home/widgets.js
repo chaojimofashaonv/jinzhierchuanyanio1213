@@ -726,8 +726,9 @@
         '<button class="w-sheet-x" type="button" data-wclose aria-label="关闭">×</button></div>' +
       '<p class="w-sheet-note">选在一起的那一天，桌面日历会显示一起走过的天数。</p>' +
       '<div class="w-anniv-quick">' +
-        '<label for="w-anniv-input">直接输入日期</label>' +
-        '<input type="date" id="w-anniv-input" class="w-anniv-date" value="' + esc(start) + '">' +
+        '<label for="w-anniv-input">直接输入日期（如 2024-05-20）</label>' +
+        '<input type="text" id="w-anniv-input" class="w-anniv-date" value="' + esc(start) + '"' +
+          ' placeholder="2024-05-20" autocomplete="off" spellcheck="false">' +
       '</div>' +
       '<div class="dp" id="w-dp"></div>' +
       '<div class="w-sheet-btns">' +
@@ -774,24 +775,45 @@
         renderDp();
       }
     });
-    /* 快捷输入：直接填日期（type=date 自带 picker），同步到月历选中态；
-       点月历的日期也会回写这个输入框，两处永远一致。 */
+    /* 快捷输入：文本框直接敲日期（2024-05-20 / 2024/5/20 / 2024年5月20日 都认），
+       边输边同步到月历选中态；点月历的日期也会回写这个输入框，两处永远一致。 */
+    function parseDateText(raw) {
+      let s = String(raw || '').trim();
+      if (!s) return '';
+      s = s.replace(/年|月/g, '-').replace(/日/g, '').replace(/[\/.,]/g, '-').replace(/\s+/g, '');
+      let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+      if (!m) m = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+      if (!m) return '';
+      const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+      if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+      const dt = new Date(y, mo - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+      return y + '-' + pad2(mo) + '-' + pad2(d);
+    }
     const annivInput = el.querySelector('#w-anniv-input');
-    if (annivInput) annivInput.addEventListener('change', function () {
-      const v = String(annivInput.value || '');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    if (annivInput) {
+      annivInput.addEventListener('input', function () {
+        const raw = String(annivInput.value || '');
+        if (!raw.trim()) { st.picked = ''; renderDp(); return; }
+        const v = parseDateText(raw);
+        if (!v) return;
         st.picked = v;
-        const parts = v.split('-');
-        st.y = Number(parts[0]);
-        st.m = Number(parts[1]) - 1;
+        st.y = Number(v.slice(0, 4));
+        st.m = Number(v.slice(5, 7)) - 1;
         renderDp();
-      } else if (!v) {
-        st.picked = '';
-        renderDp();
-      }
-    });
+      });
+      annivInput.addEventListener('change', function () {
+        const v = parseDateText(annivInput.value);
+        if (v) annivInput.value = v;
+      });
+    }
     renderDp();
     el.querySelector('[data-wsave]').addEventListener('click', function () {
+      if (annivInput && annivInput.value.trim()) {
+        const v = parseDateText(annivInput.value);
+        if (!v) { H.toast('日期格式不对，例如 2024-05-20'); annivInput.focus(); return; }
+        st.picked = v;
+      }
       if (!st.picked) { H.toast('先选一个日期'); return; }
       store().anniv.start = st.picked;
       save();

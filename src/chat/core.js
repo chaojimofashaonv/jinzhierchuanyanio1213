@@ -263,6 +263,11 @@
       openRecall(recall.__yanioItem, recall);
       return;
     }
+    const ghost = e.target.closest('.msg.blocked-ghost');
+    if(ghost){
+      openBlocked(ghost.__yanioItem, ghost);
+      return;
+    }
     const play = e.target.closest('.voice .play');
     if(play){
       playVoice(play.closest('.voice'), play);
@@ -271,9 +276,16 @@
   document.addEventListener('keydown', function(e){
     if(e.key !== 'Enter' && e.key !== ' ') return;
     const recall = e.target.closest('.sys-line.can-open');
-    if(!recall) return;
-    e.preventDefault();
-    openRecall(recall.__yanioItem, recall);
+    if(recall){
+      e.preventDefault();
+      openRecall(recall.__yanioItem, recall);
+      return;
+    }
+    const ghost = e.target.closest('.msg.blocked-ghost');
+    if(ghost){
+      e.preventDefault();
+      openBlocked(ghost.__yanioItem, ghost);
+    }
   });
 
   /* ============================================================
@@ -1015,7 +1027,7 @@
       const raw = String(item.src || '');
       const pic = /^mref:/.test(raw) ? mediaSrcSync(raw) : raw;
       if(raw && !pic && /^mref:/.test(raw)) pendingImg = raw;
-      inner = '<figure class="msg-pic' + (item.sticker ? ' sticker' : '') + (item.snow ? ' snow' : '') + '"><img' + (pic ? ' src="' + escHtml(pic) + '"' : '') +
+      inner = '<figure class="msg-pic' + (item.sticker ? ' sticker' : '') + (item.snow ? ' snowwork' : '') + '"><img' + (pic ? ' src="' + escHtml(pic) + '"' : '') +
         (item.lazy ? ' loading="lazy"' : '') + ' decoding="async" alt="图片"></figure>';
     } else if(item.kind === 'sticker'){
       inner = '<div class="msg-sticker" role="img" aria-label="表情">' + escHtml(item.text) + '</div>';
@@ -1346,17 +1358,33 @@
 
   /* 撤回的消息：贴着那行系统话上方弹出小气泡，不再铺一整页 */
   function openRecall(item, anchor){
+    openPeek(item, anchor, {
+      title: '撤回的消息',
+      note: '对方撤回了一条消息，你还是看到了。'
+    });
+  }
+  /* 被信号挡下的消息：联系人视角里点占位气泡查看原文（不恢复信号、不算送达） */
+  function openBlocked(item, anchor){
+    openPeek(item, anchor, {
+      title: '被挡下的消息',
+      note: '信号恢复后，这条消息才会送达到这里。'
+    });
+  }
+  function openPeek(item, anchor, opts){
     if(!item || document.querySelector('.rc-pop')) return;
+    opts = opts || {};
+    const title = opts.title || '撤回的消息';
+    const note = opts.note || '对方撤回了一条消息，你还是看到了。';
     const host = document.createElement('div');
     host.className = 'rc-pop';
     host.innerHTML =
-      '<div class="rc-card" role="dialog" aria-label="撤回的消息">' +
-        '<div class="rc-head"><b>撤回的消息</b>' +
+      '<div class="rc-card" role="dialog" aria-label="' + escHtml(title) + '">' +
+        '<div class="rc-head"><b>' + escHtml(title) + '</b>' +
           '<span class="rc-tools">' +
             '<button type="button" class="rc-x" data-rc-close aria-label="关闭">×</button>' +
           '</span></div>' +
         '<div class="rc-body">' + recallBody(item) + '</div>' +
-        '<p class="rc-note">对方撤回了一条消息，你还是看到了。</p>' +
+        '<p class="rc-note">' + escHtml(note) + '</p>' +
         '<i class="rc-arrow" aria-hidden="true"></i>' +
       '</div>';
     document.body.appendChild(host);
@@ -2445,11 +2473,30 @@
     return sys;
   }
 
+  /* 被信号挡下的消息在联系人视角里显示成占位气泡：不露出内容，
+     点开可以查看是哪条消息；信号恢复后 hydrateChat / syncNewMessages 会换成真实消息。 */
+  function blockedGhostEl(m){
+    const side = m.from === 'me' ? 'me' : 'ta';
+    const ts = msgAt(m) || Date.now();
+    const el = makeMsg(side, { kind: 'text', text: '消息未送达 · 点击查看', at: ts });
+    el.classList.add('blocked-ghost');
+    el.dataset.mid = m.id;
+    el.dataset.at = String(ts);
+    const receipt = el.querySelector('.receipt');
+    if(receipt) receipt.textContent = '未送达';
+    el.__yanioItem = m;
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('title', '点击查看被挡下的消息');
+    el.setAttribute('aria-label', '这条消息未送达，点击查看原消息');
+    return el;
+  }
+
   function msgEl(m, lazy){
     const side = m.from === 'me' ? 'me' : 'ta';
     const ts = msgAt(m) || Date.now();
-    /* 被信号阻挡拦下的消息：用户侧照常显示自己发出的；联系人手机里暂时看不到 */
-    if(POV && m.blocked) return null;
+    /* 被信号阻挡拦下的消息：用户侧照常显示自己发出的；联系人手机里显示占位气泡 */
+    if(POV && m.blocked) return blockedGhostEl(m);
     if(m.kind === 'quiet'){
       const sys = sysEl(quietLineText(m), 'quiet');
       if(POV && quietIsBlock(m) && barrierActive()){
@@ -2481,11 +2528,20 @@
     });
   }
 
-  /* 存储里的撤回消息：渲染成「对方撤回了一条消息」，点开仍可看原文 */
+  /* 撤回原文是否还在（我撤回时会清掉内容，只留占位） */
+  function recallHasBody(m){
+    if(!m) return false;
+    if(m.kind === 'pic' || m.kind === 'image') return !!(m.img || m.src || m.art);
+    if(m.kind === 'voice') return !!(m.dur || m.audio);
+    return !!(String(m.text || '').trim() || m.card || m.url || m.audio || m.quote || m.kao);
+  }
+
+  /* 存储里的撤回消息：按当前视角分「你 / 对方」——普通聊天 from:'me' 是我，
+     查手机（联系人视角）里 from:'ta' 才是本机主人；只有对方撤回且原文还在时才能点开 */
   function recallLineEl(m){
-    const mine = m.from === 'me';
+    const mine = POV ? m.from === 'ta' : m.from === 'me';
     const sys = sysEl(mine ? '你撤回了一条消息' : '对方撤回了一条消息', 'recall');
-    if(!mine){
+    if(!mine && recallHasBody(m)){
       sys.classList.add('can-open');
       sys.setAttribute('role', 'button');
       sys.setAttribute('tabindex', '0');
@@ -2789,12 +2845,24 @@
     var stick = nearBottom();
     var added = false;
     var all = doc.messages.filter(function(m){ return m && m.id; }).sort(byAt);
-    /* 联系人手机视角：刚被信号阻挡拦下的消息要从画面上收掉；信号恢复后事件条不再可点 */
+    /* 联系人手机视角：刚被信号阻挡拦下的消息换成占位气泡；已经恢复的消息换回真实消息；
+       信号恢复后事件条不再可点 */
     if(POV){
       var blockedIds = {};
-      all.forEach(function(m){ if(m && m.blocked) blockedIds[m.id] = 1; });
-      Array.prototype.slice.call(chat.querySelectorAll('article.msg[data-mid]')).forEach(function(el){
+      var byId = {};
+      all.forEach(function(m){
+        if(!m || !m.id) return;
+        byId[m.id] = m;
+        if(m.blocked) blockedIds[m.id] = 1;
+      });
+      /* 新被挡下的真实消息先收掉，下面会按 blocked 重新补成占位气泡 */
+      Array.prototype.slice.call(chat.querySelectorAll('article.msg[data-mid]:not(.blocked-ghost)')).forEach(function(el){
         if(blockedIds[el.dataset.mid] && el.parentNode) el.parentNode.removeChild(el);
+      });
+      /* 已经恢复信号 / 消息被删的占位气泡收掉，下面按真实消息补回来 */
+      Array.prototype.slice.call(chat.querySelectorAll('article.msg.blocked-ghost[data-mid]')).forEach(function(el){
+        var bm = byId[el.dataset.mid];
+        if((!bm || !bm.blocked) && el.parentNode) el.parentNode.removeChild(el);
       });
       if(!(doc.meta && doc.meta.block && Number(doc.meta.block.until) > Date.now())){
         Array.prototype.slice.call(chat.querySelectorAll('.sys-line.quiet.can-release')).forEach(function(el){
@@ -2806,6 +2874,20 @@
         });
       }
     }
+    /* 另一侧撤回后同步过来：已画出的气泡要换成撤回系统话（查手机里联系人自己撤回的按本机视角显示） */
+    Array.prototype.slice.call(chat.querySelectorAll('article.msg[data-mid]')).forEach(function(el){
+      var id = el.dataset.mid;
+      if(!id) return;
+      var rm = null;
+      for(var i = 0; i < all.length; i++){
+        if(all[i].id === id){ rm = all[i]; break; }
+      }
+      if(!rm || !rm.recalled) return;
+      var rl = recallLineEl(rm);
+      if(!rl || !el.parentNode) return;
+      rl.classList.add('no-anim');
+      el.parentNode.replaceChild(rl, el);
+    });
     /* 当前已加载区间的第一条：比它更早的消息属于「上滑加载更早消息」的旧页，
        不能因为一次 storage / 广播同步就被补进 DOM，否则时间轴里会突然冒出旧消息 */
     var anchor = (chatList && loadFrom < chatList.length) ? chatList[loadFrom] : null;

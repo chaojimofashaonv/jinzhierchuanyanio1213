@@ -126,7 +126,8 @@
 
   /* ---------- 从 DOM 里读一条消息 ---------- */
   function isMsg(el){
-    return !!el && el.tagName === 'ARTICLE' && el.classList.contains('msg') && !el.classList.contains('typing');
+    return !!el && el.tagName === 'ARTICLE' && el.classList.contains('msg') &&
+      !el.classList.contains('typing') && !el.classList.contains('blocked-ghost');
   }
   function mediaRefSrc(ref){
     if(!ref) return '';
@@ -604,7 +605,7 @@
     selecting = true;
     chat.classList.add('ms-on');
     app.classList.add('ms-on');
-    selectable = Array.prototype.slice.call(chat.querySelectorAll('article.msg:not(.typing)'));
+    selectable = Array.prototype.slice.call(chat.querySelectorAll('article.msg:not(.typing):not(.blocked-ghost)'));
     selectable.forEach(function(a){ a.classList.remove('ms-sel'); });
     if(start && start.el){
       start.el.classList.add('ms-sel');
@@ -629,7 +630,7 @@
     var art = e.target.closest('article.msg');
     e.preventDefault();
     e.stopPropagation();
-    if(!art || art.classList.contains('typing')) return;
+    if(!art || art.classList.contains('typing') || art.classList.contains('blocked-ghost')) return;
     art.classList.toggle('ms-sel');
     syncMs();
   }, true);

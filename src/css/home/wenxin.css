@@ -673,6 +673,8 @@
 .wx-optbulk-btn:active{background:var(--wx-chip-bg);color:var(--wx-rose-deep)}
 .wx-optbulk{margin-top:8px;padding:9px;border-radius:15px;background:var(--wx-glass-3);border:1px solid var(--wx-line-soft)}
 .wx-optbulk[hidden]{display:none}
+.wx-optbulk-main{margin-top:7px}
+.wx-optbulk-main .wx-ta{min-height:108px}
 .wx-optbulk .wx-ta{width:100%;min-height:92px;resize:vertical;font-size:12px;line-height:1.65}
 .wx-optbulk-acts{display:flex;gap:7px;margin-top:8px}
 .wx-optbulk-acts .wx-btn-sm,.wx-optbulk-acts .wx-ghost-sm{min-height:36px;font-size:11px;border-radius:12px}

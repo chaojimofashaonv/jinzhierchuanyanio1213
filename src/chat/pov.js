@@ -92,7 +92,9 @@
     if (el.classList.contains('right')) el.dataset.own = 'true';
     else delete el.dataset.own;
     var receipt = el.querySelector('.receipt');
-    if (receipt) receipt.textContent = el.classList.contains('right') ? '已送达' : '已读';
+    if (receipt && !el.classList.contains('blocked-ghost')) {
+      receipt.textContent = el.classList.contains('right') ? '已送达' : '已读';
+    }
     el.dataset.povFlipped = '1';
   }
 

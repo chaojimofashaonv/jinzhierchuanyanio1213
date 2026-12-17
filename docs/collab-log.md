@@ -1,3 +1,15 @@
+- 2026-12-17 发版 0.3.11 / 构建 20261217h：雪迹图空白修复、状态历史与问心优化等 10 项；改 notice/version/三入口；check-site 绿。
+- 2026-12-17 修聊天雪迹图空白：.msg-pic.snow 撞背景雪花的 .snow 隐藏规则被藏成 0×0；改类 snowwork 并同步 CSS；改 chat/core.js、css/chat/messages.css；check-site 绿，无头 Chrome 实测雪迹图按原比例显示。
+- 2026-12-17 修后台通知延迟且切回前台补弹已读消息：较长定时器改走内联 Worker 绕开隐藏页节流；系统通知显示前复查页面可见性/已读水位，回前台后丢弃旧消息横幅与动态补通知；改 shared/bg-timer.js、home/{control,social}.js、三入口、FILEMAP；check-site 绿。
+- 2026-12-17 修联系人视角被挡消息看不到内容：显示「未送达」占位气泡，点开查看原文，恢复信号后自动换回；改 chat/{core,pov,actions}.js、css/chat/pov.css；check-site 绿，无头 Chrome 实测。
+- 2026-12-17 问心切题型保留已填内容：单/多选/判断/投票互切带走选项与题目，各题型配置分别记住；改 home/wenxin.js、docs/collab-log.md；check-site 绿，无头 Chrome 实测。
+2026-12-17 问心单选/多选选项默认批量输入（边敲边同步，可切逐项）；雪迹/触碰设置新增可调触发概率；改 home/{wenxin,xueji,touch}.js、css/home/wenxin.css、AGENTS；check-site 绿。
+- 2026-12-17 修动态私信表情包被当大图显示：统一按 sticker 标记识别、转发保留 sticker 标记不再转成普通图片；改 home/moments.js、home/relay.js；check-site 绿。
+- 2026-12-17 状态面板补双方在线/心情历史记录与筛选页，联系人自己换状态时聊天出「把自己的状态改成了」系统提示；改 chat/status.js、css/chat/{topbar,night}.css、home/xueji.js、AGENTS、FILEMAP；check-site 绿，无头 Chrome 实测历史/提示/刷新保留。
+- 2026-12-17 修查手机聊天撤回视角：联系人自己撤回的显示「你撤回了一条消息」不可点开，跨视图同步已画气泡替换为撤回行；改 chat/core.js；check-site 绿。
+- 2026-12-17 字卡库顶部栏权重默认收起，恢复原卡片徽标显示，底部「调整权重」按需展开输入；改 home/cards.js；check-site 绿，无头 Chrome 实测。
+- 2026-12-17 纪念日小组件日期输入改为文本框，可直接手敲 2024-05-20/2024/5/20/2024年5月20日，边输边同步月历，两处一致；改 home/widgets.js、css/home/widgets.css；check-site 绿。
+- 2026-12-17 聊天消息后附颜文字颜色改为跟随正文（原为浅灰小字），触碰撤回卡片同修；改 css/chat/messages.css；check-site 绿。
 - 2026-12-17 发版 0.3.10 / 构建 20261217g：朗读键右中定位与留白、开启常驻键隐藏长按朗读、控制中心补「MiniMax 语音」；改 voice/actions/voice-ui/sms/moments/control/css、notice/version/三入口；check-site 绿。
 - 2026-12-17 常驻朗读键贴右居中并留白、开启时隐藏长按「朗读」，控制中心补「MiniMax 语音」；改 chat/{voice,actions}、shared/voice-ui、home/{sms,moments,control}、chat/voice.css；check-site 绿。
 - 2026-12-17 发版 0.3.9 / 构建 20261217f：MiniMax Key 清洗与 1004 鉴权提示优化；改 control.js、notice.js、version.json、三入口；check-site 绿。

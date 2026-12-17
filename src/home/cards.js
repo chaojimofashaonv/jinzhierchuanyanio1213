@@ -68,8 +68,9 @@
   }
   /* 顶部栏字卡权重：0–100，越大越常被抽到；0 不参与随机。聊天状态默认 5，心情默认 1。 */
   function weightNum(v, def){
-    const n = Number(v);
     const fallback = def == null ? 5 : def;
+    if(v == null || v === '') return fallback;
+    const n = Number(v);
     if(!isFinite(n)) return fallback;
     return Math.max(0, Math.min(100, Math.round(n)));
   }
@@ -178,6 +179,8 @@
     let catFilter = init && init.catFilter ? String(init.catFilter) : 'all';
     let query = '';
     let addOpen = !!(init && init.addOpen);
+    /* 单个字卡权重默认收起，列表保持干净；点底部「调整权重」才展开输入框 */
+    let weightMode = false;
     let SD = statusDisabledState();
     /* 添加状态 / 心情时选中的图标（状态点 tone / 心情 emoji） */
     let addTone = 'online';
@@ -440,11 +443,18 @@
         ? '<i class="st-dot tone-' + esc(c.tone || 'online') + '"></i>'
         : '<span class="st-emoji">' + esc(c.emoji || '💬') + '</span>';
       const w = topCardWeight(SD, kind, c, added);
-      const weightUi = '<label class="st-weight" title="权重 0–100，越大越常被抽到；0 不参与随机">' +
-        '<input type="number" inputmode="numeric" min="0" max="100" value="' + w +
-        '" data-stweight="' + esc(c.id) + '" data-stkind="' + kind + '" data-stadded="' + (added ? '1' : '0') +
-        '" aria-label="' + (kind === 'chat' ? '聊天状态' : '心情') + '字卡权重">' +
-        '<span>权重</span></label>';
+      const badge = added
+        ? (kind === 'mood' ? (c.group || '自定义') : '自定义')
+        : (kind === 'chat'
+          ? (w > 0 ? w + '%' : '过渡')
+          : (c.group || '自定义'));
+      const weightUi = weightMode
+        ? '<label class="st-weight" title="权重 0–100，越大越常被抽到；0 不参与随机">' +
+            '<input type="number" inputmode="numeric" min="0" max="100" value="' + w +
+            '" data-stweight="' + esc(c.id) + '" data-stkind="' + kind + '" data-stadded="' + (added ? '1' : '0') +
+            '" aria-label="' + (kind === 'chat' ? '聊天状态' : '心情') + '字卡权重">' +
+            '<span>权重</span></label>'
+        : '<span class="st-badge">' + esc(badge) + '</span>';
       const action = switchHtml(!off, 'data-libsc="' + esc(c.id) + '" data-kind="' + kind + '"', off ? '启用这张字卡' : '关闭这张字卡') +
         (added ? '<button class="st-del" type="button" data-delstatus="' + esc(c.id) + '" data-kind="' + kind + '" aria-label="删除这张字卡">×</button>' : '');
       return '<div class="rp-card lib-card st-card' + (off ? ' off' : '') + '">' + lead +
@@ -471,7 +481,7 @@
       renderTotal += items.length;
       return '<section class="rp-group lib-cat' + (gOff ? ' off' : '') + (folded[key] ? ' folded' : '') + '" data-fold="' + key + '">' +
         secHead(label, count, list.length ? switchHtml(!gOff, 'data-libsg="' + kind + '"', gOff ? '启用整组' : '关闭整组') : '') +
-        (list.length ? '<p class="rp-hint st-weight-tip">' + (kind === 'chat'
+        (weightMode && list.length ? '<p class="rp-hint st-weight-tip">' + (kind === 'chat'
           ? '聊天状态权重（0–100，默认 5）：系统预设与自行添加都可单独调，数字越大越常被抽到，填 0 不随机出现；按相对比例计算。'
           : '心情权重（0–100，默认 1）：系统预设与自行添加都可单独调，数字越大越常被抽到，填 0 不随机出现；按相对比例计算。') + '</p>' : '') +
         (kind === 'mood' ? groupChips(key, buckets, list.length, gf) : '') +
@@ -496,8 +506,8 @@
         '<div class="rp-fields">' +
           '<div class="add-row"><input type="search" class="id-input" id="add-chat" maxlength="12" placeholder="例如：开会中">' +
           '<button class="id-btn" type="button" data-add="chat">添加状态</button></div>' +
-          '<div class="rp-line"><span class="rp-k">权重<small>0–100，越大越常被抽到；0 不参与随机</small></span>' +
-            '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-chat-weight" min="0" max="100" value="5"></div></div>' +
+          (weightMode ? '<div class="rp-line"><span class="rp-k">权重<small>0–100，越大越常被抽到；0 不参与随机</small></span>' +
+            '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-chat-weight" min="0" max="100" value="5"></div></div>' : '') +
           '<div class="add-picker">' +
             '<div class="add-picker-lab"><span>状态图标</span><em id="add-tone-name">' + esc(toneLabel()) + '</em></div>' +
             '<div class="add-icons" role="group" aria-label="选择状态图标">' + toneBtns + '</div>' +
@@ -508,8 +518,8 @@
           '<div class="add-row"><input type="search" class="id-input st-emoji-input" id="add-emoji" maxlength="4" placeholder="😊">' +
           '<input type="search" class="id-input" id="add-mood" maxlength="8" placeholder="例如：放空">' +
           '<button class="id-btn" type="button" data-add="mood">添加</button></div>' +
-          '<div class="rp-line"><span class="rp-k">心情权重<small>0–100，默认 1；越大越常被抽到，0 不参与随机</small></span>' +
-            '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-mood-weight" min="0" max="100" value="1"></div></div>' +
+          (weightMode ? '<div class="rp-line"><span class="rp-k">心情权重<small>0–100，默认 1；越大越常被抽到，0 不参与随机</small></span>' +
+            '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-mood-weight" min="0" max="100" value="1"></div></div>' : '') +
           '<div class="add-picker">' +
             '<div class="add-picker-lab"><span>心情图标</span><em>点选预设 emoji，也可直接输入</em></div>' +
             '<div class="add-emoji-grid" role="group" aria-label="选择心情图标">' + emojiBtns + '</div>' +
@@ -972,18 +982,22 @@
       if(grp === 'top') syncAddPickers();
       const lc = $('#lib-count', wrap);
       if(lc) lc.textContent = renderTotal + ' 张';
+      const weightBtn = grp === 'top'
+        ? '<button class="id-btn' + (weightMode ? ' dark' : '') + '" type="button" data-libweight>' + (weightMode ? '隐藏权重' : '调整权重') + '</button>'
+        : '';
       if(src === 'added'){
         tools.innerHTML = '<button class="id-btn" type="button" data-add-toggle>' + (addOpen ? '收起添加' : '＋ 添加字卡') + '</button>' +
           '<button class="id-btn' + (batchOn ? ' dark' : '') + '" type="button" data-batch-toggle>' + (batchOn ? '退出批量' : '批量管理') + '</button>' +
           '<button class="id-btn" type="button" data-import-json>导入 JSON</button>' +
           '<button class="id-btn danger" type="button" data-clear-custom>清空全部</button>' +
+          weightBtn +
           '<span class="rp-hint lib-tiny">支持常见字卡 JSON，导入前可预览分组</span>';
       } else {
         tools.innerHTML = '<span class="rp-hint lib-tiny">' + (grp === 'top'
           ? '关闭的预设字卡不会出现在聊天顶部栏。'
           : grp === 'cards'
             ? '关闭的预设字卡不会参与聊天。'
-            : '关闭的预设字卡不会再出现在查手机内容 / 发圈配文里。') + '</span>';
+            : '关闭的预设字卡不会再出现在查手机内容 / 发圈配文里。') + '</span>' + weightBtn;
       }
       if(grp === 'phone' && src === 'added') updatePhoneHint();
       syncLinkBoxes();
@@ -2084,6 +2098,7 @@
 
       const s = e.target.closest('[data-libsrc]');
       if(s){ src = s.dataset.libsrc; draw(); return; }
+      if(e.target.closest('[data-libweight]')){ weightMode = !weightMode; draw(); return; }
       const g = e.target.closest('[data-libgrp]');
       if(g){ grp = g.dataset.libgrp; app = 'all'; catFilter = 'all'; draw(); return; }
       const a = e.target.closest('[data-libapp]');

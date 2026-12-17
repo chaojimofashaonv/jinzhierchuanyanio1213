@@ -12,6 +12,7 @@
   var MOOD_KEY = 'yanio.status.mood.cards.v1';
   var STATE_KEY = 'yanio.status.state.v1';
   var STATUS_DISABLED_KEY = 'yanio.status.disabled.v1';
+  var HISTORY_LIMIT = 60;
 
   /* ---------- 系统预设：聊天状态 ---------- */
   var CHAT_PRESETS = [
@@ -60,6 +61,9 @@
   var sheet = null;
   var meSheet = null;
   var requestSheet = null;
+  var historySheet = null;
+  var historyWho = 'ta';
+  var historyType = 'all';
   var lastAutoId = '';
   var noteShown = '';
   var POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
@@ -204,6 +208,68 @@
   function cleanEmoji(v){
     return Array.from(String(v || '💬')).slice(0, 8).join('');
   }
+
+  /* ---------- 状态历史记录 ----------
+     存在 yanio.status.state.v1 的 history：{ ta:{chat,mood}, me:{chat,mood} }，
+     每条保存当时的值快照，字卡后来改名 / 删除也能正常回看。 */
+  function chatKey(c){
+    return String((c && c.id) || '') + '\u0001' + String((c && c.text) || '') + '\u0001' + String((c && c.tone) || '');
+  }
+  function moodKey(m){
+    return String((m && m.id) || '') + '\u0001' + String((m && m.text) || '') + '\u0001' + String((m && m.emoji) || '');
+  }
+  function chatEntry(c, at, by){
+    return {
+      id: String((c && c.id) || ''),
+      text: String((c && c.text) || '在线').slice(0, 24),
+      tone: (c && c.tone) || 'online',
+      at: Number(at) || Date.now(),
+      by: by || ''
+    };
+  }
+  function moodEntry(m, at, by){
+    return {
+      id: String((m && m.id) || ''),
+      text: String((m && m.text) || '').slice(0, 24),
+      emoji: cleanEmoji(m && m.emoji),
+      at: Number(at) || Date.now(),
+      by: by || ''
+    };
+  }
+  function historyList(all, who, type, create){
+    if(!all || typeof all !== 'object') return [];
+    var h = all.history;
+    if(!h || typeof h !== 'object'){
+      if(!create) return [];
+      h = all.history = {};
+    }
+    var w = h[who];
+    if(!w || typeof w !== 'object'){
+      if(!create) return [];
+      w = h[who] = {};
+    }
+    var arr = w[type];
+    if(!Array.isArray(arr)){
+      if(!create) return [];
+      arr = w[type] = [];
+    }
+    return arr;
+  }
+  function historySeed(all, who, type, entry){
+    if(!entry) return false;
+    var arr = historyList(all, who, type, true);
+    if(arr.length) return false;
+    arr.push(entry);
+    return true;
+  }
+  function historyPush(all, who, type, entry){
+    if(!entry) return false;
+    var arr = historyList(all, who, type, true);
+    arr.push(entry);
+    if(arr.length > HISTORY_LIMIT) arr.splice(0, arr.length - HISTORY_LIMIT);
+    return true;
+  }
+
   function meInfo(){
     var all = readJSON(STATE_KEY, {});
     if(!all || typeof all !== 'object') all = {};
@@ -219,18 +285,24 @@
       me.mood = { id: m.id, text: m.text, emoji: m.emoji, at: Date.now(), until: 0, by: 'default' };
       dirty = true;
     }
+    if(historySeed(all, ME_ID, 'chat', chatEntry(me.chat, me.chat.at, me.chat.by))) dirty = true;
+    if(historySeed(all, ME_ID, 'mood', moodEntry(me.mood, me.mood.at, me.mood.by))) dirty = true;
     if(dirty){ all[ME_ID] = me; writeJSON(STATE_KEY, all); }
     return { chat: me.chat, mood: me.mood, state: me };
   }
   function setMeChat(card){
     var all = readJSON(STATE_KEY, {}) || {};
     var me = all[ME_ID] && typeof all[ME_ID] === 'object' ? all[ME_ID] : {};
-    me.chat = {
+    var old = me.chat && typeof me.chat === 'object' ? me.chat : null;
+    var next = {
       id: String(card.id || ''),
       text: String(card.text || '在线').slice(0, 24),
       tone: card.tone || 'online',
       at: Date.now(), until: 0, by: card.by || 'me'
     };
+    if(old) historySeed(all, ME_ID, 'chat', chatEntry(old, old.at, old.by));
+    if(!old || chatKey(old) !== chatKey(next)) historyPush(all, ME_ID, 'chat', chatEntry(next, next.at, next.by));
+    me.chat = next;
     all[ME_ID] = me;
     var ok = writeJSON(STATE_KEY, all);
     notifyMe();
@@ -239,12 +311,16 @@
   function setMeMood(card){
     var all = readJSON(STATE_KEY, {}) || {};
     var me = all[ME_ID] && typeof all[ME_ID] === 'object' ? all[ME_ID] : {};
-    me.mood = {
+    var old = me.mood && typeof me.mood === 'object' ? me.mood : null;
+    var next = {
       id: String(card.id || ''),
       text: String(card.text || '').slice(0, 24),
       emoji: cleanEmoji(card.emoji),
       at: Date.now(), until: 0, by: card.by || 'me'
     };
+    if(old) historySeed(all, ME_ID, 'mood', moodEntry(old, old.at, old.by));
+    if(!old || moodKey(old) !== moodKey(next)) historyPush(all, ME_ID, 'mood', moodEntry(next, next.at, next.by));
+    me.mood = next;
     all[ME_ID] = me;
     var ok = writeJSON(STATE_KEY, all);
     notifyMe();
@@ -254,20 +330,28 @@
     var all = readJSON(STATE_KEY, {}) || {};
     var me = all[ME_ID] && typeof all[ME_ID] === 'object' ? all[ME_ID] : {};
     if(chat){
-      me.chat = {
+      var oldChat = me.chat && typeof me.chat === 'object' ? me.chat : null;
+      var nextChat = {
         id: chat.id || '',
         text: String(chat.text || '在线').slice(0, 24),
         tone: chat.tone || 'online',
         at: Date.now(), until: 0, by: chat.by || 'me'
       };
+      if(oldChat) historySeed(all, ME_ID, 'chat', chatEntry(oldChat, oldChat.at, oldChat.by));
+      if(!oldChat || chatKey(oldChat) !== chatKey(nextChat)) historyPush(all, ME_ID, 'chat', chatEntry(nextChat, nextChat.at, nextChat.by));
+      me.chat = nextChat;
     }
     if(mood){
-      me.mood = {
+      var oldMood = me.mood && typeof me.mood === 'object' ? me.mood : null;
+      var nextMood = {
         id: mood.id || '',
         text: String(mood.text || '').slice(0, 24),
         emoji: cleanEmoji(mood.emoji),
         at: Date.now(), until: 0, by: mood.by || 'me'
       };
+      if(oldMood) historySeed(all, ME_ID, 'mood', moodEntry(oldMood, oldMood.at, oldMood.by));
+      if(!oldMood || moodKey(oldMood) !== moodKey(nextMood)) historyPush(all, ME_ID, 'mood', moodEntry(nextMood, nextMood.at, nextMood.by));
+      me.mood = nextMood;
     }
     all[ME_ID] = me;
     writeJSON(STATE_KEY, all);
@@ -305,25 +389,41 @@
     var c = pickChat(allChatCards());
     var m = pickMood(allMoodCards());
     setMe(Object.assign({}, c, { by: 'ta' }), Object.assign({}, m, { by: 'ta' }));
+    var names = displayNames();
+    var noteText = names.peer + '把你的状态改成了：' + c.text + ' · ' + m.emoji + m.text;
+    showStatusNote(noteText);
+  }
+  /* 状态变化提示：未读聊天时也记在 statusNote 里，刷新 / 之后打开聊天仍在。
+     传 at 用于刷新后按同一时刻去重；不传则用当前时间。 */
+  function appendStatusNote(text, at){
     var chatEl = document.getElementById('chat');
     var typing = document.getElementById('typing');
-    var noteText = '梦角把你的状态改成了：' + c.text + ' · ' + m.emoji + m.text;
-    if(chatEl){
-      var line = document.createElement('div');
-      line.className = 'sys-line status-note';
-      var span = document.createElement('span');
-      span.textContent = noteText;
-      line.appendChild(span);
-      chatEl.insertBefore(line, typing);
+    if(!chatEl) return false;
+    var line = document.createElement('div');
+    line.className = 'sys-line status-note';
+    if(at) line.dataset.statusNote = String(at);
+    var span = document.createElement('span');
+    span.textContent = text;
+    line.appendChild(span);
+    chatEl.insertBefore(line, typing || null);
+    return true;
+  }
+  function showStatusNote(text, at){
+    if(!text) return;
+    var ts = Number(at) || Date.now();
+    if(!PREVIEW){
+      try {
+        var all = readJSON(STATE_KEY, {}) || {};
+        all.statusNote = { text: text, at: ts };
+        writeJSON(STATE_KEY, all);
+      } catch(e) {}
+      noteShown = String(ts);
     }
-    try {
-      var all = readJSON(STATE_KEY, {}) || {};
-      all.statusNote = { text: noteText, at: Date.now() };
-      writeJSON(STATE_KEY, all);
-    } catch(e) {}
+    if(PREVIEW || POV) return;
+    appendStatusNote(text, ts);
   }
   function renderStatusNote(){
-    if(POV) return;
+    if(POV || PREVIEW) return;
     var all = readJSON(STATE_KEY, {});
     var note = all && all.statusNote;
     if(!note || !note.text) return;
@@ -333,17 +433,11 @@
       return;
     }
     var key = String(note.at);
-    if(noteShown === key) return;
     var chatEl = document.getElementById('chat');
-    var typing = document.getElementById('typing');
     if(!chatEl) return;
-    var line = document.createElement('div');
-    line.className = 'sys-line status-note';
-    var span = document.createElement('span');
-    span.textContent = note.text;
-    line.appendChild(span);
-    chatEl.insertBefore(line, typing);
-    noteShown = key;
+    /* 聊天记录异步 hydrate 会重铺 #chat，节点被清掉时要再补回来 */
+    if(noteShown === key && chatEl.querySelector('.sys-line.status-note')) return;
+    if(appendStatusNote(note.text, note.at)) noteShown = key;
   }
   function showRequest(){
     if(PREVIEW) return;
@@ -386,26 +480,52 @@
     if(!all || typeof all !== 'object') all = {};
     var cur = all[CONTACT_ID] && typeof all[CONTACT_ID] === 'object' ? all[CONTACT_ID] : {};
     var dirty = false;
+    var hadOldChat = !!(cur.chat && (cur.chat.id || cur.chat.until));
+    var hadOldMood = !!(cur.mood && (cur.mood.id || cur.mood.until));
 
     var chats = allChatCards();
-    var chat = findCard(chats, cur.chat && cur.chat.id);
+    var moods = allMoodCards();
+    var oldChatCard = cur.chat ? findCard(chats, cur.chat.id) : null;
+    var oldMoodCard = cur.mood ? findCard(moods, cur.mood.id) : null;
+    var chat = oldChatCard;
+    var mood = oldMoodCard;
+    var chatChanged = false;
+    var moodChanged = false;
+
     if(!chat || !cur.chat || !cur.chat.until || cur.chat.until <= now){
       chat = pickChat(chats);
+      chatChanged = !hadOldChat || !oldChatCard || chatKey(oldChatCard) !== chatKey(chat);
       cur.chat = { id: chat.id, at: now, until: now + randInt(10, 60) * 60000 };
       dirty = true;
     }
+    if(chatChanged){
+      historyPush(all, CONTACT_ID, 'chat', chatEntry(chat, cur.chat.at, 'auto'));
+    }else if(chat && historySeed(all, CONTACT_ID, 'chat', chatEntry(chat, cur.chat.at, 'auto'))){
+      dirty = true;
+    }
 
-    var moods = allMoodCards();
-    var mood = findCard(moods, cur.mood && cur.mood.id);
     if(!mood || !cur.mood || !cur.mood.until || cur.mood.until <= now){
       mood = pickMood(moods);
+      moodChanged = !hadOldMood || !oldMoodCard || moodKey(oldMoodCard) !== moodKey(mood);
       cur.mood = { id: mood.id, at: now, until: now + randInt(20, 120) * 60000 };
+      dirty = true;
+    }
+    if(moodChanged){
+      historyPush(all, CONTACT_ID, 'mood', moodEntry(mood, cur.mood.at, 'auto'));
+    }else if(mood && historySeed(all, CONTACT_ID, 'mood', moodEntry(mood, cur.mood.at, 'auto'))){
       dirty = true;
     }
 
     if(dirty){
       all[CONTACT_ID] = cur;
       writeJSON(STATE_KEY, all);
+    }
+    /* 联系人自己到期换状态：和「梦角把你的状态改成了」同一颗系统提示胶囊 */
+    if((chatChanged || moodChanged) && (hadOldChat || hadOldMood) && !PREVIEW){
+      var names = displayNames();
+      var note = names.peer + '把自己的状态改成了：' + (chat.text || '') + ' · ' +
+        (mood.emoji || '') + (mood.text || '');
+      showStatusNote(note);
     }
     return { state: cur, chat: chat, mood: mood };
   }
@@ -504,17 +624,21 @@
         '<div class="st-row"><span class="st-k">心情状态</span><span class="st-v" id="st-v-mood"></span></div>' +
         '<div class="st-row"><span class="st-k">聊天状态更新</span><span class="st-v" id="st-v-chat-time"></span></div>' +
         '<div class="st-row"><span class="st-k">心情状态更新</span><span class="st-v" id="st-v-mood-time"></span></div>' +
+        '<button class="st-hist-link" type="button" data-st-hist="ta">查看梦角的状态历史</button>' +
         '<div class="st-sec-t">我的在线状态</div>' +
         '<div class="st-row"><span class="st-k">聊天状态</span><span class="st-v" id="st-me-chat"></span></div>' +
         '<div class="st-row"><span class="st-k">心情状态</span><span class="st-v" id="st-me-mood"></span></div>' +
         '<div class="st-row"><span class="st-k">聊天状态更新</span><span class="st-vwrap"><span class="st-v" id="st-me-chat-time"></span><span class="st-by" id="st-me-chat-by"></span></span></div>' +
         '<div class="st-row"><span class="st-k">心情状态更新</span><span class="st-vwrap"><span class="st-v" id="st-me-mood-time"></span><span class="st-by" id="st-me-mood-by"></span></span></div>' +
+        '<button class="st-hist-link" type="button" data-st-hist="me">查看我的状态历史</button>' +
         '<div class="st-note" id="st-note"></div>' +
         '<button class="st-go st-go-me" type="button" id="st-me-edit">更换我的状态</button>' +
         '<button class="st-go ghost" type="button" id="st-go">去字卡库添加 / 管理</button>' +
       '</div>';
     el.addEventListener('click', function(e){
-      if(e.target.closest('[data-st-close]')) closeSheet();
+      if(e.target.closest('[data-st-close]')){ closeSheet(); return; }
+      var histBtn = e.target.closest('[data-st-hist]');
+      if(histBtn){ openHistory(histBtn.dataset.stHist, 'all'); }
     });
     el.querySelector('#st-me-edit').addEventListener('click', function(){
       closeSheet();
@@ -569,6 +693,119 @@
   }
   function closeSheet(){
     if(sheet) sheet.hidden = true;
+  }
+
+  /* ---------- 状态历史记录面板 ---------- */
+  function fmtHistTime(ts){
+    var d = new Date(Number(ts) || Date.now());
+    var n = new Date();
+    var t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if(d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return '今天 ' + t;
+    if(d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + t;
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + t;
+  }
+  function histByLabel(by, who, names){
+    if(who === 'ta') return by === 'auto' ? '自动更换' : '';
+    if(by === 'ta') return names.peer + '更换';
+    if(by === 'me') return names.me + '更换';
+    if(by === 'default') return '初始状态';
+    return '';
+  }
+  function buildHistorySheet(){
+    var el = document.createElement('div');
+    el.className = 'st-sheet st-sheet-hist';
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="st-backdrop" data-st-hist-close></div>' +
+      '<div class="st-panel st-panel-hist" role="dialog" aria-modal="true" aria-label="状态历史记录">' +
+        '<div class="st-head"><b>状态历史记录</b><button class="st-close" type="button" data-st-hist-close aria-label="关闭">×</button></div>' +
+        '<div class="st-hist-tabs" id="st-hist-who">' +
+          '<button type="button" data-st-hist-who="ta">梦角</button>' +
+          '<button type="button" data-st-hist-who="me">我</button>' +
+        '</div>' +
+        '<div class="st-hist-tabs st-hist-types" id="st-hist-type">' +
+          '<button type="button" data-st-hist-type="all">全部</button>' +
+          '<button type="button" data-st-hist-type="chat">在线状态</button>' +
+          '<button type="button" data-st-hist-type="mood">心情状态</button>' +
+        '</div>' +
+        '<div class="st-hist-count" id="st-hist-count"></div>' +
+        '<div class="st-hist-list" id="st-hist-list"></div>' +
+      '</div>';
+    el.addEventListener('click', function(e){
+      if(e.target.closest('[data-st-hist-close]')){ closeHistory(); return; }
+      var wb = e.target.closest('[data-st-hist-who]');
+      if(wb){ historyWho = wb.dataset.stHistWho === 'me' ? 'me' : 'ta'; renderHistory(); return; }
+      var tb = e.target.closest('[data-st-hist-type]');
+      if(tb){
+        var t = tb.dataset.stHistType;
+        historyType = (t === 'chat' || t === 'mood') ? t : 'all';
+        renderHistory();
+      }
+    });
+    (document.getElementById('app') || document.body).appendChild(el);
+    return el;
+  }
+  function historyItems(who, type){
+    var all = readJSON(STATE_KEY, {}) || {};
+    var types = type === 'all' ? ['chat', 'mood'] : [type];
+    var out = [];
+    types.forEach(function(t){
+      var arr = historyList(all, who, t, false);
+      arr.forEach(function(entry){
+        if(entry && typeof entry === 'object') out.push({ type: t, entry: entry });
+      });
+    });
+    out.sort(function(a, b){ return (Number(b.entry.at) || 0) - (Number(a.entry.at) || 0); });
+    return out;
+  }
+  function renderHistory(){
+    if(!historySheet) return;
+    var wbs = historySheet.querySelectorAll('[data-st-hist-who]');
+    for(var i = 0; i < wbs.length; i++){
+      wbs[i].classList.toggle('on', wbs[i].dataset.stHistWho === historyWho);
+    }
+    var tbs = historySheet.querySelectorAll('[data-st-hist-type]');
+    for(var j = 0; j < tbs.length; j++){
+      tbs[j].classList.toggle('on', tbs[j].dataset.stHistType === historyType);
+    }
+    var list = historySheet.querySelector('#st-hist-list');
+    var count = historySheet.querySelector('#st-hist-count');
+    var items = historyItems(historyWho, historyType);
+    var names = displayNames();
+    if(count){
+      count.textContent = (historyWho === 'me' ? names.me : names.peer) + ' · ' +
+        (historyType === 'all' ? '全部状态' : (historyType === 'chat' ? '在线状态' : '心情状态')) +
+        ' · 共 ' + items.length + ' 条';
+    }
+    if(!list) return;
+    if(!items.length){
+      list.innerHTML = '<p class="st-hist-empty">暂无历史记录</p>';
+      return;
+    }
+    list.innerHTML = items.map(function(it){
+      var e = it.entry;
+      var kindLabel = it.type === 'chat' ? '在线' : '心情';
+      var value = it.type === 'chat'
+        ? '<span class="st-v"><i class="st-dot tone-' + escHtml(e.tone || 'online') + '"></i>' + escHtml(e.text || '') + '</span>'
+        : '<span class="st-v"><span class="st-chip-emoji">' + escHtml(e.emoji || '') + '</span>' + escHtml(e.text || '') + '</span>';
+      var by = histByLabel(e.by, historyWho, names);
+      return '<div class="st-hist-item">' +
+        '<div class="st-hist-main"><span class="st-hist-kind">' + kindLabel + '</span>' + value + '</div>' +
+        '<div class="st-hist-side"><time>' + escHtml(fmtHistTime(e.at)) + '</time>' +
+          (by ? '<span class="st-by">' + escHtml(by) + '</span>' : '') + '</div>' +
+      '</div>';
+    }).join('');
+  }
+  function openHistory(who, type){
+    if(PREVIEW) return;
+    if(!historySheet) historySheet = buildHistorySheet();
+    historyWho = who === 'me' ? 'me' : 'ta';
+    historyType = (type === 'chat' || type === 'mood') ? type : 'all';
+    renderHistory();
+    historySheet.hidden = false;
+  }
+  function closeHistory(){
+    if(historySheet) historySheet.hidden = true;
   }
 
   /* ---------- 更换我的状态 ---------- */
@@ -716,6 +953,11 @@
       requestSheet.hidden = true;
       return;
     }
+    if(historySheet && !historySheet.hidden){
+      e.stopPropagation();
+      closeHistory();
+      return;
+    }
     if(meSheet && !meSheet.hidden){
       e.stopPropagation();
       closeMeSheet();
@@ -756,7 +998,8 @@
     setMeChat: setMeChat,
     setMeMood: setMeMood,
     direct: directChange,
-    request: showRequest
+    request: showRequest,
+    history: openHistory
   };
   window.addEventListener('storage', function(e){
     if(e.key === CHAT_KEY || e.key === MOOD_KEY || e.key === STATUS_DISABLED_KEY){
@@ -764,7 +1007,11 @@
       if(all && all[CONTACT_ID]){ delete all[CONTACT_ID].chat; delete all[CONTACT_ID].mood; writeJSON(STATE_KEY, all); }
       render();
     }
-    if(e.key === STATE_KEY && sheet && !sheet.hidden) openSheet();
+    if(e.key === STATE_KEY){
+      if(sheet && !sheet.hidden) openSheet();
+      if(historySheet && !historySheet.hidden) renderHistory();
+      renderStatusNote();
+    }
   });
   /* 聊天记录从 IndexedDB 兜底读回后重画一次（昵称以聊天档案为准） */
   window.addEventListener('yanio-chat-hydrated', function(){

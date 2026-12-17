@@ -78,19 +78,9 @@
   const SIZE_LABEL = { small: '小', medium: '中', large: '大' };
   const TYPE_LABEL = { text: '写字', drawing: '画画', mixed: '混合' };
   const CHANNEL_LABEL = { chat: '聊天', sms: '短信', dm: '私信', moment: '动态' };
-  /* 概率集中配置（数值为百分比，每组合计必须为 100） */
-  const PROBS = {
-    active: { text: 35, drawing: 35, none: 30 },
-    reply: { text: 40, drawing: 40, none: 20 }
-  };
+  /* 主动创作 / 回应作品的触发概率可在设置里调整（触发后写字 / 画画各半） */
   /* 联系人「画画」里代码随机线条的占比（其余抽预设图案） */
   const LINE_DOODLE_PCT = 40;
-  (function checkProbs() {
-    ['active', 'reply'].forEach(function (k) {
-      const p = PROBS[k];
-      if (p.text + p.drawing + p.none !== 100 && window.console) console.warn('[雪迹] 概率合计不是 100：' + k);
-    });
-  })();
 
   /* ---------------- 内置雪迹字卡 ---------------- */
   const BUILTIN_CARDS = [
@@ -350,6 +340,7 @@
       settings: {
         activeOn: true, replyOn: true, animOn: true, snowBg: true,
         activeCool: 45, replyCool: 10, maxLen: 40,
+        activePct: 70, replyPct: 80,
         /* 三类字卡来源：字卡库·系统预设聊天 / 字卡库·自行添加聊天 / 雪迹单独文字库 */
         cardSources: { preset: true, custom: true, snow: true },
         art: {
@@ -386,6 +377,8 @@
     out.settings.snowBg = s.snowBg !== false;
     out.settings.activeCool = Math.round(clampNum(s.activeCool, 45, 1, 1440));
     out.settings.replyCool = Math.round(clampNum(s.replyCool, 10, 1, 1440));
+    out.settings.activePct = Math.round(clampNum(s.activePct, 70, 0, 100));
+    out.settings.replyPct = Math.round(clampNum(s.replyPct, 80, 0, 100));
     out.settings.maxLen = Math.round(clampNum(s.maxLen, 40, 2, 120));
     const cs = s.cardSources && typeof s.cardSources === 'object' ? s.cardSources : null;
     if (cs) {
@@ -1473,10 +1466,12 @@
     const ev = findEvent(evId);
     if (!ev || ev.status !== 'pending') return;
     let type = null;
-    const p = ev.kind === 'reply' ? PROBS.reply : PROBS.active;
     if (ev.kind === 'active' || ev.kind === 'reply') {
-      const r = Math.random() * 100;
-      type = r < p.text ? 'text' : (r < p.text + p.drawing ? 'drawing' : null);
+      const trigPct = ev.kind === 'reply'
+        ? clampNum(DATA.settings.replyPct, 80, 0, 100)
+        : clampNum(DATA.settings.activePct, 70, 0, 100);
+      const hit = trigPct >= 100 ? true : (trigPct <= 0 ? false : Math.random() * 100 < trigPct);
+      if (hit) type = Math.random() < 0.5 ? 'text' : 'drawing';
     }
     if (!type) {
       ev.status = 'done'; save(); return;
@@ -2157,8 +2152,25 @@
     const cp = pick(chatPool), mp = pick(moodPool);
     const now = Date.now();
     const me = all.me && typeof all.me === 'object' ? all.me : {};
-    me.chat = { id: 'chk-chat-' + cp[1], text: cp[0], tone: cp[1], at: now, until: 0, by: 'ta' };
-    me.mood = { id: 'chk-mood-' + mp[1], text: mp[1], emoji: mp[0], at: now, until: 0, by: 'ta' };
+    const oldChat = me.chat && typeof me.chat === 'object' ? me.chat : null;
+    const oldMood = me.mood && typeof me.mood === 'object' ? me.mood : null;
+    const nextChat = { id: 'chk-chat-' + cp[1], text: cp[0], tone: cp[1], at: now, until: 0, by: 'ta' };
+    const nextMood = { id: 'chk-mood-' + mp[1], text: mp[1], emoji: mp[0], at: now, until: 0, by: 'ta' };
+    const hist = all.history && typeof all.history === 'object' ? all.history : (all.history = {});
+    const hm = hist.me && typeof hist.me === 'object' ? hist.me : (hist.me = {});
+    function snapChat(x) { return { id: String(x.id || ''), text: String(x.text || '在线').slice(0, 24), tone: x.tone || 'online', at: Number(x.at) || now, by: x.by || '' }; }
+    function snapMood(x) { return { id: String(x.id || ''), text: String(x.text || '').slice(0, 24), emoji: Array.from(String(x.emoji || '💬')).slice(0, 8).join(''), at: Number(x.at) || now, by: x.by || '' }; }
+    function push(type, oldE, newE) {
+      const arr = Array.isArray(hm[type]) ? hm[type] : (hm[type] = []);
+      if (oldE && !arr.length) arr.push(type === 'chat' ? snapChat(oldE) : snapMood(oldE));
+      const key = x => type === 'chat' ? [x.id, x.text, x.tone].join('\u0001') : [x.id, x.text, x.emoji].join('\u0001');
+      if (!oldE || key(oldE) !== key(newE)) arr.push(newE);
+      if (arr.length > 60) arr.splice(0, arr.length - 60);
+    }
+    push('chat', oldChat, snapChat(nextChat));
+    push('mood', oldMood, snapMood(nextMood));
+    me.chat = nextChat;
+    me.mood = nextMood;
     all.me = me;
     all.statusNote = { text: '梦角把你的状态改成了：' + cp[0] + ' · ' + mp[0] + mp[1], at: now };
     statusStateWrite(all);
@@ -2482,13 +2494,15 @@
         '<div class="xj-set-grid">' +
           '<label class="xj-field"><span>主动创作冷却（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="activeCool" value="' + st.activeCool + '"></label>' +
           '<label class="xj-field"><span>回应冷却（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="replyCool" value="' + st.replyCool + '"></label>' +
+          '<label class="xj-field"><span>主动创作触发概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="activePct" value="' + st.activePct + '"></label>' +
+          '<label class="xj-field"><span>回应作品触发概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="replyPct" value="' + st.replyPct + '"></label>' +
           '<label class="xj-field"><span>字卡字数上限</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="maxLen" value="' + st.maxLen + '"></label>' +
         '</div>' +
         '<div class="xj-src-title">字卡来源</div>' +
         '<div class="xj-set-row"><span><b>系统预设字卡</b><em>字卡库 · 系统预设字卡 · 聊天（不含图片 / 表情包 / 语音）· ' + presetCount + ' 张</em></span>' + swHtml('cardSources.preset', cs.preset !== false) + '</div>' +
         '<div class="xj-set-row"><span><b>自行添加字卡（聊天）</b><em>字卡库 · 自行添加字卡 · 聊天（不含图片 / 表情包 / 语音）· ' + customCount + ' 张</em></span>' + swHtml('cardSources.custom', cs.custom !== false) + '</div>' +
         '<div class="xj-set-row"><span><b>雪迹文字库</b><em>这个功能单独的文字库（内置短句 + 下方自增）· ' + snowCount + ' 张</em></span>' + swHtml('cardSources.snow', cs.snow !== false) + '</div>' +
-        '<p class="xj-note">当前可用字卡 ' + snowPool.length + ' 张；主动创作 ' + PROBS.active.text + '% 写字 / ' + PROBS.active.drawing + '% 画画 / ' + PROBS.active.none + '% 不创作，回应 ' + PROBS.reply.text + '% / ' + PROBS.reply.drawing + '% / ' + PROBS.reply.none + '%。画画默认 ' + art.linePct + '% 为代码随机线条，其余抽 ' + PATTERNS.length + ' 种预设图案。</p>' +
+        '<p class="xj-note">当前可用字卡 ' + snowPool.length + ' 张；冷却到点后主动创作按 ' + st.activePct + '% 触发、我发作品后回应按 ' + st.replyPct + '% 触发，触发后写字 / 画画各半。画画默认 ' + art.linePct + '% 为代码随机线条，其余抽 ' + PATTERNS.length + ' 种预设图案。</p>' +
         '<div class="xj-src-title">画画随机机制</div>' +
         '<div class="xj-set-row"><span><b>让联系人自己选</b><em>开启后不看下方设置，由联系人随机决定画线条还是图案、抽哪个类别</em></span>' + swHtml('art.selfPick', art.selfPick) + '</div>' +
         '<div class="xj-set-grid">' +
@@ -3648,8 +3662,10 @@
       if (!el) return;
       const key = el.dataset.xjnum;
       let v = Number(String(el.value || '').trim());
-      if (!isFinite(v)) v = key === 'maxLen' ? 40 : (key === 'activeCool' ? 45 : 10);
+      const defMap = { maxLen: 40, activeCool: 45, replyCool: 10, activePct: 70, replyPct: 80 };
+      if (!isFinite(v)) v = defMap[key] != null ? defMap[key] : 10;
       if (key === 'maxLen') v = Math.round(clamp(v, 2, 120));
+      else if (key === 'activePct' || key === 'replyPct') v = Math.round(clamp(v, 0, 100));
       else v = Math.round(clamp(v, 1, 1440));
       DATA.settings[key] = v;
       el.value = String(v);

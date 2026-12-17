@@ -111,3 +111,25 @@ body.pov-ta .sys-line.quiet.can-release:focus,
 body.pov-ta .sys-line.quiet.can-release:focus-visible{outline:none}
 body.pov-ta .sys-line.quiet.can-release:focus-visible > span{box-shadow:0 0 0 3px rgba(38,36,31,.07)}
 html.night body.pov-ta .sys-line.quiet.can-release > span::after{color:rgba(255,255,255,.44)}
+
+/* 被信号挡下的消息：联系人视角里的「未送达」占位气泡，点开可查看原消息 */
+body.pov-ta .msg.blocked-ghost{cursor:pointer}
+body.pov-ta .msg.blocked-ghost .bubble,
+body.pov-ta .msg.right.blocked-ghost .bubble,
+body.pov-ta .msg.left.blocked-ghost .bubble{
+  background:rgba(255,255,255,.48);
+  border:1px dashed rgba(38,36,31,.2);
+  box-shadow:none;
+  color:rgba(38,36,31,.52);
+  font-size:13px;font-weight:400;
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+}
+body.pov-ta .msg.blocked-ghost .meta{opacity:.75}
+body.pov-ta .msg.blocked-ghost:focus{outline:none}
+body.pov-ta .msg.blocked-ghost:focus-visible .bubble{box-shadow:0 0 0 3px rgba(38,36,31,.07)}
+html.night body.pov-ta .msg.blocked-ghost .bubble{
+  background:rgba(45,47,55,.55);
+  border-color:rgba(255,255,255,.18);
+  color:rgba(236,233,225,.62);
+}
