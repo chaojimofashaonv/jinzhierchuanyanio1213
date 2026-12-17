@@ -1,3 +1,4 @@
+- 2026-12-17 修桌面首页缝隙过大：两页改回卡间固定行距（18/32px，矮屏另收），不再用 space-between 摊剩余高度；改 css/home/{shell,widgets,page2,mobile}.css；check-site 绿，无头 Chrome 实测两页对齐。
 - 2026-12-17 修导入表情包/图片重复与漏图：JSON/链接/上传改按图片内容指纹去重，同名不同图不再被吞、同图不同名不再重复；上传防重复投递并整批落盘，修素材库超阈值读旧副本；改 shared/{materials,store}.js、home/cards.js；check-site 绿，无头 Chrome 实测通过。
 - 2026-12-17 修跨浏览器首页聊天/查手机打不开：保留隐藏视图 visibility 不改回 display:none，打开不等 load 直接轮询并放宽到 30 秒，聊天就绪主动通知父页收掉重试层；改 index.html、chat/core.js、css/home/views.css、notice/version/三入口；check-site 绿，无头 Chrome 实测聊天/手机打开与返回隐藏通过。
 - 2026-12-17 补全 0.3.11 公告共 13 条：拆细问心 / 雪迹 / 触碰概率与后台通知，补权重清空归默认与灵感借鉴改名；改 notice.js、version.json；check-site 绿。

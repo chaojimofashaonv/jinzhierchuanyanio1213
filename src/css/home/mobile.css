@@ -52,7 +52,7 @@
     -webkit-overflow-scrolling:touch;scrollbar-width:none;
   }
   .home-ui::-webkit-scrollbar{width:0;height:0;display:none}
-  .apps-page{padding-top:12px;padding-bottom:6px;gap:6px}
+  .apps-page{padding-top:12px;padding-bottom:6px}
   .dock{margin-top:14px}
   /* 整页滚动时让分页轨道按内容自然撑开，不被 flex:1 压成一屏 */
   .home-apps{flex:none;min-height:auto;overflow:visible}

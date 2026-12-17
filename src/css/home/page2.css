@@ -3,7 +3,7 @@
    视觉沿用第一页纸白玻璃卡：同款渐变 / 白边 / 内高光 / 圆角 /
    小标题字距 / 衬线引文 / 底部元信息；不另起一套配色。
    ============================================================ */
-/* 第二页与第一页共用 .apps-page 的上下留白 / 最小行距 / 两端分布，这里只保留列内布局 */
+/* 第二页与第一页共用 .apps-page 的上下留白与卡间固定行距，这里只保留列内布局 */
 .home-apps .apps-page.p2-page{
   display:flex;flex-direction:column;align-items:stretch;
 }
@@ -138,6 +138,7 @@
 
 /* ---------------- 中间：向日葵卡 ---------------- */
 .p2-sun{
+  flex:none;margin-top:clamp(12px,2.2vh,18px);
   display:flex;flex-direction:column;align-items:stretch;
   padding:10px 10px 11px 14px;
   border-radius:24px;
@@ -213,7 +214,7 @@
 /* ---------------- 下半区：左 2×2 应用 + 右 联系人最新收藏 ----------------
    列宽 / 列距与第一页宫格和小组件对齐：4 列 12px 间距 → 右卡正好落在第 3、4 列 */
 .p2-lower{
-  flex:none;padding-top:6px;
+  flex:none;margin-top:clamp(20px,3.8vh,36px);
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:12px;align-items:stretch;
 }
@@ -289,7 +290,7 @@
 
 /* 矮屏：收紧应用行距与卡片内边距，跟第一页一起适配 */
 @media (max-height:820px), (min-width:520px) and (min-height:640px) and (max-height:882px){
-  .p2-lower{gap:10px;padding-top:4px}
+  .p2-lower{gap:10px;margin-top:16px}
   .p2-apps{column-gap:10px;row-gap:10px}
   .p2-xprof{padding:9px 12px 9px}
   .p2-xprof-ava{width:62px;height:62px;margin-top:6px}
@@ -298,7 +299,7 @@
   .p2-xprof-bio{margin-top:4px;font-size:9.5px}
   .p2-xprof-stats{margin-top:7px}
   .p2-xprof-stat{min-height:36px}
-  .p2-sun{padding:8px 8px 9px 12px}
+  .p2-sun{margin-top:10px;padding:8px 8px 9px 12px}
   .p2-sun-body{min-height:44px}
   .p2-sun-art-wrap{width:54px;height:60px}
   .p2-sun-art{width:52px;height:58px}
@@ -306,7 +307,8 @@
 }
 /* 更矮一档：与第一页同样收拢 2×2 宫格，保证 641px 高起第二页也不出现几像素滚动 */
 @media (max-height:720px), (min-width:520px) and (min-height:640px) and (max-height:782px){
-  .apps-page .p2-lower{padding-top:0}
+  .p2-sun{margin-top:6px}
+  .apps-page .p2-lower{margin-top:10px}
   .p2-apps{row-gap:6px}
 }
 

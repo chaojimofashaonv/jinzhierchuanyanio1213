@@ -54,18 +54,17 @@
 .apps-track.is-dragging{transition:none;will-change:transform}
 .apps-track[data-page="1"]{transform:translateX(calc(-50% - var(--page-gap) / 2))}
 /* 两页各自是一整列：第一页＝留言卡 + 小组件 + 应用宫格，第二页＝主页卡 + 向日葵 + 收藏卡 + 2×2 应用。
-   共用上下留白、最小行距和 space-between，使两页顶卡、底行与 2×2 宫格在视觉上对齐 */
+   共用上下留白与卡间固定行距（不再用 space-between 把剩余高度摊进缝隙），两页按同一组间距对齐 */
 .apps-page{
   flex:0 0 calc((100% - var(--page-gap)) / 2);min-width:0;height:100%;
-  display:flex;flex-direction:column;justify-content:space-between;
-  gap:clamp(8px,1.8vh,14px);
+  display:flex;flex-direction:column;justify-content:flex-start;
   padding:clamp(18px,3.4vh,30px) 0 clamp(6px,1.8vh,14px);
   touch-action:pan-y;
   overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
 }
 .apps-page::-webkit-scrollbar{width:0;height:0;display:none}
 .p1-apps{
-  flex:none;padding-top:6px;
+  flex:none;margin-top:clamp(20px,3.8vh,36px);
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
   column-gap:12px;row-gap:clamp(18px,3.4vh,30px);
   align-content:start;
