@@ -1,3 +1,5 @@
+- 2026-12-17 发版 0.3.10 / 构建 20261217g：朗读键右中定位与留白、开启常驻键隐藏长按朗读、控制中心补「MiniMax 语音」；改 voice/actions/voice-ui/sms/moments/control/css、notice/version/三入口；check-site 绿。
+- 2026-12-17 常驻朗读键贴右居中并留白、开启时隐藏长按「朗读」，控制中心补「MiniMax 语音」；改 chat/{voice,actions}、shared/voice-ui、home/{sms,moments,control}、chat/voice.css；check-site 绿。
 - 2026-12-17 发版 0.3.9 / 构建 20261217f：MiniMax Key 清洗与 1004 鉴权提示优化；改 control.js、notice.js、version.json、三入口；check-site 绿。
 - 2026-12-17 MiniMax 鉴权失败提示：清洗 Key 多余前缀/引号/空白，1004 说明更准确并去重复括号；改 home/control.js；check-site 绿。
 - 2026-12-17 发版 0.3.8 / 构建 20261217e：公告「本次更新」分类与列表覆盖当天全部版本并按版本分组；改 notice.js、notice.css、version.json、三入口；check-site 绿，无头 Chrome 实测。

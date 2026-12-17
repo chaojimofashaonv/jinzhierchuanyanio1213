@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.9', build: '20261217f', date: '2026-12-17', name: '初雪内测' };
+  const APP = { version: '0.3.10', build: '20261217g', date: '2026-12-17', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,14 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.10', d: '2026-12-17', name: "朗读键位置与长按菜单修复",
+      items: [
+        "聊天常驻朗读键改为贴气泡最右垂直居中，并给气泡留白不再压字",
+        "常驻朗读键开启时，聊天/短信/私信长按菜单不再重复显示「朗读」",
+        "控制中心格子名称补全为「MiniMax 语音」"
+      ]
+    },
     {
       v: '0.3.9', d: '2026-12-17', name: "MiniMax 语音鉴权提示修复",
       items: [

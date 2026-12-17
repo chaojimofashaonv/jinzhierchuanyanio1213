@@ -1324,7 +1324,8 @@
       };
       const bodyText = smsMsgText(m);
       if (!row || !row.classList.contains('me')) {
-        if (window.YanioVoiceUI && YanioVoiceUI.enabled() && YanioVoiceUI.speakable(m.text || '')) {
+        if (window.YanioVoiceUI && YanioVoiceUI.enabled() && YanioVoiceUI.speakable(m.text || '') &&
+            !(YanioVoiceUI.btnOn && YanioVoiceUI.btnOn())) {
           addBtn('朗读', function () { YanioVoiceUI.speak(m.text || ''); });
         }
       }

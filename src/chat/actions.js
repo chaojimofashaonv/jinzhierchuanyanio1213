@@ -45,6 +45,14 @@
     } catch(e) { return false; }
     return !!findSys();
   }
+  /* 常驻播放键开着时，长按菜单不再重复出「朗读」；关掉常驻键才走长按朗读 */
+  function inlineVoiceBtn(){
+    try {
+      var s = JSON.parse(localStorage.getItem(SYSTEM_KEY) || 'null');
+      var v = s && s.voice;
+      return !!v && v.btn !== false;
+    } catch(e) { return false; }
+  }
   function speakableText(text){
     var sys = findSys();
     if(sys && typeof sys.speakable === 'function'){
@@ -423,7 +431,7 @@
         '<button type="button" data-ma="quote"><i>❝</i><span>引用</span></button>' +
         (item.kind === 'text' || item.kind === 'card' || item.kind === 'emoji'
           ? '<button type="button" data-ma="copy"><i>⧉</i><span>复制</span></button>' : '') +
-        (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak() && speakableText(item.text)
+        (item.from !== 'me' && (item.kind === 'text' || item.kind === 'emoji') && canSpeak() && speakableText(item.text) && !inlineVoiceBtn()
           ? '<button type="button" data-ma="speak"><i>♪</i><span>朗读</span></button>' : '') +
         '<button type="button" data-ma="fwd" title="转发到短信 / 私信"><i>↗</i><span>转发</span></button>' +
         '<button type="button" data-ma="fav"><i>★</i><span>收藏</span></button>' +

@@ -32,6 +32,14 @@
     } catch (e) { return false; }
     return !!findSys();
   }
+  /* 常驻键开关（voice.btn，默认开）：开着时气泡带键，长按菜单不再重复出「朗读」 */
+  function btnOn() {
+    try {
+      var s = JSON.parse(localStorage.getItem(SYS_KEY) || 'null');
+      var v = s && s.voice;
+      return !!v && v.btn !== false;
+    } catch (e) { return false; }
+  }
   function speakable(text) {
     var sys = findSys();
     if (sys && typeof sys.speakable === 'function') {
@@ -40,7 +48,7 @@
     return /[A-Za-z0-9\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(String(text || ''));
   }
   function btnHTML(text) {
-    if (!enabled() || !speakable(text)) return '';
+    if (!enabled() || !btnOn() || !speakable(text)) return '';
     var t = String(text || '');
     return '<span class="sms-voice-guard" aria-hidden="true"></span>' +
       '<button type="button" class="sms-voice-btn" data-vtext="' + escAttr(t) +
@@ -124,6 +132,7 @@
 
   window.YanioVoiceUI = {
     enabled: enabled,
+    btnOn: btnOn,
     speakable: speakable,
     btnHTML: btnHTML,
     speak: speak,

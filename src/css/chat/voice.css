@@ -1,7 +1,11 @@
 /* ===== MiniMax 消息常驻播放键（参考言字卡 .voice-speak） ===== */
-/* 骑在气泡右下内缘；guard 是行内零高度占位，末行文字排到它前面就换行，键不会压在字上 */
+/* 贴在气泡最右、垂直居中；有键的气泡右侧加一条留白，文字永远排不到键下面 */
+.bubble.has-voice{padding-right:42px}
+body[data-bubble="on"] .msg .bubble.has-voice:not(.card):not(.list):not(.voice):not(.typing-bubble):not(.emoji-only){
+  padding-right:calc(var(--cs-pad-x,18px) + 26px);
+}
 .msg-voice-btn{
-  position:absolute;right:8px;bottom:5px;z-index:2;
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:2;
   display:inline-flex;align-items:center;justify-content:center;
   width:24px;height:24px;padding:0;border:none;background:transparent;
   color:inherit;opacity:.55;cursor:pointer;border-radius:50%;
@@ -12,11 +16,11 @@
   content:"";position:absolute;inset:-3px;border-radius:50%;
   transition:background-color .15s ease;
 }
-.msg-voice-btn:active{transform:scale(.88)}
+.msg-voice-btn:active{transform:translateY(-50%) scale(.88)}
 .msg-voice-btn svg{width:16px;height:16px;display:block}
 .msg-voice-btn.playing{opacity:1;color:#8f5f45}
 .msg-voice-btn.busy{opacity:.28;pointer-events:none}
-.msg-voice-guard{display:inline-block;width:26px;height:0;vertical-align:bottom}
+.msg-voice-guard{display:none}
 @media (hover:hover) and (pointer:fine){
   .msg-voice-btn:hover{opacity:.86}
   .msg-voice-btn:hover::after{background:rgba(38,36,31,.08)}

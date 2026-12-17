@@ -1970,7 +1970,8 @@
     };
     const bodyText = m ? dmMsgText(m) : text;
     if (bub.classList.contains('them') && window.YanioVoiceUI && YanioVoiceUI.enabled() &&
-        YanioVoiceUI.speakable((m && m.text) || '')) {
+        YanioVoiceUI.speakable((m && m.text) || '') &&
+        !(YanioVoiceUI.btnOn && YanioVoiceUI.btnOn())) {
       addBtn('朗读', function () { YanioVoiceUI.speak((m && m.text) || ''); });
     }
     addBtn('引用', function () {

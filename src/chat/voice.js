@@ -1,9 +1,9 @@
 /* ============================================================
    yanio · 聊天：MiniMax 消息常驻播放键（矢量）
-   - 参考言字卡：TA 的文字消息气泡右下角常驻播放 / 停止键
+   - 参考言字卡：TA 的文字消息气泡最右垂直居中常驻播放 / 停止键
    - 只在「MiniMax 已启用 + 填了 Key + 设置里常驻键开启」时出现
-   - 点击朗读 / 再点停止；长按消息菜单里的「朗读」仍保留
-   - 不写存储；只在气泡尾部补一枚键 + 行内占位，不改消息结构
+   - 点击朗读 / 再点停止；常驻键开着时长按菜单不再重复出「朗读」
+   - 不写存储；只在气泡尾部补一枚键并给气泡加右侧留白，不改消息结构
    ============================================================ */
 (function () {
   "use strict";
@@ -69,6 +69,7 @@
       b.remove();
     });
     chat.querySelectorAll('.msg-voice-guard').forEach(function (g) { g.remove(); });
+    chat.querySelectorAll('.bubble.has-voice').forEach(function (b) { b.classList.remove('has-voice'); });
   }
   function inject(article) {
     var bubble = article.querySelector('.body > .bubble');
@@ -77,21 +78,19 @@
     var text = textOf(article);
     if (!canShow() || !text || !speakable(text)) {
       if (existing) existing.remove();
+      bubble.classList.remove('has-voice');
       var guard0 = bubble.querySelector('.msg-voice-guard');
       if (guard0) guard0.remove();
       return;
     }
     if (existing) return;
-    var guard = document.createElement('span');
-    guard.className = 'msg-voice-guard';
-    guard.setAttribute('aria-hidden', 'true');
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'msg-voice-btn';
     btn.setAttribute('aria-label', '朗读这条消息');
     btn.title = '点一下朗读 · 再点停止';
     btn.innerHTML = ICON_PLAY;
-    bubble.appendChild(guard);
+    bubble.classList.add('has-voice');
     bubble.appendChild(btn);
   }
   function scan() {
