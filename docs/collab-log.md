@@ -1,3 +1,5 @@
+- 2026-12-17 发版 0.3.8 / 构建 20261217e：公告「本次更新」分类与列表覆盖当天全部版本并按版本分组；改 notice.js、notice.css、version.json、三入口；check-site 绿，无头 Chrome 实测。
+- 2026-12-17 公告「本次更新」分类与列表改为覆盖当天全部版本（按版本分组、分类统计同步当天总数）；改 home/notice.js、css/home/notice.css；check-site 绿，无头 Chrome 实测全部 28 条/分类筛选/展开收起。
 - 2026-12-17 发版 0.3.7 / 构建 20261217d：公告补引用图片表情缩略图、触屏长按菜单与复制、通知显示联系人头像、问心历史全部选项与我的回答；改 version.json、notice.js、三入口；check-site 绿。
 - 2026-12-17 跨归属改home/sms.js、moments.js及css/home两份：修短信/私信引用图片与表情包缩略图缺失；check-site绿，浏览器实测。
 - 2026-12-17 问心历史/记录补全：单/多选/判断显示「全部选项」并标已选；有我的作答即显示，不再依赖 userFirst 标记；改 home/wenxin.js、css/home/wenxin.css、docs/collab-log.md；check-site 绿，无头 Chrome 实测单选/多选/记录页。

@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.7', build: '20261217d', date: '2026-12-17', name: '初雪内测' };
+  const APP = { version: '0.3.8', build: '20261217e', date: '2026-12-17', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,13 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.8', d: '2026-12-17', name: "公告分类覆盖当天全部更新",
+      items: [
+        "更新公告「本次更新」分类标签与列表改为覆盖当天全部版本：全部 / 新增 / 优化 / 修复按当天所有版本统计（12.17 共 4 版 28 条），展开后按版本分组展示，不再只显示当前一版的 4 条。",
+        "公告分类判定改为优先按标题识别，修「问心新增…」等条目因正文含「修复」被误归到修复的问题；当天摘要补上版本数「12.17 当天共 4 版 · 28 处改动」。"
+      ]
+    },
     {
       v: '0.3.7', d: '2026-12-17', name: "引用缩略图 · 通知头像与问心记录",
       items: [
@@ -375,7 +382,23 @@
     return null;
   }
   const CURRENT_ENTRY = findEntry(APP.version) || CHANGELOG[0];
-  const UPDATE_ITEMS = CURRENT_ENTRY ? CURRENT_ENTRY.items : [];
+  /* 「本次更新」封面日：分类标签与列表覆盖当天发出的全部版本，同天多版按版本分组 */
+  const NOTICE_DAY = (CURRENT_ENTRY && CURRENT_ENTRY.d) || APP.date;
+  function dayEntries() {
+    const list = CHANGELOG.filter(function (e) { return e && e.d === NOTICE_DAY && (e.items || []).length; });
+    if (!list.length && CURRENT_ENTRY) list.push(CURRENT_ENTRY);
+    return list;
+  }
+  function dayItems() {
+    const out = [];
+    dayEntries().forEach(function (e) {
+      (e.items || []).forEach(function (t) {
+        out.push({ t: t, cat: itemCat(t), v: e.v, name: e.name || '' });
+      });
+    });
+    return out;
+  }
+  const UPDATE_ITEMS = dayItems();
 
   let beta = readBeta();
   let latest = null;
@@ -470,14 +493,19 @@
   }
   function itemCat(text) {
     const t = String(text || '').trim();
+    const head = t.split(/[：:]/)[0];
     if (t.indexOf('公告') === 0) return 'improve';
-    if (t.indexOf('修') === 0 || t.indexOf('修好') >= 0 || t.indexOf('顺修') >= 0 || t.indexOf('修复') >= 0) return 'fix';
-    if (t.indexOf('新增') >= 0 || /问心|雪迹|触碰|心跳|健康/.test(t)) return 'new';
+    if (head.indexOf('新增') >= 0) return 'new';
+    if (/^(修|顺修|修好|修复)/.test(t)) return 'fix';
+    if (/修复|修好|顺修/.test(head)) return 'fix';
+    if (/修复|修好|顺修/.test(t)) return 'fix';
+    if (t.indexOf('新增') >= 0) return 'new';
+    if (/问心|雪迹|触碰|心跳|健康/.test(head)) return 'new';
     return 'improve';
   }
   function catCounts() {
     const out = { all: UPDATE_ITEMS.length, new: 0, improve: 0, fix: 0 };
-    UPDATE_ITEMS.forEach(function (t) { out[itemCat(t)]++; });
+    UPDATE_ITEMS.forEach(function (x) { out[x.cat]++; });
     return out;
   }
   function catLabel(id) {
@@ -523,14 +551,17 @@
   /* 当前版所在那一天的改动总数（一处 = 更新记录里一条 items），与历史面板抬头同一口径 */
   function daySummaryText(d) {
     if (!d) return '';
-    let nItem = 0;
+    let nItem = 0, nVer = 0;
     CHANGELOG.forEach(function (e) {
       if (e.d !== d) return;
-      nItem += (e.items || []).length;
+      const n = (e.items || []).length;
+      if (!n) return;
+      nVer++;
+      nItem += n;
     });
     if (!nItem) return '';
     const md = String(d).replace(/^\d{4}-/, '').replace('-', '.');
-    return md + ' 当天共 ' + nItem + ' 处改动';
+    return md + ' 当天共 ' + (nVer > 1 ? nVer + ' 版 · ' : '') + nItem + ' 处改动';
   }
 
   function currentBrief() {
@@ -766,12 +797,24 @@
       const i = b.querySelector('i');
       if (i) i.textContent = String(counts[k] || 0);
     });
-    let list = UPDATE_ITEMS.map(function (t) { return { t: t, cat: itemCat(t) }; });
+    let list = UPDATE_ITEMS.slice();
     if (upCat !== 'all') list = list.filter(function (x) { return x.cat === upCat; });
     const shown = upOpen ? list : list.slice(0, UP_PREVIEW);
-    upListEl.innerHTML = shown.map(function (x) {
-      return '<li data-cat="' + x.cat + '">' + H.esc(x.t) + '</li>';
-    }).join('');
+    let html = '', curV = '';
+    const vers = [];
+    shown.forEach(function (x) { if (vers.indexOf(x.v) < 0) vers.push(x.v); });
+    const multiVer = vers.length > 1;
+    shown.forEach(function (x) {
+      if (x.v !== curV) {
+        curV = x.v;
+        if (multiVer) {
+          html += '<li class="nt-up-ver"><b>v' + H.esc(x.v) + '</b>' +
+            (x.name ? '<span>' + H.esc(x.name) + '</span>' : '') + '</li>';
+        }
+      }
+      html += '<li data-cat="' + x.cat + '">' + H.esc(x.t) + '</li>';
+    });
+    upListEl.innerHTML = html;
     upListEl.classList.toggle('is-open', upOpen);
     if (upFoldEl) {
       if (list.length <= UP_PREVIEW) {
@@ -780,7 +823,7 @@
         upFoldEl.hidden = false;
         upFoldEl.textContent = upOpen
           ? '收起，只看前 ' + UP_PREVIEW + ' 条'
-          : '展开' + (upCat === 'all' ? '本次' : catLabel(upCat)) + '全部 ' + list.length + ' 条';
+          : '展开当天' + (upCat === 'all' ? '' : catLabel(upCat)) + '全部 ' + list.length + ' 条';
         upFoldEl.setAttribute('aria-expanded', upOpen ? 'true' : 'false');
       }
     }
