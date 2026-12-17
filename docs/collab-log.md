@@ -1,3 +1,5 @@
+- 2026-12-17 补全 0.3.11 公告共 13 条：拆细问心 / 雪迹 / 触碰概率与后台通知，补权重清空归默认与灵感借鉴改名；改 notice.js、version.json；check-site 绿。
+- 2026-12-17 公告「灵感」章节改名「灵感借鉴」并替换为指定文案（milk 字卡、问心与雪迹致谢 @FelixFelicis）；改 home/notice.js、AGENTS；check-site 绿。
 - 2026-12-17 发版 0.3.11 / 构建 20261217h：雪迹图空白修复、状态历史与问心优化等 10 项；改 notice/version/三入口；check-site 绿。
 - 2026-12-17 修聊天雪迹图空白：.msg-pic.snow 撞背景雪花的 .snow 隐藏规则被藏成 0×0；改类 snowwork 并同步 CSS；改 chat/core.js、css/chat/messages.css；check-site 绿，无头 Chrome 实测雪迹图按原比例显示。
 - 2026-12-17 修后台通知延迟且切回前台补弹已读消息：较长定时器改走内联 Worker 绕开隐藏页节流；系统通知显示前复查页面可见性/已读水位，回前台后丢弃旧消息横幅与动态补通知；改 shared/bg-timer.js、home/{control,social}.js、三入口、FILEMAP；check-site 绿。
