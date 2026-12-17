@@ -634,7 +634,7 @@
     });
   };
 
-  async function saveMaterialsToIdb(id, json, prev) {
+  async function saveMaterialsToIdb(id, json, prev, ref) {
     try {
       const ready = matReady || hydrateMaterials();
       try { await ready; } catch (e) {}
@@ -644,8 +644,12 @@
       writeMatMarker(id);
       return true;
     } catch (e) {
-      if (prev !== undefined) matMem.set(id, prev);
-      else matMem.delete(id);
+      /* 只有当前内存副本仍是这次失败回滚的那一份时才回滚；
+         并发写时旧的一次失败不能把后面已保存的新数据盖回旧副本 */
+      if (ref === undefined || matMem.get(id) === ref) {
+        if (prev !== undefined) matMem.set(id, prev);
+        else matMem.delete(id);
+      }
       return false;
     }
   }
@@ -667,7 +671,11 @@
         return true;
       } catch (e) {}
     }
-    saveMaterialsToIdb(id, json, prev).then(function (ok) {
+    /* 超过 localStorage 阈值、改落 IndexedDB 时立刻把旧的大 JSON 换成标记：
+       否则异步写盘完成前的下一次读取会从 localStorage 拿到旧的完整 JSON，
+       批量导入/上传逐条保存时前面刚加的字卡会被旧副本覆盖丢失。 */
+    writeMatMarker(id);
+    saveMaterialsToIdb(id, json, prev, data).then(function (ok) {
       if (ok) matPing(id);
       else { try { console.warn('[yanio] materials save failed'); } catch (e) {} }
     });
@@ -691,7 +699,8 @@
         return true;
       } catch (e) {}
     }
-    let ok = await saveMaterialsToIdb(id, json, prev);
+    writeMatMarker(id);
+    let ok = await saveMaterialsToIdb(id, json, prev, data);
     if (!ok) {
       /* 最终兜底：IDB 被禁用时再试一次直接写 localStorage */
       try {

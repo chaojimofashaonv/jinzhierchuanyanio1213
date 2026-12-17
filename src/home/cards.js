@@ -316,9 +316,36 @@
       const urls = got.list;
       if(!(scope === 'cards' ? isChatImageCat(path) : isPhoneImageCat(path))){ H.toast('先选一个图片分类'); return; }
       if(!urls.length){ H.toast('没有识别到图片链接'); ta.focus(); return; }
-      const seen = {};
-      MAT.imported(mid, path).forEach(function(x){ if(x && x.src) seen[x.src] = 1; });
       const store = window.Y && window.Y.store;
+      const media = store && store.media ? store.media : null;
+      const fpOf = function(s){
+        const raw = String(s || '');
+        if(!raw) return '';
+        if(MAT.mediaFingerprint) return MAT.mediaFingerprint(raw);
+        return raw;
+      };
+      /* 已存在的链接 / 图片内容指纹：重复链接、重复粘贴的 data:image 都跳过 */
+      const seen = {};
+      const existList = MAT.imported(mid, path);
+      for(let i = 0; i < existList.length; i++){
+        const x = existList[i];
+        if(!x) continue;
+        if(scope === 'cards'){
+          const src = String(x.src || '');
+          if(!src) continue;
+          if(src.indexOf('mref:') !== 0){ seen[fpOf(src)] = 1; continue; }
+          seen[src] = 1;
+          let raw = '';
+          try { if(media && media.raw) raw = media.raw(src) || ''; } catch(e) {}
+          if(!raw && media && media.getRaw){
+            try { raw = await media.getRaw(media.nameFrom ? media.nameFrom(src) : src.slice(5)) || ''; } catch(e) {}
+          }
+          if(raw) seen[fpOf(raw)] = 1;
+        } else if(x.src) {
+          seen[String(x.src)] = 1;
+          seen[fpOf(x.src)] = 1;
+        }
+      }
       const batch = [];
       const rawSeen = {};
       for(let ui = 0; ui < urls.length; ui++){
@@ -327,15 +354,25 @@
         rawSeen[raw] = 1;
         let u = raw;
         const name = urlName(raw);
-        /* 粘贴的 data:image 内嵌图先放进 IndexedDB，字卡里只留 mref，避免以后发动态把大串数据写进动态记录 */
-        if(/^data:image\//i.test(raw) && store && store.media && store.media.put){
+        /* 粘贴的 data:image 内嵌图先放进 IndexedDB，字卡里只留 mref，避免以后发动态把大串数据写进动态记录。
+           名字按内容哈希（refFor）：同一张图再次导入还是同一个 mref，能认出来不重复。 */
+        if(/^data:image\//i.test(raw) && media && media.put){
           try{
-            const ref = await store.media.put('card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6), raw, true);
+            let nm = '';
+            if(media.refFor){
+              const ref = media.refFor('card', raw);
+              if(ref && ref.indexOf('mref:') === 0) nm = ref.slice(5);
+            }
+            if(!nm) nm = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+            const ref = await media.put(nm, raw, true);
             if(ref) u = ref;
           }catch(e){}
         }
-        if(seen[u] || seen[raw]) continue;
+        const key = scope === 'cards' ? (u.indexOf('mref:') === 0 ? u : fpOf(raw)) : String(u);
+        if(seen[key] || seen[u] || seen[raw]) continue;
+        seen[key] = 1;
         seen[u] = 1;
+        if(/^data:image\//i.test(raw)) seen[fpOf(raw)] = 1;
         let item;
         if(scope === 'cards'){
           item = { text: name, src: u, media: path.split('.')[1] || '图片' };
@@ -348,10 +385,7 @@
       const added = batch.length;
       let saved = true;
       if(added){
-        const d = MAT.load(mid);
-        d.imports.push({ name: MAT.pathLabel(path) + ' · 链接图片', count: added, at: Date.now() });
-        d.imports = d.imports.slice(-40);
-        const wr = MAT.addTextBatch(mid, batch);
+        const wr = await MAT.addTextBatchAsync(mid, batch, { name: MAT.pathLabel(path) + ' · 链接图片', count: added });
         saved = !!(wr && wr.saved);
       }
       const dups = got.dups + (urls.length - added);
@@ -1222,46 +1256,123 @@
       doAdd();
     }
 
-    /* 本地上传：表情包 / 图片。图存 IndexedDB，字卡里只留 mref 地址。 */
+    /* 本地上传：表情包 / 图片。图存 IndexedDB，字卡里只留 mref 地址。
+       · 同一次选择 / 两次触发重复投递、以及库里已有的同一张图，按内容指纹跳过；
+       · 整批一次 addTextBatchAsync 落盘：以前逐张 addText，素材库一超过
+         localStorage 阈值就会在异步落盘的空隙读到旧副本，前面的图被覆盖丢失。 */
+    let uploadBusy = false;
     async function uploadCardImages(files){
       if(!MAT || !files || !files.length) return;
       const pick = cardPick();
       if(!pick) return;
       const path = pick.path;
       if(!isChatImageCat(path)){ H.toast('先选「表情包」或「图片」分类'); return; }
+      if(uploadBusy){ H.toast('上一批图片还在导入，请稍等'); return; }
+      uploadBusy = true;
       const U = window.Y && window.Y.util;
       const store = window.Y && window.Y.store;
-      let added = 0;
-      for(let i = 0; i < files.length; i++){
-        const f = files[i];
-        if(!f || (f.type && f.type.indexOf('image/') !== 0)) continue;
-        try {
-          let data = '';
-          if(U && U.compressImage) data = await U.compressImage(f, 1000, 0.82);
-          else data = await new Promise(function(resolve){
-            const r = new FileReader();
-            r.onload = function(){ resolve(String(r.result || '')); };
-            r.onerror = function(){ resolve(''); };
-            r.readAsDataURL(f);
-          });
-          if(!data) continue;
-          let src = data;
-          if(store && store.media && store.media.put){
-            const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-            src = await store.media.put(name, data, true) || data;
+      const media = store && store.media;
+      const addedRefs = [];
+      let savedOk = false;
+      const dropRefs = function(){
+        if(!addedRefs.length || !media || !media.remove) return;
+        addedRefs.forEach(function(nm){ try { media.remove(nm); } catch(e) {} });
+      };
+      try {
+        const fpOf = function(s){
+          const raw = String(s || '');
+          if(!raw) return '';
+          if(MAT.mediaFingerprint) return MAT.mediaFingerprint(raw);
+          return raw;
+        };
+        /* 已有图片的内容指纹：mref 尽量换成原始 dataURL 再算，旧随机 mref 也能认出来 */
+        const seen = {};
+        const existing = MAT.imported(mid, path);
+        for(let i = 0; i < existing.length; i++){
+          const it = existing[i];
+          let raw = String(it && it.src || '');
+          if(raw.indexOf('mref:') === 0 && media){
+            let v = '';
+            try { if(media.raw) v = media.raw(raw) || ''; } catch(e) {}
+            if(!v && media.getRaw){
+              try {
+                const nm = media.nameFrom ? media.nameFrom(raw) : raw.slice(5);
+                v = await media.getRaw(nm) || '';
+              } catch(e) {}
+            }
+            if(v) raw = v;
           }
-          const title = String(f.name || '图片').replace(/\.[^.]+$/, '').slice(0, 60) ||
-            (path === 'import.表情包' ? '表情包' : '图片');
-          const item = { text: title, src: src, media: path.split('.')[1] || '图片' };
-          if(pick.group) item.group = pick.group;
-          MAT.addText(mid, path, item);
-          added++;
-        } catch(e) {}
+          const fp = fpOf(raw);
+          if(fp) seen[fp] = 1;
+        }
+        const fileSeen = {};
+        const batch = [];
+        let skipped = 0;
+        for(let i = 0; i < files.length; i++){
+          const f = files[i];
+          if(!f || (f.type && f.type.indexOf('image/') !== 0)) continue;
+          /* 同一文件被系统选择器 / 重复 change 投递两次：只当一张 */
+          const sig = String(f.name || '') + '\u0000' + (Number(f.size) || 0) + '\u0000' + (Number(f.lastModified) || 0);
+          if(fileSeen[sig]){ skipped++; continue; }
+          fileSeen[sig] = 1;
+          try {
+            let data = '';
+            if(U && U.compressImage) data = await U.compressImage(f, 1000, 0.82);
+            else data = await new Promise(function(resolve){
+              const r = new FileReader();
+              r.onload = function(){ resolve(String(r.result || '')); };
+              r.onerror = function(){ resolve(''); };
+              r.readAsDataURL(f);
+            });
+            if(!data) continue;
+            const fp = fpOf(data);
+            if(fp && seen[fp]){ skipped++; continue; }
+            if(fp) seen[fp] = 1;
+            let src = data;
+            if(media && media.put){
+              let name = '';
+              try {
+                if(media.refFor){
+                  const ref = media.refFor('card', data);
+                  if(ref && ref.indexOf('mref:') === 0) name = ref.slice(5);
+                }
+              } catch(e) {}
+              if(!name) name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+              src = await media.put(name, data, true);
+              if(!media.isRef || media.isRef(src)) addedRefs.push(name);
+              else continue;
+            }
+            if(!src) continue;
+            const baseName = path === 'import.表情包' ? '表情包' : '图片';
+            const title = String(f.name || '').replace(/\.[^.]+$/, '').trim().slice(0, 60) ||
+              (baseName + ' ' + (existing.length + batch.length + 1));
+            const item = { text: title, src: src, media: path.split('.')[1] || '图片' };
+            if(pick.group) item.group = pick.group;
+            batch.push({ path: path, item: item });
+          } catch(e) {}
+        }
+        if(!batch.length){
+          if(skipped) H.toast('没有新图片：' + skipped + ' 张重复已跳过');
+          else H.toast('图片没有添加成功');
+          return;
+        }
+        const wr = await MAT.addTextBatchAsync(mid, batch, { name: '上传图片', count: batch.length });
+        if(!wr || !wr.saved){
+          /* 写盘失败：清掉这次刚存进 IndexedDB 的图，避免留孤儿 */
+          dropRefs();
+          H.toast('图片没能存进本地，这次上传没有保存', 4200);
+          return;
+        }
+        savedOk = true;
+        catFilter = path;
+        draw();
+        H.toast('已添加 ' + batch.length + ' 张图片' + (skipped ? '，跳过 ' + skipped + ' 张重复' : ''));
+      } catch(e) {
+        dropRefs();
+        H.toast('图片没有添加成功');
+      } finally {
+        uploadBusy = false;
       }
-      if(!added){ H.toast('图片没有添加成功'); return; }
-      catFilter = path;
-      draw();
-      H.toast('已添加 ' + added + ' 张图片');
     }
 
     /* 本地上传语音字卡：音频存 IndexedDB（mref:），字卡里留 audio / dur / 标题。
@@ -1775,15 +1886,38 @@
       const intraDups = parsed.reduce(function(s, p){ return s + (Number(p.dups) || 0); }, 0);
       const batch = [];
       const addedKeys = {};
-      /* 去重集合：每个 path 只把已有字卡的文字建一次 Set，不再逐条全量 .some 扫 */
+      /* 去重集合：每个 path 建一次 Set（按 cardDedupeKey：图片/语音认内容，
+         文字认文案）；旧卡里的 mref 先从 IndexedDB 取回原图再算指纹，
+         这样同一份文件重复导入时同图能认出来，同名不同图也不会被误吞。 */
       const existing = {};
-      function existsIn(path, text){
-        if(!existing[path]){
-          const s = new Set();
-          MAT.imported(mid, path).forEach(function(it){ s.add(cardText(it)); });
-          existing[path] = s;
+      const mediaStore = store && store.media ? store.media : null;
+      async function existingKeysFor(path){
+        if(existing[path]) return existing[path];
+        const s = new Set();
+        const list = MAT.imported(mid, path);
+        const mediaPath = path === 'import.表情包' || path === 'import.图片' || path === 'import.语音';
+        for(const it of list){
+          let keyItem = it;
+          if(mediaPath && it && typeof it === 'object' && mediaStore && mediaStore.getRaw){
+            let copy = null;
+            for(const field of ['src', 'audio']){
+              const v = String(it[field] || '');
+              if(v.indexOf('mref:') !== 0) continue;
+              let raw = '';
+              try {
+                const nm = mediaStore.nameFrom ? mediaStore.nameFrom(v) : v.slice(5);
+                raw = await mediaStore.getRaw(nm) || '';
+              } catch(e) { raw = ''; }
+              if(!raw) continue;
+              if(!copy) copy = Object.assign({}, it);
+              copy[field] = raw;
+            }
+            if(copy) keyItem = copy;
+          }
+          s.add(MAT.cardDedupeKey(path, keyItem));
         }
-        return existing[path].has(text);
+        existing[path] = s;
+        return s;
       }
       /* 状态字卡不逐条读写 localStorage：循环里先攒进缓冲，最后一次性落盘 */
       const pendingStatus = { chat: [], mood: [] };
@@ -1817,20 +1951,28 @@
             else emptySkipped++;
           } else {
             const text = cardText(item);
-            const key = x.path + '\u0000' + text;
-            if(!text){
+            const isMedia = x.path === 'import.表情包' || x.path === 'import.图片' || x.path === 'import.语音';
+            const itemKey = (text || (isMedia && (item.src || item.audio))) ? MAT.cardDedupeKey(x.path, item) : '';
+            const key = x.path + '\u0000' + itemKey;
+            if(!itemKey){
               emptySkipped++;
-            } else if(addedKeys[key] || existsIn(x.path, text)){
+            } else if(addedKeys[key] || (await existingKeysFor(x.path)).has(itemKey)){
               dupSkipped++;
             } else {
               /* 备份里的 data: 图片一律转存 IndexedDB，字卡只留 mref，不撑爆 localStorage。
                  必须 force：小图以前会内联 dataURL 留在字卡 JSON 里，几千张就把配额顶满，
                  整次 save 失败 → 显示「已导入 N 张」但列表 0 张、刷新即空。
+                 文件名按内容哈希（refFor）：同图复用同一 mref，下次导入也认得出重复。
                  IDB 不可用/写失败时不能把 dataURL 原样塞回去，直接中止并如实报错。 */
               if(hadImg){
                 if(!(store && store.media && store.media.put && store.media.isRef)){ mediaFail = true; break; }
                 try {
-                  const name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+                  let name = '';
+                  if(store.media.refFor){
+                    const ref = store.media.refFor('card', item.src);
+                    if(ref && ref.indexOf('mref:') === 0) name = ref.slice(5);
+                  }
+                  if(!name) name = 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
                   item.src = await store.media.put(name, item.src, true);
                 } catch(e){ mediaFail = true; break; }
                 if(!store.media.isRef(item.src)){ mediaFail = true; break; }

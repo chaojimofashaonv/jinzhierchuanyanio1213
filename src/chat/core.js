@@ -2735,7 +2735,7 @@
     if(!chatList.length){
       /* 首次访问也是空状态：不再有任何预置的示例消息 */
       showChatEmpty();
-      if(window.YanioChat) window.YanioChat.hydrated = true;
+      markChatHydrated();
       return;
     }
 
@@ -2749,16 +2749,34 @@
     chat.scrollTop = chat.scrollHeight;
     olderReady = false;
     setTimeout(function(){ olderReady = true; }, 420);
-    if(window.YanioChat) window.YanioChat.hydrated = true;
+    markChatHydrated();
     scheduleBarrier();
+  }
+  /* 首屏铺好 / 空状态铺好都通知父页：父页不用只靠 load + 轮询窗口判断聊天是否可打开，
+     慢设备上初始化超过轮询窗口时也能自动收掉「没能打开」层并按需掀开。 */
+  function markChatHydrated(){
+    if(window.YanioChat) window.YanioChat.hydrated = true;
+    try {
+      if(window.parent && window.parent !== window){
+        window.parent.postMessage({ type: 'yanio:view-ready', kind: 'chat' }, '*');
+      }
+    } catch(e) {}
+  }
+  function runHydrate(){
+    try { hydrateChat(); }
+    catch(e) {
+      try { console.error('[yanio] 聊天首屏渲染失败', e); } catch(e2) {}
+      try { if(!chat.childNodes.length) showChatEmpty(); } catch(e2) {}
+      markChatHydrated();
+    }
   }
   applyChatStyle();
   /* 等聊天记录的 IndexedDB 兜底读回再铺首屏：localStorage 满时最新记录只在 IDB 里，
      直接同步读 localStorage 会拿到旧存档（看起来像今天聊的都没了）。 */
   (function bootHydrate(){
     const cs = window.Y && window.Y.chatStore;
-    if(cs && cs.ready && typeof cs.ready.then === 'function') cs.ready.then(hydrateChat);
-    else hydrateChat();
+    if(cs && cs.ready && typeof cs.ready.then === 'function') cs.ready.then(runHydrate, runHydrate);
+    else runHydrate();
   })();
 
   /* 新消息、撤回、补历史都会改动 #chat 的子节点：rAF 去抖后重排分组 */

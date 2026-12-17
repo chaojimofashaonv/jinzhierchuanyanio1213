@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.11', build: '20261217h', date: '2026-12-17', name: '初雪内测' };
+  const APP = { version: '0.3.12', build: '20261217i', date: '2026-12-17', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,12 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.12', d: '2026-12-17', name: "跨浏览器视图打开修复",
+      items: [
+        "首页聊天 / 查手机跨浏览器打不开：保留隐藏视图的 visibility 隐藏不退回 display:none；打开时不再只等 iframe load 事件，直接轮询并延长到 30 秒；聊天首屏就绪后主动通知父页收掉「没能打开」重试层，慢设备 / 各品牌内置浏览器不再卡在加载或重试"
+      ]
+    },
     {
       v: '0.3.11', d: '2026-12-17', name: "雪迹图空白修复 · 状态历史与问心优化",
       items: [

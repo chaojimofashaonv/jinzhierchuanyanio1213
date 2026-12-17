@@ -849,7 +849,7 @@
     if (rc) return 'reply.' + rc;
     /* 聊天字卡七类：未知格式里 key / group 写着「表情包 / 图片 / 颜文字 / emoji / 拍一拍 / 语音」
        的，以前一律落进 import.主字卡，导入后表情包分类还是 0 张。这里按名字归位。 */
-    if (name && /表情包|sticker|图片|image|photo|颜文字|kaomoji|拍一拍|poke|语音|voice|emoji|表情符号|主字卡/i.test(name)) {
+    if (name && /表情包|表情|贴图|meme|sticker|图片|image|photo|颜文字|kaomoji|拍一拍|poke|语音|voice|emoji|表情符号|主字卡/i.test(name)) {
       return importPathFor(name);
     }
     /* mochi / 言字卡 / 序字卡的聊天字卡：统一进「查手机 · 导入字卡」 */
@@ -866,12 +866,13 @@
     return '';
   }
 
-  function objCard(raw, base, cat, groupHint) {
+  function objCard(raw, base, cat, groupHint, out) {
     let text = firstStr(raw, ['text', 'content', 'quote', 'sentence', 'word', 'body', 'value', 'name', 'title', 'desc', 'description']);
     const path = catFor(base, cat);
     const meta = M.PATHS.find((p) => p.path === path) || { kind: 'text' };
     const mSrc = mediaCardSrc(raw);
-    if (!text && mSrc && (path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image)) text = mediaCardName(raw, '图片');
+    const isImgPath = path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image;
+    if (!text && mSrc && isImgPath) text = mediaCardName(raw, '') || nextMediaName(out, path);
     if (!text) return null;
     const hint = String(groupHint || '').trim();
     if (meta.kind === 'status') {
@@ -882,7 +883,7 @@
     }
     if (meta.kind === 'photo') return { path, item: { name: text, note: firstStr(raw, ['note', 'desc']) || '' } };
     /* 未知格式里的表情包 / 图片卡：带上图片地址，别只留一个名字 */
-    if (mSrc && (path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image)) {
+    if (mSrc && isImgPath) {
       const g = firstStr(raw, ['group', 'category', 'deck', 'tag']) || hint;
       const mi = { text: text.slice(0, 60), media: path.split('.')[1], src: mSrc };
       if (g) mi.group = g;
@@ -905,10 +906,9 @@
       if (!s) return;
       const base = appBase(ctx.baseHint || ctx.key);
       const path = catFor(base, ctx.catHint || (base === 'status' ? ctx.key : ''));
-      /* 表情包 / 图片分类下的纯图片地址（data: / http 图片链接）：别当成文字卡丢掉 */
-      if ((path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image) &&
-          (/^data:image\//i.test(s) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp)(\?\S*)?$/i.test(s))) {
-        pushMedia(out, s, ctx.groupHint, path, '图片');
+      /* 表情包 / 图片分类下的纯图片地址（data: / http 图片链接，或 name|||地址）：别当成文字卡丢掉 */
+      if ((path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image) && mediaCardSrc(s)) {
+        pushMedia(out, s, ctx.groupHint, path, path.split('.')[1] || '图片');
         return;
       }
       if (s.length <= LONG_LIMIT) {
@@ -931,7 +931,7 @@
       (typeof node.name === 'string' && !Array.isArray(node.cards) && !Array.isArray(node.list) && !Array.isArray(node.items)) ||
       (typeof node.title === 'string' && !Array.isArray(node.cards) && !Array.isArray(node.list) && !Array.isArray(node.items));
     if (looksCard) {
-      const got = objCard(node, base, cat, ctx.groupHint);
+      const got = objCard(node, base, cat, ctx.groupHint, out);
       if (got) out.push(got);
       return;
     }
@@ -956,7 +956,7 @@
       const keyIsStatus = /status|状态|聊天状态/i.test(key);
       const keyIsMood = /mood|心情|emotion/i.test(key);
       const keyIsCat = keyIsStatus || keyIsMood || !!kb ||
-        /表情包|sticker|图片|image|photo|颜文字|kaomoji|拍一拍|poke|语音|voice|emoji|表情符号|主字卡|文字/.test(key) ||
+        /表情包|表情|贴图|meme|sticker|图片|image|photo|颜文字|kaomoji|拍一拍|poke|语音|voice|emoji|表情符号|主字卡|文字/.test(key) ||
         REPLY_CATS.some((x) => key.indexOf(x) >= 0);
       const next = {
         baseHint: kb || ctx.baseHint,
@@ -1000,13 +1000,66 @@
   function importPathFor(raw) {
     const s = String(raw == null ? '' : raw);
     if (/颜文字|kaomoji/i.test(s)) return IMPORT_PATHS.kaomoji;
-    if (/表情包|sticker/i.test(s)) return IMPORT_PATHS.sticker;
+    if (/^emoji$|表情符号|emoticon/i.test(s)) return IMPORT_PATHS.emoji;
+    if (/表情包|表情|贴图|sticker|meme/i.test(s)) return IMPORT_PATHS.sticker;
     if (/图片|image|photo/i.test(s)) return IMPORT_PATHS.image;
     if (/语音|voice|audio/i.test(s)) return IMPORT_PATHS.voice;
-    if (/^emoji$|表情符号/i.test(s)) return IMPORT_PATHS.emoji;
     if (/拍一拍|poke/i.test(s)) return IMPORT_PATHS.poke;
     return IMPORT_PATHS.main;
   }
+
+  function isMediaPath(path) {
+    return path === IMPORT_PATHS.sticker || path === IMPORT_PATHS.image || path === IMPORT_PATHS.voice;
+  }
+
+  /* 图片/语音内容指纹：去重只认内容不认文件名。
+     以前按 text 去重，同名不同图会被误吞，同图不同名又会在列表里重复显示。 */
+  function mediaFingerprint(src) {
+    const s = String(src || '');
+    if (!s) return '';
+    if (s.length <= 256) return 's:' + s;
+    let h1 = 2166136261;
+    let h2 = 5381;
+    const n = s.length;
+    /* 大图 dataURL 按步长抽样（+ 首尾），手机上几千张一起导入也不会卡在主线程 */
+    const step = Math.max(1, Math.floor(n / 2048));
+    for (let i = 0; i < n; i += step) {
+      const c = s.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 16777619);
+      h2 = ((h2 << 5) + h2 + c) >>> 0;
+    }
+    for (let i = Math.max(0, n - 24); i < n; i++) {
+      const c = s.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 16777619);
+      h2 = ((h2 << 5) + h2 + c) >>> 0;
+    }
+    return 'h:' + (h1 >>> 0).toString(36) + '-' + h2.toString(36) + '-' + n.toString(36);
+  }
+  M.mediaFingerprint = mediaFingerprint;
+
+  function mediaSrcOfItem(item) {
+    if (!item || typeof item !== 'object') return '';
+    return String(item.src || item.audio || item.ref || '').trim();
+  }
+
+  function cardDedupeKey(path, item) {
+    const p = String(path || '');
+    const it = item && typeof item === 'object' ? item : { text: item };
+    const text = String(it.text || it.title || it.name || '').trim();
+    if (isMediaPath(p)) {
+      const src = mediaSrcOfItem(it);
+      if (src) {
+        if (src.indexOf('mref:') === 0) return p + '::ref::' + src;
+        return p + '::src::' + mediaFingerprint(src);
+      }
+      return p + '::text::' + text;
+    }
+    if (p === 'status.心情') return p + '::' + String(it.emoji || '') + '|' + text;
+    return p + '::' + text;
+  }
+  M.cardDedupeKey = cardDedupeKey;
 
   function pushImported(out, text, group, path) {
     const t = String(text == null ? '' : text).trim();
@@ -1021,24 +1074,55 @@
   /* 表情包 / 图片 / 语音：只保留名称和类型，不把 dataURL 写进 localStorage */
   function mediaCardName(x, fallback) {
     if (typeof x === 'string') {
-      if (/^(data:|https?:|idb:)/i.test(x)) return fallback;
-      const p = x.split('|||')[0].trim();
-      return p || fallback;
+      const s = x.trim();
+      if (!s) return fallback;
+      if (s.indexOf('|||') >= 0) {
+        const parts = s.split('|||').map((p) => p.trim()).filter(Boolean);
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i];
+          if (/^(data:|https?:|idb:)/i.test(p)) continue;
+          if (/^[A-Za-z0-9+/=]{40,}$/.test(p)) continue;
+          return p.slice(0, 60);
+        }
+        return fallback;
+      }
+      if (/^(data:|https?:|idb:)/i.test(s)) return fallback;
+      return s.slice(0, 60) || fallback;
     }
     if (x && typeof x === 'object') {
-      return String(x.name || x.title || x.text || x.note || '').trim() || fallback;
+      const keys = ['name', 'title', 'text', 'note', 'label'];
+      for (let i = 0; i < keys.length; i++) {
+        const v = x[keys[i]];
+        if (typeof v === 'string' && v.trim() && !/^(data:|https?:|idb:)/i.test(v.trim())) return v.trim().slice(0, 60);
+      }
+      return fallback;
     }
     return fallback;
   }
 
-  /* 原始卡里的图片地址：data: 与 http(s) 图链都认；确认导入时 data: 才转存 IndexedDB */
+  /* 原始卡里的图片地址：data:、http(s) 图链、name|||地址 与裸 base64 都认；
+     确认导入时 data: 才转存 IndexedDB */
   function mediaCardSrc(x) {
-    const IMG_URL = /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp)(\?\S*)?$/i;
+    const IMG_URL = /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp|avif|svg)(\?\S*)?$/i;
     const pick = (v) => {
       if (typeof v !== 'string') return '';
       const s = v.trim();
+      if (!s) return '';
       if (/^data:image\//i.test(s)) return s;
-      return IMG_URL.test(s) ? s : '';
+      if (IMG_URL.test(s)) return s;
+      if (/^iVBOR/.test(s)) return 'data:image/png;base64,' + s;
+      if (/^\/9j\//.test(s)) return 'data:image/jpeg;base64,' + s;
+      if (/^R0lGOD/.test(s)) return 'data:image/gif;base64,' + s;
+      if (/^UklGR/.test(s)) return 'data:image/webp;base64,' + s;
+      if (s.indexOf('|||') >= 0) {
+        const parts = s.split('|||');
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i].trim();
+          if (/^data:image\//i.test(p)) return p;
+          if (IMG_URL.test(p)) return p;
+        }
+      }
+      return '';
     };
     if (typeof x === 'string') return pick(x);
     if (x && typeof x === 'object') {
@@ -1051,12 +1135,45 @@
     return '';
   }
 
+  /* 没有文件名的图片按分类全局顺延编号，别每个分组都从「表情包 1」重新开始：
+     以前跨分组同名会被按名去重吞掉，或者整批都叫「图片」分不清。 */
+  const mediaNameStates = new WeakMap();
+  function mediaBaseName(path) {
+    return path === IMPORT_PATHS.sticker ? '表情包' : path === IMPORT_PATHS.voice ? '语音' : '图片';
+  }
+  function mediaNameState(out) {
+    let st = mediaNameStates.get(out);
+    if (!st) { st = { seq: {}, used: {} }; mediaNameStates.set(out, st); }
+    return st;
+  }
+  function nextMediaName(out, path) {
+    const base = mediaBaseName(path);
+    if (!out || typeof out !== 'object') return base;
+    const st = mediaNameState(out);
+    const used = st.used;
+    let n = st.seq[path] || 0;
+    let name;
+    do {
+      n++;
+      name = n === 1 ? base : base + ' ' + n;
+    } while (used[path + '\u0000' + name]);
+    st.seq[path] = n;
+    used[path + '\u0000' + name] = 1;
+    return name;
+  }
+
   function pushMedia(out, x, group, path, fallback) {
-    const name = mediaCardName(x, fallback);
     const src = mediaCardSrc(x);
+    let name = mediaCardName(x, '');
     if (!name && !src) return;
+    if (!name) {
+      name = nextMediaName(out, path);
+    } else if (out && typeof out === 'object') {
+      const st = mediaNameState(out);
+      st.used[path + '\u0000' + name] = 1;
+    }
     const item = {
-      text: String(name || fallback || '图片').slice(0, 60),
+      text: String(name || fallback || mediaBaseName(path)).slice(0, 60),
       group: String(group == null ? '' : group).trim(),
       media: path.split('.')[1]
     };
@@ -1291,9 +1408,9 @@
       if (!x || !x.path || !x.item) return false;
       const t = x.item.text || x.item.title || x.item.name || '';
       if (!t || isLegacyDrop(t) || /^(data:|https?:)/i.test(t) || t.length > LONG_LIMIT) return false;
-      /* 心情卡同一文案可配不同 emoji，去重键要把 emoji 算进去 */
-      const ek = x.path === 'status.心情' ? String(x.item.emoji || '') + '|' : '';
-      const key = x.path + '::' + ek + t;
+      /* 图片/表情包/语音按内容（src）去重：同名不同图各自保留，同图不同名合并成一张；
+         文字卡仍按 分类+文案 去重，心情卡把 emoji 算进键里 */
+      const key = cardDedupeKey(x.path, x.item);
       if (seen.has(key)) { dups++; return false; }
       seen.add(key);
       return true;
@@ -1312,7 +1429,7 @@
     const d = M.load(id);
     const seen = new Set();
     Object.keys(d.text).forEach((k) => (d.text[k] || []).forEach((x) => {
-      seen.add(k + '::' + String(x && (x.text || x.title || x.name) || '').trim());
+      seen.add(cardDedupeKey(k, x));
     }));
     let added = 0;
     let skipped = 0;
@@ -1320,7 +1437,7 @@
       const t = String(x.item.text || x.item.title || x.item.name || '').trim();
       if (!t) { skipped++; return; }
       if (isLegacyDrop(t)) { skipped++; return; }
-      const key = x.path + '::' + t;
+      const key = cardDedupeKey(x.path, x.item);
       if (seen.has(key)) { skipped++; return; }
       seen.add(key);
       if (!d.text[x.path]) d.text[x.path] = [];
