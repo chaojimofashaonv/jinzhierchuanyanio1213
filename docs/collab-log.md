@@ -1,3 +1,4 @@
+- 2026-12-18 发版 0.3.13 (build 20261218a)：桌面固定行距、查岗独立、信号阻挡按条数等；改 version/notice/三入口；check-site 绿。
 - 2026-12-18 桌面两页对齐补剩余高度时计入卡间外边距，避免高估可伸展空间；改 home/pager.js；check-site 绿，Chrome 实测。
 - 2026-12-18 信号阻挡改按条数：共挡 2–3 条即恢复，没继续发 6–10 秒兜底，不再挡 1–3 分钟；改 chat/core.js；check-site 绿。
 - 2026-12-18 查岗文案入字卡库「查岗文案」：预设+自建分组可选可开关；改 materials/cards/checkin/settings/xueji；check-site 绿。
