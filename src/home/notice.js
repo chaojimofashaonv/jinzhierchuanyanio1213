@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.13', build: '20261218a', date: '2026-12-18', name: '初雪内测' };
+  const APP = { version: '0.3.14', build: '20261218b', date: '2026-12-18', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,14 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.14', d: '2026-12-18', name: "动态字卡取词修复",
+      items: [
+        "动态评论、回复评论与联系人追加评论改用字卡库「聊天 → 主字卡」取正文，按评论 emoji / 评论颜文字概率从字卡库「聊天 → emoji / 颜文字」追加；图片 / 表情包不混入评论文字。",
+        "发圈与截图动态配文改为字卡库「聊天 → 主字卡」固定基底，原「发动态」系统预设与自行添加卡按概率合入，最多两张文字卡、两张可同时用在一条里；发圈 emoji / 颜文字按概率从字卡库「聊天 → 颜文字 / emoji」追加，不再使用内置数组。",
+        "图片 / 表情包仍只在「带图片 / 追加图片」概率命中时从字卡库「聊天 → 表情包 / 图片」附加；同步更新设置页动态字卡来源、合卡规则与权限说明。"
+      ]
+    },
     {
       v: '0.3.13', d: '2026-12-18', name: "桌面固定行距与查岗独立",
       items: [
