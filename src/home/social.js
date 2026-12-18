@@ -14,7 +14,8 @@
     '今天过得还行。', '刚忙完，坐了一会儿。', '外面天色不错。',
     '把想做的事做完了。', '今天想早点睡。'
   ];
-  /* 评论用独立的口语短句，避免把聊天字卡直接搬到动态下面 */
+  /* 字卡素材模块不可用时的评论兜底短句；可用时评论从字卡库「聊天 → 主字卡」抽，
+     颜文字 / emoji 只按评论概率在句后补一张，图片 / 表情包不参与评论文字 */
   const COMMENTS = [
     '这句我看了两遍。', '嗯，我看到了。', '今天也这样想。', '说得好。',
     '抱抱。', '我懂这种感觉。', '下次带上我。', '记得早点休息。',
@@ -38,7 +39,7 @@
     shotCooldownMin: 45, shotDailyMax: 3, shotMinSec: 5, shotMaxSec: 60
   };
 
-  /* 截图发出来的配文：和评论用同一套口语，别太像字卡 */
+  /* 截图发出来的配文兜底：字卡库不可用时才用 */
   const SHOT_CAPTIONS = [
     '这条我要存下来。', '刚收到的，放在这里。', '笑死，截图了。',
     '今天最想留下的一句。', '不许删。', '看到的时候愣了一下。',
@@ -69,6 +70,32 @@
     if (chance(inComment ? c.useEmojiInComment : c.useEmojiProb)) out += ' ' + pick(EMOJI);
     if (chance(inComment ? c.useKaomojiInComment : c.useKaomojiProb)) out += ' ' + pick(KAOMOJI);
     return out.slice(0, 160);
+  }
+  /* 评论 / 回复评论：正文从字卡库「聊天 → 主字卡」抽（系统回复预设 + 自行添加主字卡），
+     颜文字 / emoji 按「评论 emoji / 评论颜文字」概率从字卡库对应分类补一张；
+     图片 / 表情包不是文字卡，不混进评论正文。字卡素材模块不可用时才退回内置短句。 */
+  function commentText(id, c, used) {
+    const main = pickText(id, chatCardPaths(), COMMENTS, used);
+    if (!main) return '';
+    let out = main;
+    if (chance(Number(c.useKaomojiInComment) || 0)) {
+      const kao = pickText(id, ['import.颜文字'], KAOMOJI, used);
+      if (kao) out += ' ' + kao;
+    }
+    if (chance(Number(c.useEmojiInComment) || 0)) {
+      const emo = pickText(id, ['import.emoji'], EMOJI, used);
+      if (emo) out += ' ' + emo;
+    }
+    return out.slice(0, 160);
+  }
+  function recentCommentTexts(post) {
+    const out = [];
+    if (post && Array.isArray(post.comments)) {
+      post.comments.slice(-8).forEach(function (x) {
+        if (x && x.text) out.push(String(x.text));
+      });
+    }
+    return out;
   }
 
   /* ---------------- 联系人（动态及私信这一套身份） ---------------- */
@@ -221,7 +248,7 @@
     const pct = Number(c.selfCommentProbability);
     if (!(pct > 0)) return;
     if (!ev.test && !chance(pct)) return;
-    const text = decorate(pick(COMMENTS), c, true);
+    const text = commentText(ev.byId || (post && post.byId) || (contact() && contact().id), c, recentCommentTexts(post));
     if (!text) return;
     const lo = Math.max(1, Number(c.selfCommentMinSec) || 10);
     const hi = Math.max(lo, Number(c.selfCommentMaxSec) || lo);
@@ -549,7 +576,7 @@
       });
     }
     if (chance(c.taCommentOnMyPostProbability)) {
-      const text = decorate(pick(COMMENTS), c, true);
+      const text = commentText(p.id, c, []);
       if (text) {
         queue({
           kind: 'comment', postId: post.id, by: p.name, byId: p.id, text: text,
@@ -566,7 +593,7 @@
     const c = conf(), p = contact();
     if (!p || !post || !cmt) return;
     if (!chance(c.taReplyToMyCommentProbability)) return;
-    const text = decorate(pick(COMMENTS), c, true);
+    const text = commentText(p.id, c, recentCommentTexts(post));
     if (!text) return;
     const toText = String(cmt.text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     queue({
