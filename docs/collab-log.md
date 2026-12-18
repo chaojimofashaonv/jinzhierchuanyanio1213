@@ -1,3 +1,4 @@
+- 2026-12-18 桌面两页对齐补剩余高度时计入卡间外边距，避免高估可伸展空间；改 home/pager.js；check-site 绿，Chrome 实测。
 - 2026-12-18 信号阻挡改按条数：共挡 2–3 条即恢复，没继续发 6–10 秒兜底，不再挡 1–3 分钟；改 chat/core.js；check-site 绿。
 - 2026-12-18 查岗文案入字卡库「查岗文案」：预设+自建分组可选可开关；改 materials/cards/checkin/settings/xueji；check-site 绿。
 - 2026-12-18 查岗改独立：自动/手动触发与记录，文案改自然去「在聊天」；改 checkin/settings 等、index、FILEMAP；check-site 绿，Chrome 实测。

@@ -287,7 +287,9 @@
     const gap = parseFloat(cs.rowGap) || 0;
     let sum = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     kids.forEach(function (el, i) {
+      const k = getComputedStyle(el);
       sum += el.getBoundingClientRect().height;
+      sum += (parseFloat(k.marginTop) || 0) + (parseFloat(k.marginBottom) || 0);
       if (i) sum += gap;
     });
     return Math.max(0, pageEl.clientHeight - sum);
