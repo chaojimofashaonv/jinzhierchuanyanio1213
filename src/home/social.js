@@ -64,29 +64,29 @@
     d.setHours(8, 0, 0, 0);
     return d.getTime() + rnd(0, 15 * 3600e3);
   }
-  function decorate(text, c, inComment) {
+  /* 句后追加颜文字 / emoji：按评论或发圈各自的概率，从字卡库「聊天 → 颜文字 / emoji」抽；
+     图片 / 表情包不是文字卡，不混进正文；字卡素材模块不可用时才退回内置数组。 */
+  function decorate(text, c, inComment, id) {
     let out = String(text || '').trim();
     if (!out) return '';
-    if (chance(inComment ? c.useEmojiInComment : c.useEmojiProb)) out += ' ' + pick(EMOJI);
-    if (chance(inComment ? c.useKaomojiInComment : c.useKaomojiProb)) out += ' ' + pick(KAOMOJI);
-    return out.slice(0, 160);
-  }
-  /* 评论 / 回复评论：正文从字卡库「聊天 → 主字卡」抽（系统回复预设 + 自行添加主字卡），
-     颜文字 / emoji 按「评论 emoji / 评论颜文字」概率从字卡库对应分类补一张；
-     图片 / 表情包不是文字卡，不混进评论正文。字卡素材模块不可用时才退回内置短句。 */
-  function commentText(id, c, used) {
-    const main = pickText(id, chatCardPaths(), COMMENTS, used);
-    if (!main) return '';
-    let out = main;
-    if (chance(Number(c.useKaomojiInComment) || 0)) {
-      const kao = pickText(id, ['import.颜文字'], KAOMOJI, used);
+    const kaoPct = inComment ? c.useKaomojiInComment : c.useKaomojiProb;
+    const emojiPct = inComment ? c.useEmojiInComment : c.useEmojiProb;
+    if (chance(Number(kaoPct) || 0)) {
+      const kao = pickText(id, ['import.颜文字'], KAOMOJI, []);
       if (kao) out += ' ' + kao;
     }
-    if (chance(Number(c.useEmojiInComment) || 0)) {
-      const emo = pickText(id, ['import.emoji'], EMOJI, used);
+    if (chance(Number(emojiPct) || 0)) {
+      const emo = pickText(id, ['import.emoji'], EMOJI, []);
       if (emo) out += ' ' + emo;
     }
     return out.slice(0, 160);
+  }
+  /* 评论 / 回复评论：正文从字卡库「聊天 → 主字卡」抽（系统回复预设 + 自行添加主字卡），
+     颜文字 / emoji 按「评论 emoji / 评论颜文字」概率从字卡库对应分类补一张。 */
+  function commentText(id, c, used) {
+    const main = pickText(id, chatCardPaths(), COMMENTS, used);
+    if (!main) return '';
+    return decorate(main, c, true, id);
   }
   function recentCommentTexts(post) {
     const out = [];
@@ -457,32 +457,45 @@
     }
     return out;
   }
-  /* 依次按概率抽来源：先「发动态字卡」，再「聊天字卡」；都没命中返回空串交给兜底。
-     两个概率相加超过 100 时只取到 100，后面的不会再命中。 */
-  function rollSource(momentPct, chatPct) {
-    const p1 = Math.max(0, Number(momentPct) || 0);
-    const p2 = Math.max(0, Number(chatPct) || 0);
-    const r = Math.random() * 100;
-    if (r < p1) return 'moment';
-    if (r < p1 + p2) return 'chat';
-    return '';
+  /* 发圈 / 截图配文：主字卡（字卡库系统预设聊天主字卡 + 自行添加主字卡）固定作为基底；
+     原「发动态」系统预设 + 自行添加卡（截图配文另含「动态 · 截图配文」）按概率与主字卡合用，
+     最多两张卡拼在一条里（两张都用上时会合起来）；聊天字卡概率再补一张主字卡。 */
+  function pickCombinedText(id, c, used, opt) {
+    const momentPct = Math.max(0, Math.min(100, Number(opt.momentPct) || 0));
+    const chatPct = Math.max(0, Math.min(100, Number(opt.chatPct) || 0));
+    const momentPaths = opt.withCaption ? MOMENT_PATHS.concat(SHOT_CAPTION_PATHS) : MOMENT_PATHS;
+    const momentFallback = opt.withCaption ? FALLBACK_POSTS.concat(SHOT_CAPTIONS) : FALLBACK_POSTS;
+    const momentT = function (u) { return pickText(id, momentPaths, momentFallback, u); };
+    const chatT = function (u) { return pickText(id, chatCardPaths(), null, u); };
+    const parts = [];
+    const base = chatT(used);
+    if (base) parts.push(base);
+    if (parts.length < 2 && chance(momentPct)) {
+      const t = momentT((used || []).concat(parts));
+      if (t && parts.indexOf(t) < 0) parts.push(t);
+    }
+    if (parts.length < 2 && chance(chatPct)) {
+      const t = chatT((used || []).concat(parts));
+      if (t && parts.indexOf(t) < 0) parts.push(t);
+    }
+    if (!parts.length) {
+      const t = momentT(used);
+      if (t) parts.push(t);
+    }
+    return parts.join(' ');
   }
   function pickPostText(id, c, used) {
-    const src = rollSource(c.postMomentCardProb, c.postChatCardProb);
-    const momentT = function () { return pickText(id, MOMENT_PATHS, FALLBACK_POSTS, used); };
-    const chatT = function () { return pickText(id, chatCardPaths(), null, used); };
-    if (src === 'moment') return momentT() || chatT();
-    if (src === 'chat') return chatT() || momentT();
-    return momentT() || chatT();
+    return pickCombinedText(id, c, used, {
+      momentPct: c.postMomentCardProb,
+      chatPct: c.postChatCardProb
+    });
   }
   function pickShotCaption(id, c, used) {
-    const src = rollSource(c.shotMomentCardProb, c.shotChatCardProb);
-    const momentT = function () { return pickText(id, MOMENT_PATHS, FALLBACK_POSTS, used); };
-    const chatT = function () { return pickText(id, chatCardPaths(), null, used); };
-    const captionT = function () { return pickText(id, SHOT_CAPTION_PATHS, SHOT_CAPTIONS, used); };
-    if (src === 'moment') return momentT() || chatT() || captionT();
-    if (src === 'chat') return chatT() || momentT() || captionT();
-    return captionT() || momentT() || chatT();
+    return pickCombinedText(id, c, used, {
+      momentPct: c.shotMomentCardProb,
+      chatPct: c.shotChatCardProb,
+      withCaption: true
+    });
   }
   /* 配图从字卡库「聊天 → 表情包 / 图片」里取启用的图片字卡 */
   function imageCardPool(id) {
@@ -1217,7 +1230,7 @@
     if (!p) return false;
     const shots = buildShots(source, msg, threadMsgs, c);
     if (!shots.length) return false;
-    const caption = decorate(pickShotCaption(p.id, c, recentTexts(30)), c, false);
+    const caption = decorate(pickShotCaption(p.id, c, recentTexts(30)), c, false, p.id);
     if (!caption) { remindEmptyCards('shot'); return false; }
     const photos = pickCardPhotos(p.id, c.shotImageProb, c.shotImageMax);
     state.lastShotAt = Date.now();
@@ -1317,7 +1330,7 @@
     const stale = now - next > 24 * 3600e3;
     let posted = false;
     if (!stale && !dndOn() && todayCount < c.dailyMaxMoments && chance(c.publishProbability)) {
-      const text = decorate(pickPostText(p.id, c, recentTexts(30)), c, false);
+      const text = decorate(pickPostText(p.id, c, recentTexts(30)), c, false, p.id);
       if (text) {
         const postEv = { kind: 'post', by: p.name, byId: p.id, text: text, due: now };
         const photos = pickCardPhotos(p.id, c.postImageProb, c.postImageMax);
@@ -1343,7 +1356,7 @@
     const c = conf();
     const now = Date.now();
     if (kind === 'shot') {
-      const text = decorate(pickShotCaption(p.id, c, []), c, false);
+      const text = decorate(pickShotCaption(p.id, c, []), c, false, p.id);
       if (!text) {
         return { ok: false, msg: '没有可用的截图配文，请到字卡库添加或启用字卡' };
       }
@@ -1367,7 +1380,7 @@
           (photos.length ? '（带 ' + photos.length + ' 张图）' : '') + '，去动态页看看'
       };
     }
-    const text = decorate(pickPostText(p.id, c, []), c, false);
+    const text = decorate(pickPostText(p.id, c, []), c, false, p.id);
     if (!text) {
       return { ok: false, msg: '没有可用的发圈文字，请到字卡库添加或启用字卡' };
     }
