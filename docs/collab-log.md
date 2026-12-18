@@ -1,3 +1,8 @@
+- 2026-12-18 信号阻挡改按条数：共挡 2–3 条即恢复，没继续发 6–10 秒兜底，不再挡 1–3 分钟；改 chat/core.js；check-site 绿。
+- 2026-12-18 查岗文案入字卡库「查岗文案」：预设+自建分组可选可开关；改 materials/cards/checkin/settings/xueji；check-site 绿。
+- 2026-12-18 查岗改独立：自动/手动触发与记录，文案改自然去「在聊天」；改 checkin/settings 等、index、FILEMAP；check-site 绿，Chrome 实测。
+- 2026-12-18 修信号阻挡期间连发消息恢复后无回复无已读：恢复/到期补送、转已读并触发回话，被挡消息显示未送达；改 chat/core.js；check-site 绿。
+- 2026-12-18 表情面板按字卡来源+分类分别记住分组 tag 与滚动，切回分类恢复原位置；改 chat/stickers.js、home/{sms,moments}.js、AGENTS；check-site 绿。
 - 2026-12-17 问心字卡类题型（文字/反问/填空/接龙）默认抽卡范围改「自行添加字卡 → 主字卡」，字卡分类列表把自行添加置顶并去掉图片/表情包/语音/拍一拍/触碰类，无卡提示补引导；改 home/wenxin.js；check-site 绿。
 - 2026-12-17 修桌面首页缝隙过大：两页改回卡间固定行距（18/32px，矮屏另收），不再用 space-between 摊剩余高度；改 css/home/{shell,widgets,page2,mobile}.css；check-site 绿，无头 Chrome 实测两页对齐。
 - 2026-12-17 雪迹联系人作品按内容自动裁画布：在合理比例里随机挑一块并贴紧内容，发到聊天/私信/动态不再是一大块空雪地；改 home/xueji.js；check-site 绿，单测 200 份通过。

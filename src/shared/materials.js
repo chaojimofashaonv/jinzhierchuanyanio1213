@@ -337,6 +337,31 @@
       '截图配文': ['这条我要存下来。', '刚收到的，放在这里。', '笑死，截图了。', '今天最想留下的一句。', '不许删。', '看到的时候愣了一下。', '就……留着吧。', '截图留个纪念。', '这条值得单独发一次。']
     },
 
+    /* 联系人查岗模式：开场 / 未回追问 / 收网反馈的系统预设，全部自然 1v1 口吻，不报在哪个框 */
+    check: {
+      '查岗文案': [
+        { text: '在干嘛呢？', group: '开场查岗', system: true },
+        { text: '人呢？', group: '开场查岗', system: true },
+        { text: '在不在？', group: '开场查岗', system: true },
+        { text: '怎么半天没动静。', group: '开场查岗', system: true },
+        { text: '忙什么呢，理理我。', group: '开场查岗', system: true },
+        { text: '在忙吗？回我一下。', group: '开场查岗', system: true },
+        { text: '出来一下，让我看看你在干嘛。', group: '开场查岗', system: true },
+        { text: '有没有想我？', group: '开场查岗', system: true },
+        { text: '在吗？', group: '未回追问', system: true },
+        { text: '怎么还不回我。', group: '未回追问', system: true },
+        { text: '人呢，忙完了吗？', group: '未回追问', system: true },
+        { text: '看到消息回我一下。', group: '未回追问', system: true },
+        { text: '再不回我要多想啦。', group: '未回追问', system: true },
+        { text: '抓到你了。', group: '收网反馈', system: true },
+        { text: '终于回我啦。', group: '收网反馈', system: true },
+        { text: '原来在这儿呢。', group: '收网反馈', system: true },
+        { text: '被我逮到了。', group: '收网反馈', system: true },
+        { text: '哼，总算回了。', group: '收网反馈', system: true },
+        { text: '我就知道你在。', group: '收网反馈', system: true }
+      ]
+    },
+
     photos: {
       '日常': ['桌上的杯子', '今天的天气', '路边的树', '刚洗好的衣服', '窗台上的光'],
       '风景': ['山里的雾', '傍晚的云', '海边的风', '下过雨的街道', '远处的灯'],
@@ -420,6 +445,7 @@
     { path: 'moments.休息', label: '动态 · 休息娱乐', kind: 'text' },
     { path: 'moments.特别', label: '动态 · 特别事件', kind: 'text' },
     { path: 'moments.截图配文', label: '动态 · 截图配文', kind: 'text' },
+    { path: 'check.查岗文案', label: '查岗 · 查岗文案', kind: 'text' },
     { path: 'readno.已读不回原因', label: '查手机 · 已读不回原因', kind: 'text' },
     { path: 'photos.日常', label: '相册 · 日常', kind: 'photo' },
     { path: 'photos.风景', label: '相册 · 风景', kind: 'photo' },
@@ -459,11 +485,12 @@
   /* 手机字卡按应用归类，用来在字卡库里分组。
      只留查手机里真正会读字卡的应用：草稿 / 浏览器 / 动态 / 已读不回原因 / 相册。
      聊天、短信、通话、收藏、相机、天气都用真实数据，不吃字卡。 */
-  M.APP_ORDER = ['unsent', 'search', 'moments', 'photos', 'readno'];
+  M.APP_ORDER = ['unsent', 'search', 'moments', 'check', 'photos', 'readno'];
   M.APP_META = {
     unsent: { label: '草稿' },
     search: { label: '浏览器' },
     moments: { label: '动态' },
+    check: { label: '查岗' },
     photos: { label: '相册' },
     readno: { label: '已读不回原因' }
   };
@@ -803,6 +830,7 @@
     unsent: 'unsent', 未发送: 'unsent', 未发送消息: 'unsent', 草稿: 'unsent',
     search: 'search', 浏览器: 'search', 搜索: 'search', browser: 'search', 搜索记录: 'search',
     moments: 'moments', 动态: 'moments', 最近动态: 'moments', moment: 'moments',
+    check: 'check', 查岗: 'check', 查岗文案: 'check',
     photos: 'photos', 相册: 'photos', photo: 'photos', album: 'photos',
     readno: 'readno', 已读不回: 'readno', 已读不回原因: 'readno', 已读不回的理由: 'readno', quiet: 'readno', 静默: 'readno'
   };
@@ -811,6 +839,7 @@
     unsent: 'unsent.想对你说',
     search: 'search.日常',
     moments: 'moments.日常',
+    check: 'check.查岗文案',
     photos: 'photos.日常',
     readno: 'readno.已读不回原因'
   };

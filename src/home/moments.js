@@ -2713,6 +2713,14 @@
      字段：字卡来源 book / 分类 cat / 分组 group / 分组卡片指纹 groupKeys / 网格滚动 scroll */
   const STK_POS_KEY = 'yanio.stk.v1';
   let stkPosTimer = 0;
+  /* 每个「字卡来源 + 分类」各自记住上次的分组与滚动，切回来仍在原 tag */
+  let stkPosCats = {};
+  function stkCatPosKey(book, catKey) {
+    return (book === 'added' ? 'added' : 'preset') + ':' + String(catKey || '');
+  }
+  function readStkSaveCats(saved) {
+    return (saved && saved.cats && typeof saved.cats === 'object' && !Array.isArray(saved.cats)) ? saved.cats : {};
+  }
   /* 本地存储不可用时（禁用 / 无痕 / 配额满）用本次会话内存兜底，至少面板重开不丢位置 */
   let stkPosMem = null, stkPosMemDirty = false, stkPosWarned = false;
   function warnStkPosFail() {
@@ -2778,12 +2786,19 @@
   function saveStkPos() {
     const grid = bodyEl && bodyEl.querySelector('.x-stk-grid');
     const cat = stkCats[stkActive];
-    const state = {
-      book: stkBook,
-      cat: (cat && cat.key) || '',
+    const cur = {
       group: stkGroup,
       groupKeys: stkCurrentGroupKeys(),
       scroll: grid ? Math.max(0, Math.round(grid.scrollTop || 0)) : 0
+    };
+    if (cat) stkPosCats[stkCatPosKey(stkBook, cat.key)] = cur;
+    const state = {
+      book: stkBook,
+      cat: (cat && cat.key) || '',
+      group: cur.group,
+      groupKeys: cur.groupKeys,
+      scroll: cur.scroll,
+      cats: stkPosCats
     };
     stkPosMem = state;
     try {
@@ -2806,6 +2821,15 @@
       const g = bodyEl && bodyEl.querySelector('.x-stk-grid');
       if (g) g.scrollTop = v;
     });
+  }
+  /* 切到某分类后，按该分类上次记住的 tag 恢复分组；没有记录就回「全部」 */
+  function restoreStkCatPos(cat) {
+    if (!cat) { stkGroup = 'all'; return null; }
+    const entry = stkPosCats[stkCatPosKey(stkBook, cat.key)];
+    if (!entry || typeof entry !== 'object') { stkGroup = 'all'; return null; }
+    const gr = resolveStkGroup(stkGroupsOf(cat), entry);
+    stkGroup = gr.name;
+    return gr.ok ? entry : null;
   }
   function paintStkStyleBtn(sheet) {
     const b = sheet && sheet.querySelector('[data-xstk-style]');
@@ -3033,6 +3057,7 @@
     stkOpen = true;
     const saved = readStkPos();
     stkBook = saved.book === 'added' ? 'added' : 'preset';
+    stkPosCats = readStkSaveCats(saved);
     stkCats = buildStkCats();
     const catKey = String(saved.cat || '');
     let ci = -1;
@@ -3044,14 +3069,15 @@
     /* 空分类（字卡被删光）不再停在空页，回退到第一个有内容的分类 */
     const catMatched = ci >= 0 && stkCats[ci].count > 0;
     stkActive = catMatched ? ci : defaultStkCat();
-    const gr = resolveStkGroup(stkGroupsOf(stkCats[stkActive]), saved);
+    const curCat = stkCats[stkActive];
+    const savedEntry = curCat ? stkPosCats[stkCatPosKey(stkBook, curCat.key)] : null;
+    const posSrc = savedEntry || (catMatched ? saved : null);
+    const gr = resolveStkGroup(stkGroupsOf(curCat), posSrc || {});
     stkGroup = gr.name;
     stkAutoClose = readStkAutoClose();
     stkBig = readStkBig();
     render();
-    if (catMatched && gr.ok && (gr.name !== 'all' || !saved.group || saved.group === 'all')) {
-      restoreStkScroll(Number(saved.scroll) || 0);
-    }
+    if (posSrc && gr.ok) restoreStkScroll(Number(posSrc.scroll) || 0);
     saveStkPos();
     const next = $('#x-dm-input', bodyEl);
     if (next && keep) next.value = keep;
@@ -3747,12 +3773,14 @@
     if (stkBookBtn) {
       const book = stkBookBtn.dataset.xstkBook === 'added' ? 'added' : 'preset';
       if (book !== stkBook) {
+        saveStkPos();
         stkBook = book;
         stkActive = 0;
-        stkGroup = 'all';
         stkCats = buildStkCats();
         stkActive = defaultStkCat();
+        const entry = restoreStkCatPos(stkCats[stkActive]);
         drawStk();
+        if (entry) restoreStkScroll(Number(entry.scroll) || 0);
         saveStkPos();
       }
       return;
@@ -3778,10 +3806,12 @@
     if (stkPack) {
       const i = Number(stkPack.dataset.xstkPack);
       if (i >= 0 && i !== stkActive) {
+        saveStkPos();
         stkActive = i;
-        stkGroup = 'all';
         closeStkGpick();
+        const entry = restoreStkCatPos(stkCats[stkActive]);
         drawStk();
+        if (entry) restoreStkScroll(Number(entry.scroll) || 0);
         saveStkPos();
       }
       return;

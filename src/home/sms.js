@@ -879,6 +879,14 @@
        字段：字卡来源 book / 分类 cat / 分组 group / 分组卡片指纹 groupKeys / 网格滚动 scroll */
     const STK_POS_KEY = 'yanio.stk.v1';
     let emojiPosTimer = 0;
+    /* 每个「字卡来源 + 分类」各自记住上次的分组与滚动，切回来仍在原 tag */
+    let emojiPosCats = {};
+    function emojiCatPosKey(book, catKey) {
+      return (book === 'added' ? 'added' : 'preset') + ':' + String(catKey || '');
+    }
+    function readEmojiSaveCats(saved) {
+      return (saved && saved.cats && typeof saved.cats === 'object' && !Array.isArray(saved.cats)) ? saved.cats : {};
+    }
     /* 本地存储不可用时（禁用 / 无痕 / 配额满）用本次会话内存兜底，至少面板重开不丢位置 */
     let emojiPosMem = null, emojiPosMemDirty = false, emojiPosWarned = false;
     function warnEmojiPosFail() {
@@ -943,12 +951,19 @@
     }
     function saveEmojiPos() {
       const cat = emojiCats[emojiActive];
-      const state = {
-        book: emojiBook,
-        cat: (cat && cat.key) || '',
+      const cur = {
         group: emojiGroup,
         groupKeys: emojiCurrentGroupKeys(),
         scroll: gridEl ? Math.max(0, Math.round(gridEl.scrollTop || 0)) : 0
+      };
+      if (cat) emojiPosCats[emojiCatPosKey(emojiBook, cat.key)] = cur;
+      const state = {
+        book: emojiBook,
+        cat: (cat && cat.key) || '',
+        group: cur.group,
+        groupKeys: cur.groupKeys,
+        scroll: cur.scroll,
+        cats: emojiPosCats
       };
       emojiPosMem = state;
       try {
@@ -967,6 +982,15 @@
       if (!gridEl || !(v > 0)) return;
       gridEl.scrollTop = v;
       requestAnimationFrame(function () { if (gridEl) gridEl.scrollTop = v; });
+    }
+    /* 切到某分类后，按该分类上次记住的 tag 恢复分组；没有记录就回「全部」 */
+    function restoreEmojiCatPos(cat) {
+      if (!cat) { emojiGroup = 'all'; return null; }
+      const entry = emojiPosCats[emojiCatPosKey(emojiBook, cat.key)];
+      if (!entry || typeof entry !== 'object') { emojiGroup = 'all'; return null; }
+      const gr = resolveEmojiGroup(emojiGroupsOf(cat), entry);
+      emojiGroup = gr.name;
+      return gr.ok ? entry : null;
     }
     function updateEmojiStyle() {
       if (!seStyle) return;
@@ -1226,6 +1250,7 @@
       input.blur();
       const saved = readEmojiPos();
       emojiBook = saved.book === 'added' ? 'added' : 'preset';
+      emojiPosCats = readEmojiSaveCats(saved);
       emojiCats = buildEmojiCats();
       const catKey = String(saved.cat || '');
       let ci = -1;
@@ -1237,7 +1262,10 @@
       /* 空分类（字卡被删光）不再停在空页，回退到第一个有内容的分类 */
       const catMatched = ci >= 0 && emojiCats[ci].count > 0;
       emojiActive = catMatched ? ci : emojiDefaultCat();
-      const gr = resolveEmojiGroup(emojiGroupsOf(emojiCats[emojiActive]), saved);
+      const curCat = emojiCats[emojiActive];
+      const savedEntry = curCat ? emojiPosCats[emojiCatPosKey(emojiBook, curCat.key)] : null;
+      const posSrc = savedEntry || (catMatched ? saved : null);
+      const gr = resolveEmojiGroup(emojiGroupsOf(curCat), posSrc || {});
       emojiGroup = gr.name;
       emojiAutoClose = readEmojiAutoClose();
       emojiBig = readEmojiBig();
@@ -1245,9 +1273,7 @@
       updateEmojiStyle();
       closeEmojiGpick();
       drawEmoji();
-      if (catMatched && gr.ok && (gr.name !== 'all' || !saved.group || saved.group === 'all')) {
-        restoreEmojiScroll(Number(saved.scroll) || 0);
-      }
+      if (posSrc && gr.ok) restoreEmojiScroll(Number(posSrc.scroll) || 0);
       saveEmojiPos();
       if (active) active.forceBottom = true;
       requestAnimationFrame(paintActive);
@@ -1441,12 +1467,14 @@
       if (!b) return;
       const book = b.dataset.book === 'added' ? 'added' : 'preset';
       if (book === emojiBook) return;
+      saveEmojiPos();
       emojiBook = book;
       emojiActive = 0;
-      emojiGroup = 'all';
       emojiCats = buildEmojiCats();
       emojiActive = emojiDefaultCat();
+      const entry = restoreEmojiCatPos(emojiCats[emojiActive]);
       drawEmoji();
+      if (entry) restoreEmojiScroll(Number(entry.scroll) || 0);
       saveEmojiPos();
     });
     if (seStyle) seStyle.addEventListener('click', function () {
@@ -1459,10 +1487,12 @@
       if (!b) return;
       const i = Number(b.dataset.pack);
       if (!(i >= 0) || i === emojiActive) return;
+      saveEmojiPos();
       emojiActive = i;
-      emojiGroup = 'all';
       closeEmojiGpick();
+      const entry = restoreEmojiCatPos(emojiCats[emojiActive]);
       drawEmoji();
+      if (entry) restoreEmojiScroll(Number(entry.scroll) || 0);
       saveEmojiPos();
     });
     gridEl.addEventListener('click', function (e) {

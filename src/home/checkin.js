@@ -1,0 +1,652 @@
+/* yanio · 桌面：独立查岗
+   查岗模式不再只靠雪迹作品外发触发：这里有自己的开关、自动节奏（间隔 + 概率）
+   和手动「让 TA 查岗」。开场 / 追问 / 收网全是 1v1 自然口吻，不报「在聊天 / 短信」。
+   配置与最近 20 条查岗记录存在 yanio.relay.v1 的 check / checks，不新增存储键。 */
+(function () {
+  "use strict";
+  const H = window.Home;
+  if (!H) return;
+  const uid = H.uid;
+  const CHANNELS = ['chat', 'sms', 'dm'];
+  const LABEL = { chat: '聊天', sms: '短信', dm: '私信' };
+
+  /* 查岗文案不再写死在模块里：统一读字卡库「查岗 · 查岗文案」分类（系统预设 + 自行添加），
+     分组决定用在哪：开场查岗 / 未回追问 / 收网反馈；自行添加未选分组时默认算开场。 */
+  const CHECK_PATH = 'check.查岗文案';
+  const GROUPS = { open: '开场查岗', nudge: '未回追问', close: '收网反馈' };
+
+  function materialId() {
+    try {
+      const c = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      return (c && c.profile && c.profile.id) || 'ta';
+    } catch (e) { return 'ta'; }
+  }
+  function normGroup(g) {
+    const s = String(g == null ? '' : g).trim();
+    if (!s) return '';
+    if (s === GROUPS.open || /开场|先开口|open/i.test(s)) return GROUPS.open;
+    if (s === GROUPS.nudge || /追问|催|nudge/i.test(s)) return GROUPS.nudge;
+    if (s === GROUPS.close || /收网|反馈|抓到|close/i.test(s)) return GROUPS.close;
+    return '';
+  }
+  function readPool(group, builtinOnly) {
+    try {
+      const M = window.Y && window.Y.materials;
+      if (!M || typeof M.pool !== 'function') return [];
+      const id = materialId();
+      const raw = builtinOnly ? (M.builtin(CHECK_PATH) || []) : (M.pool(id, CHECK_PATH) || []);
+      const out = [];
+      const seen = {};
+      raw.forEach(function (it) {
+        if (!it) return;
+        const text = String(typeof it === 'string' ? it : (it.text || it.title || '')).trim();
+        if (!text || seen[text]) return;
+        const g = normGroup(it && typeof it === 'object' ? it.group : '');
+        const bucket = g || GROUPS.open;
+        if (bucket !== group) return;
+        seen[text] = 1;
+        out.push(text);
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+  function pools() {
+    return {
+      open: readPool(GROUPS.open, false),
+      nudge: readPool(GROUPS.nudge, false),
+      close: readPool(GROUPS.close, false)
+    };
+  }
+  function builtinPools() {
+    return {
+      open: readPool(GROUPS.open, true),
+      nudge: readPool(GROUPS.nudge, true),
+      close: readPool(GROUPS.close, true)
+    };
+  }
+  function pickGroup(group) {
+    const list = readPool(group, false);
+    return list.length ? pick(list) : '';
+  }
+
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr;
+  }
+  function dndOn() {
+    try { return !!(window.Y && window.Y.system && window.Y.system.isDnd && window.Y.system.isDnd()); }
+    catch (e) { return false; }
+  }
+  function relayDoc() {
+    try { return H.relay && H.relay.load ? H.relay.load() : null; } catch (e) { return null; }
+  }
+  function saveRelay(o) {
+    try { return H.relay && H.relay.save ? H.relay.save(o) : null; } catch (e) { return null; }
+  }
+  function emitUpdated() {
+    try { window.dispatchEvent(new CustomEvent('yanio:check-updated')); } catch (e) {}
+  }
+  function hasPending(o) {
+    return !!(o && Array.isArray(o.checks) && o.checks.some(function (r) { return r && r.state === 'pending'; }));
+  }
+  function findRec(o, id) {
+    if (!o || !Array.isArray(o.checks)) return null;
+    for (let i = 0; i < o.checks.length; i++) if (o.checks[i] && o.checks[i].id === id) return o.checks[i];
+    return null;
+  }
+  function updateRec(id, fn) {
+    const o = relayDoc();
+    const r = findRec(o, id);
+    if (!r) return;
+    fn(r);
+    saveRelay(o);
+    emitUpdated();
+  }
+
+  /* ---------------- 聊天 / 短信 / 私信写入 ---------------- */
+  function chatForDeliver() {
+    let d = null;
+    try { if (window.Y && window.Y.store && window.Y.store.chat) d = window.Y.store.chat(); } catch (e) {}
+    if (!d || typeof d !== 'object') d = {};
+    if (!Array.isArray(d.messages)) d.messages = [];
+    if (!d.profile) d.profile = { id: 'ta', name: '联系人', me: '用户', status: 'yanio · 在线' };
+    if (!d.meta) d.meta = {};
+    if (!d.v) d.v = 1;
+    return d;
+  }
+  function saveChatForDeliver(d) {
+    try {
+      if (window.Y && window.Y.store && window.Y.store.saveChat) return window.Y.store.saveChat(d) !== false;
+      localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
+      return true;
+    } catch (e) { return false; }
+  }
+  function fireChatStorage(raw) {
+    try {
+      let ev = null;
+      try {
+        ev = new StorageEvent('storage', { key: 'yanio.chat.v1', newValue: raw, oldValue: null, storageArea: localStorage, url: location.href });
+      } catch (e) { ev = null; }
+      if (!ev) {
+        ev = document.createEvent('Event');
+        ev.initEvent('storage', false, false);
+        ev.key = 'yanio.chat.v1';
+        ev.newValue = raw;
+      }
+      window.dispatchEvent(ev);
+    } catch (e) {}
+  }
+  function ensureThread(ch) {
+    try {
+      if (ch === 'dm') return H.ensureDmThread ? H.ensureDmThread() : null;
+      return H.ensureContactThread ? H.ensureContactThread() : null;
+    } catch (e) { return null; }
+  }
+  function rawThread(ch) {
+    if (!H.S || !Array.isArray(H.S.sms)) return null;
+    const c = typeof H.contact === 'function' ? H.contact(ch === 'dm' ? 'moments' : 'sms') : null;
+    const cid = c && c.id ? String(c.id) : 'ta';
+    const wantId = (ch === 'dm' ? 'dm-' : 'sms-') + cid;
+    let t = H.S.sms.filter(function (x) { return x && x.id === wantId; })[0];
+    if (t) return t;
+    return H.S.sms.filter(function (x) {
+      if (!x) return false;
+      const isDm = x.ch === 'dm' || String(x.id || '').indexOf('dm-') === 0;
+      if (ch === 'dm') return isDm;
+      return !isDm && (x.ch === 'sms' || String(x.id || '').indexOf('sms-') === 0);
+    })[0] || null;
+  }
+  function channelMessages(ch) {
+    if (ch === 'chat') {
+      try {
+        const d = window.Y && window.Y.store && window.Y.store.chat ? window.Y.store.chat() : null;
+        return d && Array.isArray(d.messages) ? d.messages : [];
+      } catch (e) { return []; }
+    }
+    const t = rawThread(ch);
+    return t && Array.isArray(t.msgs) ? t.msgs : [];
+  }
+  function emitContactMessage(t, m, fwd) {
+    try {
+      window.dispatchEvent(new CustomEvent('yanio:contact-message', {
+        detail: {
+          id: t.id, name: t.name, at: m.at,
+          kind: m.kind || '', sticker: m.sticker ? 1 : 0,
+          img: String(m.img || m.src || '').trim(),
+          text: m.text || (m.kind === 'image' ? '[图片]' : ''),
+          fwd: fwd || undefined
+        }
+      }));
+    } catch (e) {}
+  }
+  function messageFlags(m, opts) {
+    if (opts.fwd) m.fwd = String(opts.fwd);
+    if (opts.checkId) m.checkId = String(opts.checkId);
+    if (opts.checkReply) m.checkReply = 1;
+    if (opts.checkNudge) m.checkNudge = 1;
+    if (opts.checkFeedback) m.checkFeedback = 1;
+    return m;
+  }
+  function pushText(ch, text, opts) {
+    opts = opts || {};
+    const at = Number(opts.at) || Date.now();
+    const fromUser = opts.from === 'me';
+    if (ch === 'chat') {
+      const d = chatForDeliver();
+      const m = messageFlags({
+        id: uid('chk-'), from: fromUser ? 'me' : 'ta', kind: 'text',
+        text: String(text == null ? '' : text), at: at, fav: false, taFav: 0
+      }, opts);
+      d.messages.push(m);
+      const ok = saveChatForDeliver(d);
+      if (ok) fireChatStorage(JSON.stringify(d));
+      return ok;
+    }
+    const t = ensureThread(ch);
+    if (!t || !Array.isArray(t.msgs)) return false;
+    const m = messageFlags({
+      from: fromUser ? 'me' : 'them', kind: 'text',
+      text: String(text == null ? '' : text), at: at
+    }, opts);
+    t.msgs.push(m);
+    H.save();
+    if (!fromUser) emitContactMessage(t, m, !!opts.fwd);
+    return true;
+  }
+  function replyPayload(m) {
+    const kind = m.kind || 'text';
+    if (kind === 'image' || kind === 'pic' || kind === 'gif') {
+      return { kind: 'image', img: String(m.img || m.src || ''), text: String(m.text || '') };
+    }
+    if (kind === 'sticker') {
+      if (m.img || m.src) return { kind: 'image', img: String(m.img || m.src), text: '' };
+      return { kind: 'sticker', text: String(m.text || '') };
+    }
+    if (kind === 'voice') return { kind: 'voice', dur: Number(m.dur) || 4, audio: String(m.audio || '') };
+    if (kind === 'emoji') {
+      const out = { kind: 'emoji', text: String(m.text || '') };
+      if (m.big) out.big = 1;
+      return out;
+    }
+    if (kind === 'card') return { kind: 'text', text: String(m.text || (m.card && m.card.quote) || m.url || '') };
+    return { kind: 'text', text: String(m.text || '') };
+  }
+  function pushSynced(ch, item, rec, at) {
+    const base = { fwd: '查岗', checkId: rec.id, checkReply: 1, at: at };
+    if (ch === 'chat') {
+      const d = chatForDeliver();
+      const m = messageFlags(Object.assign({ id: uid('chk-'), from: 'me', fav: false, taFav: 0 }, base, item), {});
+      d.messages.push(m);
+      const ok = saveChatForDeliver(d);
+      if (ok) fireChatStorage(JSON.stringify(d));
+      return ok;
+    }
+    const t = ensureThread(ch);
+    if (!t || !Array.isArray(t.msgs)) return false;
+    const m = messageFlags(Object.assign({ from: 'me' }, base, item), {});
+    t.msgs.push(m);
+    H.save();
+    return true;
+  }
+
+  /* ---------------- 回复 / 追问 ---------------- */
+  function isReplyMsg(m, rec) {
+    if (!m || m.from !== 'me') return false;
+    if (m.viaPhone || m.fwd || m.snow || m.checkReply) return false;
+    if (m.kind === 'poke') return false;
+    const at = Number(m.at) || 0;
+    return at > (Number(rec.at) || 0);
+  }
+  function findReply(rec) {
+    let best = null;
+    (rec.channels || []).forEach(function (ch) {
+      channelMessages(ch).forEach(function (m) {
+        if (!isReplyMsg(m, rec)) return;
+        const at = Number(m.at) || 0;
+        if (!best || at < best.at) best = { channel: ch, at: at, m: m };
+      });
+    });
+    return best;
+  }
+  function completeReply(rec, found, cfg, now) {
+    rec.state = 'replied';
+    rec.repliedIn = found.channel;
+    rec.repliedAt = Number(found.at) || now;
+    const targets = (rec.channels || []).filter(function (ch) { return ch !== found.channel; });
+    if (cfg.syncReply !== false) {
+      const item = replyPayload(found.m);
+      targets.forEach(function (ch) {
+        try { pushSynced(ch, item, rec, now); } catch (e) {}
+      });
+    }
+    const line = pickGroup(GROUPS.close);
+    if (line) {
+      targets.forEach(function (ch) {
+        try {
+          pushText(ch, line, { from: 'contact', fwd: '查岗', checkId: rec.id, checkFeedback: 1 });
+        } catch (e) {}
+      });
+      rec.feedbackAt = now;
+    }
+  }
+  function processNudge(rec, now, text) {
+    if (rec.nudged || dndOn() || !text) return false;
+    const pool = shuffle((rec.channels || []).slice());
+    for (let i = 0; i < pool.length; i++) {
+      try {
+        if (pushText(pool[i], text, { from: 'contact', checkId: rec.id, checkNudge: 1 })) {
+          rec.nudged = true;
+          rec.nudgedAt = now;
+          return true;
+        }
+      } catch (e) {}
+    }
+    return false;
+  }
+  function scanChecks() {
+    const o = relayDoc();
+    if (!o || !Array.isArray(o.checks) || !o.checks.length) return;
+    const cfg = o.check || {};
+    const now = Date.now();
+    const coolMs = Math.max(1, Math.min(720, Number(cfg.nudgeCool) || 15)) * 60e3;
+    let changed = false;
+    o.checks.slice().forEach(function (rec) {
+      if (!rec || rec.state !== 'pending') return;
+      const found = findReply(rec);
+      if (found) {
+        completeReply(rec, found, cfg, now);
+        changed = true;
+        return;
+      }
+      /* 追问后仍没有回音：再等一个追问冷却就收尾，避免一直占着待查岗 */
+      if (rec.nudged) {
+        if (now - (Number(rec.nudgedAt) || 0) >= coolMs) {
+          rec.state = 'closed';
+          changed = true;
+        }
+        return;
+      }
+      if (now - (Number(rec.at) || 0) < coolMs) return;
+      /* 免打扰期间先不追问；字卡库没启用任何追问文案就直接收尾 */
+      if (dndOn()) return;
+      const text = pickGroup(GROUPS.nudge);
+      if (!text) {
+        rec.state = 'closed';
+        changed = true;
+        return;
+      }
+      if (processNudge(rec, now, text)) changed = true;
+      else {
+        rec.state = 'closed';
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveRelay(o);
+      emitUpdated();
+    }
+  }
+
+  /* ---------------- 偷拿手机 / 换状态联动（查岗触发时各掷一次） ---------------- */
+  function replyCfg() {
+    try { return window.Y && window.Y.reply && window.Y.reply.load ? window.Y.reply.load() : null; }
+    catch (e) { return null; }
+  }
+  function stealMomentPct() {
+    try {
+      const s = JSON.parse(localStorage.getItem('yanio.snow.v1') || 'null');
+      const v = Number(s && s.settings && s.settings.ext && s.settings.ext.stealMomentPct);
+      if (isFinite(v)) return Math.max(0, Math.min(100, v));
+    } catch (e) {}
+    return 45;
+  }
+  function stealFromChatBox() {
+    try {
+      const R = window.Y && window.Y.reply;
+      const cfg = replyCfg();
+      if (!R || !R.pickSteal || !R.makeStealRecord || !cfg) return '';
+      const doc = chatForDeliver();
+      const picked = R.pickSteal(doc, cfg);
+      if (!picked || !picked.item) return '';
+      const rec = R.makeStealRecord(picked.item) || null;
+      if (!rec) return '';
+      rec.from = 'me';
+      rec.viaPhone = 1;
+      rec.at = Date.now();
+      doc.messages.push(rec);
+      if (!doc.meta) doc.meta = {};
+      doc.meta.lastStealAt = rec.at;
+      const ok = saveChatForDeliver(doc);
+      if (ok) fireChatStorage(JSON.stringify(doc));
+      return ok ? 'chat' : '';
+    } catch (e) { return ''; }
+  }
+  function rollSteal(recId) {
+    try {
+      if (dndOn()) return;
+      const R = window.Y && window.Y.reply;
+      const cfg = replyCfg();
+      const s = (cfg && cfg.steal) || {};
+      if (!s.on) return;
+      const cd = chatForDeliver();
+      const last = Number(cd.meta && cd.meta.lastStealAt) || 0;
+      const cool = Math.max(1, Number(s.cool) || 20) * 60e3;
+      if (last && Date.now() - last < cool) return;
+      if (!(Math.random() * 100 < (Number(s.pct) || 0))) return;
+      const o = relayDoc();
+      const rec = findRec(o, recId);
+      if (!rec) return;
+      const canMoment = typeof H.stealMomentReady === 'function' && H.stealMomentReady();
+      let done = '';
+      if (canMoment && Math.random() * 100 < stealMomentPct()) {
+        done = typeof H.stealMomentFromPhone === 'function' ? H.stealMomentFromPhone() : '';
+      }
+      if (!done) {
+        const pool = shuffle((rec.channels || []).slice());
+        for (let i = 0; i < pool.length && !done; i++) {
+          const ch = pool[i];
+          if (ch === 'chat') done = stealFromChatBox();
+          else if (typeof H.stealMessageNow === 'function') {
+            const res = H.stealMessageNow(ch);
+            if (res && res.ok) done = ch;
+          }
+        }
+      }
+      if (!done && canMoment && typeof H.stealMomentFromPhone === 'function') {
+        done = H.stealMomentFromPhone();
+      }
+      if (done) updateRec(recId, function (r) { r.steal = String(done); });
+    } catch (e) {}
+  }
+  function statusStateRead() {
+    try {
+      const o = JSON.parse(localStorage.getItem('yanio.status.state.v1') || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) { return {}; }
+  }
+  function statusStateWrite(all) {
+    try { localStorage.setItem('yanio.status.state.v1', JSON.stringify(all)); return true; }
+    catch (e) { return false; }
+  }
+  function fallbackStatusDirect() {
+    const all = statusStateRead();
+    const chatPool = [['在线', 'online'], ['刚刚在线', 'justnow'], ['忙碌', 'busy'], ['请勿打扰', 'dnd'], ['暂时离开', 'away'], ['休息中', 'rest'], ['隐身', 'invisible']];
+    const moodPool = [['😊', '开心'], ['😌', '平静'], ['💭', '想念'], ['🌷', '安心'], ['😏', '调皮'], ['😴', '疲惫'], ['🤍', '宁静']];
+    const cp = pick(chatPool), mp = pick(moodPool);
+    const now = Date.now();
+    const me = all.me && typeof all.me === 'object' ? all.me : {};
+    const oldChat = me.chat && typeof me.chat === 'object' ? me.chat : null;
+    const oldMood = me.mood && typeof me.mood === 'object' ? me.mood : null;
+    const nextChat = { id: 'chk-chat-' + cp[1], text: cp[0], tone: cp[1], at: now, until: 0, by: 'ta' };
+    const nextMood = { id: 'chk-mood-' + mp[1], text: mp[1], emoji: mp[0], at: now, until: 0, by: 'ta' };
+    const hist = all.history && typeof all.history === 'object' ? all.history : (all.history = {});
+    const hm = hist.me && typeof hist.me === 'object' ? hist.me : (hist.me = {});
+    function snapChat(x) { return { id: String(x.id || ''), text: String(x.text || '在线').slice(0, 24), tone: x.tone || 'online', at: Number(x.at) || now, by: x.by || '' }; }
+    function snapMood(x) { return { id: String(x.id || ''), text: String(x.text || '').slice(0, 24), emoji: Array.from(String(x.emoji || '💬')).slice(0, 8).join(''), at: Number(x.at) || now, by: x.by || '' }; }
+    function push(type, oldE, newE) {
+      const arr = Array.isArray(hm[type]) ? hm[type] : (hm[type] = []);
+      if (oldE && !arr.length) arr.push(type === 'chat' ? snapChat(oldE) : snapMood(oldE));
+      const key = function (x) {
+        return type === 'chat' ? [x.id, x.text, x.tone].join('\u0001') : [x.id, x.text, x.emoji].join('\u0001');
+      };
+      if (!oldE || key(oldE) !== key(newE)) arr.push(newE);
+      if (arr.length > 60) arr.splice(0, arr.length - 60);
+    }
+    push('chat', oldChat, snapChat(nextChat));
+    push('mood', oldMood, snapMood(nextMood));
+    me.chat = nextChat;
+    me.mood = nextMood;
+    all.me = me;
+    all.statusNote = { text: '梦角把你的状态改成了：' + cp[0] + ' · ' + mp[0] + mp[1], at: now };
+    statusStateWrite(all);
+  }
+  function statusDirectNow() {
+    const cf = document.getElementById('chat-frame');
+    let st = null;
+    try { st = cf && cf.contentWindow && cf.contentWindow.YanioStatus; } catch (e) {}
+    if (st && typeof st.direct === 'function') {
+      try { st.direct(); return; } catch (e) {}
+    }
+    fallbackStatusDirect();
+  }
+  function statusRequestNow(recId) {
+    const chatView = document.getElementById('view-chat');
+    const visible = !!(chatView && !chatView.hidden && !document.hidden);
+    if (visible) {
+      const cf = document.getElementById('chat-frame');
+      let st = null;
+      try { st = cf && cf.contentWindow && cf.contentWindow.YanioStatus; } catch (e) {}
+      if (st && typeof st.request === 'function') {
+        try { st.request(); updateRec(recId, function (r) { r.statusAction = 'request'; }); return; } catch (e) {}
+      }
+    }
+    if (H.confirm) {
+      H.confirm('TA 想换你的状态', 'TA 想把你现在的在线状态 / 心情换掉，同意吗？', '同意').then(function (ok) {
+        if (ok) {
+          statusDirectNow();
+          updateRec(recId, function (r) { r.statusAction = 'request-direct'; });
+        } else {
+          updateRec(recId, function (r) { r.statusAction = 'request-declined'; });
+        }
+      }, function () {
+        updateRec(recId, function (r) { r.statusAction = 'request-declined'; });
+      });
+    } else {
+      statusDirectNow();
+      updateRec(recId, function (r) { r.statusAction = 'request-direct'; });
+    }
+  }
+  function rollStatus(recId) {
+    try {
+      const S = window.Y && window.Y.statusConfig;
+      if (!S) return;
+      const c = S.load();
+      if (!c || !c.enabled) return;
+      const all = statusStateRead();
+      const now = Date.now();
+      const cool = Math.max(1, Number(c.cooldownMin) || 30) * 60e3;
+      if (all.autoAt && now - Number(all.autoAt) < cool) return;
+      const direct = Number(c.directProb) || 0;
+      const req = Number(c.requestProb) || 0;
+      const r = Math.random() * 100;
+      const action = r < direct ? 'direct' : (r < direct + req ? 'request' : '');
+      if (!action) return;
+      all.autoAt = now;
+      statusStateWrite(all);
+      if (action === 'direct') {
+        updateRec(recId, function (x) { x.statusAction = 'direct'; });
+        statusDirectNow();
+      } else {
+        updateRec(recId, function (x) { x.statusAction = 'request'; });
+        statusRequestNow(recId);
+      }
+    } catch (e) {}
+  }
+  function rollLinkage(recId) {
+    try { rollSteal(recId); } catch (e) {}
+    try { rollStatus(recId); } catch (e) {}
+  }
+
+  /* ---------------- 发起查岗 ---------------- */
+  function startCheck(opts) {
+    opts = opts || {};
+    const o = relayDoc();
+    if (!o || !o.check) return { ok: false, reason: 'store' };
+    const c = o.check;
+    if (!c.on) return { ok: false, reason: 'off' };
+    if (!opts.manual && !c.auto) return { ok: false, reason: 'auto-off' };
+    if (hasPending(o)) return { ok: false, reason: 'pending' };
+    if (!opts.manual && dndOn()) return { ok: false, reason: 'dnd' };
+    const text = pickGroup(GROUPS.open);
+    if (!text) return { ok: false, reason: 'empty' };
+    const roll = Math.random() * 100;
+    let count = 1;
+    if (roll < Number(c.threePct || 0)) count = 3;
+    else if (roll < Number(c.threePct || 0) + Number(c.twoPct || 0)) count = 2;
+    const pool = shuffle(CHANNELS.slice());
+    /* 聊天框在查岗里始终主框（其余框标 fwd，不重复通知） */
+    if (count > 1 && pool.indexOf('chat') >= 0) {
+      pool.splice(pool.indexOf('chat'), 1);
+      pool.unshift('chat');
+    }
+    const plan = pool.slice(0, count);
+    const id = uid('chk-');
+    const at = Date.now();
+    const sent = [];
+    plan.forEach(function (ch, i) {
+      try {
+        if (pushText(ch, text, { from: 'contact', fwd: i > 0 ? '查岗' : '', checkId: id, at: at + i })) sent.push(ch);
+      } catch (e) {}
+    });
+    if (!sent.length) return { ok: false, reason: 'send' };
+    const rec = {
+      id: id, at: at, text: text, primary: sent[0], channels: sent,
+      state: 'pending', repliedIn: '', repliedAt: 0,
+      nudged: false, nudgedAt: 0, feedbackAt: 0, steal: '', statusAction: ''
+    };
+    o.checks = [rec].concat(Array.isArray(o.checks) ? o.checks : []);
+    if (o.checks.length > 20) o.checks = o.checks.slice(0, 20);
+    o.check.lastAt = at;
+    if (opts.manual) o.check.lastRollAt = at;
+    saveRelay(o);
+    rollLinkage(id);
+    emitUpdated();
+    return { ok: true, record: rec };
+  }
+
+  /* ---------------- 自动查岗 + 扫描 ---------------- */
+  let started = false, scanTimer = 0;
+  function scanSoon() {
+    if (scanTimer) return;
+    scanTimer = setTimeout(function () {
+      scanTimer = 0;
+      try { scanChecks(); } catch (e) {}
+    }, 80);
+  }
+  function maybeAuto() {
+    const o = relayDoc();
+    if (!o || !o.check) return;
+    const c = o.check;
+    if (!c.on || !c.auto) return;
+    if (hasPending(o)) return;
+    if (dndOn()) return;
+    const now = Date.now();
+    const everyMs = Math.max(1, Number(c.every) || 30) * 60e3;
+    if (now - (Number(c.lastRollAt) || 0) < everyMs) return;
+    c.lastRollAt = now;
+    const hit = Math.random() * 100 < (Number(c.pct) || 0);
+    saveRelay(o);
+    if (hit) startCheck({ source: 'auto' });
+  }
+  function tick() {
+    try { scanChecks(); } catch (e) {}
+    try { maybeAuto(); } catch (e) {}
+  }
+  function installSaveWatcher() {
+    try {
+      if (H && typeof H.save === 'function' && !H.save.__chkWatch) {
+        const raw = H.save;
+        const wrapped = function () {
+          const r = raw.apply(this, arguments);
+          try { scanSoon(); } catch (e) {}
+          return r;
+        };
+        wrapped.__chkWatch = true;
+        H.save = wrapped;
+      }
+    } catch (e) {}
+  }
+  function boot() {
+    if (started) return;
+    started = true;
+    installSaveWatcher();
+    setTimeout(tick, 2200);
+    setInterval(tick, 12000);
+    window.addEventListener('storage', function (e) {
+      if (!e) return;
+      if (e.key === 'yanio.chat.v1' || e.key === 'yanio.relay.v1' || e.key === 'yanio.glass.home.v1') {
+        try { scanSoon(); } catch (err) {}
+      }
+    });
+    window.addEventListener('focus', scanSoon);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) scanSoon(); });
+  }
+
+  window.YanioCheck = {
+    CHECK_PATH: CHECK_PATH,
+    GROUPS: GROUPS,
+    LABELS: LABEL,
+    pools: pools,
+    builtinPools: builtinPools,
+    config: function () { const o = relayDoc(); return (o && o.check) || null; },
+    start: startCheck,
+    scan: scanChecks,
+    pending: function () { return hasPending(relayDoc()); },
+    records: function () { const o = relayDoc(); return o && Array.isArray(o.checks) ? o.checks.slice() : []; }
+  };
+  boot();
+})();

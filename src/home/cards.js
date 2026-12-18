@@ -743,10 +743,13 @@
     function addPhoneHtml(cats){
       if(!cats.length) return '';
       const cur = cats.find(function(c){ return c.path === catFilter; }) || cats[0];
+      const isCheck = cur.path === 'check.查岗文案';
       const ph = cur.path === 'readno.已读不回原因'
         ? '写原因，如 对方正在想怎么回复 → 正在组织语言…'
-        : '写一条内容…';
-      return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">添加查手机字卡</span>' +
+        : (isCheck ? '写一句查岗文案，如 怎么还不理我…' : '写一条内容…');
+      return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">' +
+          (cats.length === 1 && cats[0].path === 'check.查岗文案' ? '添加查岗文案' : '添加查手机字卡') +
+        '</span>' +
         '<span class="rp-badge">' + cats.length + ' 个分类</span></div>' +
         '<div class="rp-fields">' +
           '<button class="id-input" type="button" id="add-phone-cat" data-v="' + esc(cur.path) + '">' +
@@ -792,10 +795,33 @@
       const tail = s.slice(i + 1);
       return tail === '__manage__' ? '分组管理…' : '└ ' + tail;
     }
+    function phoneCatGroupList(path){
+      const out = [];
+      if(path !== 'check.查岗文案') return out;
+      (MAT.builtin(path) || []).forEach(function(it){
+        const g = it && typeof it === 'object' && it.group ? String(it.group).trim() : '';
+        if(g && out.indexOf(g) < 0) out.push(g);
+      });
+      MAT.groupList(mid, path).forEach(function(g){ if(g && out.indexOf(g) < 0) out.push(g); });
+      return out;
+    }
     function phoneCatItems(){
       let cats = phoneCats();
       if(app !== 'all') cats = cats.filter(function(c){ return MAT.appOf(c.path) === app; });
-      return cats.map(function(c){ return { value: c.path, label: MAT.pathLabel(c.path) }; });
+      const out = [];
+      cats.forEach(function(c){
+        out.push({ value: c.path, label: MAT.pathLabel(c.path) });
+        phoneCatGroupList(c.path).forEach(function(g){
+          out.push({ value: c.path + '|' + g, label: '└ ' + g });
+        });
+      });
+      return out;
+    }
+    function phonePick(){
+      const sel = $('#add-phone-cat', wrap);
+      const v = sel ? selV(sel) : '';
+      const i = v.indexOf('|');
+      return { path: i < 0 ? v : v.slice(0, i), group: i < 0 ? '' : v.slice(i + 1) };
     }
     function cardCatItems(){
       const out = [];
@@ -1031,7 +1057,7 @@
           ? '关闭的预设字卡不会出现在聊天顶部栏。'
           : grp === 'cards'
             ? '关闭的预设字卡不会参与聊天。'
-            : '关闭的预设字卡不会再出现在查手机内容 / 发圈配文里。') + '</span>' + weightBtn;
+            : '关闭的预设字卡不会再出现在查手机内容 / 发圈配文 / 查岗里。') + '</span>' + weightBtn;
       }
       if(grp === 'phone' && src === 'added') updatePhoneHint();
       syncLinkBoxes();
@@ -1042,7 +1068,12 @@
       const sel = $('#add-phone-cat', wrap);
       const hint = $('#add-phone-hint', wrap);
       if(!sel || !hint) return;
-      const cat = MAT.PATHS.find(function(p){ return p.path === selV(sel); }) || { kind: 'text' };
+      const pick = phonePick();
+      const cat = MAT.PATHS.find(function(p){ return p.path === pick.path; }) || { kind: 'text' };
+      if(cat.path === 'check.查岗文案'){
+        hint.textContent = '写一句查岗文案；分组决定用在哪：开场查岗 / 未回追问 / 收网反馈；不选分组默认算开场。';
+        return;
+      }
       if(cat.path === 'readno.已读不回原因'){
         hint.textContent = '写原因；可用「你看到的 → 联系人手机看到的」分开两边，句末加 | 阻挡 会真的挡下消息。';
         return;
@@ -1092,12 +1123,14 @@
       if(!sel || !ta) return;
       const text = ta.value.trim();
       if(!text){ H.toast('先写一点内容'); ta.focus(); return; }
-      const cat = MAT.PATHS.find(function(p){ return p.path === selV(sel); }) || { path: selV(sel), kind: 'text' };
+      const pick = phonePick();
+      const cat = MAT.PATHS.find(function(p){ return p.path === pick.path; }) || { path: pick.path, kind: 'text' };
       if(MAT.imported(mid, cat.path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
       const parsed = MAT.parseLine(cat.kind, { text: text }) || { text: text };
+      if(pick.group) parsed.group = pick.group;
       MAT.addText(mid, cat.path, parsed);
       draw();
-      H.toast('已添加字卡');
+      H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
     }
 
     /* ---------------- 全屏批量添加聊天字卡 ----------------
@@ -2057,7 +2090,8 @@
         H.dropPick({ anchor: e.target, items: phoneCatItems(), current: selV(e.target) }).then(function(v){
           if(v === null) return;
           e.target.dataset.v = v;
-          e.target.textContent = v ? MAT.pathLabel(v) : '';
+          const i = v ? v.indexOf('|') : -1;
+          e.target.textContent = !v ? '' : (i < 0 ? MAT.pathLabel(v) : (MAT.pathLabel(v.slice(0, i)) + ' · ' + v.slice(i + 1)));
           updatePhoneHint();
           syncLinkBoxes();
         });

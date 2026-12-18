@@ -6,6 +6,7 @@
   const Y = window.Y;
 
   let settingsTab = 'reply';
+  let relayViewEl = null;
   function R() { return Y.reply.load(); }
   function M() { return Y.momentsConfig.load(); }
 
@@ -259,15 +260,89 @@
     };
   }
 
+  /* ---------------- 独立查岗（设置 → 查岗 01） ---------------- */
+  const CHECK_LABEL = { chat: '聊天', sms: '短信', dm: '私信' };
+  function checkSum(ck) {
+    if (!ck || !ck.on) return '关';
+    return (ck.auto ? ('每 ' + ck.every + ' 分 · ' + ck.pct + '%') : '仅手动') + ' · 追问 ' + ck.nudgeCool + ' 分';
+  }
+  function checkPresetsHtml() {
+    if (!window.YanioCheck || typeof window.YanioCheck.builtinPools !== 'function') return '';
+    const P = window.YanioCheck.builtinPools();
+    function lis(arr) {
+      return (arr || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    }
+    return '<details class="check-presets">' +
+      '<summary>查看字卡库里的查岗系统预设文案</summary>' +
+      '<div class="check-preset-col"><b>开场查岗</b><ul>' + lis(P.open) + '</ul></div>' +
+      '<div class="check-preset-col"><b>未回追问</b><ul>' + lis(P.nudge) + '</ul></div>' +
+      '<div class="check-preset-col"><b>收网反馈</b><ul>' + lis(P.close) + '</ul></div>' +
+    '</details>';
+  }
+  function checkRecordsHtml(checks) {
+    const list = Array.isArray(checks) ? checks : [];
+    if (!list.length) return '<p class="rp-hint" data-check-empty>还没有查岗记录。点上面的「让 TA 查岗」或等自动查岗发起。</p>';
+    const stealName = { chat: '聊天偷发', sms: '短信偷发', dm: '私信偷发', like: '偷赞', comment: '偷评', repost: '偷转', post: '发动态' };
+    const statusName = { direct: '直接更换', request: '提出申请', 'request-direct': '申请已通过', 'request-declined': '申请被拒' };
+    return '<div class="check-recs" data-check-recs>' + list.slice(0, 6).map(function (r) {
+      const chs = (r.channels || []).map(function (ch) { return CHECK_LABEL[ch] || ch; }).join(' / ');
+      const state = r.state === 'replied'
+        ? ('已在' + (CHECK_LABEL[r.repliedIn] || '消息') + '回复' + (r.feedbackAt ? ' · 已收网' : ''))
+        : (r.state === 'closed' ? '没有回复 · 已结束' : (r.nudged ? '已追问 · 等回复' : '等回复'));
+      const extra = [];
+      if (r.steal) extra.push('偷拿：' + (stealName[r.steal] || r.steal));
+      if (r.statusAction) extra.push('换状态：' + (statusName[r.statusAction] || r.statusAction));
+      return '<div class="check-rec' + (r.state === 'pending' ? ' on' : '') + '">' +
+        '<div class="check-rec-top"><b>' + esc(chs) + '</b><em>' + esc(H.hm(Number(r.at) || Date.now())) + '</em></div>' +
+        '<p class="check-rec-text">「' + esc(r.text || '') + '」</p>' +
+        '<div class="check-rec-meta">' + esc(state) + (extra.length ? ' · ' + esc(extra.join(' · ')) : '') + '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
   function relayHtml() {
     if (!H.relay) return '';
     const o = H.relay.load();
     const f = o.fwd, s = relaySum(o);
+    const ck = o.check || H.relay.DEFAULTS.check;
     const r = R();
     const rs = summaries(r);
     const c = SC();
     const sx = snowExt();
-    return group('g-relay', '01', '跨页转发',
+    return group('g-check', '01', '独立查岗',
+      '<div class="rp-card" data-check-card="main">' +
+        '<div class="rp-top">' +
+          '<span class="rp-name">独立查岗</span>' +
+          '<span class="rp-badge" data-check-sum>' + checkSum(ck) + '</span>' +
+          rsw('check.on', ck.on) +
+        '</div>' +
+        '<div class="rp-fields">' +
+          '<div class="rp-grid">' +
+            tile('每隔', rnum('check.every', ck.every, 1, 720) + '<em>分钟</em>') +
+            tile('触发概率', rnum('check.pct', ck.pct, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          '<div class="rp-grid">' +
+            tile('一次发 2 个框', rnum('check.twoPct', ck.twoPct, 0, 100) + '<em>%</em>') +
+            tile('3 个框都发', rnum('check.threePct', ck.threePct, 0, 100) + '<em>%</em>') +
+          '</div>' +
+          '<div class="rp-grid">' +
+            tile('未回追问冷却', rnum('check.nudgeCool', ck.nudgeCool, 1, 720) + '<em>分钟</em>') +
+          '</div>' +
+          line('自动查岗', '按上面的间隔与概率自己发起，不用等雪迹', rsw('check.auto', ck.auto, true)) +
+          line('查岗时同步我的回复', '首次回复后以「查岗」副本同步到其他查岗框', rsw('check.syncReply', ck.syncReply !== false, true)) +
+          '<div class="add-row"><span class="rp-hint add-note">想马上看效果，就让 TA 现在查一次岗（按上面的 2 / 3 框概率，不等冷却）。</span>' +
+          '<button class="id-btn" type="button" id="check-now">让 TA 查岗</button></div>' +
+          '<div class="add-row"><span class="rp-hint add-note">查岗文案在字卡库「查手机 → 查岗 → 查岗文案」，系统预设和自行添加都能单张开关 / 添加 / 删除。</span>' +
+          '<button class="id-btn" type="button" id="check-manage">管理查岗文案</button></div>' +
+          checkPresetsHtml() +
+          '<div class="check-rec-title">最近查岗</div>' +
+          '<div data-check-recs-wrap>' + checkRecordsHtml(o.checks) + '</div>' +
+          '<p class="rp-hint">开场 / 追问 / 收网读字卡库里已启用的文案（未选分组的自建文案默认算开场），不会报「查到你在哪个框」。未回冷却后只追问一次；发起时按下方「偷拿手机」「换我的状态」的概率与冷却各掷一次；上一次还没收网前不会重复发起。</p>' +
+        '</div>' +
+      '</div>' +
+      '<button class="rp-reset" type="button" id="check-reset">恢复独立查岗默认值</button>'
+    ) +
+    group('g-relay', '02', '跨页转发',
       '<div class="rp-card" data-relay-card="fwd">' +
         '<div class="rp-top">' +
           '<span class="rp-name">跨页转发</span>' +
@@ -286,7 +361,7 @@
       '</div>' +
       '<button class="rp-reset" type="button" id="relay-reset">恢复转发设置默认值</button>'
     ) +
-    group('g-steal', '02', '偷拿手机',
+    group('g-steal', '03', '偷拿手机',
       card('steal', 'TA 偷用我的手机发消息', rs.steal, r.steal.on,
         '<div class="rp-grid">' +
           tile('概率', num('steal.pct', r.steal.pct, 0, 100) + '<em>%</em>') +
@@ -316,7 +391,7 @@
         '<button class="id-btn" type="button" id="steal-post-now" aria-label="动态偷发">发动态</button></div>') +
       '<button class="rp-reset" type="button" id="steal-reset">恢复偷拿手机设置默认值</button>'
     ) +
-    group('g-status', '03', '换我的状态',
+    group('g-status', '04', '换我的状态',
       '<div class="rp-card" data-st-card="auto">' +
         '<div class="rp-top">' +
           '<span class="rp-name">悄悄换我的在线状态 / 心情</span>' +
@@ -336,7 +411,7 @@
       '</div>' +
       '<button class="rp-reset" type="button" id="status-reset">恢复状态设置默认值</button>'
     ) +
-    group('g-fav', '04', '收藏',
+    group('g-fav', '05', '收藏',
       card('fav', '联系人自动收藏', rs.fav, r.fav && r.fav.on,
         '<div class="rp-grid">' +
           tile('收藏我发的消息', num('fav.msgMinePct', r.fav.msgMinePct, 0, 100) + '<em>%</em>') +
@@ -349,7 +424,7 @@
         '<p class="rp-hint">聊天 / 短信 / 私信 / 动态都可以收藏并触发 TA 收藏：大概率收藏你发的，小概率收藏 TA 自己发的；查手机 → 收藏里两类分开显示。你在短信 / 私信长按消息也能直接收藏，动态右下角可以收藏 TA 的动态。</p>') +
       '<button class="rp-reset" type="button" id="fav-reset">恢复收藏设置默认值</button>'
     ) +
-    group('g-snow', '05', '雪迹查岗',
+    group('g-snow', '06', '雪迹查岗',
       '<div class="rp-card" data-snow-card="check">' +
         '<div class="rp-top">' +
           '<span class="rp-name">雪迹多框查岗</span>' +
@@ -371,9 +446,9 @@
           '<div class="rp-grid">' +
             tile('偷拿手机优先动动态', snowNum('stealMomentPct', sx.stealMomentPct, 0, 100) + '<em>%</em>') +
           '</div>' +
-          line('查岗时同步我的回复', '首次回复后以「查岗」副本同步到其他查岗框', snowSwitch('syncReply', sx.syncReply !== false, true)) +
-          '<p class="rp-hint">区间：概率 0–100%，冷却 1–720 分钟。作品先按「发到聊天框」概率决定外发；外发时按「3 个框 / 2 个框」概率决定一次发 2~3 个框，否则发 1 个框；发到 2 个以上框即进入查岗模式，其余框标 fwd 查岗转发。「发动态」独立生效。外发作品不计入桌面「雪迹」未读但保留记录；只留在雪迹里的作品按「只在雪迹时提醒查看」概率决定亮未读 / 弹通知。</p>' +
-          '<p class="rp-hint">查岗触发时按「02 偷拿手机」的概率 / 冷却与「03 换我的状态」的直接 / 申请概率 / 冷却各掷一次；未回超过上面「未回追问冷却」后追问一次。雪迹记录保留完整查岗轨迹。</p>' +
+          line('雪迹查岗同步我的回复', '首次回复后以「查岗」副本同步到其他查岗框', snowSwitch('syncReply', sx.syncReply !== false, true)) +
+          '<p class="rp-hint">区间：概率 0–100%，冷却 1–720 分钟。作品先按「发到聊天框」概率决定外发；外发时按「3 个框 / 2 个框」概率决定一次发 2~3 个框，否则发 1 个框；发到 2 个以上框即进入雪迹查岗（其余框标 fwd 查岗转发）。「发动态」独立生效。外发作品不计入桌面「雪迹」未读但保留记录；只留在雪迹里的作品按「只在雪迹时提醒查看」概率决定亮未读 / 弹通知。</p>' +
+          '<p class="rp-hint">雪迹查岗触发时按「03 偷拿手机」的概率 / 冷却与「04 换我的状态」的直接 / 申请概率 / 冷却各掷一次；未回超过上面「未回追问冷却」后追问一次。雪迹记录保留完整查岗轨迹。</p>' +
         '</div>' +
       '</div>' +
       '<button class="rp-reset" type="button" id="snow-check-reset">恢复雪迹查岗设置默认值</button>'
@@ -385,7 +460,7 @@
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">CHECK</span>' +
         '<h3 class="rp-hero-t">TA 的查岗</h3>' +
-        '<p class="rp-hero-p">TA 在两边的对话里悄悄看，也会偷用你的手机、悄悄换你的状态。概率和冷却都在这里；主动消息在「主动」页。</p>' +
+        '<p class="rp-hero-p">TA 会自己来查岗，也会在两边的对话里悄悄看、偷用你的手机、悄悄换你的状态。查岗节奏与文案、概率和冷却都在这里；主动消息在「主动」页。</p>' +
       '</div>' +
       relayHtml() +
     '</div>';
@@ -448,6 +523,12 @@
     if (!H.relay) return;
     const o = H.relay.load();
     const s = relaySum(o);
+    el.querySelectorAll('[data-check-sum]').forEach(function (node) {
+      node.textContent = checkSum(o.check);
+    });
+    el.querySelectorAll('[data-check-card]').forEach(function (card) {
+      card.classList.toggle('off', !(o.check && o.check.on));
+    });
     el.querySelectorAll('[data-relay-sum]').forEach(function (node) {
       const txt = s[node.dataset.relaySum];
       if (txt != null) node.textContent = txt;
@@ -529,6 +610,39 @@
         if (typeof H.contactPoke !== 'function') { H.toast('主动消息还没准备好'); return; }
         H.contactPoke();
         H.toast('TA 正在来找你');
+        return;
+      }
+      if (e.target.closest('#check-now')) {
+        const o = H.relay.load();
+        if (!o.check || !o.check.on) { H.toast('先打开「独立查岗」'); return; }
+        if (!window.YanioCheck || typeof window.YanioCheck.start !== 'function') { H.toast('查岗还没准备好'); return; }
+        const res = window.YanioCheck.start({ manual: true });
+        if (res && res.ok) {
+          const chs = (res.record.channels || []).map(function (ch) { return CHECK_LABEL[ch] || ch; }).join(' / ');
+          H.toast('TA 开始查岗了 · 已发到 ' + chs);
+          syncRelay(el);
+          const wrap = el.querySelector('[data-check-recs-wrap]');
+          if (wrap) wrap.innerHTML = checkRecordsHtml(H.relay.load().checks);
+        } else if (res && res.reason === 'pending') H.toast('上一次查岗还在等回复');
+        else if (res && res.reason === 'dnd') H.toast('免打扰中，稍后再试');
+        else if (res && res.reason === 'empty') H.toast('字卡库「查岗文案」里没有启用的开场文案，请添加或启用');
+        else H.toast('这次没发出去，请稍后再试');
+        return;
+      }
+      if (e.target.closest('#check-manage')) {
+        H.cardsInit = { src: 'added', grp: 'phone', app: 'check', catFilter: 'check.查岗文案', addOpen: true };
+        if (typeof H.openApp === 'function') H.openApp('cards');
+        return;
+      }
+      if (e.target.closest('#check-reset')) {
+        H.confirm('恢复默认', '把独立查岗恢复默认值？不会动已有的查岗记录、聊天记录和雪迹查岗设置。', '恢复').then(function (ok) {
+          if (!ok) return;
+          const o = H.relay.load();
+          o.check = JSON.parse(JSON.stringify(H.relay.DEFAULTS.check));
+          H.relay.save(o);
+          paintSettings(el);
+          H.toast('独立查岗设置已恢复默认');
+        });
         return;
       }
       const snowSw = e.target.closest('[data-snow-switch]');
@@ -2286,19 +2400,24 @@
     if (settingsTab === 'identity') {
       view.innerHTML = identityHtml();
       syncIdentity(el);
+      relayViewEl = null;
     } else if (settingsTab === 'moments') {
       view.innerHTML = momentsHtml(M());
       syncMoments(el);
+      relayViewEl = null;
     } else if (settingsTab === 'relay') {
       view.innerHTML = relayPageHtml();
+      relayViewEl = view;
       syncRelay(el);
       sync(el);
       syncStatus(el);
     } else if (settingsTab === 'proactive') {
       view.innerHTML = proactivePageHtml();
+      relayViewEl = null;
       syncRelay(el);
     } else {
       view.innerHTML = replyHtml(R());
+      relayViewEl = null;
       sync(el);
     }
     el.querySelectorAll('[data-set-tab]').forEach(function (btn) {
@@ -2355,6 +2474,17 @@
   }
   window.addEventListener('yanio-materials-updated', refreshMomentsPoolInfo);
   window.addEventListener('yanio-material-ready', refreshMomentsPoolInfo);
+  /* 独立查岗：扫描收网 / 追问 / 手动发起后刷新设置里的记录与摘要 */
+  window.addEventListener('yanio:check-updated', function () {
+    if (!relayViewEl || !relayViewEl.isConnected) return;
+    try {
+      const o = H.relay.load();
+      const wrap = relayViewEl.querySelector('[data-check-recs-wrap]');
+      if (wrap) wrap.innerHTML = checkRecordsHtml(o.checks);
+      const sum = relayViewEl.querySelector('[data-check-sum]');
+      if (sum) sum.textContent = checkSum(o.check);
+    } catch (e) {}
+  });
 
   /* 自动换形象：每 30 秒看一次有没有到点；回到页面时也补一次 */
   setInterval(tickSwap, 30000);

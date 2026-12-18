@@ -416,3 +416,42 @@ body.night .via-mark b,html.night .via-mark b{color:rgba(236,233,225,.76)}
   .id-lib{grid-template-columns:repeat(3,1fr)}
   .id-ava{width:56px;height:56px;border-radius:19px}
 }
+
+/* ---------------- 独立查岗：预设文案与最近记录 ---------------- */
+.check-presets{
+  margin-top:10px;padding:0 10px;border-radius:12px;
+  background:#f7f7f6;border:1px solid rgba(38,36,31,.055);
+}
+.check-presets summary{
+  list-style:none;cursor:pointer;padding:9px 2px;
+  font-size:10px;letter-spacing:.04em;color:var(--ink-3);
+}
+.check-presets summary::-webkit-details-marker{display:none}
+.check-presets summary::before{
+  content:"▸";display:inline-block;margin-right:6px;
+  transition:transform .16s ease;
+}
+.check-presets[open] summary::before{transform:rotate(90deg)}
+.check-preset-col{padding:2px 2px 9px;border-top:1px dashed rgba(38,36,31,.08)}
+.check-preset-col b{
+  display:block;padding-top:7px;font-size:9.5px;font-weight:600;
+  letter-spacing:.08em;color:var(--ink-2);
+}
+.check-preset-col ul{margin:5px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.check-preset-col li{
+  padding:3px 7px;border-radius:8px;background:#fff;
+  border:1px solid rgba(38,36,31,.05);
+  font-size:10px;line-height:1.45;color:var(--ink-2);
+}
+.check-rec-title{margin-top:12px;padding:0 2px;font-size:9.5px;font-weight:600;letter-spacing:.08em;color:var(--ink-3)}
+.check-recs{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.check-rec{
+  padding:8px 10px;border-radius:12px;background:#f7f7f6;
+  border:1px solid rgba(38,36,31,.05);
+}
+.check-rec.on{border-color:rgba(111,139,158,.28);background:#f4f7f9}
+.check-rec-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:9.5px;color:var(--ink-3)}
+.check-rec-top b{font-weight:600;letter-spacing:.04em;color:var(--ink-2)}
+.check-rec-top em{font-style:normal;font-variant-numeric:tabular-nums}
+.check-rec-text{margin:4px 0 0;font-size:11px;line-height:1.5;color:var(--ink-2);word-break:break-word}
+.check-rec-meta{margin-top:3px;font-size:9px;line-height:1.5;color:var(--ink-3)}

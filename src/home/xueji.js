@@ -2049,9 +2049,10 @@
     H.save();
     return true;
   }
-  function checkCloseLine(channel) {
-    const label = CHANNEL_LABEL[channel] || '消息';
-    return pick(['抓到你了。', '原来在' + label + '回我。', '查到了，是在' + label + '。', '查岗结束，抓到你了。']);
+  function checkCloseLine() {
+    const P = window.YanioCheck && window.YanioCheck.pools ? window.YanioCheck.pools() : null;
+    const pool = (P && Array.isArray(P.close)) ? P.close : [];
+    return pool.length ? pick(pool) : '';
   }
   function completeCheckReply(work, ci, found) {
     ci.state = 'replied';
@@ -2066,15 +2067,17 @@
         try { pushSyncedCheckReply(ch, item, work, Date.now()); } catch (e) {}
       });
     }
-    const line = checkCloseLine(found.channel);
-    targets.forEach(function (ch) {
-      try {
-        pushChannelText(ch, 'contact', line, {
-          raw: true, fwd: '查岗', snowCheck: work.id, checkFeedback: 1
-        });
-      } catch (e) {}
-    });
-    ci.feedbackAt = Date.now();
+    const line = checkCloseLine();
+    if (line) {
+      targets.forEach(function (ch) {
+        try {
+          pushChannelText(ch, 'contact', line, {
+            raw: true, fwd: '查岗', snowCheck: work.id, checkFeedback: 1
+          });
+        } catch (e) {}
+      });
+      ci.feedbackAt = Date.now();
+    }
     save();
   }
   function processCheckNudge(work, ci) {
@@ -2084,7 +2087,10 @@
     const cool = Math.max(1, Math.min(720, Number(ext.nudgeCool) || 15));
     const due = (Number(ci.at) || 0) + cool * 60e3;
     if (Date.now() < due) return false;
-    const text = pick(['在吗？', '看到雪迹了吗？', '怎么还没回我。', '有空看一下雪迹。']);
+    const P = window.YanioCheck && window.YanioCheck.pools ? window.YanioCheck.pools() : null;
+    const nudgePool = (P && Array.isArray(P.nudge)) ? P.nudge : [];
+    if (!nudgePool.length) return false;
+    const text = pick(nudgePool);
     const pool = (ci.channels || []).slice();
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));

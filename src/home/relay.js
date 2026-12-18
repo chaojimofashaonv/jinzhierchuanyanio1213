@@ -9,6 +9,12 @@
   const DEFAULTS = {
     proactive: { on: true, pct: 60, idle: 3, min: 20, max: 45 },
     fwd: { on: true, pct: 20, chat: true, sms: true, cool: 15 },
+    /* 独立查岗：按间隔与概率自动发起（auto），或设置里手动发起；
+       checks 是最近 20 条查岗生命周期记录（pending / replied + 联动结果）。 */
+    check: {
+      on: true, auto: true, every: 30, pct: 30, twoPct: 20, threePct: 5,
+      nudgeCool: 15, syncReply: true, lastRollAt: 0, lastAt: 0
+    },
     last: 0
   };
 
@@ -19,6 +25,53 @@
     return Math.max(lo, Math.min(hi, Math.round(v)));
   }
   function bool(v, def) { return v == null ? !!def : !!v; }
+  const CHECK_CHANNELS = ['chat', 'sms', 'dm'];
+
+  function normalizeCheck(raw) {
+    const d = DEFAULTS.check;
+    const c = (raw && typeof raw === 'object') ? raw : {};
+    return {
+      on: bool(c.on, d.on),
+      auto: bool(c.auto, d.auto),
+      every: num(c.every, d.every, 1, 720),
+      pct: num(c.pct, d.pct, 0, 100),
+      twoPct: num(c.twoPct, d.twoPct, 0, 100),
+      threePct: num(c.threePct, d.threePct, 0, 100),
+      nudgeCool: num(c.nudgeCool, d.nudgeCool, 1, 720),
+      syncReply: bool(c.syncReply, d.syncReply),
+      lastRollAt: num(c.lastRollAt, d.lastRollAt, 0, 9e15),
+      lastAt: num(c.lastAt, d.lastAt, 0, 9e15)
+    };
+  }
+  function normalizeChecks(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    raw.forEach(function (r) {
+      if (!r || typeof r !== 'object' || !r.id) return;
+      const chs = Array.isArray(r.channels) ? r.channels.filter(function (x, i, a) {
+        return typeof x === 'string' && CHECK_CHANNELS.indexOf(x) >= 0 && a.indexOf(x) === i;
+      }) : [];
+      if (!chs.length) return;
+      const primary = chs.indexOf(r.primary) >= 0 ? r.primary : chs[0];
+      out.push({
+        id: String(r.id).slice(0, 64),
+        at: num(r.at, 0, 0, 9e15),
+        text: String(r.text || '').slice(0, 160),
+        primary: primary,
+        channels: chs,
+        state: r.state === 'replied' ? 'replied' : (r.state === 'closed' ? 'closed' : 'pending'),
+        repliedIn: chs.indexOf(r.repliedIn) >= 0 ? r.repliedIn : '',
+        repliedAt: num(r.repliedAt, 0, 0, 9e15),
+        nudged: !!r.nudged,
+        nudgedAt: num(r.nudgedAt, 0, 0, 9e15),
+        feedbackAt: num(r.feedbackAt, 0, 0, 9e15),
+        steal: String(r.steal || '').slice(0, 24),
+        statusAction: String(r.statusAction || '').slice(0, 24)
+      });
+    });
+    out.sort(function (a, b) { return b.at - a.at; });
+    return out.slice(0, 20);
+  }
 
   function normalize(raw) {
     const d = DEFAULTS;
@@ -36,6 +89,8 @@
     out.fwd.chat = bool(f.chat, d.fwd.chat);
     out.fwd.sms = bool(f.sms, d.fwd.sms);
     out.fwd.cool = num(f.cool, d.fwd.cool, 1, 720);
+    out.check = normalizeCheck(o.check);
+    out.checks = normalizeChecks(o.checks);
     out.last = num(o.last, 0, 0, 9e15);
     return out;
   }

@@ -1875,9 +1875,10 @@
     let d = null;
     try { d = JSON.parse(e.newValue); } catch (er) { return; }
     const list = (d && d.messages) || [];
-    /* viaPhone：用 TA 手机代发的（梦角视角聊天），是自己按的，不算 TA 发来的新消息 */
-    const newTa = list.filter(function (m) { return m && m.from === 'ta' && !m.viaPhone && (+m.at || 0) > lastTaAt; });
-    const freshMe = list.filter(function (m) { return m && m.from === 'me' && (+m.at || 0) > lastMeAt; });
+    /* viaPhone：用 TA 手机代发的（梦角视角聊天），是自己按的，不算 TA 发来的新消息；
+       fwd：查岗转发 / 查岗同步副本，不是新开口的话，不弹通知也不响自己的发送音 */
+    const newTa = list.filter(function (m) { return m && m.from === 'ta' && !m.viaPhone && !m.fwd && (+m.at || 0) > lastTaAt; });
+    const freshMe = list.filter(function (m) { return m && m.from === 'me' && !m.fwd && (+m.at || 0) > lastMeAt; });
     newTa.forEach(function (m) { lastTaAt = Math.max(lastTaAt, +m.at || 0); });
     freshMe.forEach(function (m) { lastMeAt = Math.max(lastMeAt, +m.at || 0); });
     /* 已读水位之前的消息不弹：前台读过、或因补水二次触发的，都不算新消息 */
