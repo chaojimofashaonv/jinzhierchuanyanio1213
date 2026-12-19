@@ -156,8 +156,11 @@
   backdrop-filter:blur(18px) saturate(1.1);
   transform:translateY(-140%);
   transition:transform .34s cubic-bezier(.22,.9,.28,1);
+  touch-action:none;
+  -webkit-user-select:none;user-select:none;
 }
 .ctrl-banner.on{transform:none}
+.ctrl-banner.swiping{transition:none}
 /* hidden 是给「收起后」兜底的：display:flex 会盖掉 UA 的 [hidden]；
    非 .on 状态一律不可点，防止位移残留吃掉底下顶栏的点击 */
 .ctrl-banner[hidden]{display:none}
@@ -186,6 +189,13 @@
   overflow:hidden;text-overflow:ellipsis;display:-webkit-box;
   -webkit-line-clamp:2;-webkit-box-orient:vertical;
 }
+.cb-more{
+  display:inline-block;margin-top:3px;padding:1px 6px;border-radius:999px;
+  font-style:normal;font-size:8.5px;line-height:1.5;letter-spacing:.02em;
+  color:var(--dc-ink-mid,var(--ink-2,#6d6a63));
+  background:rgba(38,36,31,.07);
+}
+.cb-more[hidden]{display:none}
 .cb-time{flex:none;font-size:8.5px;opacity:.45;font-variant-numeric:tabular-nums;align-self:flex-start;margin-top:2px}
 
 /* ---------------- 夜间模式：全页压暗（不挡点击） ---------------- */

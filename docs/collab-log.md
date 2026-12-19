@@ -1,3 +1,11 @@
+- 2026-12-19 发版 0.3.17 (build 20261219c)：全机型通知适配、通知动作/横幅队列/保活自动与省电、诊断事件与雪迹画板等；改 version/notice/三入口及全部改动；check-site 绿。
+- 2026-12-19 修通知适配边界：无声回退、自动保活 suspend 升级、汇总静音、极简兜底、设备档案动态实测、诊断事件持久化、旧通知清理；改 home/control.js、AGENTS；check-site 绿。
+- 2026-12-19 后台通知按机型/浏览器适配：能力档案、字段与字数裁剪、状态拦截提示、品牌电池步骤与推荐保活策略；改 home/control.js；check-site 绿。
+- 2026-12-19 通知头像缩略、诊断最近事件、雪迹触碰清理、PWA引导与持久化、前台保活省电、多会话汇总通知；改 home 多文件/sw/index；check-site 绿。
+- 2026-12-19 雪迹画板较满（密度≥0.62）时联系人自动新开雪地再落新作并同步当前画布页，不再叠在旧作品上；改 home/xueji.js；check-site 绿。
+- 2026-12-19 后台通知标题追加 HH:MM 时间（部分手机锁屏不渲染 timestamp）；改 home/control.js；check-site 绿。
+- 2026-12-19 通知补回复/标已读动作与深链路由、PWA角标、横幅队列/暂停/上滑关闭、保活失败冷却与自动策略；改 home/{control,badges}.js、sw.js、index、control.css；check-site 绿。
+- 2026-12-19 修通知清理按时间水位防误关新通知、同会话通知异步排队防少计、后台自定义音效失败回退系统提示音、手动划掉通知后合并计数归零；改 home/control.js、sw.js；check-site 绿。
 - 2026-12-19 发版 0.3.16 (build 20261219b)：通知跨刷新清理/合并计数、后台自适应音效、保活看门狗与浏览器沙箱；改 version/notice/三入口及改动；check-site 绿。
 - 2026-12-19 修通知已读扫描跨刷新/合并计数与失败提交/renotify 降级/后台自适应自定义音效/保活卡死看门狗；改 home/control.js、sw.js；check-site 绿。
 - 2026-12-19 站内浏览器 iframe 加 sandbox（不含 allow-downloads），拦小红书分享页等直接拉 APK 的强制下载弹窗；改 home/browser.js；check-site 绿。

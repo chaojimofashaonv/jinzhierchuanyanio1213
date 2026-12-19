@@ -1420,6 +1420,19 @@
   function createContactWork(type, kind, baseWork) {
     let canvasId = (kind === 'reply' && baseWork) ? baseWork.canvasId : DATA.currentCanvasId;
     if (!DATA.canvases.some(function (c) { return c.id === canvasId; })) canvasId = DATA.currentCanvasId;
+    const canBuild = type === 'text' ? poolCards().length > 0 : !!(PATTERNS.length || artCfg().linePct);
+    if (!canBuild) return null;
+    /* 画板已经较满时联系人自动新开一块雪地，不再把新作品硬叠在旧作品上 */
+    if (canvasDensity(canvasId) >= 0.62) {
+      const src = canvasOf(canvasId) || { ratio: '9:13', size: 'medium' };
+      canvasId = pushCanvas(src.ratio, src.size);
+      /* 正停在画布页且没有未保存草稿时，跟着切到新雪地，让新作品直接可见 */
+      if (ui && ui.screen === 'canvas' && ui.canvasId !== canvasId && !ui.draft.length && !ui.liveStroke) {
+        ui.canvasId = canvasId;
+        ui.undo = []; ui.redo = []; ui.selectedId = null; ui.focusWorkId = null; ui.crowdAsked = '';
+      }
+      H.toast('雪地满了，联系人开启了新雪地');
+    }
     const dims = canvasDims(canvasId);
     const W = dims.w, HGT = dims.h;
     const objs = [];
@@ -1648,6 +1661,7 @@
     const orig = ctl.routeNotify;
     const wrapped = function (route, dmId) {
       if (route === 'xueji') {
+        try { if (ctl.clearNotify) ctl.clearNotify(route, dmId, Date.now()); } catch (e) {}
         try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
         try {
           if (H.current !== 'xueji' || !H.panel || H.panel.hidden) H.openApp('xueji');

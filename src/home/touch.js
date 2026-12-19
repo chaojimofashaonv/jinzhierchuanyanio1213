@@ -877,6 +877,7 @@
     const orig = ctl.routeNotify;
     const wrapped = function (route, dmId) {
       if (route === 'touch') {
+        try { if (ctl.clearNotify) ctl.clearNotify(route, dmId, Date.now()); } catch (e) {}
         try { if (window.YanioShell) window.YanioShell.home(); } catch (e) {}
         try { openRecord(dmId); } catch (e) {}
         return;

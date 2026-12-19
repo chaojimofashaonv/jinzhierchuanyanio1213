@@ -123,6 +123,21 @@
     boxes[app] = rec;
     return rec;
   }
+  let lastAppBadge = -1;
+  function syncAppBadge(total) {
+    total = Math.max(0, Math.floor(Number(total) || 0));
+    if (total === lastAppBadge) return;
+    lastAppBadge = total;
+    try {
+      let p = null;
+      if (total > 0 && typeof navigator.setAppBadge === 'function') {
+        p = navigator.setAppBadge(Math.min(total, 9999));
+      } else if (total === 0 && typeof navigator.clearAppBadge === 'function') {
+        p = navigator.clearAppBadge();
+      }
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+    } catch (e) {}
+  }
   function paint(app, n) {
     const rec = badgeBox(app);
     if (!rec) return;
@@ -149,10 +164,15 @@
     }
     if (dirty) writeUI(ui);
 
-    paint('chat', chatUnread(stamp(ui.chatReadAt)));
-    paint('sms', smsUnread(stamp(ui.smsReadAt)));
+    const chatN = chatUnread(stamp(ui.chatReadAt));
+    const smsN = smsUnread(stamp(ui.smsReadAt));
     /* 动态的已读由 moments.js 在页面里记；这里只取总数 */
-    paint('moments', (H.momentsUnreadCount && H.momentsUnreadCount()) || 0);
+    const momN = Math.max(0, Math.floor(Number(H.momentsUnreadCount && H.momentsUnreadCount()) || 0));
+    paint('chat', chatN);
+    paint('sms', smsN);
+    paint('moments', momN);
+    /* 安装为 PWA 时同步系统应用图标角标；浏览器不支持时静默失败 */
+    syncAppBadge(chatN + smsN + momN);
   }
 
   /* 切到后台 / 离开页面的一瞬，把当前正打开的会话水位同步推进：

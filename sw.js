@@ -227,10 +227,12 @@ self.addEventListener('fetch', function (event) {
 self.addEventListener('message', function (event) {
   var data = event.data;
   if (!data) return;
-  /* 页面读完了 / 点开了某个会话：把对应路由的系统通知从通知栏收掉 */
+  /* 页面读完了 / 点开了某个会话：把对应路由里不超过时间水位的系统通知从通知栏收掉
+     （before 防止清理途中刚弹的新通知被误关） */
   if (data.type === 'yanio:notify-clear') {
     var route = String(data.route || '');
     var dmId = String(data.dmId || '');
+    var before = Math.max(0, Number(data.before) || 0);
     event.waitUntil(Promise.resolve().then(function () {
       return self.registration.getNotifications();
     }).then(function (list) {
@@ -238,6 +240,10 @@ self.addEventListener('message', function (event) {
         var nd = (n && n.data) || {};
         if (route && String(nd.route || '') !== route) return null;
         if (dmId && String(nd.dmId || '') !== dmId) return null;
+        if (before > 0) {
+          var at = Number(nd.at) || Number(n && n.timestamp) || 0;
+          if (at > before) return null;
+        }
         try { n.close(); } catch (e) {}
         return null;
       }));
@@ -301,6 +307,7 @@ self.addEventListener('notificationclick', function (event) {
   var data = (note && note.data) || {};
   var route = String(data.route || '');
   var dmId = String(data.dmId || '');
+  var action = String(event.action || '');
   try { note.close(); } catch (e) {}
 
   event.waitUntil((function () {
@@ -310,14 +317,23 @@ self.addEventListener('notificationclick', function (event) {
         for (var i = 0; i < list.length; i++) {
           if (list[i] && list[i].focused) { client = list[i]; break; }
         }
+        if (!client) {
+          for (var j = 0; j < list.length; j++) {
+            if (list[j] && list[j].visibilityState === 'visible') { client = list[j]; break; }
+          }
+        }
         if (!client) client = list[0];
         return Promise.resolve(client.focus()).catch(function () {}).then(function () {
-          try { client.postMessage({ type: 'yanio:notify-click', tag: tag, route: route, dmId: dmId }); } catch (e) {}
+          try {
+            client.postMessage({ type: 'yanio:notify-click', tag: tag, route: route, dmId: dmId, action: action });
+          } catch (e) {}
         });
       }
-      /* 站内没有窗口：新开一页，把来源路由带在 hash 里交给 index.html 认 */
-      if (!route || route === 'chat') return self.clients.openWindow('./#chat');
-      var hash = '#notify=' + encodeURIComponent(route) + (dmId ? '&dm=' + encodeURIComponent(dmId) : '');
+      /* 站内没有窗口：新开一页，把来源路由 / 动作带在 hash 里交给 index.html 认 */
+      if ((!route || route === 'chat') && !action) return self.clients.openWindow('./#chat');
+      var hash = '#notify=' + encodeURIComponent(route || 'chat') +
+        (dmId ? '&dm=' + encodeURIComponent(dmId) : '') +
+        (action ? '&action=' + encodeURIComponent(action) : '');
       return self.clients.openWindow('./' + hash);
     });
   })());
