@@ -1,3 +1,6 @@
+- 2026-12-19 发版 0.3.16 (build 20261219b)：通知跨刷新清理/合并计数、后台自适应音效、保活看门狗与浏览器沙箱；改 version/notice/三入口及改动；check-site 绿。
+- 2026-12-19 修通知已读扫描跨刷新/合并计数与失败提交/renotify 降级/后台自适应自定义音效/保活卡死看门狗；改 home/control.js、sw.js；check-site 绿。
+- 2026-12-19 站内浏览器 iframe 加 sandbox（不含 allow-downloads），拦小红书分享页等直接拉 APK 的强制下载弹窗；改 home/browser.js；check-site 绿。
 - 2026-12-19 发版 0.3.15 (build 20261219a)：动态截图引用/头像、私信拍一拍、全屏长按提示、私信/短信来信丢失、状态通知与保活/通知合并；改 version/notice/三入口及全部改动；check-site 绿。
 - 2026-12-19 修动态私信截图：补用户头像样式与引用消息/引用图片、正在输入不再整段重建导致拍一拍消失；撤回动态显示占位可看原文；全屏长按可再看提示；私信/短信回复改按当前会话落库防跨页同步丢消息；改 home/{moments,social,contacts,sms,control}.js、css/home/moments.css；check-site 绿，无头 Chrome 实测。
 - 2026-12-19 保活改音频时钟计时+事件化恢复/iframe 解锁；SW 清通知+同会话合并，后台系统通知负责提示音防双响；改 home/control.js、sw.js；check-site 绿。

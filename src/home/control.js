@@ -796,6 +796,7 @@
   const KA_RATE = 44100, KA_SECS = 1, KA_GAIN = 0.2;
   const KA_WATCH_STEPS = [5000, 15000, 60000];
   const KA_SAVE_MS = 15000;
+  const KA_STALL_MS = 25000;
   let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false;
   let kaWatchTimer = null, kaWatchDue = 0, kaWatchStep = 0, kaUnlockAt = 0, kaLastOkAt = 0;
   let kaSilentSrc = '';
@@ -806,6 +807,7 @@
   let kaMs = Number(S.keep.ms) || 0;
   let kaBeatAt = 0, kaSaveAt = 0, kaTickTimer = null;
   let kaClockEl = null, kaClockElPos = 0, kaClockCtx = null, kaClockCtxPos = 0;
+  let kaProgressAt = 0, kaInTick = false;
   let kaRecoverTimer = null, kaRecoverAt = 0;
   function kaClockSource() {
     if (kaEl && !kaEl.paused && !kaEl.ended) {
@@ -820,8 +822,10 @@
   function kaClockStep(src) {
     if (!src) { kaClockEl = null; kaClockElPos = 0; kaClockCtx = null; kaClockCtxPos = 0; return 0; }
     let add = 0;
+    let same = false;
     if (src.kind === 'el') {
-      if (kaClockEl === src.ref) {
+      same = kaClockEl === src.ref;
+      if (same) {
         let d = src.pos - kaClockElPos;
         if (d < 0) d = src.dur > 0 ? Math.max(0, src.dur - kaClockElPos + src.pos) : 0;
         if (d > 0) add = d * 1000;
@@ -829,13 +833,15 @@
       kaClockEl = src.ref; kaClockElPos = src.pos;
       kaClockCtx = null; kaClockCtxPos = 0;
     } else {
-      if (kaClockCtx === src.ref) {
+      same = kaClockCtx === src.ref;
+      if (same) {
         const d = src.pos - kaClockCtxPos;
         if (d > 0) add = d * 1000;
       }
       kaClockCtx = src.ref; kaClockCtxPos = src.pos;
       kaClockEl = null; kaClockElPos = 0;
     }
+    if (!same || add > 0) kaProgressAt = Date.now();
     return add;
   }
   /* 还没并进 kaMs 的当前音频时钟增量（给「实际保活」显示用） */
@@ -854,6 +860,7 @@
   }
   function kaBreakAlive() {
     kaBeatAt = 0;
+    kaProgressAt = 0;
     kaClockEl = null; kaClockElPos = 0;
     kaClockCtx = null; kaClockCtxPos = 0;
   }
@@ -866,14 +873,26 @@
     if (Y.util && Y.util.quiet) Y.util.quiet(write); else write();
   }
   function kaAliveTick() {
-    if (!S.keep.on) { kaBreakAlive(); return; }
-    const src = kaClockSource();
-    if (!src) { kaBreakAlive(); return; }
-    const add = kaClockStep(src);
-    if (add > 0) kaMs += add;
-    const now = Date.now();
-    kaBeatAt = now;
-    if (now - kaSaveAt >= KA_SAVE_MS) { kaSaveAt = now; kaPersistMs(false); }
+    if (kaInTick) return;
+    kaInTick = true;
+    try {
+      if (!S.keep.on) { kaBreakAlive(); return; }
+      const src = kaClockSource();
+      if (!src) { kaBreakAlive(); return; }
+      const add = kaClockStep(src);
+      if (add > 0) kaMs += add;
+      const now = Date.now();
+      kaBeatAt = now;
+      /* 音频元素看似在播（没 paused / ended）但时钟超过 25 秒没前进：
+         可能是 stalled / 解码被系统挂起，强制换源重建一次 */
+      if (kaProgressAt && now - kaProgressAt > KA_STALL_MS) {
+        if (src.kind === 'el') kaDropEl(); else kaStopTone();
+        kaBreakAlive();
+        kaRecoverSoon();
+        return;
+      }
+      if (now - kaSaveAt >= KA_SAVE_MS) { kaSaveAt = now; kaPersistMs(false); }
+    } finally { kaInTick = false; }
   }
   function kaTickStart() {
     if (kaTickTimer) return;
@@ -1674,17 +1693,19 @@
         : ('yanio-msg-' + route)
     };
   }
-  function notifyConvTake(info, at, now) {
-    if (!info) return null;
-    let prev = notifyConvs[info.key];
-    if (prev && now - prev.lastAt > NOTIFY_MERGE_MS) { prev = null; delete notifyConvs[info.key]; }
-    const count = (prev && prev.count ? prev.count : 0) + 1;
-    const rec = {
+  function notifyConvPeek(info, now) {
+    if (!info) return 0;
+    const prev = notifyConvs[info.key];
+    if (!prev) return 0;
+    if (now - prev.lastAt > NOTIFY_MERGE_MS) { delete notifyConvs[info.key]; return 0; }
+    return Math.max(0, Number(prev.count) || 0);
+  }
+  function notifyConvCommit(info, at, now, count) {
+    if (!info) return;
+    notifyConvs[info.key] = {
       key: info.key, route: info.route, dmId: info.dmId, tag: info.tag,
-      count: count, at: at, lastAt: now
+      count: Math.max(1, Number(count) || 1), at: at, lastAt: now
     };
-    notifyConvs[info.key] = rec;
-    return rec;
   }
   function swClearNotify(route, dmId) {
     const msg = { type: 'yanio:notify-clear', route: String(route || ''), dmId: String(dmId || '') };
@@ -1707,8 +1728,26 @@
     });
     swClearNotify(route, dmId);
   }
-  /* 扫描已读水位：后台弹过的通知，用户已经在前台读过了就关掉 */
-  function sweepReadNotify() {
+  let notifyReadSig = '';
+  function notifyReadMarks() {
+    const ui = uiDoc();
+    const list = [
+      { route: 'chat', dmId: '', readAt: Number(ui.chatReadAt) || 0 },
+      { route: 'sms', dmId: '', readAt: Number(ui.smsReadAt) || 0 }
+    ];
+    const dm = ui.dmRead && typeof ui.dmRead === 'object' ? ui.dmRead : {};
+    Object.keys(dm).forEach(function (id) {
+      list.push({ route: 'dm', dmId: String(id), readAt: Number(dm[id]) || 0 });
+    });
+    return list;
+  }
+  function swSweepReadNotify(list) {
+    if (!swReg || !swReg.active) return;
+    try { swReg.active.postMessage({ type: 'yanio:notify-sweep', list: list || [] }); } catch (e) {}
+  }
+  /* 扫描已读水位：本地记录 + SW 通知栏里的同会话通知，用户在前台读过了就关掉。
+     刷新 / 重开后面内存记录会清空，所以还要把已读水位发给 SW 按 data.at 扫一遍。 */
+  function sweepReadNotify(force) {
     Object.keys(notifyConvs).forEach(function (key) {
       const rec = notifyConvs[key];
       if (!rec) return;
@@ -1718,18 +1757,68 @@
       else if (rec.route === 'dm') read = alreadyRead('dm', rec.dmId, rec.at);
       if (read) clearSystemNotify(rec.route, rec.dmId);
     });
+    const marks = notifyReadMarks();
+    const sig = marks.map(function (m) { return m.route + ':' + m.dmId + ':' + m.readAt; }).join('|');
+    if (!force && sig === notifyReadSig) return;
+    if (!swReg || !swReg.active) return;
+    notifyReadSig = sig;
+    swSweepReadNotify(marks);
   }
-  /* 页面在后台、系统通知会真正弹出时，由系统通知负责提示音，页面不再叠一层音效 */
-  function bgNotifyOwnsSound(kind) {
-    if (!document.hidden) return false;
-    if (!S.notify.on) return false;
-    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
-    if (!S.sound.on || S.notify.sound === false || dndActive()) return false;
+  /* ---------- 后台提示音归属：能自己播就用自定义音效 + 系统通知静音，否则交给系统通知响 ---------- */
+  function notifyEventKey(kind, route) {
+    const k = String(kind || '');
+    const r = String(route || '');
+    if (k === 'social' || r === 'moments') return 'socialMsg';
+    if (k === 'sms' || r === 'sms') return 'smsMsg';
+    if (k === 'dm' || r === 'dm') return 'dmMsg';
+    if (k === 'call') return 'call';
+    if (!k || k === 'msg' || k === 'chat') {
+      if (!k || k === 'chat' || r === 'chat' || !r) return 'chatMsg';
+      return '';
+    }
+    return '';
+  }
+  function notifyEvCfgOn(kind, route) {
+    const key = notifyEventKey(kind, route);
+    if (!key) return true;
+    const c = evCfg(key);
+    return !!(c && c.on !== false);
+  }
+  function notifyKindEnabled(kind) {
     const isMsg = !kind || kind === 'msg' || kind === 'chat' || kind === 'sms' || kind === 'dm';
     if (isMsg && S.notify.msg === false) return false;
     if (kind === 'social' && S.notify.social === false) return false;
     if (kind === 'call' && S.notify.call === false) return false;
     return true;
+  }
+  function pageCanPlayEvent(kind, route) {
+    if (!S.sound.on || dndActive()) return false;
+    if (Math.max(0, Number(S.sound.vol) || 0) <= 0) return false;
+    const key = notifyEventKey(kind, route);
+    if (key && !notifyEvCfgOn(kind, route)) return false;
+    const custom = key ? evCfg(key).custom : '';
+    const ctxRunning = !!(ac && ac.state === 'running');
+    if (custom && mediaSrc(custom)) {
+      let keepAlive = false;
+      try { keepAlive = !!(S.keep.on && kaAudioAlive()); } catch (e) {}
+      return ctxRunning || keepAlive;
+    }
+    return ctxRunning;
+  }
+  function bgNotifyWillTakeOver(kind, route) {
+    if (!document.hidden) return false;
+    if (!S.notify.on) return false;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    if (dndActive()) return false;
+    if (!notifyKindEnabled(kind)) return false;
+    return true;
+  }
+  /* 'system'=页面跳过音效交给系统通知；'page+silent'=页面播自定义音效、通知静音；
+     'page-only'=没有系统通知，页面自己播；'fg'=前台照常 */
+  function bgSoundMode(kind, route) {
+    if (!document.hidden) return 'fg';
+    if (!bgNotifyWillTakeOver(kind, route)) return 'page-only';
+    return pageCanPlayEvent(kind, route) ? 'page+silent' : 'system';
   }
   function pageNotify(title, body, tag, route, dmId, silent, iconUrl, stampedAt) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
@@ -1795,62 +1884,107 @@
     const stampedAt = Number(opts.at) || now;
     /* 聊天 / 短信 / 私信同会话合并到固定 tag；其它事件（动态 / 通话 / 测试）仍用唯一 tag */
     const conv = baseTag === 'yanio-msg' ? notifyConvInfo(route, dmId) : null;
-    const convRec = conv ? notifyConvTake(conv, stampedAt, now) : null;
+    const addCount = Math.max(1, Math.floor(Number(opts.count) || 1));
     const rawBody = String(body || '收到一条新消息').slice(0, 140);
-    const showBody = convRec && convRec.count > 1
-      ? ('共 ' + convRec.count + ' 条新消息 · ' + rawBody).slice(0, 160)
-      : rawBody.slice(0, 160);
-    const notifTag = convRec
-      ? convRec.tag
-      : (baseTag + '-' + now.toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36));
-    /* 整体音效关掉 / notify.sound 关掉 / 免打扰生效时，系统通知也静音，不额外响一声。
-       后台提示音交由系统通知负责时，页面不再同时播自己的音效（见 bgNotifyOwnsSound）。 */
-    const silent = !S.sound.on || S.notify.sound === false || dndActive();
     const ava = resolveAvaSrc(opts.avatar);
     const iconUrl = ava || absAsset(NOTIFY_ICON);
-    const payload = {
-      body: showBody,
-      tag: notifTag,
-      icon: iconUrl,
-      badge: absAsset(NOTIFY_BADGE),
-      renotify: true,
-      silent: silent,
-      urgency: 'high',
-      timestamp: stampedAt,
-      data: { url: route === 'chat' ? './#chat' : ('./#notify=' + encodeURIComponent(route)), route: route, dmId: dmId }
-    };
-    if (opts.call) {
-      payload.requireInteraction = true;
-      payload.vibrate = [700, 300, 700, 300, 700, 300];
-    }
-    return ensureSW().then(function (reg) {
-      if (!checkValid()) return false;
+    const evOn = opts.force ? true : notifyEvCfgOn(opts.kind, route);
+    /* 整体音效关掉 / notify.sound 关掉 / 免打扰生效 / 事件音关闭 / 音量 0 / 页面已自己播过音效时，
+       系统通知静音，不额外响一声 */
+    const silentBase = !S.sound.on || S.notify.sound === false || dndActive() ||
+      Math.max(0, Number(S.sound.vol) || 0) <= 0 || !evOn || !!opts.pageSound;
+    const deliver = function (reg, swPrev) {
+      const localPrev = conv ? notifyConvPeek(conv, now) : 0;
+      const prev = Math.max(localPrev, swPrev || 0);
+      const total = conv ? prev + addCount : 0;
+      const showBody = conv && total > 1
+        ? ('共 ' + total + ' 条新消息 · ' + rawBody).slice(0, 160)
+        : rawBody.slice(0, 160);
+      const notifTag = conv
+        ? conv.tag
+        : (baseTag + '-' + now.toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36));
+      const payload = {
+        body: showBody,
+        tag: notifTag,
+        icon: iconUrl,
+        badge: absAsset(NOTIFY_BADGE),
+        renotify: true,
+        silent: silentBase,
+        urgency: 'high',
+        timestamp: stampedAt,
+        data: {
+          url: route === 'chat' ? './#chat' : ('./#notify=' + encodeURIComponent(route)),
+          route: route, dmId: dmId, at: stampedAt, count: total
+        }
+      };
+      if (opts.call) {
+        payload.requireInteraction = true;
+        payload.vibrate = [700, 300, 700, 300, 700, 300];
+      }
+      const done = function (ok) {
+        if (ok && conv) notifyConvCommit(conv, stampedAt, now, total);
+        return !!ok;
+      };
       if (!reg || typeof reg.showNotification !== 'function') {
-        return checkValid() ? pageNotify(showTitle, payload.body, payload.tag, route, dmId, payload.silent, iconUrl, payload.timestamp) : false;
+        return Promise.resolve(checkValid() ? pageNotify(showTitle, payload.body, payload.tag, route, dmId, payload.silent, iconUrl, payload.timestamp) : false).then(done);
       }
       const show = function (p) {
         if (!checkValid()) return Promise.resolve(false);
         try { return Promise.resolve(reg.showNotification(showTitle, p)).then(function () { return true; }, function () { return false; }); }
         catch (e) { return Promise.resolve(false); }
       };
+      /* 降级链：完整字段 → 去掉 vibrate / requireInteraction / urgency 但保留 renotify →
+         去掉 renotify 的最小字段 → 只剩正文 / tag / 时间 / 跳转数据 → 页面 Notification 兜底 */
+      const mid = {
+        body: payload.body, tag: payload.tag, icon: payload.icon, badge: payload.badge,
+        renotify: true, timestamp: payload.timestamp, data: payload.data, silent: payload.silent
+      };
+      const minimal = {
+        body: payload.body, tag: payload.tag, icon: payload.icon, badge: payload.badge,
+        timestamp: payload.timestamp, data: payload.data, silent: payload.silent
+      };
+      const bare = { body: payload.body, tag: payload.tag, timestamp: payload.timestamp, data: payload.data, silent: payload.silent };
       return show(payload).then(function (ok) {
         if (ok) return true;
-        /* 某些安卓浏览器 / 系统版本会拒绝带 renotify / vibrate / requireInteraction 的完整 payload：
-           退回最小字段再试一次（timestamp 要留着，否则通知上没有时间），仍不行才用页面 Notification 兜底 */
-        const minimal = {
-          body: payload.body, tag: payload.tag, icon: payload.icon, badge: payload.badge,
-          timestamp: payload.timestamp, data: payload.data, silent: payload.silent
-        };
-        return show(minimal).then(function (ok2) {
+        return show(mid).then(function (ok2) {
           if (ok2) return true;
-          /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag、时间与跳转数据再试 */
-          const bare = { body: payload.body, tag: payload.tag, timestamp: payload.timestamp, data: payload.data, silent: payload.silent };
-          return show(bare).then(function (ok3) {
+          return show(minimal).then(function (ok3) {
             if (ok3) return true;
-            if (!checkValid()) return false;
-            return pageNotify(showTitle, payload.body, payload.tag, route, dmId, payload.silent, iconUrl, payload.timestamp);
+            return show(bare).then(function (ok4) {
+              if (ok4) return true;
+              if (!checkValid()) return false;
+              return pageNotify(showTitle, payload.body, payload.tag, route, dmId, payload.silent, iconUrl, payload.timestamp);
+            });
           });
         });
+      }).then(done);
+    };
+    return ensureSW().then(function (reg) {
+      if (!checkValid()) return false;
+      if (!conv || !reg || typeof reg.getNotifications !== 'function') return deliver(reg, 0);
+      /* 刷新 / 重开后面内存计数会丢：先从通知栏里同 tag 的旧通知读回条数。
+         查询失败或卡住不能把通知拖没了，1.5 秒没回就按本地计数继续发。 */
+      let q = null;
+      try { q = reg.getNotifications({ tag: conv.tag }); } catch (e) { return deliver(reg, 0); }
+      const timeout = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 1500); });
+      return Promise.race([
+        Promise.resolve(q).catch(function () { return null; }),
+        timeout
+      ]).then(function (list) {
+        if (!checkValid()) return false;
+        if (!list) return deliver(reg, 0);
+        let swPrev = 0;
+        list.forEach(function (n) {
+          if (!n) return;
+          const nd = (n.data && typeof n.data === 'object') ? n.data : {};
+          if (String(nd.route || '') !== conv.route) return;
+          if (conv.route === 'dm' && String(nd.dmId || '') !== conv.dmId) return;
+          const c = Number(nd.count) || 0;
+          const at = Number(nd.at) || 0;
+          if (at && now - at > NOTIFY_MERGE_MS) return;
+          if (c > swPrev) swPrev = c;
+        });
+        return deliver(reg, swPrev);
       });
     });
   }
@@ -1866,7 +2000,7 @@
     } catch (e) {}
   }
   /* 进站后就把 SW 注册上；第一次点页面时让 armNotifyBoot 顺手请求通知权限（不再自动开保活） */
-  setTimeout(function () { ensureSW().then(function () { paintGrid(); }); }, 1200);
+  setTimeout(function () { ensureSW().then(function () { paintGrid(); sweepReadNotify(true); }); }, 1200);
   armNotifyBoot();
   /* 后台通知测试：点按钮后一进后台就发，不赌后台页面里的 3 秒定时器还活着 */
   let bgTestPending = false, bgTestTimer = null;
@@ -2159,7 +2293,8 @@
     const msgAt = Number(last.at) || Date.now();
     /* 回到前台后才补到的旧事件（后台积压的 storage / 定时回调）：不补响、不补横幅、不补通知 */
     const stale = !hiddenNow && visSince > 0 && msgAt < visSince;
-    if (!stale && !bgNotifyOwnsSound('chat')) playEvent('chatMsg');
+    const soundMode = bgSoundMode('chat', 'chat');
+    if (!stale && soundMode !== 'system') playEvent('chatMsg');
     if (dndActive()) return;   /* 免打扰：消息照收，不弹不响（声音已在 playEvent 里拦） */
     const chatView = document.getElementById('view-chat');
     /* 正在聊天页里看且页面还亮着，才不重复弹；切到后台后照样发系统通知 */
@@ -2173,6 +2308,8 @@
     if (S.notify.msg !== false && S.notify.banner) showBanner(title, msgText(last), null, 'msg', msgImageRef(last), peerAvatar('chat'));
     if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', {
       route: 'chat', kind: 'msg', avatar: peerAvatar('chat'), at: msgAt,
+      count: freshTa.length,
+      pageSound: soundMode === 'page+silent',
       valid: function () { return !alreadyRead('chat', '', msgAt); }
     });
   });
@@ -2202,7 +2339,8 @@
     if (alreadyRead(kind, rid, msgAt)) return;
     /* 回到前台后才补到的旧事件（后台积压的回调）：不补响、不补横幅、不补通知 */
     const stale = !hiddenNow && visSince > 0 && msgAt < visSince;
-    if (!stale && !bgNotifyOwnsSound(isSms ? 'sms' : 'dm')) playEvent(isSms ? 'smsMsg' : 'dmMsg');
+    const soundMode = bgSoundMode(isSms ? 'sms' : 'dm', isSms ? 'sms' : 'dm');
+    if (!stale && soundMode !== 'system') playEvent(isSms ? 'smsMsg' : 'dmMsg');
     if (dndActive()) return;
     /* 正在看这条会话且页面还亮着就不弹；切到后台后照样发系统通知 */
     const over = viewsOverlay();
@@ -2234,6 +2372,7 @@
     if (S.notify.banner) showBanner(title, text, action, isSms ? 'sms' : 'social', thumb, ava);
     systemNotify(name, text, 'yanio-msg', {
       route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id, kind: kind, avatar: ava, at: msgAt,
+      pageSound: soundMode === 'page+silent',
       valid: function () { return !alreadyRead(kind, rid, msgAt); }
     });
   });
@@ -3348,7 +3487,9 @@
     /* 页面已经回到前台，却才处理到后台积压的旧事件（比如动态排期 due 很久以前）：
        不补提示音 / 横幅 / 通知，免得一切回来就弹一串旧提醒 */
     if (!hiddenNow && visSince > 0 && stamp < visSince) return false;
-    if (kind === 'social' && !bgNotifyOwnsSound('social')) playEvent('socialMsg');
+    const route = (opts && opts.route) || (kind === 'social' ? 'moments' : kind === 'sms' ? 'sms' : kind === 'dm' ? 'dm' : 'chat');
+    const soundMode = kind === 'social' ? bgSoundMode('social', route) : 'none';
+    if (kind === 'social' && soundMode !== 'system') playEvent('socialMsg');
     if (dndActive()) return false;
     if ((!kind || kind === 'msg' || kind === 'sms' || kind === 'dm') && S.notify.msg === false) return false;
     if (kind === 'social' && S.notify.social === false) return false;
@@ -3361,12 +3502,13 @@
       try { action(); } catch (e) {}
     } : null;
     const ava = opts && opts.avatar !== undefined ? resolveAvaSrc(opts.avatar) : notifyAvatar(kind, title);
-    const route = (opts && opts.route) || (kind === 'social' ? 'moments' : kind === 'sms' ? 'sms' : kind === 'dm' ? 'dm' : 'chat');
     const titleText = notifyTitle(title, kind, route);
     if (S.notify.banner) showBanner(titleText, body, bannerAct, icon, opts && (opts.thumb || opts.image || opts.img), ava);
     systemNotify(title, body, 'yanio-' + (kind || 'event'), {
       call: kind === 'call', route: route, dmId: opts && opts.dmId, kind: kind, avatar: ava,
-      at: stamp, valid: opts && opts.valid
+      at: stamp, valid: opts && opts.valid,
+      pageSound: soundMode === 'page+silent',
+      count: opts && opts.count
     });
     return true;
   };

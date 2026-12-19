@@ -244,6 +244,34 @@ self.addEventListener('message', function (event) {
     }).catch(function () {}));
     return;
   }
+  /* 页面按已读水位扫通知栏：刷新 / 重开后内存记录清空，也能把已读会话的旧通知收掉 */
+  if (data.type === 'yanio:notify-sweep') {
+    var marks = Array.isArray(data.list) ? data.list : [];
+    event.waitUntil(Promise.resolve().then(function () {
+      return self.registration.getNotifications();
+    }).then(function (list) {
+      return Promise.all((list || []).map(function (n) {
+        var nd = (n && n.data) || {};
+        var route = String(nd.route || '');
+        var dmId = String(nd.dmId || '');
+        var at = Number(nd.at) || Number(n && n.timestamp) || 0;
+        if (!route || !at) return null;
+        var readAt = 0;
+        for (var i = 0; i < marks.length; i++) {
+          var m = marks[i] || {};
+          if (String(m.route || '') !== route) continue;
+          if (route === 'dm' && String(m.dmId || '') !== dmId) continue;
+          var v = Number(m.readAt) || 0;
+          if (v > readAt) readAt = v;
+        }
+        if (readAt > 0 && at <= readAt) {
+          try { n.close(); } catch (e) {}
+        }
+        return null;
+      }));
+    }).catch(function () {}));
+    return;
+  }
   if (data.type !== 'yanio:cache' || !data.urls || !data.urls.length) return;
   var origin = SELF_URL.origin;
   var jobs = data.urls.slice(0, 300).map(function (raw) {

@@ -8,7 +8,7 @@
 
   /* 发版时同时改这里和根目录 version.json 的 version / build / date；
      构建号优先读入口 meta，跟三份入口与 version.json 同源，避免这里漏改后显示旧构建 */
-  const APP = { version: '0.3.15', build: '20261219a', date: '2026-12-19', name: '初雪内测' };
+  const APP = { version: '0.3.16', build: '20261219b', date: '2026-12-19', name: '初雪内测' };
   try {
     const buildMeta = document.querySelector('meta[name="yanio-build"]');
     if (buildMeta && buildMeta.content) APP.build = buildMeta.content.trim();
@@ -21,6 +21,15 @@
      开屏公告「本次更新」取当前版那一份；「看全部版本记录」按日期分组展示全部。
      本地写一份供离线 / 弱网使用，远程 version.json 的 history 只补本地没有的版本。 */
   const CHANGELOG = [
+    {
+      v: '0.3.16', d: '2026-12-19', name: "通知跨刷新清理与保活看门狗",
+      items: [
+        "通知已读清理现在跨刷新 / 重开也生效：Service Worker 按已读水位扫描通知栏，读完的聊天 / 短信 / 私信系统通知自动关闭；同一会话的合并计数从通知栏读回，一次收到多条消息正确显示「共 N 条新消息」，通知发送失败不再误加计数。",
+        "后台系统通知降级链补上「保留 renotify」中间档，减少旧安卓 / WebView 同 tag 替换后不再提醒的情况；后台提示音改为自适应，保活音频或页面音频可用时播放自定义事件音效并让系统通知静音，否则交给系统通知响，不再双响。",
+        "后台保活新增卡死看门狗：音频元素 / WebAudio 时钟超过 25 秒不前进时自动重建并恢复；同时修复聊天 / 查手机同源 iframe 内点击无法解锁保活音频的问题。",
+        "站内浏览器 iframe 加 sandbox（不含 allow-downloads），拦截部分分享页直接拉 APK 的强制下载弹窗，页面本身照常显示。"
+      ]
+    },
     {
       v: '0.3.15', d: '2026-12-19', name: "动态截图与私信稳定修复",
       items: [

@@ -669,7 +669,8 @@
         '<div class="web-stage">' +
           '<div class="web-screen">' +
             '<div class="web-load" id="b-load"><i class="web-spin"></i><b>正在打开网页…</b></div>' +
-            '<iframe class="web-frame" id="b-frame" src="' + esc(st.url) + '" title="' + esc(st.q) + '" loading="eager" referrerpolicy="no-referrer"></iframe>' +
+            /* 不给 allow-downloads：不少分享页（如 xhslink.com）在移动端会直接拉 APK，沙箱里下载会被浏览器拦掉，只留页面本身 */
+            '<iframe class="web-frame" id="b-frame" src="' + esc(st.url) + '" title="' + esc(st.q) + '" loading="eager" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-presentation"></iframe>' +
             '<button class="web-float-close" id="b-float-close" type="button" aria-label="关闭网页" title="关闭网页，回到搜索记录">×</button>' +
           '</div>' +
           '<p class="web-note">' + esc(st.note || '结果直接开在站内 · 个别网站不允许被嵌进来，打不开时点右上角「新标签」') + '</p>' +
