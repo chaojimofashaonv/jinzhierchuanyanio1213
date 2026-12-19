@@ -77,26 +77,33 @@
     root.style.setProperty('--safe-r', r + 'px');
     root.style.setProperty('--safe-b', b + 'px');
     root.style.setProperty('--safe-l', l + 'px');
+    /* 安全区继续往本页的子 iframe 传：查手机里还嵌着一层聊天页，
+       以前这里只顶层广播，嵌套聊天页拿不到刘海安全区 */
+    broadcastSafe();
   }
-  function broadcastSafe() {
-    if (isFrame) return;
-    var s = readEnvSafe();
-    var key = [Math.round(s.t), Math.round(s.r), Math.round(s.b), Math.round(s.l)].join(',');
-    if (key === safeLastMsg) return;
+  function extractSafe(target) {
+    if (!target) return;
+    try {
+      target.postMessage({ type: 'yanio:safe', t: safeState.t, r: safeState.r, b: safeState.b, l: safeState.l }, '*');
+    } catch (e) {}
+  }
+  function broadcastSafe(force) {
+    var key = [safeState.t, safeState.r, safeState.b, safeState.l].join(',');
+    if (!force && key === safeLastMsg) return;
     safeLastMsg = key;
     var frames = document.querySelectorAll('iframe');
     for (var i = 0; i < frames.length; i++) {
       try {
         frames[i].contentWindow.postMessage({
-          type: 'yanio:safe', t: s.t, r: s.r, b: s.b, l: s.l
+          type: 'yanio:safe', t: safeState.t, r: safeState.r, b: safeState.b, l: safeState.l
         }, '*');
       } catch (e) {}
     }
   }
   function replySafe(target) {
     if (!target) return;
-    var s = readEnvSafe();
-    try { target.postMessage({ type: 'yanio:safe', t: s.t, r: s.r, b: s.b, l: s.l }, '*'); } catch (e) {}
+    refreshSafe();
+    extractSafe(target);
   }
 
   /* ---------- 触屏标记 / 禁手势缩放 ---------- */
@@ -322,8 +329,10 @@
       if (guardOn) { document.removeEventListener('touchmove', onTouchMove); guardOn = false; }
     }
 
-    /* 顶层量到的键盘高度广播给聊天 / 查手机这两个 iframe */
-    if (!isFrame && kbChanged) broadcast(px);
+    /* 顶层量到的键盘高度广播给聊天 / 查手机这两个 iframe。
+       不再往更深一层转：查手机里的聊天页已经被缩小后的手机壳带着让位，
+       再收到一次 --kb 会把输入栏重复抬高。 */
+    if (!isFrame && kbChanged) broadcast(kb);
 
     if (px > 0 && kbChanged) {
       /* 第一次弹起当场补一拍：正在输入的框可能就压在键盘后面；
@@ -477,17 +486,18 @@
         window.parent.postMessage({ type: 'yanio:kb:hello' }, '*');
         window.parent.postMessage({ type: 'yanio:safe:hello' }, '*');
       } catch (e) {}
-    } else {
-      /* 顶层：iframe 报到时把当前键盘高 / 安全区回给它 */
-      window.addEventListener('message', function (e) {
-        if (!e.data) return;
-        if (e.data.type === 'yanio:kb:hello') {
-          try { e.source.postMessage({ type: 'yanio:kb', kb: kb }, '*'); } catch (err) {}
-        } else if (e.data.type === 'yanio:safe:hello') {
-          replySafe(e.source);
-        }
-      });
     }
+    /* 子页报到：安全区每一层都可以回（查手机里还嵌着聊天页）；
+       键盘高度只由顶层回给直接子页，避免查手机里的聊天页被重复让位。 */
+    window.addEventListener('message', function (e) {
+      if (!e.data) return;
+      if (e.data.type === 'yanio:kb:hello') {
+        if (isFrame) return;
+        try { e.source.postMessage({ type: 'yanio:kb', kb: kb }, '*'); } catch (err) {}
+      } else if (e.data.type === 'yanio:safe:hello') {
+        replySafe(e.source);
+      }
+    });
     /* 老浏览器没有 visualViewport：只保留触屏标记与安全区变量，页面行为不变 */
     if (!vv) return;
     document.addEventListener('scroll', onRootScroll, true);

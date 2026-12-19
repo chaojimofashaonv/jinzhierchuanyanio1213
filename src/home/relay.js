@@ -271,21 +271,21 @@
     let kind = p.kind;
     if (kind === 'pic' || kind === 'gif') kind = 'image';
     if (kind === 'image') {
-      if (p.sticker) {
-        m.kind = 'sticker';
-        m.src = p.img || '';
-        m.alt = p.alt || '';
-        m.text = p.text || '表情包';
-      } else {
+      m.kind = 'image';
+      m.img = p.img;
+      m.text = p.text || (p.sticker ? '表情包' : '图片');
+      if (p.sticker) m.sticker = 1;
+    } else if (kind === 'sticker') {
+      if (p.img) {
+        /* 图片表情包和聊天里一样存 kind:'image' + sticker，短信 / 私信才按图渲染而不是文字气泡 */
         m.kind = 'image';
         m.img = p.img;
-        m.text = p.text || '图片';
+        m.sticker = 1;
+        m.text = p.text || '表情包';
+      } else {
+        m.kind = 'sticker';
+        m.text = p.text;
       }
-    } else if (kind === 'sticker') {
-      m.kind = 'sticker';
-      m.src = p.img || '';
-      m.alt = p.alt || '';
-      m.text = p.text;
     } else if (kind === 'voice') {
       m.kind = 'voice';
       m.dur = p.dur || 4;

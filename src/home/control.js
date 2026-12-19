@@ -3177,6 +3177,16 @@
   function contactMsgText(d) {
     const k = String(d.kind || '');
     const thumb = String(d.img || '').trim();
+    if (k === 'poke') {
+      try {
+        if (window.Y && Y.reply && Y.reply.pokeSay) {
+          const doc = Y.store ? Y.store.chat() : null;
+          const p = (doc && doc.profile) || {};
+          return Y.reply.pokeSay(d.from === 'me' ? 'me' : 'ta', d.text, { me: p.me || '用户', peer: p.name || peerName() }, d.pokeFmt || 'std', d.pokeTpl || '');
+        }
+      } catch (e) {}
+      return '[拍一拍]' + (d.text ? ' ' + d.text : '');
+    }
     if (k === 'voice' || k === 'audio') return '[语音]';
     if (thumb) return (k === 'sticker' || d.sticker) ? '[表情包]' : '[图片]';
     if (k === 'image' || k === 'pic' || k === 'gif') return '[图片]';
@@ -4730,8 +4740,11 @@
             if (old && old !== ref) pruneEvCustom(old);
             saveNow();
             paintGrid();
+            const pb = H.panelBody;
+            const keepTop = pb ? pb.scrollTop : 0;
             if (H.current === 'sound') H.openApp('sound');
             if (H.current === 'ring') H.openApp('ring');
+            if (pb) pb.scrollTop = keepTop;
             toast('已换成你上传的音频');
           }, function () { toast('这段音频存不下，换短一点的'); });
         };

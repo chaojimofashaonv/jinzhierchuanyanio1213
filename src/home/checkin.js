@@ -220,10 +220,12 @@
   function replyPayload(m) {
     const kind = m.kind || 'text';
     if (kind === 'image' || kind === 'pic' || kind === 'gif') {
-      return { kind: 'image', img: String(m.img || m.src || ''), text: String(m.text || '') };
+      const out = { kind: 'image', img: String(m.img || m.src || ''), text: String(m.text || '') };
+      if (m.sticker) out.sticker = 1;
+      return out;
     }
     if (kind === 'sticker') {
-      if (m.img || m.src) return { kind: 'image', img: String(m.img || m.src), text: '' };
+      if (m.img || m.src) return { kind: 'image', img: String(m.img || m.src), text: '', sticker: 1 };
       return { kind: 'sticker', text: String(m.text || '') };
     }
     if (kind === 'voice') return { kind: 'voice', dur: Number(m.dur) || 4, audio: String(m.audio || '') };

@@ -769,7 +769,7 @@ body:not(.night) .call-recharge{
 .cr-custom input::placeholder{color:var(--cr-sub);opacity:.75}
 .cr-custom input::-webkit-outer-spin-button,
 .cr-custom input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.cr-custom input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.cr-custom input[type=number]{-moz-appearance:textfield;-webkit-appearance:textfield;appearance:textfield}
 .cr-custom button{
   flex:none;height:32px;padding:0 14px;border-radius:10px;
   background:var(--cr-on-bg);color:var(--cr-on-fg);

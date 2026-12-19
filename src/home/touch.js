@@ -19,6 +19,7 @@
     return baseDayLabel(ts);
   }
   const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   const KEY = 'yanio.touch.v1';
   const MAX_RECORDS = 300;
   const CARD_MAX = 180;
@@ -72,13 +73,8 @@
   ];
   const ACCEPT_REPLIES = ['好呀。', '嗯，可以。', '来吧。', '就一下哦。', '可以。'];
   const REJECT_REPLIES = ['这次先不要啦。', '等会儿再说吧。', '现在不太方便。', '下次吧。', '先不了。'];
-  /* 三类动作的轻动效图标：拍抚 / 牵手拥抱 / 照顾递物 */
-  const ACTION_GLYPHS = {
-    pat: '<path d="M4.8 14.2c1.8-2.9 4.4-4.4 7.2-4.4s5.4 1.5 7.2 4.4"/><path d="M8.4 11V7.4a1.3 1.3 0 0 1 2.6 0V11"/><path d="M11 10.4V5.8a1.3 1.3 0 0 1 2.6 0v4.4"/><path d="M13.6 9.8V7.2a1.3 1.3 0 0 1 2.6 0v4.8"/>',
-    hold: '<path d="M4.5 12 8 8.5a2 2 0 0 1 2.8 0l1.2 1.2"/><path d="M19.5 12 16 8.5a2 2 0 0 0-2.8 0l-1.2 1.2"/><path d="M8 15.5h8"/><path d="m10 17.5 2-2 2 2"/>',
-    care: '<path d="M7 10.5h10l-1 7.5H8l-1-7.5Z"/><path d="M9.5 10.5V9a2.5 2.5 0 0 1 5 0v1.5"/><path d="M12 4.2v1.8"/><path d="M10 5c.5.8 1.1 1.2 2 1.2s1.5-.4 2-1.2"/>',
-    touch: '<path d="M10.5 13.2V5.8a1.6 1.6 0 0 1 3.2 0v5.3"/><path d="M13.7 11.1V9.9a1.5 1.5 0 0 1 3 0v1.9"/><path d="M16.7 11.7v-.8a1.5 1.5 0 0 1 3 0v3.6c0 3.4-2.4 5.9-5.8 5.9h-1c-2 0-3.4-.7-4.6-2.4l-2.5-3.6a1.5 1.5 0 0 1 2.3-1.9l1 1.1"/>'
-  };
+  /* 动作轻动效图标：所有类别统一用同一颗爱心，不再手画各类小图标 */
+  const HEART_GLYPH = '<path d="M12 20.2c-4.8-2.9-8-5.6-9.1-8.4A4.8 4.8 0 0 1 12 6.9a4.8 4.8 0 0 1 9.1 5c-1.1 2.8-4.3 5.5-9.1 8.4Z"/>';
   function actionKind(id) {
     if (['pat', 'shoulder', 'hair', 'cheek', 'ear', 'bonk', 'nose', 'face', 'back', 'hairpin', 'forehead'].indexOf(id) >= 0) return 'pat';
     if (['hand', 'hug', 'lean', 'fingertip', 'pinky', 'wave', 'highfive', 'fistbump', 'sleeve', 'arm', 'thumb', 'whisper'].indexOf(id) >= 0) return 'hold';
@@ -978,7 +974,7 @@
     save();
     updateBadge();
     if (H.toast) H.toast('TA 碰了碰你');
-    renderApp();
+    renderApp({ keepScroll: true });
   }
   let lastActiveTickAt = 0;
   function activeTick() {
@@ -1277,7 +1273,6 @@
   /* ---------------- 界面 ---------------- */
   let appRoot = null;
   let ui = null;
-  let tlSearchTimer = 0;
   let overlayReturnFocus = null;
   let replyDrafts = {};
   let replyComposing = false;
@@ -1288,7 +1283,7 @@
       sheetCard: '', sheetBatch: [], sheetAll: false,
       viewer: null, newId: '', stageId: '', cardFilter: 'all',
       cardGroup: 'all', sheetActGroup: '常用',
-      tlLimit: 8, tlQuery: '', recQuery: ''
+      tlLimit: 8, tlState: RK.createState(), recState: RK.createState()
     };
   }
   function resetBatch(source, chooseNew, keepText) {
@@ -1510,15 +1505,16 @@
     }
     return { a: actions[0], actions: actions, peer: peer, fromContact: fromContact, title: title, tag: tag, tone: tone };
   }
-  function cardQuoteHtml(r) {
+  function cardQuoteHtml(r, parsed) {
     if (!r.card) return '';
+    const txt = parsed ? RK.highlight(r.card, parsed) : esc(r.card);
     return '<div class="tc-card-quote"><span>' + (r.from === 'contact' ? '联系人选的卡' : '我选的卡') +
       ' · ' + (r.cardSource === 'custom' ? '自行添加' : '系统预设') + '</span>' +
-      '<p>' + esc(r.card) + '</p></div>';
+      '<p>' + txt + '</p></div>';
   }
-  function replyHtml(r) {
+  function replyHtml(r, parsed) {
     if (!r.reply) return '';
-    return '<p class="tc-reply">“' + esc(r.reply) + '”</p>';
+    return '<p class="tc-reply">“' + (parsed ? RK.highlight(r.reply, parsed) : esc(r.reply)) + '”</p>';
   }
   function validReplyText(v) {
     const t = String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
@@ -1581,20 +1577,21 @@
     }, 0);
   }
   /* 联系人的留言卡：可连续多轮回复；每条回复稍后按设置概率触发联系人回一句或未回复提示 */
-  function cardReplyHtml(r) {
+  function cardReplyHtml(r, parsed) {
     if (!r || r.from !== 'contact' || !r.card) return '';
     const thread = Array.isArray(r.cardThread) ? r.cardThread : [];
     let msgs = '';
     let waiting = false;
+    const hi = function (v) { return parsed ? RK.highlight(validReplyText(v), parsed) : esc(validReplyText(v)); };
     thread.forEach(function (m) {
       if (!m) return;
       if (m.from === 'user') {
         if (Number(m.replyDue) > 0) waiting = true;
-        msgs += '<div class="tc-reply-msg me"><span>我</span><b>' + esc(validReplyText(m.text)) + '</b></div>';
+        msgs += '<div class="tc-reply-msg me"><span>我</span><b>' + hi(m.text) + '</b></div>';
       } else if (m.from === 'contact') {
-        msgs += '<div class="tc-reply-msg peer"><span>TA 回复</span><b>' + esc(validReplyText(m.text)) + '</b></div>';
+        msgs += '<div class="tc-reply-msg peer"><span>TA 回复</span><b>' + hi(m.text) + '</b></div>';
       } else if (m.from === 'note') {
-        msgs += '<div class="tc-reply-note">' + esc(validReplyText(m.text) || 'TA 这次没回复') + '</div>';
+        msgs += '<div class="tc-reply-note">' + (parsed ? RK.highlight(validReplyText(m.text) || 'TA 这次没回复', parsed) : esc(validReplyText(m.text) || 'TA 这次没回复')) + '</div>';
       }
     });
     if (waiting) msgs += '<div class="tc-reply-wait">等 TA 回应…</div>';
@@ -1639,6 +1636,7 @@
   }
   function recordHtml(r, opts) {
     const idn = opts.idn;
+    const parsed = opts.parsed;
     const v = viewRecord(r, idn);
     const pendingIn = r.kind === 'request' && r.from === 'contact' && r.status === 'pending';
     const pendingOut = r.kind === 'request' && r.from === 'user' && r.status === 'pending';
@@ -1653,16 +1651,39 @@
     return '<article class="tc-rec' + (unread ? ' unread' : '') + (pendingIn ? ' is-pending' : '') +
       (ui && ui.newId === r.id ? ' is-new' : '') + '" data-rec-id="' + esc(r.id) + '">' +
       '<div class="tc-rec-top">' + avaHtml(idn, r.from === 'contact') +
-        '<div class="tc-rec-heading"><b>' + esc(v.title) + '</b>' +
-          '<div class="tc-meta"><i class="tc-tag ' + v.tone + '">' + esc(v.tag) + '</i>' +
+        '<div class="tc-rec-heading"><b>' + (parsed ? RK.highlight(v.title, parsed) : esc(v.title)) + '</b>' +
+          '<div class="tc-meta"><i class="tc-tag ' + v.tone + '">' + (parsed ? RK.highlight(v.tag, parsed) : esc(v.tag)) + '</i>' +
             (r.backfill ? '<i class="tc-tag bt">离线补算</i>' : '') +
             (pendingOut ? '<span>联系人稍后回应</span>' : '') +
             '<span>' + esc(dayLabel(r.at)) + '</span>' +
             '<button type="button" class="tc-meta-btn" data-tc-actview="' + esc(r.id) + '">动作字卡</button></div>' +
         '</div>' +
       '</div>' +
-      cardQuoteHtml(r) + cardReplyHtml(r) + replyHtml(r) + acts +
+      cardQuoteHtml(r, parsed) + cardReplyHtml(r, parsed) + replyHtml(r, parsed) + acts +
     '</article>';
+  }
+
+  /* RecordKit 局部重绘：只换列表与计数，保住搜索框焦点 */
+  function refreshTouchLists() {
+    if (!ui || !appRoot) return;
+    if (ui.screen === 'records') {
+      const list = recordsFilteredList();
+      const box = appRoot.querySelector('#tc-rec-list');
+      if (box) box.innerHTML = recordsListHtml(list, identity());
+      resizeReplyInputs();
+      const cnt = appRoot.querySelector('.tc-records [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(list.length, DATA.records.length, RK.stateHasFilter(ui.recState) || ui.filter !== 'all');
+    } else if (ui.screen === 'home') {
+      const touches = contactTouchList();
+      let cur = null;
+      if (ui.stageId) cur = touches.filter(function (r) { return r.id === ui.stageId; })[0];
+      if (!cur) cur = touches[0] || null;
+      const list = timelineFiltered(touches);
+      const box = appRoot.querySelector('#tc-tl-list');
+      if (box) box.innerHTML = timelineListHtml(touches, cur);
+      const cnt = appRoot.querySelector('.tc-main [data-rk-count]');
+      if (cnt) cnt.textContent = timelineCountText(touches, list);
+    }
   }
 
   function contactTouchList() {
@@ -1685,35 +1706,13 @@
       '<span class="tc-stage-deck-more">全部动作字卡 →</span>' +
     '</button>';
   }
-  function actionGlyphHtml(a) {
-    if (a && a.custom && !a.overridden) {
-      const ch = Array.from(String(a.label || '碰'))[0] || '碰';
-      return '<span class="tc-hand-char">' + esc(ch) + '</span>';
-    }
-    const kind = actionKindOf(a);
-    const glyph = ACTION_GLYPHS[kind] || ACTION_GLYPHS.touch;
-    return '<svg viewBox="0 0 24 24">' + glyph + '</svg>';
-  }
   function stageVisualHtml(idn, acts) {
     const who = idn || identity();
     const list = Array.isArray(acts) ? acts : [];
     const kind = actionKindOf(list[0]);
-    const seen = {};
-    seen[kind] = 1;
-    const extras = [];
-    list.slice(1).forEach(function (a) {
-      const k = actionKindOf(a);
-      if (seen[k]) return;
-      seen[k] = 1;
-      extras.push(a);
-    });
     return '<div class="tc-stage-visual tc-kind-' + kind + '" aria-hidden="true">' +
-      '<div class="tc-stage-ripples"><i></i><i></i><i></i></div>' +
       '<span class="tc-stage-pair">' + avaHtml(who, true) + avaHtml(who, false) + '</span>' +
-      (extras.length ? '<span class="tc-stage-extra">' + extras.map(function (a) {
-        const k = actionKindOf(a);
-        return '<span class="tc-extra tc-extra-' + k + '">' + actionGlyphHtml(a) + '</span>';
-      }).join('') + '</span>' : '') +
+      '<span class="tc-stage-heart"><svg viewBox="0 0 24 24">' + HEART_GLYPH + '</svg></span>' +
     '</div>';
   }
   function stageHtml(r, idn, list, idx) {
@@ -1772,52 +1771,52 @@
     if (r.status === 'rejected') return side + ' 已婉拒 婉拒 拒绝';
     return side;
   }
-  function tlMatch(r, q) {
+  function touchFields(r) {
     const acts = recActions(r);
-    const words = [
-      dayGroupLabel(r.at), dayLabel(r.at), hmLabel(r.at), r.card || '', r.reply || '',
-      threadSearchText(r),
-      askLine(acts), tlStatusWords(r)
-    ].concat(acts.map(function (a) { return a.label; }))
-     .concat(acts.map(function (a) { return a.touchToUser || ''; }));
-    return words.join(' ').toLowerCase().indexOf(q) >= 0;
+    return [
+      dayLabel(r.at), RK.dayLabel ? RK.dayLabel(r.at) : '', hmLabel(r.at),
+      r.card || '', r.reply || '', threadSearchText(r), askLine(acts), tlStatusWords(r),
+      touchLine(acts, 'touchToUser'), touchLine(acts, 'touchToPeer', 'TA')
+    ].concat(acts.map(function (a) { return a.label + ' ' + (a.touchToUser || ''); }));
   }
-  function timelineCountText(touches) {
-    const q = String(ui.tlQuery || '').trim().toLowerCase();
-    if (!q) return '共 ' + touches.length + ' 次';
-    const n = touches.filter(function (r) { return tlMatch(r, q); }).length;
-    return '命中 ' + n + ' / 共 ' + touches.length + ' 次';
+  function timelineFiltered(touches) {
+    const res = RK.filter(touches, { state: ui.tlState, ts: function (r) { return r.at; }, fields: touchFields });
+    return res.list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+  }
+  function timelineCountText(touches, filtered) {
+    const list = filtered || timelineFiltered(touches);
+    return RK.countText(list.length, touches.length, RK.stateHasFilter(ui.tlState));
   }
   function timelineListHtml(touches, current) {
-    const q = String(ui.tlQuery || '').trim().toLowerCase();
-    const list = q ? touches.filter(function (r) { return tlMatch(r, q); }) : touches;
+    const list = timelineFiltered(touches);
     if (!list.length) {
-      return '<div class="tc-empty">' + (q ? '没有找到匹配的触碰记录。' : '还没有触碰记录。') + '</div>';
+      return '<div class="tc-empty">' + (RK.stateHasFilter(ui.tlState) ? '没有找到匹配的触碰记录。' : '还没有触碰记录。') + '</div>';
     }
     const TL_CAP = 120;
     let limit = Math.min(TL_CAP, Math.max(8, Number(ui.tlLimit) || 8));
     const curIdx = current ? list.indexOf(current) : -1;
     if (curIdx >= limit) limit = curIdx + 1;
     const shown = list.slice(0, limit);
-    let html = '';
-    let lastDay = '';
-    shown.forEach(function (r) {
-      const day = dayGroupLabel(r.at);
-      if (day !== lastDay) {
-        lastDay = day;
-        html += '<div class="tc-tl-day"><span>' + esc(day) + '</span></div>';
+    const parsed = RK.parseQuery(ui.tlState.query);
+    const groups = RK.groups(shown, { ts: function (r) { return r.at; }, state: ui.tlState, sort: false });
+    let html = RK.groupsHtml(groups, {
+      state: ui.tlState,
+      dayItemsClass: 'tc-tl-items',
+      renderItem: function (r) {
+        const acts = recActions(r);
+        const active = current && r.id === current.id;
+        const labels = RK.highlight(acts.map(function (a) { return a.label; }).join(' + '), parsed);
+        const line = RK.highlight(touchLine(acts, 'touchToUser'), parsed);
+        return '<button type="button" class="tc-tl-item' + (active ? ' on' : '') + '" data-tc-stage-pick="' + esc(r.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+          '<span class="tc-tl-dot" aria-hidden="true"></span>' +
+          '<span class="tc-tl-main">' +
+            '<span class="tc-tl-top"><em>' + esc(hmLabel(r.at)) + '</em>' + (touches.length && r.id === touches[0].id ? '<i>当前</i>' : '') + (r.backfill ? '<i class="bf">离线补算</i>' : '') + '</span>' +
+            '<b>' + labels + '</b>' +
+            '<p>' + line + '</p>' +
+          '</span>' +
+          '<span class="tc-tl-go" aria-hidden="true">›</span>' +
+        '</button>';
       }
-      const acts = recActions(r);
-      const active = current && r.id === current.id;
-      html += '<button type="button" class="tc-tl-item' + (active ? ' on' : '') + '" data-tc-stage-pick="' + esc(r.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-        '<span class="tc-tl-dot" aria-hidden="true"></span>' +
-        '<span class="tc-tl-main">' +
-          '<span class="tc-tl-top"><em>' + esc(hmLabel(r.at)) + '</em>' + (touches.length && r.id === touches[0].id ? '<i>当前</i>' : '') + (r.backfill ? '<i class="bf">离线补算</i>' : '') + '</span>' +
-          '<b>' + esc(acts.map(function (a) { return a.label; }).join(' + ')) + '</b>' +
-          '<p>' + esc(touchLine(acts, 'touchToUser')) + '</p>' +
-        '</span>' +
-        '<span class="tc-tl-go" aria-hidden="true">›</span>' +
-      '</button>';
     });
     const rest = list.length - shown.length;
     if (rest > 0) {
@@ -1831,8 +1830,16 @@
   }
   function timelineHtml(touches, current) {
     if (!touches.length) return '';
-    return '<div class="tc-sec-head"><h4>TA 碰我的全部记录</h4><span class="tc-sec-note" id="tc-tl-count">' + esc(timelineCountText(touches)) + '</span></div>' +
-      '<label class="tc-tl-search"><input id="tc-tl-q" type="search" autocomplete="off" placeholder="搜动作、留言或日期…" value="' + esc(ui.tlQuery || '') + '"></label>' +
+    const list = timelineFiltered(touches);
+    return '<div class="tc-sec-head"><h4>TA 碰我的全部记录</h4></div>' +
+      RK.barHtml({
+        id: 'tc-tl-q',
+        state: ui.tlState,
+        total: touches.length,
+        shown: list.length,
+        placeholder: '搜动作、留言或日期… 多词/“短语”/-排除',
+        countText: timelineCountText(touches, list)
+      }) +
       '<div id="tc-tl-list" class="tc-timeline">' + timelineListHtml(touches, current) + '</div>';
   }
   function homeHtml() {
@@ -1936,47 +1943,57 @@
       '<span class="tc-live-go" aria-hidden="true">查看 →</span>' +
     '</button>';
   }
-  function recordSearchWords(r) {
+  function recordSearchFields(r) {
     const acts = recActions(r);
     return [
       r.card || '', r.reply || '', threadSearchText(r), askLine(acts),
       touchLine(acts, 'touchToUser'), touchLine(acts, 'touchToPeer', 'TA'),
-      tlStatusWords(r), dayLabel(r.at), dayGroupLabel(r.at)
-    ].concat(acts.map(function (a) { return a.label; })).join(' ').toLowerCase();
-  }
-  function recordMatch(r, q) {
-    return !q || recordSearchWords(r).indexOf(q) >= 0;
+      tlStatusWords(r), dayLabel(r.at), RK.dayLabel ? RK.dayLabel(r.at) : '', hmLabel(r.at)
+    ].concat(acts.map(function (a) { return a.label; }));
   }
   function recordsFilteredList() {
-    const q = String(ui.recQuery || '').trim().toLowerCase();
-    return DATA.records.filter(function (r) {
-      if (ui.filter === 'toMe') { if (r.from !== 'contact') return false; }
-      else if (ui.filter === 'toPeer') { if (r.from !== 'user') return false; }
-      else if (ui.filter === 'pending') { if (!(r.kind === 'request' && r.status === 'pending')) return false; }
-      return recordMatch(r, q);
-    });
+    const base = DATA.records.filter(function (r) {
+      if (ui.filter === 'toMe') return r.from === 'contact';
+      if (ui.filter === 'toPeer') return r.from === 'user';
+      if (ui.filter === 'pending') return r.kind === 'request' && r.status === 'pending';
+      return true;
+    }).slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    return RK.filter(base, { state: ui.recState, ts: function (r) { return r.at; }, fields: recordSearchFields }).list;
   }
   function recordsListHtml(list, idn) {
-    return list.length
-      ? '<div class="tc-list">' + list.map(function (r) { return recordHtml(r, { idn: idn }); }).join('') + '</div>'
-      : '<div class="tc-empty">' + (String(ui.recQuery || '').trim() ? '没有找到匹配的记录。' : '这里还没有记录。') + '</div>';
+    if (!list.length) {
+      return '<div class="tc-empty">' + (RK.stateHasFilter(ui.recState) || ui.filter !== 'all' ? '没有找到匹配的记录。' : '这里还没有记录。') + '</div>';
+    }
+    const parsed = RK.parseQuery(ui.recState.query);
+    const groups = RK.groups(list, { ts: function (r) { return r.at; }, state: ui.recState });
+    return RK.groupsHtml(groups, {
+      state: ui.recState,
+      dayItemsClass: 'tc-list',
+      renderItem: function (r) {
+        let h = recordHtml(r, { idn: idn, parsed: parsed });
+        return h;
+      }
+    });
   }
   function recordsHtml() {
     const idn = identity();
     const tabs = [['all', '全部'], ['toMe', '联系人对我'], ['toPeer', '我对联系人'], ['pending', '待回应']];
     const list = recordsFilteredList();
     const total = DATA.records.length;
-    const q = String(ui.recQuery || '').trim();
     return '<div class="tc-records">' +
       headHtml('RECORDS', '触碰记录', '每一次触碰、每一份申请和回应，都按时间留在这里。') +
       liveStripHtml() +
       '<div class="tc-seg tc-filter">' + tabs.map(function (t) {
         return '<button type="button" data-tc-filter="' + t[0] + '"' + (ui.filter === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>';
       }).join('') + '</div>' +
-      '<div class="tc-rec-search-wrap">' +
-        '<label class="tc-tl-search tc-rec-search"><input id="tc-rec-q" type="search" autocomplete="off" placeholder="搜动作、留言、回复或状态…" value="' + esc(ui.recQuery || '') + '"></label>' +
-        '<span class="tc-sec-note" id="tc-rec-count">' + (q ? '命中 ' + list.length + ' / 共 ' + total + ' 条' : '共 ' + total + ' 条') + '</span>' +
-      '</div>' +
+      RK.barHtml({
+        id: 'tc-rec-q',
+        state: ui.recState,
+        total: total,
+        shown: list.length,
+        extraActive: ui.filter !== 'all',
+        placeholder: '搜动作、留言、回复或状态… 多词/“短语”/-排除'
+      }) +
       '<div id="tc-rec-list">' + recordsListHtml(list, idn) + '</div>' +
     '</div>';
   }
@@ -2172,15 +2189,15 @@
             '<label class="tc-field"><span>触碰动作最少（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="touchMin" value="' + st.touchMin + '"></label>' +
             '<label class="tc-field"><span>触碰动作最多（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="touchMax" value="' + st.touchMax + '"></label>' +
           '</div>' +
-          '<p class="tc-note">冷却到点后先按「主动触发概率」掷一次，概率未命中则等待下一个冷却；命中后联系人主动时有 ' + st.requestPct + '% 会先向你申请，其余时候会直接轻轻碰你。直接触碰会从开启的动作字卡里随机抽 ' + st.touchMin + '～' + st.touchMax + ' 个动作混合，向你申请会随机抽 ' + st.reqMin + '～' + st.reqMax + ' 个动作混合（范围均为 1～' + MAX_ACTIONS + '，最少 / 最多都设为 1 即只 1 个动作）。你向联系人申请后，联系人约 ' + st.acceptPct + '% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。联系人的待回应申请最多同时保留 ' + MAX_PENDING_IN + ' 份，达到上限后联系人的新主动会暂停，回应后恢复；你提交的申请可以同时有多份等回应，也能在主页或记录里随时修改 / 撤回，双方的多份申请都会列出并逐条回应。回复联系人的留言卡可连续回复多次，每条回复约 ' + st.replyPct + '% 会得到联系人回应，其余时候会显示未回复提示；联系人回复从「触碰留言」和字卡库「聊天」的主字卡 / 颜文字 / emoji 里随机抽取当前开启的字卡。</p>' +
-          '<p class="tc-note tc-prob-note">联系人回复留言概率 ' + st.replyPct + '% · 联系人未回复留言概率 ' + (100 - st.replyPct) + '%（概率未命中时明确显示「TA 这次没回复」）</p>' +
+          '<p class="tc-note">冷却到点后先按「主动触发概率」掷一次，概率未命中则等待下一个冷却；命中后联系人主动时有 <span data-tcbind="requestPct">' + st.requestPct + '</span>% 会先向你申请，其余时候会直接轻轻碰你。直接触碰会从开启的动作字卡里随机抽 <span data-tcbind="touchMin">' + st.touchMin + '</span>～<span data-tcbind="touchMax">' + st.touchMax + '</span> 个动作混合，向你申请会随机抽 <span data-tcbind="reqMin">' + st.reqMin + '</span>～<span data-tcbind="reqMax">' + st.reqMax + '</span> 个动作混合（范围均为 1～' + MAX_ACTIONS + '，最少 / 最多都设为 1 即只 1 个动作）。你向联系人申请后，联系人约 <span data-tcbind="acceptPct">' + st.acceptPct + '</span>% 会同意。主页面「让 TA 碰碰我」按「按钮间隔 / 按钮成功概率」触发：间隔 0 为不限冷却，概率未命中会提示这次没过来并进入间隔；成功后同时刷新主动冷却。联系人的待回应申请最多同时保留 ' + MAX_PENDING_IN + ' 份，达到上限后联系人的新主动会暂停，回应后恢复；你提交的申请可以同时有多份等回应，也能在主页或记录里随时修改 / 撤回，双方的多份申请都会列出并逐条回应。回复联系人的留言卡可连续回复多次，每条回复约 <span data-tcbind="replyPct">' + st.replyPct + '</span>% 会得到联系人回应，其余时候会显示未回复提示；联系人回复从「触碰留言」和字卡库「聊天」的主字卡 / 颜文字 / emoji 里随机抽取当前开启的字卡。</p>' +
+          '<p class="tc-note tc-prob-note">联系人回复留言概率 <span data-tcbind="replyPct">' + st.replyPct + '</span>% · 联系人未回复留言概率 <span data-tcbind="replyPctRest">' + (100 - st.replyPct) + '</span>%（概率未命中时明确显示「TA 这次没回复」）</p>' +
         '</div></div>' +
       '<div class="tc-group"><h4 class="rp-gt"><span>02</span>字卡来源</h4>' +
         '<div class="rp-card tc-set">' +
           '<div class="tc-set-row"><span><b>系统预设留言字卡</b><em>字卡库 ·「触碰留言」分类（系统预设）· ' + presetCount + ' 张</em></span>' + sw('cards.preset', cs.preset !== false, '系统预设留言字卡') + '</div>' +
           '<div class="tc-set-row"><span><b>自行添加留言字卡</b><em>字卡库 ·「触碰留言」分类（自行添加）· ' + customCount + ' 张</em></span>' + sw('cards.custom', cs.custom !== false, '自行添加留言字卡') + '</div>' +
           (legacyMsgs.length ? '<div class="tc-set-row"><span><b>旧留言字卡迁移</b><em>其它分类里还有 ' + legacyMsgs.length + ' 张自行添加文字卡，可复制到「触碰留言」</em></span><button type="button" class="id-btn" data-tc-mig-msg>导入 ' + legacyMsgs.length + ' 张</button></div>' : '') +
-          '<p class="tc-note">当前可用留言字卡 ' + total + ' 张；留言字卡独立放在字卡库「触碰留言」分类里，全部关闭或为空时仍会生成不带留言的动作触碰 / 申请。动作字卡独立放在「触碰动作」分类里（当前开启 ' + actOn + ' / ' + actCatalog.length + ' 张），一次触碰最多混合 ' + MAX_ACTIONS + ' 个动作。</p>' +
+          '<p class="tc-note">当前可用留言字卡 <span data-tcbind="cardTotal">' + total + '</span> 张；留言字卡独立放在字卡库「触碰留言」分类里，全部关闭或为空时仍会生成不带留言的动作触碰 / 申请。动作字卡独立放在「触碰动作」分类里（当前开启 ' + actOn + ' / ' + actCatalog.length + ' 张），一次触碰最多混合 ' + MAX_ACTIONS + ' 个动作。</p>' +
         '</div></div>' +
       '<div class="tc-group"><h4 class="rp-gt"><span>03</span>记录</h4>' +
         '<div class="rp-card tc-set">' +
@@ -2340,6 +2357,12 @@
     else if (ui.screen === 'cards') body = cardsHtml();
     else body = homeHtml();
     appRoot.innerHTML = '<div class="tc-main">' + body + '</div>' + navHtml() + '<div id="tc-overlay"></div>';
+    if (ui && (ui.screen === 'home' || ui.screen === 'records') && RK.bind) {
+      RK.bind(appRoot, {
+        state: ui.screen === 'records' ? ui.recState : ui.tlState,
+        onChange: refreshTouchLists
+      });
+    }
     if (oldMain) {
       const nextMain = appRoot.querySelector('.tc-main');
       if (nextMain) nextMain.scrollTop = keepTop;
@@ -2383,7 +2406,37 @@
     else return;
     save();
     if (H.toast) H.toast('已保存');
-    renderApp();
+    /* 只在原地更新开关，不整页重绘：重绘会把 .tc-main 滚回顶部、还会打断键盘 */
+    if (appRoot) {
+      const cs = DATA.settings.cards || { preset: true, custom: true };
+      const on = key === 'activeOn' ? !!DATA.settings.activeOn
+        : key === 'cards.preset' ? cs.preset !== false : cs.custom !== false;
+      const btns = appRoot.querySelectorAll('[data-tc-switch]');
+      for (let i = 0; i < btns.length; i++) {
+        if (btns[i].dataset.tcSwitch !== key) continue;
+        btns[i].classList.toggle('on', on);
+        btns[i].setAttribute('aria-checked', on ? 'true' : 'false');
+      }
+    }
+    syncSettingsUi();
+  }
+  /* 数字输入框改完后原地同步数值与下方说明，不重建整页（保滚动、保焦点、不闪键盘） */
+  function syncSettingsUi() {
+    if (!appRoot) return;
+    const st = DATA.settings;
+    const inputs = appRoot.querySelectorAll('[data-tcnum]');
+    for (let i = 0; i < inputs.length; i++) {
+      const k = inputs[i].dataset.tcnum;
+      if (document.activeElement === inputs[i]) continue;
+      if (Object.prototype.hasOwnProperty.call(st, k)) inputs[i].value = String(st[k]);
+    }
+    const binds = appRoot.querySelectorAll('[data-tcbind]');
+    for (let j = 0; j < binds.length; j++) {
+      const k = binds[j].dataset.tcbind;
+      if (k === 'replyPctRest') binds[j].textContent = String(100 - Number(st.replyPct));
+      else if (k === 'cardTotal') binds[j].textContent = String(poolCards('all').length);
+      else if (Object.prototype.hasOwnProperty.call(st, k)) binds[j].textContent = String(st[k]);
+    }
   }
   function clearRecords() {
     const go = function () {
@@ -2393,8 +2446,8 @@
       replyDrafts = {};
       if (ui) {
         ui.stageId = '';
-        ui.tlQuery = '';
-        ui.recQuery = '';
+        ui.tlState = RK.createState();
+        ui.recState = RK.createState();
         ui.tlLimit = 8;
         ui.cardFilter = 'all';
         ui.cardGroup = 'all';
@@ -2402,7 +2455,7 @@
       save();
       updateBadge();
       if (H.toast) H.toast('触碰记录已清空');
-      renderApp();
+      renderApp({ keepScroll: true });
     };
     if (H.confirm) {
       H.confirm('清空触碰记录', '会清空所有触碰与申请记录，设置和字卡来源会保留。', '清空')
@@ -2577,38 +2630,6 @@
         autosizeReplyInput(e.target);
         return;
       }
-      if (e.target.id === 'tc-rec-q') {
-        ui.recQuery = e.target.value;
-        clearTimeout(tlSearchTimer);
-        tlSearchTimer = setTimeout(function () {
-          if (!ui || ui.screen !== 'records' || !appRoot) return;
-          const box = appRoot.querySelector('#tc-rec-list');
-          if (!box) return;
-          const list = recordsFilteredList();
-          box.innerHTML = recordsListHtml(list, identity());
-          resizeReplyInputs();
-          const cnt = appRoot.querySelector('#tc-rec-count');
-          if (cnt) cnt.textContent = String(ui.recQuery || '').trim()
-            ? ('命中 ' + list.length + ' / 共 ' + DATA.records.length + ' 条')
-            : ('共 ' + DATA.records.length + ' 条');
-        }, 110);
-        return;
-      }
-      if (e.target.id !== 'tc-tl-q') return;
-      ui.tlQuery = e.target.value;
-      clearTimeout(tlSearchTimer);
-      tlSearchTimer = setTimeout(function () {
-        if (!ui || ui.screen !== 'home' || !appRoot) return;
-        const box = appRoot.querySelector('#tc-tl-list');
-        if (!box) return;
-        const touches = contactTouchList();
-        let cur = null;
-        if (ui.stageId) cur = touches.filter(function (r) { return r.id === ui.stageId; })[0];
-        if (!cur) cur = touches[0] || null;
-        box.innerHTML = timelineListHtml(touches, cur);
-        const cnt = appRoot.querySelector('#tc-tl-count');
-        if (cnt) cnt.textContent = timelineCountText(touches);
-      }, 110);
     });
     root.addEventListener('change', function (e) {
       const el = e.target && e.target.closest ? e.target.closest('[data-tcnum]') : null;
@@ -2629,7 +2650,7 @@
       el.value = String(v);
       save();
       if (H.toast) H.toast('已保存');
-      renderApp();
+      syncSettingsUi();
     });
     root.addEventListener('compositionstart', function (e) {
       if (e.target && e.target.matches && e.target.matches('[data-tc-reply-input]')) replyComposing = true;

@@ -4,9 +4,11 @@
   const H = window.Home;
   const esc = H.esc;
   const Y = window.Y;
+  const RK = Y.recordkit || {};
 
   let settingsTab = 'reply';
   let relayViewEl = null;
+  let checkRecState = RK.createState();
   function R() { return Y.reply.load(); }
   function M() { return Y.momentsConfig.load(); }
 
@@ -279,25 +281,87 @@
       '<div class="check-preset-col"><b>收网反馈</b><ul>' + lis(P.close) + '</ul></div>' +
     '</details>';
   }
+  const CHECK_STEAL_NAME = { chat: '聊天偷发', sms: '短信偷发', dm: '私信偷发', like: '偷赞', comment: '偷评', repost: '偷转', post: '发动态' };
+  const CHECK_STATUS_NAME = { direct: '直接更换', request: '提出申请', 'request-direct': '申请已通过', 'request-declined': '申请被拒' };
+  function checkRecStateText(r) {
+    return r.state === 'replied'
+      ? ('已在' + (CHECK_LABEL[r.repliedIn] || '消息') + '回复' + (r.feedbackAt ? ' · 已收网' : ''))
+      : (r.state === 'closed' ? '没有回复 · 已结束' : (r.nudged ? '已追问 · 等回复' : '等回复'));
+  }
+  function checkRecFields(r) {
+    const chs = (r.channels || []).map(function (ch) { return CHECK_LABEL[ch] || ch; }).join(' / ');
+    const extra = [];
+    if (r.steal) extra.push('偷拿：' + (CHECK_STEAL_NAME[r.steal] || r.steal));
+    if (r.statusAction) extra.push('换状态：' + (CHECK_STATUS_NAME[r.statusAction] || r.statusAction));
+    return [
+      chs, r.text || '', checkRecStateText(r), extra.join(' '),
+      H.hm(Number(r.at) || Date.now()), RK.dayLabel ? RK.dayLabel(Number(r.at) || 0) : '',
+      r.state === 'pending' ? '等回复 进行中' : '已回应 已结束'
+    ];
+  }
+  function checkRecListHtml(checks, parsed) {
+    const list = Array.isArray(checks) ? checks : [];
+    const filtered = RK.filter(list, {
+      state: checkRecState,
+      ts: function (r) { return r.at; },
+      fields: checkRecFields
+    }).list;
+    if (!filtered.length) {
+      return '<p class="rp-hint">' + (RK.stateHasFilter(checkRecState) ? '没有匹配的查岗记录。' : '还没有查岗记录。点上面的「让 TA 查岗」或等自动查岗发起。') + '</p>';
+    }
+    const groups = RK.groups(filtered, { ts: function (r) { return r.at; }, state: checkRecState });
+    return RK.groupsHtml(groups, {
+      state: checkRecState,
+      dayItemsClass: 'check-recs',
+      renderItem: function (r) {
+        const chs = (r.channels || []).map(function (ch) { return CHECK_LABEL[ch] || ch; }).join(' / ');
+        const extra = [];
+        if (r.steal) extra.push('偷拿：' + (CHECK_STEAL_NAME[r.steal] || r.steal));
+        if (r.statusAction) extra.push('换状态：' + (CHECK_STATUS_NAME[r.statusAction] || r.statusAction));
+        const hi = function (v) { return parsed ? RK.highlight(v || '', parsed) : esc(v || ''); };
+        return '<div class="check-rec' + (r.state === 'pending' ? ' on' : '') + '">' +
+          '<div class="check-rec-top"><b>' + hi(chs) + '</b><em>' + esc(H.hm(Number(r.at) || Date.now())) + '</em></div>' +
+          '<p class="check-rec-text">「' + hi(r.text || '') + '」</p>' +
+          '<div class="check-rec-meta">' + hi(checkRecStateText(r)) + (extra.length ? ' · ' + hi(extra.join(' · ')) : '') + '</div>' +
+        '</div>';
+      }
+    });
+  }
   function checkRecordsHtml(checks) {
     const list = Array.isArray(checks) ? checks : [];
     if (!list.length) return '<p class="rp-hint" data-check-empty>还没有查岗记录。点上面的「让 TA 查岗」或等自动查岗发起。</p>';
-    const stealName = { chat: '聊天偷发', sms: '短信偷发', dm: '私信偷发', like: '偷赞', comment: '偷评', repost: '偷转', post: '发动态' };
-    const statusName = { direct: '直接更换', request: '提出申请', 'request-direct': '申请已通过', 'request-declined': '申请被拒' };
-    return '<div class="check-recs" data-check-recs>' + list.slice(0, 6).map(function (r) {
-      const chs = (r.channels || []).map(function (ch) { return CHECK_LABEL[ch] || ch; }).join(' / ');
-      const state = r.state === 'replied'
-        ? ('已在' + (CHECK_LABEL[r.repliedIn] || '消息') + '回复' + (r.feedbackAt ? ' · 已收网' : ''))
-        : (r.state === 'closed' ? '没有回复 · 已结束' : (r.nudged ? '已追问 · 等回复' : '等回复'));
-      const extra = [];
-      if (r.steal) extra.push('偷拿：' + (stealName[r.steal] || r.steal));
-      if (r.statusAction) extra.push('换状态：' + (statusName[r.statusAction] || r.statusAction));
-      return '<div class="check-rec' + (r.state === 'pending' ? ' on' : '') + '">' +
-        '<div class="check-rec-top"><b>' + esc(chs) + '</b><em>' + esc(H.hm(Number(r.at) || Date.now())) + '</em></div>' +
-        '<p class="check-rec-text">「' + esc(r.text || '') + '」</p>' +
-        '<div class="check-rec-meta">' + esc(state) + (extra.length ? ' · ' + esc(extra.join(' · ')) : '') + '</div>' +
-      '</div>';
-    }).join('') + '</div>';
+    const filtered = RK.filter(list, {
+      state: checkRecState,
+      ts: function (r) { return r.at; },
+      fields: checkRecFields
+    }).list;
+    return '<div class="check-recs-wrap">' +
+      RK.barHtml({
+        id: 'check-q',
+        state: checkRecState,
+        total: list.length,
+        shown: filtered.length,
+        placeholder: '搜查岗文案、框、状态或日期… 多词/“短语”/-排除'
+      }) +
+      '<div data-check-list>' + checkRecListHtml(list, RK.parseQuery(checkRecState.query)) + '</div>' +
+    '</div>';
+  }
+  function refreshCheckRecs(wrap) {
+    if (!wrap || !wrap.isConnected) return;
+    const list = (H.relay.load().checks || []);
+    const box = wrap.querySelector('[data-check-list]');
+    if (box) box.innerHTML = checkRecListHtml(list, RK.parseQuery(checkRecState.query));
+    const filtered = RK.filter(list, { state: checkRecState, ts: function (r) { return r.at; }, fields: checkRecFields }).list;
+    const cnt = wrap.querySelector('[data-rk-count]');
+    if (cnt) cnt.textContent = RK.countText(filtered.length, list.length, RK.stateHasFilter(checkRecState));
+  }
+  function bindCheckRecs(wrap) {
+    if (wrap && RK.bind) RK.bind(wrap, { state: checkRecState, onChange: function () { refreshCheckRecs(wrap); } });
+  }
+  function paintCheckRecs(wrap) {
+    if (!wrap) return;
+    wrap.innerHTML = checkRecordsHtml(H.relay.load().checks);
+    bindCheckRecs(wrap);
   }
 
   function relayHtml() {
@@ -622,7 +686,7 @@
           H.toast('TA 开始查岗了 · 已发到 ' + chs);
           syncRelay(el);
           const wrap = el.querySelector('[data-check-recs-wrap]');
-          if (wrap) wrap.innerHTML = checkRecordsHtml(H.relay.load().checks);
+          if (wrap) paintCheckRecs(wrap);
         } else if (res && res.reason === 'pending') H.toast('上一次查岗还在等回复');
         else if (res && res.reason === 'dnd') H.toast('免打扰中，稍后再试');
         else if (res && res.reason === 'empty') H.toast('字卡库「查岗文案」里没有启用的开场文案，请添加或启用');
@@ -2411,6 +2475,7 @@
       syncRelay(el);
       sync(el);
       syncStatus(el);
+      bindCheckRecs(view.querySelector('[data-check-recs-wrap]'));
     } else if (settingsTab === 'proactive') {
       view.innerHTML = proactivePageHtml();
       relayViewEl = null;
@@ -2480,7 +2545,7 @@
     try {
       const o = H.relay.load();
       const wrap = relayViewEl.querySelector('[data-check-recs-wrap]');
-      if (wrap) wrap.innerHTML = checkRecordsHtml(o.checks);
+      if (wrap) paintCheckRecs(wrap);
       const sum = relayViewEl.querySelector('[data-check-sum]');
       if (sum) sum.textContent = checkSum(o.check);
     } catch (e) {}

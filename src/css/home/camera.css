@@ -2,20 +2,20 @@
 :root{ --cam-accent:#ffd60a; }
 
 /* 打开相机时整块面板切成黑底 */
-#panel:has(.camera){
+#panel[data-app="camera"]{
   background:#000;
 }
-#panel:has(.camera) .panel-bar{
+#panel[data-app="camera"] .panel-bar{
   background:#0a0a0a;
   border-bottom-color:rgba(255,255,255,.08);
 }
-#panel:has(.camera) .panel-title{color:#f4f1ea}
-#panel:has(.camera) .panel-back{
+#panel[data-app="camera"] .panel-title{color:#f4f1ea}
+#panel[data-app="camera"] .panel-back{
   color:#f4f1ea;
   background:rgba(255,255,255,.1);
   border-color:rgba(255,255,255,.08);
 }
-#panel:has(.camera) .panel-body{
+#panel[data-app="camera"] .panel-body{
   padding:0;
   overflow:hidden;
   display:flex;
@@ -75,7 +75,7 @@
 .cam-placed{
   position:absolute;height:auto;max-width:none;
   transform-origin:50% 50%;
-  pointer-events:auto;touch-action:none;user-select:none;
+  pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;
   cursor:grab;
   filter:drop-shadow(0 8px 18px rgba(0,0,0,.35));
 }

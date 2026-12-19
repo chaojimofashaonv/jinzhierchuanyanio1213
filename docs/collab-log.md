@@ -1,3 +1,21 @@
+- 2026-12-19 发版 0.3.18 (build 20261219d)：全站记录页时间折叠与精确搜索、手机兼容修复、字卡批量添加、触碰爱心与输入体验修复；改 version/notice/三入口及全部改动；check-site 绿。
+- 2026-12-19 全站记录页接入 RecordKit：时间段折叠（今天/近7天/本月/更早+按日）+ 精确搜索（多词/短语/-排除/日期/高亮）；新增 shared/recordkit.js、css/shared/recordkit.css，三入口接入；触碰/雪迹/问心/收藏/通话/相册/浏览器/状态历史/统计/心率/查岗/聊天/短信/动态私信与动态搜索接入，评论区可展开全部；check-site 绿，无头 Chrome 实测。
+- 2026-12-19 手机兼容：面板/消息去 :has()改类与 data-app；改 home/core.js、chat/{core,favorites}、7 CSS；自检绿。
+- 2026-12-19 手机兼容：补全 -webkit- 前缀与 color-mix 兜底；修 320 宽聊天顶栏挤字；改多份 CSS、chat/mobile.css；Chrome 实测。
+- 2026-12-19 手机兼容：内嵌聊天转发安全区、视图对齐 --vv-top；改 shared/mobile.js、home/mobile.css；实测嵌套聊天安全区正常。
+- 2026-12-19 手机兼容：查手机短信/通话/相机底部让开 Home 横条、应用头补安全区；改 4 份 phone CSS；320/390 实测。
+- 2026-12-19 手机兼容：修竖屏锁屏内容溢出时上滑解锁失效（仅 overflow 可滚才当滚动）；改 phone/ui.js；触屏实测通过。
+- 2026-12-19 手机兼容：无 BroadcastChannel 的旧机用 postMessage 同步 iframe 存储；改 idb-storage.js；实测通过。
+- 2026-12-19 手机兼容：触屏下聊天/短信/私信日志关文字选区与 callout，避免抢长按；改三份 mobile.css；手势实测长按菜单正常。
+- 2026-12-19 排查同类输入跳动：雪迹设置改数字/开关/画笔类别改原地同步，加卡与收藏/删除保留滚动；改 home/xueji.js；check-site 绿，无头 Chrome 实测。
+- 2026-12-19 排查同类：通话通讯录改昵称原地更新不再整页重绘；动态设置开关与头像/背景更新保留滚动；中心上传音频重开页保留滚动；改 home/{calls,moments,control,touch}.js；check-site 绿。
+- 2026-12-19 触碰：设置改数字/开关不再整页重绘（原先 change 触发 renderApp 滚回顶部并丢焦点），改为原地同步数值与说明；改 home/touch.js；check-site 绿。
+- 2026-12-19 同类修复：转发贴纸按图显示不再变文字气泡、保留 sticker 标记，拍一拍通知/锁屏/私信列表走系统话；改 home/{sms,relay,moments,control,lockscreen,checkin,xueji}.js、phone/home-host.js；check-site 绿，Chrome 实测。
+- 2026-12-19 触碰：跳动爱心移到双方头像正中并去掉头像间圆环与右下角小圆徽章（清掉 ripples/extra 旧标记与样式）；改 home/touch.js、css/home/touch.css；check-site 绿，无头 Chrome 实测。
+- 2026-12-19 触碰：动作图标全部改为统一跳动爱心（去掉 pat/care/touch 手绘矢量，爱心轻脉动，自定义仍显示首字）；改 home/touch.js、css/home/touch.css；check-site 绿。
+- 2026-12-19 触碰：清掉头像旁残留的「嘴唇」状矢量（ACTION_GLYPHS.hold 移除，牵手拥抱类兜底手形图标；中间圆形图标此前已删）；改 home/touch.js；check-site 绿。
+- 2026-12-19 修短信/私信拍一拍成气泡：拍一拍卡移出文字回话池，改按回复设置落 kind:'poke' 居中系统话；历史误发文字兼容回显；改 home/{sms,contacts,moments}.js；check-site 绿，Chrome 实测。
+- 2026-12-19 字卡库添加面板补批量：聊天/查手机/顶部栏常规添加支持多行粘贴一行一个（自动去重、一次落盘、明确去重数量提示），新增「小字」开关（含全屏批量）与行数计数；全屏批量保存失败保留输入不丢字；改 home/cards.js、css/home/cards.css；check-site 绿，无头 Chrome 实测批量/去重提示/小字。
 - 2026-12-19 发版 0.3.17 (build 20261219c)：全机型通知适配、通知动作/横幅队列/保活自动与省电、诊断事件与雪迹画板等；改 version/notice/三入口及全部改动；check-site 绿。
 - 2026-12-19 修通知适配边界：无声回退、自动保活 suspend 升级、汇总静音、极简兜底、设备档案动态实测、诊断事件持久化、旧通知清理；改 home/control.js、AGENTS；check-site 绿。
 - 2026-12-19 后台通知按机型/浏览器适配：能力档案、字段与字数裁剪、状态拦截提示、品牌电池步骤与推荐保活策略；改 home/control.js；check-site 绿。

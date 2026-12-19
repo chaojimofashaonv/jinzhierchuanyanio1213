@@ -225,13 +225,16 @@
       mine.textContent = '☆';
       meta.appendChild(mine);
     }
-    if(!m.taFav && !m.taSelfFav) return;
-    var s = document.createElement('span');
-    s.className = 'yf-ta' + (hadTa ? '' : ' is-new');
-    s.setAttribute('title', m.taSelfFav && !m.taFav ? '联系人收藏了自己的话' : '联系人收藏');
-    s.setAttribute('aria-label', '联系人收藏');
-    s.textContent = '★';
-    meta.appendChild(s);
+    if(m.taFav || m.taSelfFav){
+      var s = document.createElement('span');
+      s.className = 'yf-ta' + (hadTa ? '' : ' is-new');
+      s.setAttribute('title', m.taSelfFav && !m.taFav ? '联系人收藏了自己的话' : '联系人收藏');
+      s.setAttribute('aria-label', '联系人收藏');
+      s.textContent = '★';
+      meta.appendChild(s);
+    }
+    /* 同段合并时让带收藏星 / 发送标识的 meta 仍然显示（不依赖 :has()） */
+    meta.classList.toggle('has-mark', !!meta.querySelector('.via-mark,.yf-ta,.yf-mine'));
   }
   function paintAll(){
     Array.prototype.slice.call(chat.querySelectorAll('article.msg')).forEach(function(a){

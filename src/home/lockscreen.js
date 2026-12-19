@@ -112,6 +112,16 @@
     if (m.kind === 'voice' || m.kind === 'audio') return '[语音]';
     if (m.kind === 'sticker' || m.kind === 'emoji') return m.text || '[表情]';
     if (m.kind === 'card') return m.text || '[网页]';
+    if (m.kind === 'poke') {
+      try {
+        if (window.Y && Y.reply && Y.reply.pokeSay) {
+          const d = Y.store ? Y.store.chat() : null;
+          const p = (d && d.profile) || {};
+          return Y.reply.pokeSay(m.from === 'me' ? 'me' : 'ta', m.text, { me: p.me || '用户', peer: p.name || peerName() }, m.pokeFmt || 'std', m.pokeTpl || '');
+        }
+      } catch (e) {}
+      return m.text || '拍了拍你';
+    }
     return String(m.text || '').slice(0, 60) || '发来一条消息';
   }
   function peerName() {

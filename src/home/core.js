@@ -162,6 +162,7 @@
     stopVoice();
     panel.hidden = true;
     panel.classList.remove('panel-x', 'x-dark', 'x-light');
+    panel.removeAttribute('data-app');
     current = null;
     panelBody.innerHTML = '';
     try { window.dispatchEvent(new CustomEvent('yanio:panel-close')); } catch(e) {}
@@ -177,6 +178,8 @@
     stopVoice();
     current = id;
     panel.hidden = false;
+    /* 当前面板应用：给 CSS 提供祖先选择依据（旧内核不支持 :has，不靠它） */
+    panel.dataset.app = id;
     panel.classList.toggle('panel-x', def.theme === 'x');
     if(def.theme !== 'x') panel.classList.remove('x-dark', 'x-light');
     panelTitle.textContent = def.title;

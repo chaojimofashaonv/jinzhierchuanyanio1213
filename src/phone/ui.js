@@ -187,7 +187,11 @@
           pid = null;
           return;
         }
-        scrollable = swipe.scrollHeight > swipe.clientHeight + 2;
+        /* 只有真的允许纵向滚动的锁屏（横屏 / 矮屏）才把上滑当滚动；
+           竖屏 .lock 是 overflow:hidden，内容哪怕多出几像素也不能因此废掉上滑解锁 */
+        let oy = 'hidden';
+        try { oy = getComputedStyle(swipe).overflowY || 'hidden'; } catch (err) { oy = 'hidden'; }
+        scrollable = (oy === 'auto' || oy === 'scroll') && swipe.scrollHeight > swipe.clientHeight + 2;
         pid = e.pointerId;
         x0 = e.clientX;
         y0 = e.clientY;

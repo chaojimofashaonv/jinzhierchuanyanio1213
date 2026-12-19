@@ -861,7 +861,7 @@ button.x-tool:hover,label.x-tool:hover{background:rgba(29,155,240,.1)}
   padding:2px 6px 4px;
   font-size:62px;line-height:1;letter-spacing:0;
   filter:drop-shadow(0 10px 16px rgba(0,0,0,.28));
-  user-select:none;
+  -webkit-user-select:none;user-select:none;
 }
 .x-dm-bubble{
   max-width:78%;padding:10px 14px;
@@ -1708,3 +1708,18 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
 .x-recall-banner span{flex:1;min-width:0;line-height:1.45}
 .x-recall-banner button{flex:none;color:var(--x-blue);font-size:11.5px;font-weight:600}
 .x-item.x-recalled .x-text{opacity:.88}
+
+/* ---------- 私信搜索 / 日期折叠 / 动态搜索分组 ---------- */
+.x-dm-rk{padding:0 14px}
+.x-dm-rk .rk-bar{margin:10px 0 6px}
+.x-dm-items{display:flex;flex-direction:column;gap:0}
+.x-dm-items .x-dm-row{border-radius:0}
+.x-dm-day{cursor:pointer;user-select:none}
+.x-dm-day.is-folded::after{content:" · 已折叠";opacity:.7}
+.x-dm-body [hidden]{display:none!important}
+.x-rk-items{display:flex;flex-direction:column;gap:0}
+#x-search-rk .rk-period{border-radius:0;background:transparent;border:0}
+#x-search-rk .rk-period-body{padding:0}
+#x-search-rk .rk-day{padding-top:0}
+.x-cmt-more{display:block;margin:3px 0 4px;padding:4px 0;border:0;background:transparent;color:var(--x-blue);font:inherit;font-size:11.5px;cursor:pointer;text-align:left}
+.rk-bar .rk-search input{font-size:12px}

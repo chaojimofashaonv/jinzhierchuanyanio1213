@@ -9,9 +9,13 @@
 (function () {
   const H = window.Home;
   const esc = H.esc, dayLabel = H.dayLabel;
+  const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   const CHAT_KEY = 'yanio.chat.v1';
   const HOME_KEY = 'yanio.glass.home.v1';
   const POV = !!(H && H.pov === 'ta');
+  let favState = RK.createState();
+  let favFlat = [];
 
   function chatStore(){
     try { return JSON.parse(localStorage.getItem(CHAT_KEY)); } catch(e){ return null; }
@@ -135,7 +139,7 @@
     return function(a, b){ return favAtOf(b, mode) - favAtOf(a, mode); };
   }
 
-  function cardHtml(it, i, mode, nm){
+  function cardHtml(it, i, mode, nm, parsed){
     const favAt = favAtOf(it, mode);
     const who = speakerName(it, nm);
     const seal = (mode === 'user' ? nm.meName : nm.taName).slice(0, 1);
@@ -145,11 +149,12 @@
     const byBit = mode !== 'user' && it.byUser ? ' · 由 ' + nm.meName + ' 收藏' : '';
     const viaBit = it.viaPhone ? '<i class="favc-via">由 ' + esc(who) + ' 发送</i>' : '';
     const jump = it.type === 'post' ? 'post:' + String(it.ref.id || '') : it.ref.id ? 'chat:' + it.ref.id : '';
+    const hi = function (v) { return parsed ? RK.highlight(v, parsed) : esc(v); };
     return '<div class="rp-card favc">' +
       '<button class="favc-main" type="button" data-fjump="' + esc(jump) + '" data-fkey="' + i + '">' +
-        '<span class="favc-top"><span class="favc-tag">' + esc(label) + '</span><span class="favc-no">NO.' + String(i + 1).padStart(3, '0') + '</span></span>' +
-        '<span class="favc-quote">「' + esc(it.text) + '」</span>' +
-        '<span class="favc-foot"><span>' + esc(who) + (it.type === 'post' ? ' 发的' : ' 说的') + ' · ' + esc(dayLabel(favAt || it.at)) + esc(byBit) + '</span>' + viaBit + '<span class="favc-seal">' + esc(seal) + '</span></span>' +
+        '<span class="favc-top"><span class="favc-tag">' + hi(label) + '</span><span class="favc-no">NO.' + String(i + 1).padStart(3, '0') + '</span></span>' +
+        '<span class="favc-quote">「' + hi(it.text) + '」</span>' +
+        '<span class="favc-foot"><span>' + hi(who) + (it.type === 'post' ? ' 发的' : ' 说的') + ' · ' + esc(dayLabel(favAt || it.at)) + esc(byBit) + '</span>' + viaBit + '<span class="favc-seal">' + esc(seal) + '</span></span>' +
       '</button>' +
       '<button class="favc-star" type="button" data-unfav="' + i + '" data-mode="' + mode + '" aria-label="取消收藏" title="取消收藏">★</button>' +
     '</div>';
@@ -194,66 +199,127 @@
     return saveHome();
   }
 
-  function buildFavs(el){
-    try { if(window.Y && Y.fav && Y.fav.scan) Y.fav.scan(); } catch(e) {}
+  function favGroupsData(){
     const chat = chatStore() || {};
     const home = readHome();
     const collected = collect(chat, home);
     const all = collected.items;
     const nm = collected.names;
-
     const myItems = all.filter(function(it){ return it.favAtUser > 0; }).sort(byFav('user'));
     const taMineMsgs = all.filter(function(it){ return it.type === 'msg' && it.senderUser && it.favAtTaMine > 0; }).sort(byFav('mine'));
     const taSelfMsgs = all.filter(function(it){ return it.type === 'msg' && !it.senderUser && it.favAtTaSelf > 0; }).sort(byFav('self'));
     const taMinePosts = all.filter(function(it){ return it.type === 'post' && it.senderUser && it.favAtTaMine > 0; }).sort(byFav('mine'));
     const taSelfPosts = all.filter(function(it){ return it.type === 'post' && !it.senderUser && it.favAtTaSelf > 0; }).sort(byFav('self'));
-
-    /* 用扁平索引给取消 / 跳转按钮回查 */
-    const flat = [];
-    function addFlat(list, mode){
-      return list.map(function(it){
-        const idx = flat.push({ it: it, mode: mode }) - 1;
-        return cardHtml(it, idx, mode, nm);
-      }).join('');
-    }
-
+    const groups = POV ? [
+      { key: 'g-fav-mine', no: '01', title: 'TA 收藏我发的消息', list: taMineMsgs, mode: 'mine', empty: '还没有收藏你发的消息。' },
+      { key: 'g-fav-self', no: '02', title: 'TA 收藏自己的消息', list: taSelfMsgs, mode: 'self', empty: '还没有收藏 TA 自己发的消息。' },
+      { key: 'g-fav-mine-post', no: '03', title: 'TA 收藏我的动态', list: taMinePosts, mode: 'mine', empty: '还没有收藏你发的动态。' },
+      { key: 'g-fav-self-post', no: '04', title: 'TA 收藏自己的动态', list: taSelfPosts, mode: 'self', empty: '还没有收藏 TA 自己发的动态。' }
+    ] : [
+      { key: 'g-fav-user', no: '01', title: '我收藏的', list: myItems, mode: 'user', empty: '还没有我收藏的消息。<br>在聊天 / 短信 / 私信里长按一条消息，或在动态里点星就会出现在这里。' }
+    ];
+    return { nm: nm, groups: groups };
+  }
+  function favFields(it, mode, nm){
+    const favAt = favAtOf(it, mode) || it.at || 0;
+    return [
+      it.text || '', speakerName(it, nm), it.source || '', dayLabel(favAt),
+      RK.dayLabel ? RK.dayLabel(favAt) : '', it.type === 'post' ? '动态' : '消息'
+    ];
+  }
+  function favFilterList(list, mode, nm){
+    return RK.filter(list, {
+      state: favState,
+      ts: function (it) { return favAtOf(it, mode) || it.at || 0; },
+      fields: function (it) { return favFields(it, mode, nm); }
+    }).list;
+  }
+  function favTotalAndMatched(d){
+    let total = 0, matched = 0;
+    d.groups.forEach(function(g){
+      total += g.list.length;
+      matched += favFilterList(g.list, g.mode, d.nm).length;
+    });
+    return { total: total, matched: matched };
+  }
+  function renderFavGroups(el, d){
+    favFlat = [];
+    const parsed = RK.parseQuery(favState.query);
+    const hasFilter = RK.stateHasFilter(favState);
+    let out = '';
+    d.groups.forEach(function(g){
+      const list = favFilterList(g.list, g.mode, d.nm);
+      let body;
+      if (list.length) {
+        const groups = RK.groups(list, {
+          ts: function (it) { return favAtOf(it, g.mode) || it.at || 0; },
+          state: favState
+        });
+        body = RK.groupsHtml(groups, {
+          state: favState,
+          dayItemsClass: 'fav-msgs',
+          renderItem: function (it) {
+            const idx = favFlat.push({ it: it, mode: g.mode }) - 1;
+            return cardHtml(it, idx, g.mode, d.nm, parsed);
+          }
+        });
+      } else if (hasFilter) {
+        body = '<div class="id-empty">没有符合条件的收藏。</div>';
+      } else {
+        body = '<div class="id-empty">' + g.empty + '</div>';
+      }
+      out += '<div class="rp-group" data-fav-group="' + esc(g.key) + '">' +
+        '<h4 class="rp-gt"><span>' + g.no + '</span>' + g.title + (g.list.length ? ' · ' + g.list.length + ' 条' : '') +
+          (hasFilter && list.length !== g.list.length ? ' <em>命中 ' + list.length + '</em>' : '') + '</h4>' +
+        body +
+      '</div>';
+    });
+    return out;
+  }
+  function refreshFavs(el){
+    if (!el || !el.isConnected) return;
+    const d = favGroupsData();
+    const box = el.querySelector('#fav-groups');
+    if (!box) return;
+    box.innerHTML = renderFavGroups(el, d);
+    const c = favTotalAndMatched(d);
+    const cnt = el.querySelector('.pg-favs [data-rk-count]');
+    if (cnt) cnt.textContent = RK.countText(c.matched, c.total, RK.stateHasFilter(favState));
+  }
+  function buildFavs(el){
+    try { if(window.Y && Y.fav && Y.fav.scan) Y.fav.scan(); } catch(e) {}
+    const d = favGroupsData();
+    const counts = favTotalAndMatched(d);
     let html = '<div class="rp-sec rp-page pg-favs">';
     if(POV){
-      const groups = [
-        { key: 'g-fav-mine', no: '01', title: 'TA 收藏我发的消息', list: taMineMsgs, mode: 'mine', empty: '还没有收藏你发的消息。' },
-        { key: 'g-fav-self', no: '02', title: 'TA 收藏自己的消息', list: taSelfMsgs, mode: 'self', empty: '还没有收藏 TA 自己发的消息。' },
-        { key: 'g-fav-mine-post', no: '03', title: 'TA 收藏我的动态', list: taMinePosts, mode: 'mine', empty: '还没有收藏你发的动态。' },
-        { key: 'g-fav-self-post', no: '04', title: 'TA 收藏自己的动态', list: taSelfPosts, mode: 'self', empty: '还没有收藏 TA 自己发的动态。' }
-      ];
-      html += H.hero('FAVORITES', esc(nm.taName + ' 收藏的句子'),
+      html += H.hero('FAVORITES', esc(d.nm.taName + ' 收藏的句子'),
         '联系人的收藏按「TA 收藏我发的 / TA 收藏自己的」分开显示，聊天、短信、私信和动态都在这里。');
-      groups.forEach(function(g){
-        html += '<div class="rp-group">' +
-          '<h4 class="rp-gt"><span>' + g.no + '</span>' + g.title + (g.list.length ? ' · ' + g.list.length + ' 条' : '') + '</h4>' +
-          (g.list.length
-            ? '<div class="fav-msgs">' + addFlat(g.list, g.mode) + '</div>'
-            : '<div class="id-empty">' + g.empty + '</div>') +
-        '</div>';
-      });
+    } else {
+      html += H.hero('FAVORITES', '我收藏的句子',
+        '在聊天、短信、私信里长按消息选「收藏」，或在动态里点星，就会落在这里；只保存在这台设备上。');
+    }
+    html += RK.barHtml({
+      id: 'fav-q',
+      state: favState,
+      total: counts.total,
+      shown: counts.matched,
+      placeholder: '搜收藏的句子、说话人、来源或日期… 多词/“短语”/-排除'
+    });
+    html += '<div id="fav-groups">' + renderFavGroups(el, d) + '</div>';
+    if(POV){
       html += '<div class="rp-line col fav-foot">' +
         '<span class="rp-hint">这些收藏留在联系人手机里（也有你从聊天 / 短信 / 私信 / 动态标星的）；点卡片可以回去看上下文。</span>' +
       '</div>';
     } else {
-      html += H.hero('FAVORITES', '我收藏的句子',
-        '在聊天、短信、私信里长按消息选「收藏」，或在动态里点星，就会落在这里；只保存在这台设备上。');
-      html += '<div class="rp-group">' +
-        '<h4 class="rp-gt"><span>01</span>我收藏的' + (myItems.length ? ' · ' + myItems.length + ' 条' : '') + '</h4>' +
-        (myItems.length
-          ? '<div class="fav-msgs">' + addFlat(myItems, 'user') + '</div>'
-          : '<div class="id-empty">还没有我收藏的消息。<br>在聊天 / 短信 / 私信里长按一条消息，或在动态里点星就会出现在这里。</div>') +
-      '</div>' +
-      '<div class="rp-line col fav-foot">' +
+      html += '<div class="rp-line col fav-foot">' +
         '<span class="rp-hint">TA 收藏的聊天不在这里，去「查手机 → 收藏」就能看到。</span>' +
         '<button class="id-btn" type="button" data-checkphone>去查手机看 TA 的收藏</button>' +
       '</div>';
     }
     html += '</div>';
     el.innerHTML = html;
+    const favRoot = el.querySelector('.pg-favs');
+    if (RK.bind && favRoot) RK.bind(favRoot, { state: favState, onChange: function(){ refreshFavs(el); } });
 
     function jumpTo(it){
       if(POV){
@@ -291,7 +357,7 @@
       }
       const unfav = e.target.closest('[data-unfav]');
       if(unfav){
-        const rec = flat[Number(unfav.dataset.unfav)];
+        const rec = favFlat[Number(unfav.dataset.unfav)];
         if(!rec) return;
         if(clearFav(rec.it, rec.mode)){
           H.toast('已取消收藏');
@@ -301,7 +367,7 @@
       }
       const jump = e.target.closest('[data-fjump]');
       if(jump){
-        const rec = flat[Number(jump.dataset.fkey)];
+        const rec = favFlat[Number(jump.dataset.fkey)];
         if(rec) jumpTo(rec.it);
       }
     };

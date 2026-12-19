@@ -722,23 +722,21 @@ body:not(.layout-stack) .chat .msg.grp-cont .avatar{visibility:hidden}
 body.layout-stack .chat .msg.grp-cont .avatar{display:none}
 body .chat .msg.grp-cont{margin-bottom:var(--grp-gap,7px)}
 body .chat .msg.grp-cont.grp-last{margin-bottom:var(--msg-gap,19px)}
-/* 组内消息不重复时间 / 回执：只在组尾留一次；带发送标识、收藏星或心率的仍然保留 */
+/* 组内消息不重复时间 / 回执：只在组尾留一次；带发送标识、收藏星或心率的仍然保留。
+   标记类由 core.js / favorites.js 写入（has-mark / has-hr），不用 :has()，
+   旧安卓 / 微信内置浏览器也能正确显示。 */
 body .chat .msg.grp-first.grp-has-next .meta{display:none}
 body .chat .msg.grp-cont .meta{display:none}
 body .chat .msg.grp-cont.grp-last .meta,
-body .chat .msg.grp-cont .meta:has(.via-mark),
-body .chat .msg.grp-cont .meta:has(.yf-ta),
-body .chat .msg.grp-cont .meta:has(.yf-mine),
-body .chat .msg.grp-cont .meta:has(.hr),
-body .chat .msg.grp-first.grp-has-next .meta:has(.via-mark),
-body .chat .msg.grp-first.grp-has-next .meta:has(.yf-ta),
-body .chat .msg.grp-first.grp-has-next .meta:has(.yf-mine),
-body .chat .msg.grp-first.grp-has-next .meta:has(.hr){display:flex}
+body .chat .msg.grp-cont .meta.has-mark,
+body .chat .msg.grp-cont .meta.has-hr,
+body .chat .msg.grp-first.grp-has-next .meta.has-mark,
+body .chat .msg.grp-first.grp-has-next .meta.has-hr{display:flex}
 /* 组内只带心率的消息：心率要正常显示，时间 / 回执照旧只留组尾一份（组尾本身仍显示） */
-body .chat .msg.grp-cont:not(.grp-last) .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .mtime,
-body .chat .msg.grp-cont:not(.grp-last) .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .receipt,
-body .chat .msg.grp-first.grp-has-next .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .mtime,
-body .chat .msg.grp-first.grp-has-next .meta:not(:has(.via-mark)):not(:has(.yf-ta)):not(:has(.yf-mine)):has(.hr) .receipt{display:none}
+body .chat .msg.grp-cont:not(.grp-last) .meta.has-hr:not(.has-mark) .mtime,
+body .chat .msg.grp-cont:not(.grp-last) .meta.has-hr:not(.has-mark) .receipt,
+body .chat .msg.grp-first.grp-has-next .meta.has-hr:not(.has-mark) .mtime,
+body .chat .msg.grp-first.grp-has-next .meta.has-hr:not(.has-mark) .receipt{display:none}
 
 /* 时间轴：隐藏 / 极简 / 细线 */
 body.tl-plain .chat .date-chip,

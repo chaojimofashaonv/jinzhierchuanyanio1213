@@ -8,7 +8,7 @@
 }
 .cam-phone-mount{flex:1;min-height:0;display:flex;flex-direction:column}
 .cam-phone-mount > .camera{flex:1;min-height:0;height:100%}
-.cam-phone .cam-foot{padding-bottom:calc(8px + var(--safe-b))}
+.cam-phone .cam-foot{padding-bottom:calc(18px + var(--safe-b))}
 .cam-phone .cam-sheet-card{padding-bottom:calc(16px + var(--safe-b))}
 
 /* 自定义下拉 / 新建分类（用通用 sheet 承载） */

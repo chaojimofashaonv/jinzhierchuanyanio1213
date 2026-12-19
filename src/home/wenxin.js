@@ -8,6 +8,7 @@
   if (!H) return;
   const esc = H.esc, uid = H.uid;
   const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   const MAT = Y.materials || null;
   const KEY = 'yanio.wenxin.v1';
   /* 问心的字卡类题型默认从「自行添加字卡 → 主字卡」抽；系统预设分类仍可在题卡里手动勾选 */
@@ -1171,6 +1172,7 @@
   let activeRoot = null;
   let activeTab = 'home';
   let recordFilter = 'all';
+  let recordState = RK.createState();
   let archiveReturn = 'rooms';
   function cancelRun() { runToken++; }
   function alive(token, root) {
@@ -1634,6 +1636,65 @@
     });
     return out;
   }
+  function wxRecordFields(e) {
+    const s = e.s, q = e.q;
+    const info = TYPE_INFO[q.type] || TYPE_INFO.single;
+    const names = (s.participants || []).map(function (p) { return p && p.name || ''; }).join(' ');
+    let answers = '';
+    try { answers = JSON.stringify(s.answers && s.answers[q.id] || {}) + ' ' + JSON.stringify(s.userAnswers && s.userAnswers[q.id] || {}); } catch (err) {}
+    return [
+      roomLabel(s), fmtWhen(e.t), RK.dayLabel ? RK.dayLabel(e.t) : '', q.text || '',
+      info.name || '', names, answers,
+      s.deleted ? '已删除' : ((s.status === 'done') ? '已结束' : '进行中')
+    ];
+  }
+  function wxRecordList(all) {
+    let list = all;
+    if (recordFilter === 'active') list = all.filter(function (e) { return !e.s.deleted && e.s.status !== 'done'; });
+    else if (recordFilter === 'done') list = all.filter(function (e) { return e.s.deleted || e.s.status === 'done'; });
+    return RK.filter(list, {
+      state: recordState,
+      ts: function (e) { return e.t; },
+      fields: wxRecordFields
+    }).list;
+  }
+  function wxRecordItemHtml(e, parsed) {
+    const s = e.s;
+    const deleted = !!s.deleted;
+    const done = deleted || s.status === 'done';
+    const tag = deleted
+      ? '<em class="wx-rec-tag del">已删除</em>'
+      : (done ? '<em class="wx-rec-tag done">已结束</em>' : '<em class="wx-rec-tag live">进行中</em>');
+    return '<article class="wx-rec-item">' +
+      '<div class="wx-rec-top">' +
+        '<button type="button" class="wx-rec-src" data-wx-rec-room="' + esc(s.id) + '">' + RK.highlight(roomLabel(s), parsed) + '</button>' +
+        tag +
+        '<span class="wx-rec-time">' + esc(fmtWhen(e.t)) + '</span>' +
+      '</div>' +
+      renderResultQuestion(s, e.q, e.i, parsed) +
+    '</article>';
+  }
+  function wxRecordsListHtml(all, list) {
+    if (!list.length) {
+      return '<div class="wx-empty wx-feed-empty">' + (all.length ? (RK.stateHasFilter(recordState) || recordFilter !== 'all' ? '没有找到匹配的互动记录。' : '这个分类下还没有互动记录。') : '还没有任何互动记录。去互动室写一张题卡吧。') + '</div>';
+    }
+    const parsed = RK.parseQuery(recordState.query);
+    const groups = RK.groups(list, { ts: function (e) { return e.t; }, state: recordState, sort: false });
+    return RK.groupsHtml(groups, {
+      state: recordState,
+      dayItemsClass: 'wx-reclist',
+      renderItem: function (e) { return wxRecordItemHtml(e, parsed); }
+    });
+  }
+  function refreshWenxinRecords(el) {
+    if (!el || !el.isConnected) return;
+    const all = allRecordEntries();
+    const list = wxRecordList(all);
+    const box = el.querySelector('#wx-rec-list');
+    if (box) box.innerHTML = wxRecordsListHtml(all, list);
+    const cnt = el.querySelector('.wx-records [data-rk-count]');
+    if (cnt) cnt.textContent = RK.countText(list.length, all.length, RK.stateHasFilter(recordState) || recordFilter !== 'all');
+  }
   function showRecords(el, keepScroll) {
     cancelRun();
     composeMode = false;
@@ -1643,31 +1704,12 @@
     const all = allRecordEntries();
     const activeCount = all.filter(function (e) { return !e.s.deleted && e.s.status !== 'done'; }).length;
     const doneCount = all.filter(function (e) { return e.s.deleted || e.s.status === 'done'; }).length;
-    let list = all;
-    if (recordFilter === 'active') list = all.filter(function (e) { return !e.s.deleted && e.s.status !== 'done'; });
-    else if (recordFilter === 'done') list = all.filter(function (e) { return e.s.deleted || e.s.status === 'done'; });
+    const list = wxRecordList(all);
     const tabs = [['all', '全部', all.length], ['active', '进行中', activeCount], ['done', '已结束', doneCount]];
     const seg = '<div class="wx-seg wx-filter" role="group" aria-label="记录筛选">' +
       tabs.map(function (t) {
         return '<button type="button" data-wx-rec-filter="' + t[0] + '"' + (recordFilter === t[0] ? ' class="on"' : '') + '>' + t[1] + ' <em>' + t[2] + '</em></button>';
       }).join('') + '</div>';
-    const items = list.map(function (e) {
-      const s = e.s;
-      const deleted = !!s.deleted;
-      const done = deleted || s.status === 'done';
-      const tag = deleted
-        ? '<em class="wx-rec-tag del">已删除</em>'
-        : (done ? '<em class="wx-rec-tag done">已结束</em>' : '<em class="wx-rec-tag live">进行中</em>');
-      return '<article class="wx-rec-item">' +
-        '<div class="wx-rec-top">' +
-          '<button type="button" class="wx-rec-src" data-wx-rec-room="' + esc(s.id) + '">' + esc(roomLabel(s)) + '</button>' +
-          tag +
-          '<span class="wx-rec-time">' + esc(fmtWhen(e.t)) + '</span>' +
-        '</div>' +
-        renderResultQuestion(s, e.q, e.i) +
-      '</article>';
-    }).join('');
-    const empty = '<div class="wx-empty wx-feed-empty">' + (all.length ? '这个分类下还没有互动记录。' : '还没有任何互动记录。去互动室写一张题卡吧。') + '</div>';
     const html = '<div class="rp-sec rp-page wx-screen wx-records">' +
       '<div class="wx-head">' +
         '<span class="wx-room-kicker"><i></i>WENXIN · RECORDS</span>' +
@@ -1675,17 +1717,31 @@
         '<p class="wx-home-desc">所有互动室的题卡与回答都留在这里，包括已结束和已删除互动室的历史记录。</p>' +
       '</div>' +
       seg +
+      RK.barHtml({
+        id: 'wx-rec-q',
+        state: recordState,
+        total: all.length,
+        shown: list.length,
+        extraActive: recordFilter !== 'all',
+        placeholder: '搜题卡、选项、回答、互动室或日期… 多词/“短语”/-排除'
+      }) +
       '<div class="wx-shelf wx-feed-shelf">' +
         '<div class="wx-shelf-head"><span class="wx-shelf-k">全部记录</span>' +
-          '<span class="wx-shelf-tools"><em>' + list.length + ' 条</em>' +
-            (list.length > 1 ? '<button type="button" class="wx-sort-btn" data-wx-sort aria-label="切换互动记录排序">' +
+          '<span class="wx-shelf-tools">' +
+            (all.length > 1 ? '<button type="button" class="wx-sort-btn" data-wx-sort aria-label="切换互动记录排序">' +
               '<i aria-hidden="true">' + (feedAsc ? '↑' : '↓') + '</i>' + (feedAsc ? '最早在前' : '最新在前') + '</button>' : '') +
           '</span></div>' +
-        (items || empty) +
+        '<div id="wx-rec-list" class="wx-reclist-wrap">' + wxRecordsListHtml(all, list) + '</div>' +
       '</div>' +
       '<p class="wx-footnote">记录只保存在这台设备的浏览器里；删除互动室不会删除这里的互动记录。</p>' +
     '</div>';
     const root = swap(el, html, !!keepScroll, { tab: 'records' });
+    if (RK.bind) {
+      RK.bind(root, {
+        state: recordState,
+        onChange: function () { refreshWenxinRecords(root); }
+      });
+    }
     root.addEventListener('click', function (e) {
       const t = e.target;
       if (t.closest('[data-wx-sort]')) { feedAsc = !feedAsc; showRecords(el, true); return; }
@@ -3264,7 +3320,7 @@
         return '<span class="wx-origopt' + (picked[i] ? ' picked' : '') + '"><i aria-hidden="true">' + ('ABCDEFGHIJ'[i] || (i + 1)) + '</i>' + esc(o) + '</span>';
       }).join('') + '</div>';
   }
-  function renderResultQuestion(s, q, qi) {
+  function renderResultQuestion(s, q, qi, parsed) {
     const info = TYPE_INFO[q.type] || TYPE_INFO.single;
     let meta = '';
     if (q.type === 'multi') meta = '最少选 ' + q.config.min + ' 项 · 最多选 ' + q.config.max + ' 项' + (q.config.allowAll ? ' · 允许全选' : '');
@@ -3272,12 +3328,13 @@
     else if (q.type === 'judge' && q.config.keyOn) meta = '标准答案：' + (effectiveOptions(q)[q.config.keyIdx] || '');
     else if (q.type === 'vote') meta = '每人 ' + (q.config.votesPerPerson || 1) + ' 票' + (q.config.allowRepeat ? ' · 可重复' : '') + (q.config.userJoins ? ' · 我也参与' : '');
     else if (q.type === 'relay') meta = '共 ' + relayTotal(s, q) + ' 棒' + (q.config.userJoins ? ' · 我也参与' : '');
+    const showText = function (v) { return parsed ? RK.highlight(v || '', parsed) : esc(v || ''); };
     let inner = '<div class="wx-qsec-head"><span class="wx-qsec-no">题卡 ' + (qi + 1) + '</span><span class="wx-typebadge">' + typeIcon(q.type) + esc(info.name) + '</span></div>' +
-      '<p class="wx-question">' + esc(q.text || '') + '</p>' + (meta ? '<p class="wx-qmeta">' + esc(meta) + '</p>' : '') +
+      '<p class="wx-question">' + showText(q.text) + '</p>' + (meta ? '<p class="wx-qmeta">' + showText(meta) + '</p>' : '') +
       origOptionsHtml(s, q);
     if (q.type === 'relay') {
       const st = relayState(s, q);
-      inner += '<div class="wx-relay-theme"><span>起始</span>' + esc(q.text || '') + '</div>' +
+      inner += '<div class="wx-relay-theme"><span>起始</span>' + showText(q.text) + '</div>' +
         (st.entries.length ? '<ol class="wx-chain">' + st.entries.map(function (en, i) {
           const bmap = BEHAVIOR_LABEL.relay || {};
           return '<li class="wx-chain-item' + (en.isUser ? ' me' : '') + '">' +

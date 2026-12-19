@@ -106,7 +106,7 @@ h1,h2,h3,p{margin:0}
     border-radius:38px;
     box-shadow:var(--shadow-pop);
     background:var(--app-glow),rgba(251,250,246,.82);
-    backdrop-filter:blur(14px) saturate(1.02);
+    -webkit-backdrop-filter:blur(14px) saturate(1.02);backdrop-filter:blur(14px) saturate(1.02);
   }
 }
 
@@ -131,7 +131,7 @@ h1,h2,h3,p{margin:0}
   border:1px solid rgba(255,255,255,.8);
   box-shadow:inset 0 0 0 1px rgba(38,36,31,.055),0 2px 6px -4px rgba(38,36,31,.35);
   overflow:hidden;
-  user-select:none;
+  -webkit-user-select:none;user-select:none;
 }
 .avatar svg{width:56%;height:56%;display:block;fill:currentColor;opacity:.94}
 .avatar img{width:100%;height:100%;object-fit:cover}
@@ -169,7 +169,7 @@ h1,h2,h3,p{margin:0}
 
 /* ---------------- 底部弹层 ---------------- */
 .sheet-root{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center}
-.sheet-root::before{content:"";position:absolute;inset:0;background:rgba(24,23,21,.34);backdrop-filter:blur(6px);animation:fadeIn .22s ease both}
+.sheet-root::before{content:"";position:absolute;inset:0;background:rgba(24,23,21,.34);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:fadeIn .22s ease both}
 .sheet{
   position:relative;z-index:1;
   width:100%;max-width:440px;max-height:82vh;max-height:82dvh;
@@ -247,7 +247,7 @@ h1,h2,h3,p{margin:0}
   font-size:12.5px;letter-spacing:.02em;line-height:1.55;text-align:center;word-break:break-word;
   box-shadow:0 12px 30px -16px rgba(0,0,0,.5);
   animation:toastIn .24s ease both;
-  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
 }
 .toast.out{animation:toastOut .22s ease both}
 @keyframes toastIn{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}

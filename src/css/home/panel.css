@@ -53,8 +53,8 @@
 
 /* iOS 状态栏：只在通话 / 短信里出现 */
 .panel-status{display:none}
-.panel:has(.calls-app) .panel-status,
-.panel:has(.sms-app) .panel-status{
+.panel[data-app="calls"] .panel-status,
+.panel[data-app="sms"] .panel-status{
   display:flex;align-items:center;justify-content:space-between;
   flex:none;height:44px;padding:calc(5px + var(--safe-t)) 22px 3px;
   background:rgba(249,249,249,.94);

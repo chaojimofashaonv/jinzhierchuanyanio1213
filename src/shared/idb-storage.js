@@ -325,10 +325,14 @@
     if (!flushing) Promise.resolve().then(function () { runFlush(); });
   }
 
+  var syncSeq = 0;
+  var seenSync = Object.create(null);
+  var seenCount = 0;
+
   function broadcast(key, oldValue, newValue, isClear) {
     if (!channel) return;
     try {
-      channel.postMessage({ tab: tabId, key: key, oldValue: oldValue, newValue: newValue, clear: !!isClear });
+      channel.postMessage({ id: tabId + ':' + (++syncSeq), tab: tabId, key: key, oldValue: oldValue, newValue: newValue, clear: !!isClear });
     } catch (e) {}
   }
 
@@ -345,27 +349,68 @@
     try { window.dispatchEvent(ev); } catch (e) {}
   }
 
+  function applyRemote(d) {
+    if (!d || d.tab === tabId) return;
+    /* 转发可能让同一条变更经父 / 子两条路径到达；按消息 id 去重，避免重复派发 storage 事件 */
+    if (d.id) {
+      if (seenSync[d.id]) return;
+      seenSync[d.id] = 1;
+      if (++seenCount > 240) { seenSync = Object.create(null); seenCount = 1; seenSync[d.id] = 1; }
+    }
+    if (d.clear) {
+      mem.clear();
+      dispatchStorage(null, null, null);
+      return;
+    }
+    if (d.key == null) return;
+    var key = String(d.key);
+    var old = mem.has(key) ? mem.get(key) : null;
+    var next = d.newValue == null ? null : String(d.newValue);
+    if (next == null) mem.delete(key);
+    else mem.set(key, next);
+    dispatchStorage(key, old, next);
+  }
+
+  /* 老 Safari（iOS 15 及更早）/ 旧 WebView 没有 BroadcastChannel：
+     改用 postMessage 在父子 iframe 之间转发同一份变更，
+     保证桌面 ↔ 聊天 ↔ 查手机（及其里嵌的聊天）仍能即时同步。 */
+  function setupFrameBridge() {
+    channel = {
+      postMessage: function (msg) {
+        var pack = { __yanioSync: 1, d: msg };
+        try { if (window.parent && window.parent !== window) window.parent.postMessage(pack, '*'); } catch (e) {}
+        var frames = document.querySelectorAll('iframe');
+        for (var i = 0; i < frames.length; i++) {
+          try { frames[i].contentWindow.postMessage(pack, '*'); } catch (e2) {}
+        }
+      }
+    };
+    window.addEventListener('message', function (e) {
+      var pack = e && e.data;
+      if (!pack || pack.__yanioSync !== 1 || !pack.d) return;
+      applyRemote(pack.d);
+      /* 继续转发给其它帧（父 / 子），但不发回来源，避免来回弹 */
+      if (window.parent && window.parent !== window && window.parent !== e.source) {
+        try { window.parent.postMessage(pack, '*'); } catch (err) {}
+      }
+      var frames = document.querySelectorAll('iframe');
+      for (var i = 0; i < frames.length; i++) {
+        try {
+          if (frames[i].contentWindow !== e.source) frames[i].contentWindow.postMessage(pack, '*');
+        } catch (err) {}
+      }
+    });
+  }
+
   function setupChannel() {
     try {
       if (typeof BroadcastChannel === 'function') channel = new BroadcastChannel(CHANNEL);
     } catch (e) { channel = null; }
-    if (!channel) return;
-    channel.onmessage = function (ev) {
-      var d = ev && ev.data;
-      if (!d || d.tab === tabId) return;
-      if (d.clear) {
-        mem.clear();
-        dispatchStorage(null, null, null);
-        return;
-      }
-      if (d.key == null) return;
-      var key = String(d.key);
-      var old = mem.has(key) ? mem.get(key) : null;
-      var next = d.newValue == null ? null : String(d.newValue);
-      if (next == null) mem.delete(key);
-      else mem.set(key, next);
-      dispatchStorage(key, old, next);
-    };
+    if (channel) {
+      channel.onmessage = function (ev) { applyRemote(ev && ev.data); };
+      return;
+    }
+    setupFrameBridge();
   }
 
   function installShim(initial) {

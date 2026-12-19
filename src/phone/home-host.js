@@ -703,8 +703,10 @@
     if (kind === 'gif' || kind === 'pic') kind = 'image';
     let m = null;
     if (kind === 'image' || kind === 'sticker') {
-      if (img) m = { kind: 'image', img: img, text: '' };
-      else if (kind === 'sticker' && text) m = { kind: 'sticker', text: text };
+      if (img) {
+        m = { kind: 'image', img: img, text: '' };
+        if (item.sticker || kind === 'sticker' || (item.from === 'them' && item.src && !item.img)) m.sticker = 1;
+      } else if (kind === 'sticker' && text) m = { kind: 'sticker', text: text };
     } else if (kind === 'voice') {
       m = { kind: 'voice', dur: Math.max(1, Number(item.dur) || 4), audio: String(item.audio || item.src || ''), text: '' };
     } else if (kind === 'card') {

@@ -183,7 +183,8 @@
     H.save();
     emit('yanio:contact-message', {
       id: t.id, name: t.name, at: m.at,
-      kind: m.kind || '', sticker: m.sticker ? 1 : 0,
+      from: m.from || 'them', kind: m.kind || '', sticker: m.sticker ? 1 : 0,
+      pokeFmt: m.pokeFmt || '', pokeTpl: m.pokeTpl || '',
       img: String(m.img || m.src || '').trim(),
       text: m.text || (m.kind === 'image' ? '[图片]' : '')
     });
@@ -563,14 +564,34 @@
     const silent = rn.on && !dmLastSilent && Math.random() * 100 < (rn.pct || 0);
     dmLastSilent = silent;
     if (silent) return;
+    const poke = !!(conf.poke && conf.poke.on && Math.random() * 100 < Number(conf.poke.pct || 0));
     /* 动态私信走自己的节奏（设置里切到分开时） */
     const pace = (window.Y && window.Y.reply && window.Y.reply.paceFor) ? window.Y.reply.paceFor('dm', conf) : conf.pace;
-    const wait = Math.max(700, span(pace.min, pace.max) * 1000);
+    let wait = Math.max(700, span(pace.min, pace.max) * 1000);
+    if (poke) wait = Math.min(wait, 4200);
     if (hooks.onTyping) hooks.onTyping(true);
     setTimeout(function () {
       if (hooks.onTyping) hooks.onTyping(false);
       thread = resolveThread(thread);
       if (!thread || !Array.isArray(thread.msgs)) return;
+      if (poke && typeof H.smsPokeFor === 'function') {
+        const pk = H.smsPokeFor('dm', conf);
+        const prevDone2 = hooks && hooks.onDone;
+        const pokeHooks = Object.assign({}, hooks, {
+          onDone: function () {
+            if (typeof prevDone2 === 'function') { try { prevDone2(); } catch (e) {} }
+            if (typeof H.maybeStealPhone === 'function') {
+              H.maybeStealPhone(thread, 'dm', function (t) {
+                if (t && typeof H.refreshDmThread === 'function') {
+                  try { H.refreshDmThread(t); } catch (e) {}
+                }
+              });
+            }
+          }
+        });
+        deliver(thread, [pk], 0, pokeHooks);
+        return;
+      }
       const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];

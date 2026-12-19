@@ -5,6 +5,7 @@
 (function () {
   const H = window.Home;
   const Y = window.Y;
+  const RK = Y.recordkit || {};
   const esc = H.esc;
 
   const DAY = 86400000;
@@ -20,6 +21,11 @@
   let tab = 'overview';
   let cardSide = 'ta';
   let allDaysOpen = false;
+  let statsState = RK.createState();
+  function tsFromKey(k) {
+    const p = String(k || '').split('-').map(Number);
+    return p[0] ? new Date(p[0], (p[1] || 1) - 1, p[2] || 1).getTime() : 0;
+  }
 
   function pad(n) { return String(n).padStart(2, '0'); }
   function fmtNum(n) { return Number(n || 0).toLocaleString('zh-CN'); }
@@ -520,24 +526,61 @@
     if (m.viaPhone && !fromMe) return s.meName;
     return fromMe ? s.meName : s.peerName;
   }
-  function favListHtml(arr, side, s) {
-    const cap = 120;
-    const out = arr.slice(0, cap).map(function (m) {
-      const ts = favAt(m, side);
-      return '<div class="st-fav">' +
-        '<div class="st-fav-txt">' + esc(previewMsg(m)) + '</div>' +
-        '<div class="st-fav-meta"><span>★ ' + esc(whoSaid(m, s)) + ' 说的</span><time>' + esc(fmtDayTime(ts)) + '</time></div>' +
-      '</div>';
-    }).join('');
-    const more = arr.length > cap ? '<p class="rp-hint">只显示最近 ' + cap + ' 条，共 ' + fmtNum(arr.length) + ' 条。</p>' : '';
-    return '<div class="st-favs">' + out + '</div>' + more;
+  function favFieldsOf(m, side, s) {
+    const ts = favAt(m, side);
+    return [previewMsg(m), whoSaid(m, s), fmtDayTime(ts), RK.dayLabel ? RK.dayLabel(ts) : '',
+      (m.from === 'me' ? '我发的' : 'TA 发的'), String(m.kind || '')];
+  }
+  function favFiltered(arr, side, s) {
+    return RK.filter(arr, {
+      state: statsState,
+      ts: function (m) { return favAt(m, side); },
+      fields: function (m) { return favFieldsOf(m, side, s); }
+    }).list;
+  }
+  function favSectionBody(arr, side, s, titleHtml, emptyHtmlText, parsed) {
+    const filtered = favFiltered(arr, side, s);
+    let body;
+    if (!arr.length) body = '<p class="rp-hint">' + emptyHtmlText + '</p>';
+    else if (!filtered.length) body = '<p class="rp-hint">没有匹配的收藏。</p>';
+    else {
+      const groups = RK.groups(filtered, { ts: function (m) { return favAt(m, side); }, state: statsState });
+      body = RK.groupsHtml(groups, {
+        state: statsState,
+        dayItemsClass: 'st-favs',
+        renderItem: function (m) {
+          const ts = favAt(m, side);
+          const hi = function (v) { return parsed ? RK.highlight(v, parsed) : esc(v); };
+          return '<div class="st-fav">' +
+            '<div class="st-fav-txt">' + hi(previewMsg(m)) + '</div>' +
+            '<div class="st-fav-meta"><span>★ ' + hi(whoSaid(m, s)) + ' 说的</span><time>' + esc(fmtDayTime(ts)) + '</time></div>' +
+          '</div>';
+        }
+      });
+    }
+    return titleHtml + body;
+  }
+  function favsBodyHtml(s) {
+    const parsed = RK.parseQuery(statsState.query);
+    return favSectionBody(s.favMine, 'mine', s,
+        '<div class="st-sub">我收藏的 · ' + fmtNum(s.favMine.length) + ' 条</div>',
+        '还没有我收藏的消息。在聊天里长按一条消息选「收藏」会出现在这里。', parsed) +
+      favSectionBody(s.favTa, 'ta', s,
+        '<div class="st-sub">' + esc(s.peerName) + ' 收藏的 · ' + fmtNum(s.favTa.length) + ' 条</div>',
+        esc(s.peerName) + ' 还没有收藏消息。', parsed);
   }
   function favsHtml(s) {
-    return '<div class="rp-card">' +
-      '<div class="st-sub">我收藏的 · ' + fmtNum(s.favMine.length) + ' 条</div>' +
-      (s.favMine.length ? favListHtml(s.favMine, 'mine', s) : '<p class="rp-hint">还没有我收藏的消息。在聊天里长按一条消息选「收藏」会出现在这里。</p>') +
-      '<div class="st-sub">' + esc(s.peerName) + ' 收藏的 · ' + fmtNum(s.favTa.length) + ' 条</div>' +
-      (s.favTa.length ? favListHtml(s.favTa, 'ta', s) : '<p class="rp-hint">' + esc(s.peerName) + ' 还没有收藏消息。</p>') +
+    const total = s.favMine.length + s.favTa.length;
+    const shown = favFiltered(s.favMine, 'mine', s).length + favFiltered(s.favTa, 'ta', s).length;
+    return '<div class="rp-card" id="st-favs-card">' +
+      RK.barHtml({
+        id: 'st-favs-q',
+        state: statsState,
+        total: total,
+        shown: shown,
+        placeholder: '搜收藏的句子、说话人或日期… 多词/“短语”/-排除'
+      }) +
+      '<div id="st-favs-body">' + favsBodyHtml(s) + '</div>' +
       '<p class="rp-hint">数据来自本机聊天记录里的真实星标；在聊天里长按消息可以收藏或取消。</p>' +
     '</div>';
   }
@@ -546,6 +589,40 @@
     if (t === 'in') return '呼入';
     if (t === 'miss') return '未接';
     return '呼出';
+  }
+  function callFieldsOf(x, s) {
+    const sec = Math.max(0, Number(x.sec) || 0);
+    const tn = Array.isArray(x.transcript) ? x.transcript.length : 0;
+    return [x.name || s.peerName || '', callTypeLabel(x.type), x.mode === 'video' ? '视频' : '语音',
+      fmtWhen(x.at, true), RK.dayLabel ? RK.dayLabel(x.at) : '', fmtDur(sec), String(tn) + ' 条消息'];
+  }
+  function callsFiltered(c, s) {
+    return RK.filter(c.list, {
+      state: statsState,
+      ts: function (x) { return x.at; },
+      fields: function (x) { return callFieldsOf(x, s); }
+    }).list;
+  }
+  function callsRowsHtml(c, s) {
+    const list = callsFiltered(c, s);
+    if (!list.length) return '<p class="rp-hint">没有匹配的通话记录。</p>';
+    const parsed = RK.parseQuery(statsState.query);
+    const groups = RK.groups(list, { ts: function (x) { return x.at; }, state: statsState });
+    return RK.groupsHtml(groups, {
+      state: statsState,
+      dayItemsClass: 'st-favs',
+      renderItem: function (x) {
+        const sec = Math.max(0, Number(x.sec) || 0);
+        const tn = Array.isArray(x.transcript) ? x.transcript.length : 0;
+        const hi = function (v) { return parsed ? RK.highlight(v, parsed) : esc(v); };
+        return '<div class="st-call">' +
+          '<div class="who"><b>' + hi(x.name || s.peerName) + '</b>' +
+            '<small>' + esc(callTypeLabel(x.type)) + ' · ' + (x.mode === 'video' ? '视频' : '语音') + ' · ' + esc(fmtWhen(x.at, true)) +
+              (tn ? ' · ' + tn + ' 条消息' : '') + '</small></div>' +
+          '<div class="val"><b>' + esc(fmtDur(sec)) + '</b></div>' +
+        '</div>';
+      }
+    });
   }
   function callsHtml(s) {
     const c = s.calls;
@@ -562,26 +639,23 @@
       tile(fmtDur(c.avgSec), '平均每通') +
     '</div>';
     const lg = c.longest;
-    const rows = c.list.slice(0, 120).map(function (x) {
-      const sec = Math.max(0, Number(x.sec) || 0);
-      const tn = Array.isArray(x.transcript) ? x.transcript.length : 0;
-      return '<div class="st-call">' +
-        '<div class="who"><b>' + esc(x.name || s.peerName) + '</b>' +
-          '<small>' + esc(callTypeLabel(x.type)) + ' · ' + (x.mode === 'video' ? '视频' : '语音') + ' · ' + esc(fmtWhen(x.at, true)) +
-            (tn ? ' · ' + tn + ' 条消息' : '') + '</small></div>' +
-        '<div class="val"><b>' + esc(fmtDur(sec)) + '</b></div>' +
-      '</div>';
-    }).join('');
-    const more = c.list.length > 120 ? '<p class="rp-hint">只显示最近 120 通，共 ' + fmtNum(c.list.length) + ' 通。</p>' : '';
+    const filtered = callsFiltered(c, s);
     return '<div class="rp-card">' + tiles +
         '<div class="st-kv-list" style="margin-top:10px">' +
           kv('最长一通', lg ? esc((lg.name || s.peerName) + ' · ' + fmtDur(lg.sec) + ' · ' + fmtDayTime(lg.at)) : '—') +
           kv('最近通话', c.lastCall ? esc(fmtWhen(c.lastCall.at, true)) : '—') +
         '</div>' +
       '</div>' +
-      '<div class="rp-card">' +
+      '<div class="rp-card" id="st-calls-card">' +
+        RK.barHtml({
+          id: 'st-calls-q',
+          state: statsState,
+          total: c.list.length,
+          shown: filtered.length,
+          placeholder: '搜联系人、通话类型或日期… 多词/“短语”/-排除'
+        }) +
         '<div class="st-sub">通话记录 · ' + fmtNum(c.total) + ' 通</div>' +
-        '<div class="st-favs">' + rows + '</div>' + more +
+        '<div id="st-calls-body">' + callsRowsHtml(c, s) + '</div>' +
       '</div>';
   }
 
@@ -602,16 +676,31 @@
     }).join('') + '</div>';
     const maxDayBar = s.maxDayN || 1;
     const dayRowsAll = s.dayRows;
-    const dayShow = allDaysOpen ? dayRowsAll : dayRowsAll.slice(0, 60);
-    const dayRows = dayShow.map(function (x) {
-      return '<div class="st-dayrow"><time>' + esc(x.label) + '</time>' +
-        '<span class="tr"><i style="width:' + pct(x.n, maxDayBar) + '%"></i></span>' +
-        '<b>' + fmtNum(x.n) + '</b></div>';
-    }).join('');
-    const daysBtn = dayRowsAll.length > 60
-      ? '<div class="id-acts" style="margin-top:9px"><button class="id-btn" type="button" data-st-more-days>' +
-          (allDaysOpen ? '收起' : '显示全部 ' + fmtNum(dayRowsAll.length) + ' 天') + '</button></div>'
-      : '';
+    const dayFields = function (x) {
+      return [x.label, fmtDateKey(x.key), x.key, String(x.n) + ' 条', fmtNum(x.n)];
+    };
+    const dayFiltered = RK.filter(dayRowsAll, {
+      state: statsState,
+      ts: function (x) { return tsFromKey(x.key); },
+      fields: dayFields
+    }).list;
+    let dayRows = '';
+    if (!dayRowsAll.length) dayRows = '<p class="rp-hint">还没有每日记录。</p>';
+    else if (!dayFiltered.length) dayRows = '<p class="rp-hint">没有匹配的每日记录。</p>';
+    else {
+      const parsed = RK.parseQuery(statsState.query);
+      const groups = RK.groups(dayFiltered, { ts: function (x) { return tsFromKey(x.key); }, state: statsState });
+      dayRows = RK.groupsHtml(groups, {
+        state: statsState,
+        dayItemsClass: 'st-days',
+        renderItem: function (x) {
+          const hi = function (v) { return parsed ? RK.highlight(v, parsed) : esc(v); };
+          return '<div class="st-dayrow"><time>' + hi(x.label) + '</time>' +
+            '<span class="tr"><i style="width:' + pct(x.n, maxDayBar) + '%"></i></span>' +
+            '<b>' + fmtNum(x.n) + '</b></div>';
+        }
+      });
+    }
     return '<div class="rp-card">' +
         '<div class="st-sub">里程碑</div>' + msHtml +
         '<div class="st-kv-list" style="margin-top:10px">' +
@@ -623,10 +712,62 @@
       '<div class="rp-card">' +
         '<div class="st-sub">近 6 个月</div>' + months +
       '</div>' +
-      '<div class="rp-card">' +
-        '<div class="st-sub">每日记录 · ' + fmtNum(s.dayRows.length) + ' 天</div>' +
-        '<div class="st-days">' + dayRows + '</div>' + daysBtn +
+      '<div class="rp-card" id="st-timeline-card">' +
+        RK.barHtml({
+          id: 'st-tl-q',
+          state: statsState,
+          total: dayRowsAll.length,
+          shown: dayFiltered.length,
+          placeholder: '搜日期、星期或消息数… 多词/“短语”/-排除'
+        }) +
+        '<div class="st-sub">每日记录 · ' + fmtNum(dayRowsAll.length) + ' 天</div>' +
+        '<div id="st-tl-body">' + dayRows + '</div>' +
       '</div>';
+  }
+
+  function refreshStatsPanel(root) {
+    const s = cache || (cache = compute());
+    if (tab === 'favs') {
+      const body = root.querySelector('#st-favs-body');
+      if (body) body.innerHTML = favsBodyHtml(s);
+      const cnt = root.querySelector('#st-favs-card [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(favFiltered(s.favMine, 'mine', s).length + favFiltered(s.favTa, 'ta', s).length,
+        s.favMine.length + s.favTa.length, RK.stateHasFilter(statsState));
+    } else if (tab === 'calls' && s.calls && s.calls.total) {
+      const body = root.querySelector('#st-calls-body');
+      if (body) body.innerHTML = callsRowsHtml(s.calls, s);
+      const cnt = root.querySelector('#st-calls-card [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(callsFiltered(s.calls, s).length, s.calls.list.length, RK.stateHasFilter(statsState));
+    } else if (tab === 'timeline') {
+      const dayRowsAll = s.dayRows || [];
+      const dayFiltered = RK.filter(dayRowsAll, {
+        state: statsState,
+        ts: function (x) { return tsFromKey(x.key); },
+        fields: function (x) { return [x.label, fmtDateKey(x.key), x.key, String(x.n) + ' 条', fmtNum(x.n)]; }
+      }).list;
+      const body = root.querySelector('#st-tl-body');
+      if (body) {
+        if (!dayRowsAll.length) body.innerHTML = '<p class="rp-hint">还没有每日记录。</p>';
+        else if (!dayFiltered.length) body.innerHTML = '<p class="rp-hint">没有匹配的每日记录。</p>';
+        else {
+          const parsed = RK.parseQuery(statsState.query);
+          const maxDayBar = s.maxDayN || 1;
+          const groups = RK.groups(dayFiltered, { ts: function (x) { return tsFromKey(x.key); }, state: statsState });
+          body.innerHTML = RK.groupsHtml(groups, {
+            state: statsState,
+            dayItemsClass: 'st-days',
+            renderItem: function (x) {
+              const hi = function (v) { return parsed ? RK.highlight(v, parsed) : esc(v); };
+              return '<div class="st-dayrow"><time>' + hi(x.label) + '</time>' +
+                '<span class="tr"><i style="width:' + pct(x.n, maxDayBar) + '%"></i></span>' +
+                '<b>' + fmtNum(x.n) + '</b></div>';
+            }
+          });
+        }
+      }
+      const cnt = root.querySelector('#st-timeline-card [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(dayFiltered.length, dayRowsAll.length, RK.stateHasFilter(statsState));
+    }
   }
 
   function paint(el) {
@@ -671,6 +812,7 @@
         if (tab !== tabBtn.dataset.stTab) {
           tab = tabBtn.dataset.stTab;
           allDaysOpen = false;
+          statsState = RK.createState();
           paint(el);
         }
         return;
@@ -695,6 +837,7 @@
       if (e.target.closest('[data-st-go]')) { H.openApp('chat'); return; }
       if (e.target.closest('[data-st-go-calls]')) { H.openApp('calls'); return; }
     };
+    if (RK.bind) RK.bind(root, { state: statsState, onChange: function () { refreshStatsPanel(root); } });
   }
 
   function buildStats(el) {

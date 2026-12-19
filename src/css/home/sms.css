@@ -7,9 +7,9 @@
 }
 
 /* 面板外壳：居中头像 + 姓名，返回键在左 */
-.panel:has(.sms-app){background:#fff}
-.panel:has(.sms-app)::before{display:none}
-.panel:has(.sms-app) .panel-bar{
+.panel[data-app="sms"]{background:#fff}
+.panel[data-app="sms"]::before{display:none}
+.panel[data-app="sms"] .panel-bar{
   position:relative;justify-content:center;
   min-height:46px;padding:5px 12px;
   background:rgba(249,249,249,.93);
@@ -17,23 +17,23 @@
   backdrop-filter:blur(20px) saturate(1.4);
   border-bottom:1px solid rgba(60,60,67,.16);
 }
-.panel:has(.sms-app) .panel-back{
+.panel[data-app="sms"] .panel-back{
   position:absolute;left:6px;top:50%;transform:translateY(-50%);
   width:36px;height:36px;border-radius:50%;
   background:none;border:0;color:#007aff;
 }
-.panel:has(.sms-app) .panel-back:active{
+.panel[data-app="sms"] .panel-back:active{
   background:rgba(0,122,255,.08);transform:translateY(-50%) scale(.94);
 }
-.panel:has(.sms-app) .panel-back svg{
+.panel[data-app="sms"] .panel-back svg{
   width:23px;height:23px;stroke-width:2.5;
 }
-.panel:has(.sms-app) .panel-title{
+.panel[data-app="sms"] .panel-title{
   display:flex;align-items:center;justify-content:center;
   font-family:var(--sans);font-size:16px;font-weight:600;
   letter-spacing:0;color:#000;
 }
-.panel:has(.sms-app) .panel-body{
+.panel[data-app="sms"] .panel-body{
   padding:0;overflow:hidden;display:flex;background:#fff;
 }
 .sms-nav{display:flex;align-items:center;gap:8px}
@@ -269,7 +269,7 @@
   padding:2px 6px 4px;
   font-size:62px;line-height:1;letter-spacing:0;
   filter:drop-shadow(0 10px 16px rgba(0,0,0,.28));
-  user-select:none;
+  -webkit-user-select:none;user-select:none;
 }
 .se-body{flex:1;min-height:0;display:flex}
 /* 两本书：系统预设字卡 / 自行添加字卡 */
@@ -731,3 +731,7 @@ html.night .sms-voice-btn.playing{color:#7cc0ff}
   .sms-voice-btn:hover::after{background:rgba(0,0,0,.07)}
   html.night .sms-voice-btn:hover::after{background:rgba(255,255,255,.1)}
 }
+
+/* ---------- 短信日期折叠 ---------- */
+.sms-time[data-day-change]{cursor:pointer;user-select:none}
+.sms-log [hidden]{display:none!important}

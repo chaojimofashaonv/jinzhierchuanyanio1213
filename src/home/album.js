@@ -3,7 +3,10 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc, uid = H.uid, dayLabel = H.dayLabel;
+  const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   const ALL = '__all__', NONE = '__none__';
+  let albumState = RK.createState();
 
   /* 联系人手机里直接跑桌面同一份原生相册页（H.pov==='ta'）：数据换成 TA 手机相册适配 */
   const POV = !!(H && H.pov === 'ta');
@@ -132,28 +135,66 @@
       return '';
     }
 
-    function gridHtml(){
-      const list = listFor(filter);
-      if(!list.length){
+    function photoFields(p){
+      return [p.cap || '', catOf(p) || '', p.kind === 'video' ? '视频' : '照片',
+        dayLabel(p.at || 0), RK.dayLabel ? RK.dayLabel(p.at || 0) : '', p.id || ''];
+    }
+    function filteredAlbum(){
+      const base = listFor(filter).slice().sort(function(a, b){ return (b.at || 0) - (a.at || 0); });
+      const list = RK.filter(base, {
+        state: albumState,
+        ts: function(p){ return p.at || 0; },
+        fields: photoFields
+      }).list;
+      return { base: base, list: list };
+    }
+    function photoBtnHtml(p, parsed){
+      const on = batch && !!sel[p.id];
+      const hi = function (v) { return parsed ? RK.highlight(v || '', parsed) : esc(v || ''); };
+      return '<button class="photo' + (on ? ' on' : '') + '" data-photo="' + esc(p.id) + '"' +
+        (batch ? ' aria-pressed="' + (on ? 'true' : 'false') + '"' : '') + '>' +
+        (batch ? '<i class="photo-check" aria-hidden="true"></i>' : '') +
+        (p.kind === 'video'
+          ? '<video src="' + esc(H.photoSrc(p)) + '" muted playsinline preload="metadata"></video><em class="photo-play">▶</em>'
+          : photoImg(p, 'loading="lazy"')) +
+        (catOf(p) ? '<em class="photo-cat">' + hi(catOf(p)) + '</em>' : '') +
+        '<span>' + hi(p.cap || '') + '</span></button>';
+    }
+    function gridInnerHtml(){
+      const res = filteredAlbum();
+      if (!res.base.length) {
         return '<div class="album-empty">' + (filter === ALL
           ? '还没有照片，点「添加照片」或「链接导入」放几张进来。'
           : '这个分类还没有照片。') + '</div>';
       }
-      return '<div class="album-grid">' + list.map(function(p){
-        const on = batch && !!sel[p.id];
-        return '<button class="photo' + (on ? ' on' : '') + '" data-photo="' + esc(p.id) + '"' +
-          (batch ? ' aria-pressed="' + (on ? 'true' : 'false') + '"' : '') + '>' +
-          (batch ? '<i class="photo-check" aria-hidden="true"></i>' : '') +
-          (p.kind === 'video'
-            ? '<video src="' + esc(H.photoSrc(p)) + '" muted playsinline preload="metadata"></video><em class="photo-play">▶</em>'
-            : photoImg(p, 'loading="lazy"')) +
-          (catOf(p) ? '<em class="photo-cat">' + esc(catOf(p)) + '</em>' : '') +
-          '<span>' + esc(p.cap || '') + '</span></button>';
-      }).join('') + '</div>';
+      if (!res.list.length) {
+        return '<div class="album-empty">没有符合条件的照片。<br>换个关键词或日期试试。</div>';
+      }
+      const parsed = RK.parseQuery(albumState.query);
+      const groups = RK.groups(res.list, { ts: function(p){ return p.at || 0; }, state: albumState });
+      return RK.groupsHtml(groups, {
+        state: albumState,
+        dayItemsClass: 'album-grid',
+        renderItem: function(p){ return photoBtnHtml(p, parsed); }
+      });
+    }
+    function gridHtml(){
+      const res = filteredAlbum();
+      const shown = res.list.length;
+      const total = res.base.length;
+      if (!res.base.length) return gridInnerHtml();
+      return RK.barHtml({
+        id: 'a-q',
+        state: albumState,
+        total: total,
+        shown: shown,
+        extraActive: filter !== ALL,
+        placeholder: '搜说明、分类或日期… 多词/“短语”/-排除'
+      }) + '<div id="a-grid">' + gridInnerHtml() + '</div>';
     }
 
     function batchBarHtml(){
-      const vis = listFor(filter);
+      const vis = filteredAlbum().list;
       const n = Object.keys(sel).length;
       const allOn = vis.length > 0 && vis.every(function(p){ return sel[p.id]; });
       return '<div class="album-batch">' +
@@ -166,6 +207,17 @@
       '</div>';
     }
 
+    function refreshAlbumGrid(){
+      const box = el.querySelector('#a-grid');
+      if (!box) return;
+      box.innerHTML = gridInnerHtml();
+      bindGrid();
+      hydratePhotos(el);
+      const res = filteredAlbum();
+      const cnt = el.querySelector('.pg-album [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(res.list.length, res.base.length, RK.stateHasFilter(albumState) || filter !== ALL);
+    }
+
     function draw(){
       el.innerHTML = '<div class="rp-sec rp-page pg-album">' +
         H.hero('ALBUM', '照片都在这',
@@ -176,6 +228,8 @@
       bindBatch();
       bindGrid();
       hydratePhotos(el);
+      const albumRoot = el.querySelector('.pg-album');
+      if (RK.bind && albumRoot) RK.bind(albumRoot, { state: albumState, onChange: refreshAlbumGrid });
     }
 
     function bindHead(){
@@ -369,7 +423,7 @@
       if(!bar) return;
       const all = bar.querySelector('[data-batch-all]');
       if(all) all.addEventListener('click', function(){
-        const vis = listFor(filter);
+        const vis = filteredAlbum().list;
         const allOn = vis.length > 0 && vis.every(function(p){ return sel[p.id]; });
         if(allOn) sel = {};
         else vis.forEach(function(p){ sel[p.id] = 1; });

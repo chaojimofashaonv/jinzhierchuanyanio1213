@@ -19,14 +19,19 @@
   select{font-size:16px !important}
   /* 图片长按不要弹系统的「存储图像」菜单（相册 / 相机有自己的长按逻辑） */
   .home img,.panel img,.post-ava-img img,.avatar img{-webkit-touch-callout:none}
+  /* 短信 / 动态私信消息长按走站内转发菜单：触屏下关掉文字选区与系统 callout，
+     免得 iOS 选中文字后 pointer 被系统接管、自定义菜单弹不出来 */
+  .sms-log,.x-dm-body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   /* 桌面横向翻页交给 pager.js：只让浏览器接管纵向滚动，
      横向手势不再被某些内核当成页面拖动而半路 pointercancel */
   .home-apps{touch-action:pan-y}
 }
 
 /* 键盘弹起：面板整体对齐到「当前可视区」——底部让出键盘（--kb），
-   顶部跟上 iOS visualViewport 的下滑量（--vv-top），不再上留黑边 / 顶栏被切 */
+   顶部跟上 iOS visualViewport 的下滑量（--vv-top），不再上留黑边 / 顶栏被切。
+   聊天 / 查手机是整页 iframe，同样把顶部对齐到可视区（内部再由各自的 --kb 让位）。 */
 .panel{top:var(--vv-top,0px);bottom:var(--kb,0px)}
+.view-frame{top:var(--vv-top,0px)}
 
 /* 键盘弹起时收起底部页签（触碰 / 问心 / 雪迹 / 动态 / 通话）：
    不然它们会被顶到键盘上方占掉一截，压住正在看的页面和输入框。

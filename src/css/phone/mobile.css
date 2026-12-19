@@ -13,6 +13,8 @@
   textarea,
   select{font-size:16px !important}
   .phone-screen img,.phone-screen .avatar{-webkit-touch-callout:none}
+  /* 手机里的短信 / 私信消息同样走站内长按菜单：触屏下关掉系统选区与 callout */
+  .phone-screen .sms-log,.phone-screen .x-dm-body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
 
 /* 键盘弹起：整块手机缩到键盘上方，应用里的输入栏不会被挡。
@@ -67,4 +69,10 @@
 /* 应用内长列表：真机统一惯性滚动，内层滚到底不带着整机回弹 */
 @media (hover:none),(pointer:coarse){
   .psms-log,.pcalls-scroll,.px-feed,.phone-body{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+}
+
+/* 加到主屏幕（独立应用）后系统自己会画底部横条：
+   隐藏网页里那条仿 Home 横条，避免叠出两条；底部留白仍由 --safe-b 让开 */
+@media (display-mode:standalone),(display-mode:fullscreen){
+  .phone-home-bar{display:none}
 }

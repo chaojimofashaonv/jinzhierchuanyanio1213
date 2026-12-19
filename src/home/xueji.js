@@ -10,6 +10,7 @@
   const uid = H.uid;
   const dayLabel = H.dayLabel;
   const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   const KEY = 'yanio.snow.v1';
   const W = 360, HGT = 520;
   /* 画板比例与画板大小：每块雪地独立保存；联系人新作品按内容自动裁出合适的小画布 */
@@ -2033,10 +2034,12 @@
   function checkReplyPayload(m) {
     const kind = m.kind || 'text';
     if (kind === 'image' || kind === 'pic' || kind === 'gif') {
-      return { kind: 'image', img: String(m.img || m.src || ''), text: String(m.text || '') };
+      const out = { kind: 'image', img: String(m.img || m.src || ''), text: String(m.text || '') };
+      if (m.sticker) out.sticker = 1;
+      return out;
     }
     if (kind === 'sticker') {
-      if (m.img || m.src) return { kind: 'image', img: String(m.img || m.src), text: '' };
+      if (m.img || m.src) return { kind: 'image', img: String(m.img || m.src), text: '', sticker: 1 };
       return { kind: 'sticker', text: String(m.text || '') };
     }
     if (kind === 'voice') return { kind: 'voice', dur: Number(m.dur) || 4, audio: String(m.audio || '') };
@@ -2349,7 +2352,7 @@
   function freshUI() {
     return {
       screen: 'home', canvasId: DATA.currentCanvasId, canvasReturn: 'home',
-      filter: 'all', recCanvas: '', recQuery: '', crowdAsked: '',
+      filter: 'all', recCanvas: '', recState: RK.createState(), crowdAsked: '',
       draft: [], undo: [], redo: [], selectedId: null,
       tool: 'select', eraser: false, brush: 4, drawColor: 'snow',
       sheetOpen: false, boardOpen: false, focusWorkId: null, liveStroke: null
@@ -2466,62 +2469,88 @@
     return (w.objects || []).filter(function (o) { return o && o.kind === 'text'; })
       .map(function (o) { return String(o.text || ''); }).join(' ');
   }
+  function recFields(w, id) {
+    const who = w.creator === 'user' ? id.me : id.peer;
+    return [
+      workTextOf(w), TYPE_LABEL[w.type] || '写字', who, dayLabel(w.createdAt),
+      RK.dayLabel ? RK.dayLabel(w.createdAt) : '', canvasNo(w.canvasId),
+      toLabels(w), checkTrail(w), w.creator === 'user' ? '我的雪迹 我' : '联系人的雪迹 联系人'
+    ];
+  }
   function recordsListHtml() {
     const id = identity();
     const all = DATA.works.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
-    let list = all.filter(function (w) {
+    let base = all.filter(function (w) {
       if (ui.filter === 'mine') return w.creator === 'user';
       if (ui.filter === 'ta') return w.creator === 'contact';
       return true;
     });
-    if (ui.recCanvas) list = list.filter(function (w) { return w.canvasId === ui.recCanvas; });
-    const q = String(ui.recQuery || '').trim().toLowerCase();
-    if (q) {
-      list = list.filter(function (w) {
-        const who = w.creator === 'user' ? id.me : id.peer;
-        const hay = (workTextOf(w) + ' ' + (TYPE_LABEL[w.type] || '') + ' ' + who + ' ' + dayLabel(w.createdAt)).toLowerCase();
-        return hay.indexOf(q) >= 0;
-      });
-    }
+    if (ui.recCanvas) base = base.filter(function (w) { return w.canvasId === ui.recCanvas; });
+    const list = RK.filter(base, {
+      state: ui.recState,
+      ts: function (w) { return w.createdAt; },
+      fields: function (w) { return recFields(w, id); }
+    }).list;
+    const hasFilter = RK.stateHasFilter(ui.recState) || !!ui.recCanvas || ui.filter !== 'all';
     if (!list.length) {
-      if (q || ui.recCanvas || ui.filter !== 'all') {
+      if (hasFilter) {
         return '<div class="xj-empty">没有符合条件的雪迹。<br>换个关键词或筛选试试。</div>';
       }
       return '<div class="xj-empty">雪迹记录还是空的。<br>去雪地留下第一份作品吧。</div>';
     }
-    return '<div class="xj-recs">' + list.map(function (w) {
-      const who = w.creator === 'user' ? id.me : id.peer;
-      const typeLabel = TYPE_LABEL[w.type] || '写字';
-      const dest = toLabels(w);
-      const trail = checkTrail(w);
-      const sentLabel = w.creator === 'user'
-        ? (w.sent ? ('已发送' + (dest ? ' · ' + (w.check ? '查岗 · ' : '') + dest : '')) : '未发送')
-        : ('已收到' + (dest ? ' · 发到 ' + dest : ''));
-      return '<div class="xj-rec' + (w.creator === 'contact' && !w.read ? ' unread' : '') + '">' +
-        '<button type="button" class="xj-rec-thumb" data-open-work="' + esc(w.id) + '">' + thumbSvg(w) + '</button>' +
-        '<div class="xj-rec-info">' +
-          '<button type="button" class="xj-rec-main" data-open-work="' + esc(w.id) + '">' +
-            '<span class="xj-rec-top"><b>' + esc(who) + '</b><em class="xj-tag">' + esc(typeLabel) + '</em>' +
-              (w.creator === 'contact' ? (w.read ? '<em class="xj-tag">已读</em>' : '<em class="xj-tag new">未读</em>') : '') +
-              (w.fav ? '<em class="xj-tag fav">收藏</em>' : '') + '</span>' +
-            '<span class="xj-rec-sub">' + esc(dayLabel(w.createdAt)) + ' · ' + sentLabel + ' · 雪地 ' + canvasNo(w.canvasId) + '</span>' +
-            (trail ? '<span class="xj-rec-sub">' + esc(trail) + '</span>' : '') +
-          '</button>' +
-          '<div class="xj-rec-acts">' +
-            '<button type="button" data-open-work="' + esc(w.id) + '">查看</button>' +
-            (w.creator === 'user' && !w.sent ? '<button type="button" class="pri" data-send-work="' + esc(w.id) + '">发送</button>' : '') +
-            '<button type="button" data-fav-work="' + esc(w.id) + '">' + (w.fav ? '取消收藏' : '收藏') + '</button>' +
-            '<button type="button" data-export-svg="' + esc(w.id) + '" title="导出 SVG">SVG</button>' +
-            '<button type="button" data-export-png="' + esc(w.id) + '" title="导出 PNG">PNG</button>' +
-            '<button type="button" data-save-album="' + esc(w.id) + '">存相册</button>' +
-            '<button type="button" class="danger" data-del-work="' + esc(w.id) + '">删除</button>' +
+    const parsed = RK.parseQuery(ui.recState.query);
+    const groups = RK.groups(list, { ts: function (w) { return w.createdAt; }, state: ui.recState });
+    return RK.groupsHtml(groups, {
+      state: ui.recState,
+      dayItemsClass: 'xj-recs',
+      renderItem: function (w) {
+        const who = w.creator === 'user' ? id.me : id.peer;
+        const typeLabel = TYPE_LABEL[w.type] || '写字';
+        const dest = toLabels(w);
+        const trail = checkTrail(w);
+        const sentLabel = w.creator === 'user'
+          ? (w.sent ? ('已发送' + (dest ? ' · ' + (w.check ? '查岗 · ' : '') + dest : '')) : '未发送')
+          : ('已收到' + (dest ? ' · 发到 ' + dest : ''));
+        return '<div class="xj-rec' + (w.creator === 'contact' && !w.read ? ' unread' : '') + '">' +
+          '<button type="button" class="xj-rec-thumb" data-open-work="' + esc(w.id) + '">' + thumbSvg(w) + '</button>' +
+          '<div class="xj-rec-info">' +
+            '<button type="button" class="xj-rec-main" data-open-work="' + esc(w.id) + '">' +
+              '<span class="xj-rec-top"><b>' + RK.highlight(who, parsed) + '</b><em class="xj-tag">' + RK.highlight(typeLabel, parsed) + '</em>' +
+                (w.creator === 'contact' ? (w.read ? '<em class="xj-tag">已读</em>' : '<em class="xj-tag new">未读</em>') : '') +
+                (w.fav ? '<em class="xj-tag fav">收藏</em>' : '') + '</span>' +
+              '<span class="xj-rec-sub">' + esc(dayLabel(w.createdAt)) + ' · ' + esc(sentLabel) + ' · 雪地 ' + esc(canvasNo(w.canvasId)) + '</span>' +
+              (trail ? '<span class="xj-rec-sub">' + RK.highlight(trail, parsed) + '</span>' : '') +
+              (workTextOf(w) ? '<span class="xj-rec-sub xj-rec-text">' + RK.highlight(workTextOf(w).slice(0, 60), parsed) + '</span>' : '') +
+            '</button>' +
+            '<div class="xj-rec-acts">' +
+              '<button type="button" data-open-work="' + esc(w.id) + '">查看</button>' +
+              (w.creator === 'user' && !w.sent ? '<button type="button" class="pri" data-send-work="' + esc(w.id) + '">发送</button>' : '') +
+              '<button type="button" data-fav-work="' + esc(w.id) + '">' + (w.fav ? '取消收藏' : '收藏') + '</button>' +
+              '<button type="button" data-export-svg="' + esc(w.id) + '" title="导出 SVG">SVG</button>' +
+              '<button type="button" data-export-png="' + esc(w.id) + '" title="导出 PNG">PNG</button>' +
+              '<button type="button" data-save-album="' + esc(w.id) + '">存相册</button>' +
+              '<button type="button" class="danger" data-del-work="' + esc(w.id) + '">删除</button>' +
+            '</div>' +
           '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('') + '</div>';
+        '</div>';
+      }
+    });
   }
   function recordsHtml() {
+    const id = identity();
     const tabs = [['all', '全部'], ['mine', '我的雪迹'], ['ta', '联系人的雪迹']];
+    const all = DATA.works.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+    let base = all.filter(function (w) {
+      if (ui.filter === 'mine') return w.creator === 'user';
+      if (ui.filter === 'ta') return w.creator === 'contact';
+      return true;
+    });
+    if (ui.recCanvas) base = base.filter(function (w) { return w.canvasId === ui.recCanvas; });
+    const shown = RK.filter(base, {
+      state: ui.recState,
+      ts: function (w) { return w.createdAt; },
+      fields: function (w) { return recFields(w, id); }
+    }).list;
     const canvasOptions = DATA.canvases.map(function (c, i) {
       const n = DATA.works.filter(function (w) { return w.canvasId === c.id; }).length;
       return '<option value="' + esc(c.id) + '"' + (ui.recCanvas === c.id ? ' selected' : '') + '>雪地 ' + (i + 1) + '（' + n + ' 份）</option>';
@@ -2532,8 +2561,15 @@
       '<div class="xj-seg xj-filter" data-record-filter>' +
         tabs.map(function (t) { return '<button type="button" data-v="' + t[0] + '"' + (ui.filter === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') +
       '</div>' +
+      RK.barHtml({
+        id: 'xj-rec-search',
+        state: ui.recState,
+        total: all.length,
+        shown: shown.length,
+        extraActive: !!ui.recCanvas || ui.filter !== 'all',
+        placeholder: '搜索文字 / 类型 / 人 / 日期… 多词/“短语”/-排除'
+      }) +
       '<div class="xj-rec-tools">' +
-        '<input id="xj-rec-search" class="id-input xj-rec-search" type="search" maxlength="40" placeholder="搜索文字 / 类型 / 人…" value="' + esc(ui.recQuery || '') + '" autocomplete="off" aria-label="搜索雪迹记录">' +
         '<select id="xj-rec-canvas" class="id-input xj-rec-sel" aria-label="按雪地筛选"><option value="">全部雪地</option>' + canvasOptions + '</select>' +
       '</div>' +
       '<div id="xj-rec-list">' + recordsListHtml() + '</div>' +
@@ -2544,6 +2580,23 @@
     const wrap = appRoot.querySelector('#xj-rec-list');
     if (!wrap) { renderApp(); return; }
     wrap.innerHTML = recordsListHtml();
+    const cnt = appRoot.querySelector('.xj-records [data-rk-count]');
+    if (cnt) {
+      const id = identity();
+      const all = DATA.works.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+      let base = all.filter(function (w) {
+        if (ui.filter === 'mine') return w.creator === 'user';
+        if (ui.filter === 'ta') return w.creator === 'contact';
+        return true;
+      });
+      if (ui.recCanvas) base = base.filter(function (w) { return w.canvasId === ui.recCanvas; });
+      const n = RK.filter(base, {
+        state: ui.recState,
+        ts: function (w) { return w.createdAt; },
+        fields: function (w) { return recFields(w, id); }
+      }).list.length;
+      cnt.textContent = RK.countText(n, all.length, RK.stateHasFilter(ui.recState) || !!ui.recCanvas || ui.filter !== 'all');
+    }
   }
   function swHtml(key, on) {
     return '<button type="button" class="rp-switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-xjset="' + key + '"><i></i></button>';
@@ -2578,10 +2631,10 @@
           '<label class="xj-field"><span>字卡字数上限</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="maxLen" value="' + st.maxLen + '"></label>' +
         '</div>' +
         '<div class="xj-src-title">字卡来源</div>' +
-        '<div class="xj-set-row"><span><b>系统预设字卡</b><em>字卡库 · 系统预设字卡 · 聊天（不含图片 / 表情包 / 语音）· ' + presetCount + ' 张</em></span>' + swHtml('cardSources.preset', cs.preset !== false) + '</div>' +
-        '<div class="xj-set-row"><span><b>自行添加字卡（聊天）</b><em>字卡库 · 自行添加字卡 · 聊天（不含图片 / 表情包 / 语音）· ' + customCount + ' 张</em></span>' + swHtml('cardSources.custom', cs.custom !== false) + '</div>' +
-        '<div class="xj-set-row"><span><b>雪迹文字库</b><em>这个功能单独的文字库（内置短句 + 下方自增）· ' + snowCount + ' 张</em></span>' + swHtml('cardSources.snow', cs.snow !== false) + '</div>' +
-        '<p class="xj-note">当前可用字卡 ' + snowPool.length + ' 张；冷却到点后主动创作按 ' + st.activePct + '% 触发、我发作品后回应按 ' + st.replyPct + '% 触发，触发后写字 / 画画各半。画画默认 ' + art.linePct + '% 为代码随机线条，其余抽 ' + PATTERNS.length + ' 种预设图案。</p>' +
+        '<div class="xj-set-row"><span><b>系统预设字卡</b><em>字卡库 · 系统预设字卡 · 聊天（不含图片 / 表情包 / 语音）· <span data-xjbind="presetCount">' + presetCount + '</span> 张</em></span>' + swHtml('cardSources.preset', cs.preset !== false) + '</div>' +
+        '<div class="xj-set-row"><span><b>自行添加字卡（聊天）</b><em>字卡库 · 自行添加字卡 · 聊天（不含图片 / 表情包 / 语音）· <span data-xjbind="customCount">' + customCount + '</span> 张</em></span>' + swHtml('cardSources.custom', cs.custom !== false) + '</div>' +
+        '<div class="xj-set-row"><span><b>雪迹文字库</b><em>这个功能单独的文字库（内置短句 + 下方自增）· <span data-xjbind="snowCount">' + snowCount + '</span> 张</em></span>' + swHtml('cardSources.snow', cs.snow !== false) + '</div>' +
+        '<p class="xj-note">当前可用字卡 <span data-xjbind="poolCount">' + snowPool.length + '</span> 张；冷却到点后主动创作按 <span data-xjbind="activePct">' + st.activePct + '</span>% 触发、我发作品后回应按 <span data-xjbind="replyPct">' + st.replyPct + '</span>% 触发，触发后写字 / 画画各半。画画默认 <span data-xjbind="linePct">' + art.linePct + '</span>% 为代码随机线条，其余抽 ' + PATTERNS.length + ' 种预设图案。</p>' +
         '<div class="xj-src-title">画画随机机制</div>' +
         '<div class="xj-set-row"><span><b>让联系人自己选</b><em>开启后不看下方设置，由联系人随机决定画线条还是图案、抽哪个类别</em></span>' + swHtml('art.selfPick', art.selfPick) + '</div>' +
         '<div class="xj-set-grid">' +
@@ -3447,7 +3500,7 @@
       DATA.messages = DATA.messages.filter(function (m) { return m.workId !== id; });
       save();
       H.toast('已删除这份雪迹');
-      renderApp();
+      renderApp({ keepScroll: true });
     };
     if (H.confirm) H.confirm('删除雪迹', '只删除这份作品记录，不会清空整块画布。', '删除').then(function (ok) { if (ok) go(); }, function () {});
     else go();
@@ -3464,7 +3517,7 @@
     if (ui.screen === 'home' || ui.screen === 'records' || ui.screen === 'canvases') {
       const ae = document.activeElement;
       if (ae && appRoot.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
-      renderApp();
+      renderApp({ keepScroll: true });
     }
   }
   function addCustomCard() {
@@ -3476,7 +3529,9 @@
     DATA.customCards.push({ id: uid('cc'), text: text, enabled: true });
     save();
     H.toast('已添加字卡');
-    renderApp();
+    renderApp({ keepScroll: true });
+    const next = appRoot && appRoot.querySelector('#xj-card-input');
+    if (next) { try { next.focus({ preventScroll: true }); } catch (e) { try { next.focus(); } catch (err) {} } }
   }
   function bindRoot(root) {
     root.addEventListener('click', function (e) {
@@ -3542,7 +3597,7 @@
         markMessageRead(msg);
         const w = findWork(msg.workId);
         if (w) openWork(w.id);
-        else { H.toast('这份雪迹已被清理'); renderApp(); }
+        else { H.toast('这份雪迹已被清理'); renderApp({ keepScroll: true }); }
         return;
       }
       if ((el = t.closest('[data-open-work]'))) {
@@ -3559,7 +3614,7 @@
       }
       if ((el = t.closest('[data-fav-work]'))) {
         const w = findWork(el.dataset.favWork);
-        if (w) { w.fav = !w.fav; save(); H.toast(w.fav ? '已收藏' : '已取消收藏'); renderApp(); }
+        if (w) { w.fav = !w.fav; save(); H.toast(w.fav ? '已收藏' : '已取消收藏'); renderApp({ keepScroll: true }); }
         return;
       }
       if ((el = t.closest('[data-export-svg]'))) {
@@ -3585,7 +3640,7 @@
         if (key && art.cats && key in art.cats) {
           art.cats[key] = art.cats[key] === false;
           save();
-          renderApp();
+          syncSettingsUi();
         }
         return;
       }
@@ -3602,20 +3657,20 @@
         if (okPath && target && (last in target)) {
           target[last] = !target[last];
           save();
-          renderApp();
+          syncSettingsUi();
         }
         return;
       }
       if ((el = t.closest('[data-add-card]'))) { addCustomCard(); return; }
       if ((el = t.closest('[data-toggle-card]'))) {
         const c = DATA.customCards.filter(function (x) { return x.id === el.dataset.toggleCard; })[0];
-        if (c) { c.enabled = c.enabled === false; save(); renderApp(); }
+        if (c) { c.enabled = c.enabled === false; save(); renderApp({ keepScroll: true }); }
         return;
       }
       if ((el = t.closest('[data-del-card]'))) {
         DATA.customCards = DATA.customCards.filter(function (x) { return x.id !== el.dataset.delCard; });
         save();
-        renderApp();
+        renderApp({ keepScroll: true });
         return;
       }
       if ((el = t.closest('[data-clear-canvas]'))) { createCanvasConfirm(); return; }
@@ -3626,7 +3681,7 @@
           DATA.events = [];
           save();
           H.toast('作品记录已清理');
-          renderApp();
+          renderApp({ keepScroll: true });
         };
         if (H.confirm) H.confirm('清理作品记录', '会清空所有雪迹作品与消息记录，设置会保留。', '清理').then(function (ok) { if (ok) go(); }, function () {});
         else go();
@@ -3710,10 +3765,6 @@
       }
     });
     root.addEventListener('input', function (e) {
-      if (e.target && e.target.id === 'xj-rec-search') {
-        ui.recQuery = e.target.value || '';
-        refreshRecordsList();
-      }
     });
     root.addEventListener('change', function (e) {
       if (e.target && e.target.id === 'xj-rec-canvas') {
@@ -3731,7 +3782,7 @@
         artEl.value = String(av);
         save();
         H.toast('已保存');
-        renderApp();
+        syncSettingsUi();
         return;
       }
       const extEl = e.target && e.target.closest ? e.target.closest('[data-xjext]') : null;
@@ -3763,7 +3814,7 @@
       el.value = String(v);
       save();
       H.toast('已保存');
-      if (key === 'maxLen') renderApp();
+      syncSettingsUi();
     });
     root.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
@@ -3775,7 +3826,7 @@
       }
     });
   }
-  function renderApp() {
+  function renderApp(opts) {
     if (!appRoot) return;
     if (ui.screen === 'canvas') { renderCanvasView(); return; }
     let body = '';
@@ -3784,12 +3835,75 @@
     else if (ui.screen === 'canvases') body = canvasesHtml();
     else body = homeHtml();
     const un = unreadCount();
+    const oldMain = opts && opts.keepScroll ? appRoot.querySelector('.xj-main') : null;
+    const keepTop = oldMain ? oldMain.scrollTop : 0;
     appRoot.innerHTML = '<div class="xj-main">' + body + '</div>' +
       '<nav class="xj-nav" aria-label="雪迹导航">' +
         '<button type="button" data-xjtab="home"' + (ui.screen === 'home' || ui.screen === 'canvases' ? ' class="on"' : '') + '><i></i>雪地' + (un ? '<b class="xj-nav-dot"></b>' : '') + '</button>' +
         '<button type="button" data-xjtab="records"' + (ui.screen === 'records' ? ' class="on"' : '') + '><i></i>记录</button>' +
         '<button type="button" data-xjtab="settings"' + (ui.screen === 'settings' ? ' class="on"' : '') + '><i></i>设置</button>' +
       '</nav>';
+    if (oldMain) {
+      const nextMain = appRoot.querySelector('.xj-main');
+      if (nextMain) nextMain.scrollTop = keepTop;
+    }
+    if (ui.screen === 'records' && RK.bind) {
+      RK.bind(appRoot, { state: ui.recState, onChange: refreshRecordsList });
+    }
+  }
+  /* 设置页原地同步：改数字/切开关不再重建整页，保留滚动、焦点和键盘 */
+  function settingPath(path) {
+    const parts = String(path || '').split('.');
+    let t = DATA.settings;
+    for (let i = 0; i < parts.length - 1; i++) {
+      t = t && t[parts[i]];
+      if (!t || typeof t !== 'object') return undefined;
+    }
+    return t ? t[parts[parts.length - 1]] : undefined;
+  }
+  function syncSettingsUi() {
+    if (!appRoot || !ui || ui.screen !== 'settings') return;
+    const st = DATA.settings;
+    const ext = st.ext || {};
+    const art = artCfg();
+    appRoot.querySelectorAll('[data-xjnum]').forEach(function (i) {
+      if (document.activeElement === i) return;
+      const v = st[i.dataset.xjnum];
+      if (v != null) i.value = String(v);
+    });
+    appRoot.querySelectorAll('[data-xjext]').forEach(function (i) {
+      if (document.activeElement === i) return;
+      const v = ext[i.dataset.xjext];
+      if (v != null) i.value = String(v);
+    });
+    appRoot.querySelectorAll('[data-xjartnum]').forEach(function (i) {
+      if (document.activeElement === i) return;
+      const v = art[i.dataset.xjartnum];
+      if (v != null) i.value = String(v);
+    });
+    appRoot.querySelectorAll('[data-xjset]').forEach(function (b) {
+      const on = !!settingPath(b.dataset.xjset);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    appRoot.querySelectorAll('[data-xjartcat]').forEach(function (b) {
+      const on = art.cats[b.dataset.xjartcat] !== false;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const counts = {};
+    appRoot.querySelectorAll('[data-xjbind]').forEach(function (el) {
+      const k = el.dataset.xjbind;
+      let v;
+      if (k === 'presetCount') v = libraryPresetCards(st.maxLen).length;
+      else if (k === 'customCount') v = libraryCustomCards(st.maxLen).length;
+      else if (k === 'snowCount') v = snowLibraryCards(st.maxLen).length;
+      else if (k === 'poolCount') v = (counts.pool != null ? counts.pool : (counts.pool = poolCards().length));
+      else if (k === 'activePct') v = st.activePct;
+      else if (k === 'replyPct') v = st.replyPct;
+      else if (k === 'linePct') v = art.linePct;
+      if (v != null) el.textContent = String(v);
+    });
   }
 
   /* ---------------- 入口 ---------------- */

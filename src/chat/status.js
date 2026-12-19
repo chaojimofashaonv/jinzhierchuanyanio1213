@@ -64,6 +64,8 @@
   var historySheet = null;
   var historyWho = 'ta';
   var historyType = 'all';
+  var RK = (window.Y && window.Y.recordkit) || {};
+  var historyState = RK.createState();
   var lastAutoId = '';
   var noteShown = '';
   var POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
@@ -740,6 +742,14 @@
           '<button type="button" data-st-hist-type="mood">心情状态</button>' +
         '</div>' +
         '<div class="st-hist-count" id="st-hist-count"></div>' +
+        '<div id="st-hist-bar">' + RK.barHtml({
+          id: 'st-hist-q',
+          state: historyState,
+          total: 0,
+          shown: 0,
+          dateRange: false,
+          placeholder: '搜状态、来源或日期… 多词/“短语”/-排除'
+        }) + '</div>' +
         '<div class="st-hist-list" id="st-hist-list"></div>' +
       '</div>';
     el.addEventListener('click', function(e){
@@ -753,6 +763,7 @@
         renderHistory();
       }
     });
+    if (RK.bind) RK.bind(el, { state: historyState, onChange: renderHistory });
     (document.getElementById('app') || document.body).appendChild(el);
     return el;
   }
@@ -769,6 +780,15 @@
     out.sort(function(a, b){ return (Number(b.entry.at) || 0) - (Number(a.entry.at) || 0); });
     return out;
   }
+  function histFields(it, names) {
+    var e = it.entry || {};
+    var kindLabel = it.type === 'chat' ? '在线状态 在线' : '心情状态 心情';
+    return [
+      e.text || '', e.emoji || '', e.tone || '', kindLabel,
+      histByLabel(e.by, historyWho, names), fmtHistTime(e.at),
+      RK.dayLabel ? RK.dayLabel(e.at) : ''
+    ];
+  }
   function renderHistory(){
     if(!historySheet) return;
     var wbs = historySheet.querySelectorAll('[data-st-hist-who]');
@@ -783,29 +803,47 @@
     var count = historySheet.querySelector('#st-hist-count');
     var items = historyItems(historyWho, historyType);
     var names = displayNames();
+    var filtered = RK.filter(items, {
+      state: historyState,
+      ts: function (it) { return it.entry && it.entry.at; },
+      fields: function (it) { return histFields(it, names); }
+    }).list;
     if(count){
       count.textContent = (historyWho === 'me' ? names.me : names.peer) + ' · ' +
         (historyType === 'all' ? '全部状态' : (historyType === 'chat' ? '在线状态' : '心情状态')) +
         ' · 共 ' + items.length + ' 条';
     }
+    var barCnt = historySheet.querySelector('.st-panel-hist [data-rk-count]');
+    if (barCnt) barCnt.textContent = RK.countText(filtered.length, items.length, RK.stateHasFilter(historyState));
     if(!list) return;
     if(!items.length){
       list.innerHTML = '<p class="st-hist-empty">暂无历史记录</p>';
       return;
     }
-    list.innerHTML = items.map(function(it){
-      var e = it.entry;
-      var kindLabel = it.type === 'chat' ? '在线' : '心情';
-      var value = it.type === 'chat'
-        ? '<span class="st-v"><i class="st-dot tone-' + escHtml(e.tone || 'online') + '"></i>' + escHtml(e.text || '') + '</span>'
-        : '<span class="st-v"><span class="st-chip-emoji">' + escHtml(e.emoji || '') + '</span>' + escHtml(e.text || '') + '</span>';
-      var by = histByLabel(e.by, historyWho, names);
-      return '<div class="st-hist-item">' +
-        '<div class="st-hist-main"><span class="st-hist-kind">' + kindLabel + '</span>' + value + '</div>' +
-        '<div class="st-hist-side"><time>' + escHtml(fmtHistTime(e.at)) + '</time>' +
-          (by ? '<span class="st-by">' + escHtml(by) + '</span>' : '') + '</div>' +
-      '</div>';
-    }).join('');
+    if(!filtered.length){
+      list.innerHTML = '<p class="st-hist-empty">没有找到匹配的状态记录。</p>';
+      return;
+    }
+    var parsed = RK.parseQuery(historyState.query);
+    var groups = RK.groups(filtered, { ts: function (it) { return it.entry && it.entry.at; }, state: historyState });
+    list.innerHTML = RK.groupsHtml(groups, {
+      state: historyState,
+      dayItemsClass: 'st-hist-items',
+      renderItem: function (it) {
+        var e = it.entry;
+        var kindLabel = it.type === 'chat' ? '在线' : '心情';
+        var hi = function (v) { return parsed ? RK.highlight(v || '', parsed) : escHtml(v || ''); };
+        var value = it.type === 'chat'
+          ? '<span class="st-v"><i class="st-dot tone-' + escHtml(e.tone || 'online') + '"></i>' + hi(e.text) + '</span>'
+          : '<span class="st-v"><span class="st-chip-emoji">' + hi(e.emoji) + '</span>' + hi(e.text) + '</span>';
+        var by = histByLabel(e.by, historyWho, names);
+        return '<div class="st-hist-item">' +
+          '<div class="st-hist-main"><span class="st-hist-kind">' + kindLabel + '</span>' + value + '</div>' +
+          '<div class="st-hist-side"><time>' + escHtml(fmtHistTime(e.at)) + '</time>' +
+            (by ? '<span class="st-by">' + hi(by) + '</span>' : '') + '</div>' +
+        '</div>';
+      }
+    });
   }
   function openHistory(who, type){
     if(PREVIEW) return;

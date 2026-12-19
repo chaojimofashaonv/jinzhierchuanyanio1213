@@ -35,7 +35,7 @@
 .ask-input:focus{border-color:rgba(38,36,31,.4)}
 .ask-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .ask-btns button{
-  appearance:none;border:1px solid rgba(38,36,31,.14);background:#fff;color:#26241f;
+  -webkit-appearance:none;appearance:none;border:1px solid rgba(38,36,31,.14);background:#fff;color:#26241f;
   border-radius:999px;padding:6px 16px;font-size:12px;cursor:pointer;font-family:inherit;
 }
 .ask-btns .ask-ok{background:#2b2a25;border-color:#2b2a25;color:#fbfaf6}

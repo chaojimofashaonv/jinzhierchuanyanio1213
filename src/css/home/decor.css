@@ -424,7 +424,7 @@
 }
 .dc-mini .dc-pv-slot{margin:2px 0 2px}
 .dc-pv-slot .dc-pv-clone{
-  pointer-events:none!important;user-select:none;
+  pointer-events:none!important;-webkit-user-select:none;user-select:none;
   margin:0!important;outline:0!important;
   animation:none!important;transition:none!important;
 }

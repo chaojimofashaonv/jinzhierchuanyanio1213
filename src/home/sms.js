@@ -5,6 +5,8 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc, hm = H.hm;
+  const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   /* 联系人手机里直接跑同一份短信页（宿主 src/phone/home-host.js 声明 pov='ta'）：
      气泡左右 / 发出账号 / 已读口径按联系人视角镜像，数据字段口径不变。 */
   const POV = !!(H && H.pov === 'ta');
@@ -184,12 +186,13 @@
   }
 
   /* ---------------- 回话字卡 ----------------
-     完全随机：TA 回话时从「字卡库 → 自行添加」的全部卡片里等概率抽一张（七个分类都算），
+     完全随机：TA 回话时从「字卡库 → 自行添加」的文字 / 表情 / 图片 / 语音卡里等概率抽一张，
      不按关键词挑分类；一张都没加时才从内置聊天字卡里随机抽。
+     拍一拍动作卡不走这里（否则会被当成普通文字气泡），由 pickPoke 落成 kind:'poke'。
      表情包/图片里带图的卡直接把图发过去，其余按文字发。 */
   const CARD_PATHS = [
     'import.主字卡', 'import.颜文字', 'import.emoji', 'import.表情包',
-    'import.拍一拍', 'import.图片', 'import.语音'
+    'import.图片', 'import.语音'
   ];
   const FALLBACK_LINES = ['嗯，我在。', '然后呢？', '你说。', '我听着。', '今天怎么样？'];
 
@@ -201,7 +204,7 @@
     paths.forEach(function (path) {
       M.pool(c.id, path).forEach(function (x) {
         if (!x) return;
-        /* 系统预设表情/拍一拍不参与短信回话，短信仍优先用户自行添加的字卡 */
+        /* 系统预设表情不参与短信回话，短信仍优先用户自行添加的字卡 */
         if (x.system) return;
         const t = String(x.text || x.title || '').replace(/\s+/g, ' ').trim();
         if (!t) return;
@@ -282,6 +285,72 @@
   }
   /* 动态私信也取同一套字卡（传渠道让大表情概率各自听对应回复设置） */
   H.smsCardFor = function (channel) { return cardFor(channel || 'sms'); };
+  /* 拍一拍念法：按该分组绑定 / 当前渠道回复设置解析档位（与聊天 pokeCfgFor 同口径） */
+  function pokeFormatFor(key, conf) {
+    const p = (conf && conf.poke) || {};
+    const fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
+    const fmtBy = (p.fmtByGroup && typeof p.fmtByGroup === 'object') ? p.fmtByGroup : {};
+    const bound = key && fmts.indexOf(fmtBy[key]) >= 0 ? fmtBy[key] : '';
+    const fmt = bound || (fmts.indexOf(p.fmt) >= 0 ? p.fmt : 'std');
+    return { fmt: fmt, tpl: typeof p.tpl === 'string' ? p.tpl : '' };
+  }
+  /* 拍一拍代替回话：从字卡库「拍一拍」抽动作，落成 kind:'poke' 居中系统话，
+     不能混进普通文字卡池变成气泡（系统预设 + 自行添加都可抽，跟随停用开关）。
+     与聊天同口径：存动作原文 + 发送时档位，并按该分组绑定 / 当前渠道回复设置现拼。 */
+  function pickPoke(conf) {
+    const M = window.Y && window.Y.materials;
+    let out = [];
+    try {
+      if (M && M.invalidate) M.invalidate();
+      if (M && M.pool) out = M.pool(contact().id, 'import.拍一拍') || [];
+    } catch (e) { out = []; }
+    const x = out.length ? out[Math.floor(Math.random() * out.length)] : null;
+    const text = String((x && (x.text || x.title || x.name)) || '').replace(/\s+/g, ' ').trim();
+    let key = '';
+    if (x) {
+      const system = !!(x && typeof x === 'object' && x.system);
+      const group = (x && typeof x === 'object' && x.group)
+        ? String(x.group).trim() : (system ? '常用' : '未分组');
+      key = (system ? 'preset' : 'added') + '::' + group;
+    }
+    const pf = pokeFormatFor(key, conf);
+    const msg = { kind: 'poke', text: text, pokeFmt: pf.fmt };
+    if (pf.fmt === 'tpl' && pf.tpl) msg.pokeTpl = pf.tpl.slice(0, 120);
+    return msg;
+  }
+  H.smsPokeFor = function (channel, conf) { return pickPoke(conf); };
+  /* 旧版短信 / 私信把自定义拍一拍卡当成普通文字发出（没有 kind:'poke'）。
+     历史消息不动存储，渲染时按卡片文案认回来，居中显示成拍一拍系统话。 */
+  function legacyPokeMap() {
+    const M = window.Y && window.Y.materials;
+    const map = Object.create(null);
+    if (!M || !M.pool) return map;
+    try {
+      if (M.invalidate) M.invalidate();
+      (M.pool(contact().id, 'import.拍一拍') || []).forEach(function (x) {
+        if (!x || x.system) return;
+        const t = String(x.text || x.title || x.name || '').replace(/\s+/g, ' ').trim();
+        if (!t || map[t]) return;
+        const group = (typeof x === 'object' && x.group) ? String(x.group).trim() : '未分组';
+        map[t] = { group: group };
+      });
+    } catch (e) {}
+    return map;
+  }
+  function legacyPokeOf(m, map, conf) {
+    if (!m || !map || m.from !== 'them') return null;
+    if (m.kind && m.kind !== 'text') return null;
+    const t = String(m.text == null ? '' : m.text).replace(/\s+/g, ' ').trim();
+    if (!t || !map[t]) return null;
+    const pf = pokeFormatFor('added::' + map[t].group, conf);
+    const out = { from: 'them', text: t, pokeFmt: pf.fmt };
+    if (pf.fmt === 'tpl' && pf.tpl) out.pokeTpl = pf.tpl.slice(0, 120);
+    return out;
+  }
+  H.smsLegacyPokeMap = function () { return legacyPokeMap(); };
+  H.smsLegacyPoke = function (m, map, channel, conf) {
+    return legacyPokeOf(m, map || legacyPokeMap(), conf || cfg(channel || 'sms'));
+  };
 
   function cfg(channel) {
     try {
@@ -299,6 +368,10 @@
     b = Number(b);
     if (!isFinite(b) || b < a) b = a;
     return a + Math.random() * (b - a);
+  }
+  function smsDayKey(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
   function dayText(ts) {
     const d = new Date(ts || Date.now());
@@ -372,6 +445,8 @@
     const favStar = function(m){
       return favOn(m, POV) ? '<span class="sms-fav-star" title="已收藏" aria-label="已收藏">★</span>' : '';
     };
+    const legacyPokeCards = legacyPokeMap();
+    const renderConf = cfg('sms');
 
     let html = '';
     if (start > 0) {
@@ -403,32 +478,36 @@
           ? (m.from === 'me' ? (a.c.name || '联系人') : (a.c.me || '用户'))
           : (m.fwdVia === 'contact' ? (a.c.name || '联系人') : (a.c.me || '用户'));
         return '<div class="sms-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') +
-          (center ? ' center' : '') + '">由 ' + esc(realName) + ' 发送</div>';
+          (center ? ' center' : '') + '" data-day="' + esc(smsDayKey(m && m.at || 0)) + '">由 ' + esc(realName) + ' 发送</div>';
       };
       /* 已加载区间的第一行带一个时间，翻到顶部也知道这些是哪会儿的 */
       if (r.showTime || i === 0) {
-        html += '<div class="sms-time">' +
+        html += '<div class="sms-time" data-day="' + esc(smsDayKey(r.at)) + '"' + (r.dayChange ? ' data-day-change="1"' : '') + '>' +
           esc((r.dayChange || i === 0) ? day + ' ' + hm(r.at) : hm(r.at)) + '</div>';
       }
       /* 拍一拍：居中一行系统话，动作原文按发送时的格式现拼；不套气泡 */
-      if (r.m.kind === 'poke') {
+      const legacyPoke = r.m.kind === 'poke' ? null : legacyPokeOf(r.m, legacyPokeCards, renderConf);
+      if (r.m.kind === 'poke' || legacyPoke) {
+        const pm = r.m.kind === 'poke' ? r.m : legacyPoke;
         const R = window.Y && window.Y.reply;
         let line = '';
         if (R && R.pokeSay) {
-          line = R.pokeSay(r.m.from, r.m.text || '', { me: a.c.me || '用户', peer: a.c.name || '联系人' }, r.m.pokeFmt || 'std', r.m.pokeTpl || '');
+          line = R.pokeSay(pm.from, pm.text || '', { me: a.c.me || '用户', peer: a.c.name || '联系人' }, pm.pokeFmt || 'std', pm.pokeTpl || '');
         } else {
-          line = (r.m.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' 拍了拍你';
-          if (r.m.text) line = (r.m.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' ' + r.m.text;
+          line = (pm.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' 拍了拍你';
+          if (pm.text) line = (pm.from === 'me' ? (a.c.me || '用户') : (a.c.name || '联系人')) + ' ' + pm.text;
         }
         html += '<div class="sms-poke-line' + isNew + '" data-i="' + ai + '">' + esc(line) + '</div>';
         html += viaMark(r.m, true);
         return;
       }
-      /* 旧的贴纸消息：有文字的按普通消息显示（不再放大），图片贴纸直接不显示 */
-      if (r.m.kind === 'sticker') {
+      /* 表情包 / 贴纸：带图的按图片显示（跨页转发与旧数据可能存成 kind:'sticker' + src/img），
+         纯文字贴纸才落到普通文字消息 */
+      const stickerImg = r.m.kind === 'sticker' && !!(r.m.img || r.m.src);
+      if (r.m.kind === 'sticker' && !stickerImg) {
         if (!r.m.text) return;
       }
-      if (r.m.kind === 'image' || r.m.kind === 'gif') {
+      if (r.m.kind === 'image' || r.m.kind === 'gif' || stickerImg) {
         const ref = r.m.img || r.m.src || '';
         let src = r.m.kind === 'gif' ? ref : (H.photoSrc ? H.photoSrc({ src: ref }) : ref);
         if (!src && ref && window.Y && window.Y.store && window.Y.store.media) {
@@ -490,6 +569,10 @@
     const last = part[part.length - 1];
     if (last && (POV ? last.from === 'them' : last.from === 'me')) html += '<div class="sms-receipt">已送达</div>';
     if (POV) html += povDraftsHtml();
+    html = html.replace(/data-i="(\d+)"/g, function(_, ix){
+      var mm = msgs[Number(ix)];
+      return 'data-i="' + ix + '" data-day="' + esc(smsDayKey(mm && mm.at || 0)) + '"';
+    });
     a.log.innerHTML = html || ('<div class="sms-empty">' +
       '<span class="sms-empty-ic">' + ENV_IC + '</span>' +
       '<b>还没有短信</b>' +
@@ -599,7 +682,8 @@
         window.dispatchEvent(new CustomEvent('yanio:contact-message', {
           detail: {
             id: t.id, name: t.name, text: msg.text, at: msg.at,
-            kind: msg.kind || '', sticker: msg.sticker ? 1 : 0,
+            from: msg.from || 'them', kind: msg.kind || '', sticker: msg.sticker ? 1 : 0,
+            pokeFmt: msg.pokeFmt || '', pokeTpl: msg.pokeTpl || '',
             img: String(msg.img || msg.src || '').trim()
           }
         }));
@@ -618,8 +702,10 @@
     const silent = rn.on && !smsLastSilent && Math.random() * 100 < (rn.pct || 0);
     smsLastSilent = silent;
     if (silent) return;
+    const poke = !!(conf.poke && conf.poke.on && Math.random() * 100 < Number(conf.poke.pct || 0));
     const pace = (window.Y && window.Y.reply && window.Y.reply.paceFor) ? window.Y.reply.paceFor('sms', conf) : conf.pace;
-    const wait = Math.max(700, span(pace.min, pace.max) * 1000);
+    let wait = Math.max(700, span(pace.min, pace.max) * 1000);
+    if (poke) wait = Math.min(wait, 4200);
     let t = resolveThread(thread || (active && active.thread));
     if (!t) return;
     const token = showTyping(t, true);
@@ -627,6 +713,7 @@
       hideTyping(t, token);
       t = resolveThread(t);
       if (!t || !Array.isArray(t.msgs)) return;
+      if (poke) { deliver(t, [pickPoke(conf)], 0); return; }
       const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
@@ -701,6 +788,7 @@
 
     el.innerHTML =
       '<div class="sms-app">' +
+        '<button class="rk-inline-search-btn sms-search-btn" id="sms-search-btn" type="button" aria-label="搜索短信" title="搜索短信"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.3 4.3"/></svg></button>' +
         '<div class="sms-log" id="sms-log" aria-live="polite"></div>' +
         '<div class="sms-typing" id="sms-typing" hidden>' +
           '<span class="sms-typing-bubble" role="status" aria-label="正在输入"><i></i><i></i><i></i></span>' +
@@ -1458,12 +1546,179 @@
       }, 40);
     }, { passive: true });
     log.addEventListener('click', function (e) {
-      if (e.target.closest('[data-sms-more]')) loadOlderSms(active);
+      if (e.target.closest('[data-sms-more]')) { loadOlderSms(active); return; }
+      var dayHead = e.target.closest('[data-day-change]');
+      if (dayHead && log.contains(dayHead)) {
+        var dayKey = dayHead.dataset.day;
+        var fold = !dayHead.classList.contains('is-folded');
+        log.querySelectorAll('[data-day]').forEach(function (n) {
+          if (n === dayHead || n.dataset.day !== dayKey || n.hasAttribute('data-day-change')) return;
+          n.hidden = fold;
+        });
+        dayHead.classList.toggle('is-folded', fold);
+        if (fold) {
+          if (!dayHead.dataset.orig) dayHead.dataset.orig = dayHead.textContent;
+          var cnt = log.querySelectorAll('[data-day="' + dayKey + '"]:not([data-day-change])').length;
+          dayHead.textContent = dayHead.dataset.orig + ' · 已折叠 ' + cnt + ' 条';
+        } else {
+          dayHead.textContent = dayHead.dataset.orig || dayHead.textContent;
+        }
+      }
     });
+
+    /* ---------- 短信搜索（RecordKit 时间段折叠 + 精确搜索，点击结果定位） ---------- */
+    (function initSmsSearchTools(){
+      if (!RK || !RK.groupsHtml) return;
+      var btn = $('#sms-search-btn', el);
+      if (!btn) return;
+      var state = RK.createState();
+      var scope = 'all';
+      var built = false, sheet = null, backdrop = null;
+      var SCOPES = [['all', '全部'], ['mine', '我发的'], ['ta', 'TA 发的'], ['pic', '图片/表情'], ['fav', '收藏']];
+      function isMine(m){ return POV ? m.from === 'them' : m.from === 'me'; }
+      function previewOf(m){
+        var k = String(m && m.kind || '');
+        var pre = k === 'poke' ? '[拍一拍] ' : /^(image|pic|gif)$/.test(k) ? '[图片] ' : k === 'sticker' ? '[表情] ' : k === 'voice' ? '[语音] ' : k === 'card' ? '[字卡] ' : '';
+        var txt = String(m && m.text || '');
+        if (m && m.quote && m.quote.text) txt += ' 引用：' + String(m.quote.text);
+        return (pre + txt).trim() || '[短信]';
+      }
+      function fieldsOf(m){
+        var t = Number(m && m.at) || 0;
+        var mine = isMine(m);
+        var kind = String(m && m.kind || 'text');
+        var kw = kind === 'poke' ? '拍一拍' : /^(image|pic|gif|sticker)$/.test(kind) ? '图片 表情' : kind === 'voice' ? '语音' : '文字';
+        return [previewOf(m), mine ? '我 我发的 发送' : 'TA 联系人 对方 收到', kw,
+          (m && (m.fav || m.taFav || m.taSelfFav)) ? '收藏 星标' : '',
+          dayText(t), hm(t), RK.dayLabel ? RK.dayLabel(t) : ''];
+      }
+      function allMsgs(){ return (active && Array.isArray(active.msgs)) ? active.msgs : []; }
+      function baseList(){
+        var arr = allMsgs().slice();
+        if (scope === 'mine') arr = arr.filter(function(m){ return m && isMine(m); });
+        else if (scope === 'ta') arr = arr.filter(function(m){ return m && !isMine(m); });
+        else if (scope === 'pic') arr = arr.filter(function(m){ return m && /^(image|pic|gif|sticker|voice)$/.test(String(m.kind || '')); });
+        else if (scope === 'fav') arr = arr.filter(function(m){ return m && (m.fav || m.taFav || m.taSelfFav); });
+        return arr;
+      }
+      function filteredList(){
+        return RK.filter(baseList(), { state: state, ts: function(m){ return Number(m && m.at) || 0; }, fields: fieldsOf }).list;
+      }
+      function listHtml(){
+        var list = filteredList().slice().sort(function(a, b){ return (Number(b.at) || 0) - (Number(a.at) || 0); });
+        if (!list.length) return '<div class="rk-empty">' + (allMsgs().length ? (RK.stateHasFilter(state) || scope !== 'all' ? '没有找到匹配的短信。' : '还没有短信。') : '还没有短信。') + '</div>';
+        var parsed = RK.parseQuery(state.query);
+        var shown = list.slice(0, 200);
+        var groups = RK.groups(shown, { ts: function(m){ return Number(m.at) || 0; }, state: state, sort: false });
+        var html = RK.groupsHtml(groups, {
+          state: state,
+          dayItemsClass: 'rk-search-items',
+          renderItem: function(m){
+            var idx = allMsgs().indexOf(m);
+            var t = Number(m.at) || 0;
+            var who = isMine(m) ? '我' : 'TA';
+            var snip = previewOf(m);
+            if (snip.length > 180) snip = snip.slice(0, 180) + '…';
+            return '<button type="button" class="rk-search-item" data-sms-hit="' + idx + '">' +
+              '<span class="rk-search-meta"><i>' + who + '</i><span>' + esc(dayText(t) + ' ' + hm(t)) + '</span></span>' +
+              '<span class="rk-search-text">' + (parsed ? RK.highlight(snip, parsed) : esc(snip)) + '</span>' +
+            '</button>';
+          }
+        });
+        if (list.length > 200) html += '<p class="rk-sheet-note">只显示前 200 条，共 ' + list.length + ' 条匹配。</p>';
+        return html;
+      }
+      function updateScopes(){
+        if (!sheet) return;
+        sheet.querySelectorAll('[data-sms-scope]').forEach(function(b){
+          b.classList.toggle('on', b.dataset.smsScope === scope);
+        });
+      }
+      function refreshSearch(){
+        if (!sheet) return;
+        var box = sheet.querySelector('#smsSearchList');
+        if (box) box.innerHTML = listHtml();
+        var cnt = sheet.querySelector('.rk-sheet-body [data-rk-count]');
+        if (cnt) cnt.textContent = RK.countText(filteredList().length, allMsgs().length, RK.stateHasFilter(state) || scope !== 'all');
+      }
+      function closeSearch(){
+        if (sheet) sheet.hidden = true;
+        if (backdrop) backdrop.hidden = true;
+      }
+      function jumpToSms(idx){
+        closeSearch();
+        var a = active;
+        if (!a || !a.log) return;
+        var guard = 0;
+        while (idx < a.from && a.from > 0 && guard++ < 200) loadOlderSms(a);
+        var rows = a.log.querySelectorAll('[data-i="' + Number(idx) + '"]');
+        var elx = rows[0];
+        if (!elx) return;
+        if (elx.hidden) {
+          var dk = elx.getAttribute('data-day');
+          var head = dk ? a.log.querySelector('[data-day-change][data-day="' + dk + '"]') : null;
+          if (head) head.click();
+        }
+        try { elx.scrollIntoView({ block: 'center' }); } catch (e) {}
+        elx.classList.add('rk-jump-hit');
+        setTimeout(function(){ try { elx.classList.remove('rk-jump-hit'); } catch (e) {} }, 1600);
+      }
+      function ensureSheet(){
+        if (built) return;
+        built = true;
+        backdrop = document.createElement('div');
+        backdrop.className = 'rk-sheet-backdrop';
+        backdrop.hidden = true;
+        backdrop.addEventListener('click', closeSearch);
+        smsRoot.appendChild(backdrop);
+        sheet = document.createElement('section');
+        sheet.className = 'rk-sheet';
+        sheet.id = 'smsSearchSheet';
+        sheet.hidden = true;
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        sheet.setAttribute('aria-label', '搜索短信');
+        sheet.innerHTML =
+          '<div class="rk-sheet-head"><b>搜索短信</b><button type="button" class="rk-sheet-close" data-sms-search-close aria-label="关闭搜索">×</button></div>' +
+          '<div class="rk-sheet-body">' +
+            RK.barHtml({ id: 'sms-q', state: state, total: 0, shown: 0, placeholder: '搜短信、发送人、类型或日期… 多词/“短语”/-排除' }) +
+            '<div class="rk-scopes" role="group" aria-label="搜索范围">' +
+              SCOPES.map(function(s){ return '<button type="button" data-sms-scope="' + s[0] + '">' + s[1] + '</button>'; }).join('') +
+            '</div>' +
+            '<div id="smsSearchList" class="rk-sheet-list"></div>' +
+          '</div>';
+        smsRoot.appendChild(sheet);
+        RK.bind(sheet, { state: state, onChange: refreshSearch });
+        sheet.addEventListener('click', function(e){
+          if (e.target.closest('[data-sms-search-close]')) { closeSearch(); return; }
+          var sc = e.target.closest('[data-sms-scope]');
+          if (sc) { scope = sc.dataset.smsScope || 'all'; updateScopes(); refreshSearch(); return; }
+          var hit = e.target.closest('[data-sms-hit]');
+          if (hit) { jumpToSms(Number(hit.dataset.smsHit)); }
+        });
+      }
+      btn.addEventListener('click', function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openEmoji === 'function') openEmoji(false);
+        ensureSheet();
+        updateScopes();
+        refreshSearch();
+        backdrop.hidden = false;
+        sheet.hidden = false;
+        setTimeout(function(){ var i = sheet && sheet.querySelector('[data-rk-q]'); if (i) { try { i.focus(); } catch (e) {} } }, 30);
+      });
+      smsRoot.addEventListener('keydown', function(e){
+        if (e.key === 'Escape' && sheet && !sheet.hidden) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeSearch();
+        }
+      });
+    })();
 
     input.addEventListener('input', syncSend);
     syncSend();
-
     active = { el: el, log: log, typing: typing, thread: t, c: c, forceBottom: true, from: null, openedAt: Date.now() };
     paintActive();
     syncTyping();

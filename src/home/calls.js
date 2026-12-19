@@ -6,6 +6,8 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc, uid = H.uid, pad = H.pad, hm = H.hm;
+  const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   /* 联系人手机里直接跑桌面同一份原生通话页（H.pov==='ta'）：机主＝联系人、对面＝用户 */
   const POV = !!(H && H.pov === 'ta');
 
@@ -534,6 +536,7 @@
   let dialCache = '';
   /* 「最近通话」编辑态：只让记录可删，不影响回拨 / 看消息 */
   let editing = false;
+  let callsState = RK.createState();
 
   function buildCalls(el) {
     /* 每次进入页面重新读话费 / 偏好与通话合并列表，避免拿到别的页面改盘前的旧缓存 */
@@ -557,6 +560,62 @@
     let dial = dialCache;
     let contactAvaWho = null;
 
+    function callFields(x) {
+      const isC = sameName(x.name, c.name);
+      const typ = x.type === 'in' ? 'in' : x.type === 'miss' ? 'miss' : 'out';
+      const txt = typ === 'out' ? '已拨' : typ === 'in' ? '已接' : '未接来电';
+      let trans = '';
+      if (Array.isArray(x.transcript)) {
+        trans = x.transcript.map(function (t) { return t && (t.text || t.content || t.label || '') || ''; }).join(' ');
+      }
+      return [
+        x.name || '', typ, txt, x.mode === 'video' ? '视频 视频通话' : '语音 语音通话',
+        dayStamp(x.at), RK.dayLabel ? RK.dayLabel(x.at) : '', durText(x.sec || 0), trans,
+        x.id || '', isC ? c.name : ''
+      ];
+    }
+    function recentRowsHtml(all, list, parsed) {
+      if (!list.length) {
+        return '<div class="calls-empty"><span class="calls-empty-ic">' + IC.phone + '</span>' +
+          '<b>没有符合条件的通话</b><span>换个关键词、日期或筛选试试。</span></div>';
+      }
+      const groups = RK.groups(list, { ts: function (x) { return x.at; }, state: callsState });
+      return RK.groupsHtml(groups, {
+        state: callsState,
+        dayItemsClass: 'calls-group',
+        renderItem: function (x) {
+          const isC = sameName(x.name, c.name);
+          const typ = x.type === 'in' ? 'in' : x.type === 'miss' ? 'miss' : 'out';
+          const txt = typ === 'out' ? '已拨' : typ === 'in' ? '已接' : '未接来电';
+          const ico = typ === 'out' ? IC.out : IC.in;
+          const hasLog = Array.isArray(x.transcript) && x.transcript.length > 0;
+          const hiName = parsed ? RK.highlight(x.name || '', parsed) : esc(x.name);
+          return '<div class="rcell-wrap">' +
+            '<button class="rcell' + (typ === 'miss' ? ' miss' : '') + (isC ? '' : ' ghost') +
+                '" type="button" data-call="' + esc(x.name) + '" data-mode="' + esc(x.mode || 'voice') + '">' +
+              '<span class="rcell-main">' +
+                '<b>' + hiName + '</b>' +
+                '<small><i class="rcell-ico ' + typ + '">' + ico + '</i>' + txt +
+                  (x.sec ? ' · ' + durText(x.sec) : '') +
+                  (x.mode === 'video' ? ' · 视频' : '') +
+                  (hasLog ? ' · ' + x.transcript.length + ' 条消息' : '') + '</small>' +
+              '</span>' +
+              '<span class="rcell-time">' + esc(dayStamp(x.at)) + '</span>' +
+            '</button>' +
+            (editing
+              ? '<button class="rcell-del" type="button" data-cdel="' + esc(x.id || ('at-' + x.at)) + '" aria-label="删除这条通话记录">删除</button>'
+              : '<button class="rcell-log" type="button" data-log="' + esc(x.id) + '" aria-label="查看通话消息" title="查看通话消息">' + IC.sms + '</button>') +
+          '</div>';
+        }
+      });
+    }
+    function recentFiltered(all) {
+      return RK.filter(all, {
+        state: callsState,
+        ts: function (x) { return x.at; },
+        fields: callFields
+      }).list;
+    }
     function drawRecent() {
       const list = callsList().slice().sort(function (a, b) {
         return (b.at || 0) - (a.at || 0);
@@ -575,41 +634,47 @@
             '<button class="calls-empty-btn" type="button" data-goto="dial">去拨号</button>' +
           '</div>';
       } else {
-        html += '<div class="calls-group">';
-        list.forEach(function (x) {
-          const isC = sameName(x.name, c.name);
-          const typ = x.type === 'in' ? 'in' : x.type === 'miss' ? 'miss' : 'out';
-          const txt = typ === 'out' ? '已拨' : typ === 'in' ? '已接' : '未接来电';
-          const ico = typ === 'out' ? IC.out : IC.in;
-          const hasLog = Array.isArray(x.transcript) && x.transcript.length > 0;
-          html += '<div class="rcell-wrap">' +
-            '<button class="rcell' + (typ === 'miss' ? ' miss' : '') + (isC ? '' : ' ghost') +
-                '" type="button" data-call="' + esc(x.name) + '" data-mode="' + esc(x.mode || 'voice') + '">' +
-              '<span class="rcell-main">' +
-                '<b>' + esc(x.name) + '</b>' +
-                '<small><i class="rcell-ico ' + typ + '">' + ico + '</i>' + txt +
-                  (x.sec ? ' · ' + durText(x.sec) : '') +
-                  (x.mode === 'video' ? ' · 视频' : '') +
-                  (hasLog ? ' · ' + x.transcript.length + ' 条消息' : '') + '</small>' +
-              '</span>' +
-              '<span class="rcell-time">' + esc(dayStamp(x.at)) + '</span>' +
-            '</button>' +
-            (editing
-              ? '<button class="rcell-del" type="button" data-cdel="' + esc(x.id || ('at-' + x.at)) + '" aria-label="删除这条通话记录">删除</button>'
-              : '<button class="rcell-log" type="button" data-log="' + esc(x.id) + '" aria-label="查看通话消息" title="查看通话消息">' + IC.sms + '</button>') +
-          '</div>';
+        const filtered = recentFiltered(list);
+        const parsed = RK.parseQuery(callsState.query);
+        html += RK.barHtml({
+          id: 'calls-q',
+          state: callsState,
+          total: list.length,
+          shown: filtered.length,
+          placeholder: '搜联系人、类型、时间或通话消息… 多词/“短语”/-排除'
         });
-        html += '</div>';
+        html += '<div id="calls-recent-list">' + recentRowsHtml(list, filtered, parsed) + '</div>';
         html += editing
           ? '<div class="calls-edit-foot"><button type="button" data-cclear>清空全部记录</button></div>'
           : '<p class="calls-foot">轻点记录回拨 · 右侧按钮查看这通电话里的消息</p>';
       }
       pane.innerHTML = '<div class="calls-scroll">' + html + '</div>';
+      if (list.length && RK.bind) {
+        RK.bind(pane, {
+          state: callsState,
+          onChange: function () {
+            if (lastTab !== 'recent') return;
+            const all = callsList().slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+            const filtered = recentFiltered(all);
+            const box = pane.querySelector('#calls-recent-list');
+            if (box) box.innerHTML = recentRowsHtml(all, filtered, RK.parseQuery(callsState.query));
+            const cnt = pane.querySelector('.calls-scroll [data-rk-count]');
+            if (cnt) cnt.textContent = RK.countText(filtered.length, all.length, RK.stateHasFilter(callsState));
+          }
+        });
+      }
     }
 
-    function drawContacts() {
+    function drawContacts(keepScroll) {
       const av = myAvatar();
       const pav = peerAvatar();
+      const prev = pane.querySelector('.calls-scroll');
+      const keepTop = keepScroll && prev ? prev.scrollTop : 0;
+      const restore = function () {
+        if (!keepScroll) return;
+        const sc = pane.querySelector('.calls-scroll');
+        if (sc) sc.scrollTop = keepTop;
+      };
       /* 通讯录列表：我的名片 + 联系人；点联系人再进详情 */
       if (contactView !== 'detail') {
         pane.innerHTML =
@@ -652,6 +717,7 @@
             '<p class="calls-foot">点联系人查看名片、发短信或呼叫；进入后点头像可以换通讯录头像。</p>' +
           '</div>' +
           '<input type="file" accept="image/*" id="contact-ava-file" class="x-file-off" tabindex="-1" aria-hidden="true">';
+        restore();
         return;
       }
       pane.innerHTML =
@@ -678,6 +744,7 @@
           '<p class="calls-foot">通话里不能打字；按住说话或切到模拟发送，' + esc(c.name) + '会用主字卡回你。</p>' +
           '<input type="file" accept="image/*" id="contact-ava-file" class="x-file-off" tabindex="-1" aria-hidden="true">' +
         '</div>';
+      restore();
     }
 
     const KEYS = [
@@ -861,11 +928,11 @@
       const ok = !!(H.identity && H.identity.setName && H.identity.setName('sms', 'me', v));
       if (!ok) {
         H.toast('昵称这次没保存上，请稍后再试');
-        drawContacts();
+        drawContacts(true);
         return;
       }
+      input.value = v;
       H.toast('我的昵称已设为「' + v + '」');
-      drawContacts();
     }
     /* 联系人的通讯录昵称：写「通讯录（短信）」这一套；留空恢复默认「联系人」 */
     function saveContactName(input) {
@@ -874,12 +941,14 @@
       const ok = !!(H.identity && H.identity.setName && H.identity.setName('sms', 'peer', v));
       if (!ok) {
         H.toast('昵称这次没保存上，请稍后再试');
-        drawContacts();
+        drawContacts(true);
         return;
       }
       c = contact();
+      input.value = v;
+      const nameEl = pane.querySelector('.contact-name');
+      if (nameEl) nameEl.textContent = c.name;
       H.toast(v ? '通讯录昵称已改为「' + v + '」' : '通讯录昵称已恢复为「联系人」');
-      drawContacts();
     }
     pane.addEventListener('change', function (e) {
       const target = e.target && e.target.closest ? e.target : null;
@@ -895,7 +964,7 @@
         if (H.identity && H.identity.uploadFile) {
           H.identity.uploadFile('sms', who, f, function () {
             c = contact();
-            if (lastTab === 'contacts') drawContacts();
+            if (lastTab === 'contacts') drawContacts(true);
           });
         }
         return;

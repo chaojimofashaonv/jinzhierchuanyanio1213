@@ -5,6 +5,7 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc, uid = H.uid, dayLabel = H.dayLabel;
+  const RK = (window.Y && window.Y.recordkit) || {};
 
   const UI_KEY = 'yanio.x.ui.v1';
   /* 联系人手机里直接跑同一份动态页（宿主 src/phone/home-host.js 会标 pov='ta'）：
@@ -544,6 +545,13 @@
   let dmFwdMenu = null, dmFwdPress = null, dmBubbleBound = false;
   let povDraftsOpen = false;
   let dmQuery = '', gifOpen = false;
+  let dmListState = RK.createState();
+  let dmThreadState = RK.createState();
+  let searchRKState = RK.createState();
+  let dmThreadScope = 'all';
+  let xRecordOverlay = null;
+  let xOverlayCtx = null;
+  const cmtOpen = new Set();
   let stkOpen = false, stkCats = [], stkFlat = [], stkActive = 0, stkGroup = 'all', stkBook = 'preset', stkAutoClose = true, stkBig = false, stkOutsideBound = false;
   /* 私信分页：一次只铺最近 DM_PAGE 条，滚到顶再往前补 */
   const DM_PAGE = 40;
@@ -1187,8 +1195,13 @@
   function commentsHtml(m) {
     const all = Array.isArray(m.comments) ? m.comments : [];
     if (!all.length) return '';
-    const from = Math.max(0, all.length - 6);
-    return '<div class="x-cmts">' + all.slice(from).map((raw, i) => {
+    const opened = cmtOpen.has(m.id);
+    const from = opened ? 0 : Math.max(0, all.length - 6);
+    const more = all.length > 6
+      ? '<button type="button" class="x-cmt-more" data-xcmt-more="' + esc(m.id) + '">' +
+          (opened ? '收起评论' : '展开全部 ' + all.length + ' 条评论') + '</button>'
+      : '';
+    return (from > 0 ? more : '') + '<div class="x-cmts">' + all.slice(from).map((raw, i) => {
       const c = raw || {};
       const who = commentName(c);
       const mineC = commentMine(c);
@@ -1205,7 +1218,7 @@
           '<time>' + esc(ago(c.at)) + '</time></div>' +
         '<button class="x-cmt-reply" type="button" data-xcmt="' + esc(m.id) + '" data-cidx="' + (from + i) + '" aria-label="回复 ' + esc(who) + '">' + IC.reply + '</button>' +
       '</div>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + (from === 0 && all.length > 6 ? more : '');
   }
   /* ---------------- TA 截图：原生聊天页样式 ----------------
      截图来自 TA 手机里的聊天页（views/chat?pov=ta），所以按原生聊天 UI 画：
@@ -1698,12 +1711,75 @@
     return pagedPosts(list, 'home');
   }
 
+  function momentSearchFields(m) {
+    const author = postAuthorName(m);
+    const aid = postAuthorId(m);
+    const cmts = (Array.isArray(m.comments) ? m.comments : []).map(function (c) {
+      c = c || {};
+      return [c.text || '', commentName(c), c.to || '', c.toText || ''].join(' ');
+    }).join(' ');
+    const at = Number(m.at) || 0;
+    return [
+      m.text || '', author, handleFor(author, aid), cmts,
+      dayLabel(at), RK.dayLabel ? RK.dayLabel(at) : '', H.hm ? H.hm(at) : '',
+      (m.photo || (Array.isArray(m.photos) && m.photos.length)) ? '图片' : '',
+      (m.shot || (Array.isArray(m.shots) && m.shots.length)) ? '截图' : '',
+      m.by ? '联系人 发的' : '我 我的动态', m.vis === 'contacts' ? '仅联系人可见' : ''
+    ];
+  }
+  function momentSearchList() {
+    searchRKState.query = searchQ || '';
+    const base = H.S.moments.filter(m => visiblePost(m));
+    return RK.filter(base, {
+      state: searchRKState,
+      ts: m => Number(m.at) || 0,
+      fields: momentSearchFields
+    }).list.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  }
+  function searchResultsHtml() {
+    const list = momentSearchList();
+    if (!list.length) return '';
+    const groups = RK.groups(list, { ts: m => Number(m.at) || 0, state: searchRKState });
+    return RK.groupsHtml(groups, {
+      state: searchRKState,
+      dayItemsClass: 'x-rk-items',
+      renderItem: function (m) { return postHtml(m); }
+    });
+  }
+  function paintHighlightDom(root, query) {
+    if (!root || !query) return;
+    const parsed = RK.parseQuery(query);
+    if (!parsed.positives.length) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        let p = node.parentNode;
+        while (p && p !== root) {
+          if (p.nodeType === 1) {
+            const tag = p.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'MARK' || tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'CODE') return NodeFilter.FILTER_REJECT;
+          }
+          p = p.parentNode;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (node) {
+      const html = RK.highlight(node.nodeValue, parsed);
+      if (html.indexOf('rk-mark') < 0) return;
+      const span = document.createElement('span');
+      span.innerHTML = html;
+      if (node.parentNode) node.parentNode.replaceChild(span, node);
+    });
+  }
   function searchHtml() {
     if (searchQ) {
-      const q = searchQ.toLowerCase();
-      const list = H.S.moments.filter(m => visiblePost(m) && String(m.text || '').toLowerCase().indexOf(q) >= 0).sort((a, b) => (b.at || 0) - (a.at || 0));
-      return '<div class="x-found">' + (list.length ? '找到 ' + list.length + ' 条帖子' : '') + '</div>' +
-        (list.length ? pagedPosts(list, 'search') : emptyHtml('没有找到相关帖子', '换个词试试，或者发一条。', false));
+      const list = momentSearchList();
+      return '<div class="x-found" id="x-search-found">' + (list.length ? '找到 ' + list.length + ' 条帖子' : '') + '</div>' +
+        (list.length ? '<div id="x-search-rk">' + searchResultsHtml() + '</div>' : emptyHtml('没有找到相关帖子', '换个词试试，或者发一条。', false));
     }
     const recent = searchHistoryStrings().slice(0, 6);
     const tr = trends();
@@ -1763,49 +1839,230 @@
     }).join('');
   }
 
-  function dmRowsHtml() {
-    const q = dmQuery.trim().toLowerCase();
-    const ts = dmThreads().filter(t => {
-      if (!q) return true;
-      const last = lastOf(t);
-      const nm = dmPeerName(t);
-      const hay = [nm, handleFor(nm, POV ? '' : t.id), last ? (last.text || '') : '', last ? msgPreview(last) : ''].join(' ').toLowerCase();
-      return hay.indexOf(q) >= 0;
-    });
-    if (!ts.length) {
-      return q
-        ? emptyHtml('没有找到相关私信', '换个名字或关键词试试。', false)
-        : emptyHtml('还没有私信', '这里会显示你和联系人的对话。', false);
-    }
-    return ts.map(t => {
-      const last = lastOf(t);
-      const fromOther = POV ? last && last.from === 'me' : last && last.from === 'them';
-      const unread = fromOther && !last.viaPhone && !readThreads.has(t.id);
-      const nm = dmPeerName(t);
-      /* 最后一条是链接：列表里显示卡片标题，不要一串网址 */
-      const lc = last && last.kind !== 'image' && last.kind !== 'gif' && window.Y && window.Y.links ? window.Y.links.first(last.text || '') : '';
-      const preview = last && last.kind === 'image'
-        ? '[图片]'
-        : last && last.kind === 'gif'
-          ? '[GIF]'
+  function dmLastAt(t) {
+    const last = lastOf(t);
+    return Number(last && last.at) || Number(t && t.at) || 0;
+  }
+  function dmListFields(t) {
+    const last = lastOf(t);
+    const nm = dmPeerName(t);
+    const lc = last && last.kind !== 'image' && last.kind !== 'gif' && window.Y && window.Y.links ? window.Y.links.first(last.text || '') : '';
+    const preview = last && last.kind === 'image' ? '[图片]' : last && last.kind === 'gif' ? '[GIF]' : lc ? window.Y.links.meta(lc).title : (last ? (last.text || msgPreview(last)) : '');
+    const at = dmLastAt(t);
+    return [
+      nm || '', handleFor(nm || '', POV ? '' : t.id), preview || '',
+      dayLabel(at), RK.dayLabel ? RK.dayLabel(at) : '',
+      (POV ? '' : (t.id || ''))
+    ];
+  }
+  function dmListFiltered() {
+    const ts = dmThreads().slice().sort((a, b) => dmLastAt(b) - dmLastAt(a));
+    return RK.filter(ts, { state: dmListState, ts: dmLastAt, fields: dmListFields }).list;
+  }
+  function dmRowHtml(t, parsed) {
+    const last = lastOf(t);
+    const fromOther = POV ? last && last.from === 'me' : last && last.from === 'them';
+    const unread = fromOther && !last.viaPhone && !readThreads.has(t.id);
+    const nm = dmPeerName(t);
+    const lc = last && last.kind !== 'image' && last.kind !== 'gif' && window.Y && window.Y.links ? window.Y.links.first(last.text || '') : '';
+    const preview = last && last.kind === 'image'
+      ? '[图片]'
+      : last && last.kind === 'gif'
+        ? '[GIF]'
+        : last && last.kind === 'poke'
+          ? msgPreview(last)
           : lc ? window.Y.links.meta(lc).title : (last ? (last.text || msgPreview(last)) : '还没有消息');
-      return '<button class="x-dm-row" type="button" data-xdm="' + esc(t.id) + '">' +
-        '<span class="x-ava x-userlink" data-xuser="' + esc(nm) + '" data-xuid="' + esc(POV ? '' : (t.id || '')) + '"><img src="' + avatarFor(nm || '?') + '" alt=""></span>' +
-        '<span class="x-dm-main">' +
-          '<span class="x-dm-top"><b>' + esc(nm || '联系人') + '</b><span class="x-badge">' + IC.verified + '</span><span>' + esc(handleFor(nm || '', POV ? '' : t.id)) + '</span>' +
-            '<time>' + esc(last ? ago(last.at) : '') + '</time></span>' +
-          '<span class="x-dm-last">' + esc(preview) + '</span>' +
-        '</span>' +
-        (unread ? '<i class="x-dm-unread"></i>' : '') +
-      '</button>';
-    }).join('');
+    const hi = v => parsed ? RK.highlight(v || '', parsed) : esc(v || '');
+    return '<button class="x-dm-row" type="button" data-xdm="' + esc(t.id) + '">' +
+      '<span class="x-ava x-userlink" data-xuser="' + esc(nm) + '" data-xuid="' + esc(POV ? '' : (t.id || '')) + '"><img src="' + avatarFor(nm || '?') + '" alt=""></span>' +
+      '<span class="x-dm-main">' +
+        '<span class="x-dm-top"><b>' + hi(nm || '联系人') + '</b><span class="x-badge">' + IC.verified + '</span><span>' + hi(handleFor(nm || '', POV ? '' : t.id)) + '</span>' +
+          '<time>' + esc(last ? ago(last.at) : '') + '</time></span>' +
+        '<span class="x-dm-last">' + hi(preview) + '</span>' +
+      '</span>' +
+      (unread ? '<i class="x-dm-unread"></i>' : '') +
+    '</button>';
+  }
+  function dmRowsHtml() {
+    const all = dmThreads().slice().sort((a, b) => dmLastAt(b) - dmLastAt(a));
+    const ts = dmListFiltered();
+    if (!all.length) return '<div class="x-empty"><b>还没有私信</b><span>这里会显示你和联系人的对话。</span></div>';
+    if (!ts.length) return '<div class="rk-empty">没有找到相关私信。<br>换个名字、关键词或日期试试。</div>';
+    const parsed = RK.parseQuery(dmListState.query);
+    const groups = RK.groups(ts, { ts: dmLastAt, state: dmListState });
+    return RK.groupsHtml(groups, {
+      state: dmListState,
+      dayItemsClass: 'x-dm-items',
+      renderItem: function (t) { return dmRowHtml(t, parsed); }
+    });
+  }
+  function dmListHtml() {
+    const all = dmThreads().slice().sort((a, b) => dmLastAt(b) - dmLastAt(a));
+    const filtered = dmListFiltered();
+    return '<div class="x-dm-rk" id="x-dm-rk">' +
+      RK.barHtml({
+        id: 'x-dm-q',
+        state: dmListState,
+        total: all.length,
+        shown: filtered.length,
+        dateRange: false,
+        placeholder: '搜索私信：名字 / 消息 / 日期… 多词/“短语”/-排除'
+      }) +
+      '<div id="x-dm-list">' + dmRowsHtml() + '</div>' +
+    '</div>';
   }
 
-  function dmListHtml() {
-    return '<div class="x-dm-searchbox">' + IC.search +
-        '<input id="x-dm-q" type="search" maxlength="40" placeholder="搜索私信" value="' + esc(dmQuery) + '">' +
-      '</div>' +
-      '<div id="x-dm-list">' + dmRowsHtml() + '</div>';
+  /* ---------- 私信会话内搜索（RecordKit 时间段折叠 + 精确搜索 + 跳转） ---------- */
+  function dmMsgsOf(t) { return (t && Array.isArray(t.msgs)) ? t.msgs : []; }
+  function dmMsgPreview(m) {
+    const k = String(m && m.kind || '');
+    const pre = k === 'poke' ? '[拍一拍] ' : /^(image|pic|gif)$/.test(k) ? '[图片] ' : k === 'sticker' ? '[表情] ' : k === 'voice' ? '[语音] ' : k === 'card' ? '[字卡] ' : k === 'link' ? '[网页] ' : '';
+    let txt = String(m && m.text || '');
+    if (m && m.quote && m.quote.text) txt += ' 引用：' + String(m.quote.text);
+    return (pre + txt).trim() || '[私信]';
+  }
+  function dmSearchFields(m) {
+    const t = Number(m && m.at) || 0;
+    const mine = POV ? m.from === 'them' : m.from === 'me';
+    const k = String(m && m.kind || 'text');
+    const kw = k === 'poke' ? '拍一拍' : /^(image|pic|gif|sticker)$/.test(k) ? '图片 表情' : k === 'voice' ? '语音' : '文字';
+    return [dmMsgPreview(m), mine ? '我 我发的 发送' : 'TA 联系人 对方 收到', kw,
+      (m && (m.fav || m.taFav || m.taSelfFav)) ? '收藏 星标' : '',
+      dayLabel(t), H.hm ? H.hm(t) : '', RK.dayLabel ? RK.dayLabel(t) : ''];
+  }
+  function dmSearchBase() {
+    const arr = dmMsgsOf(threadOf(dmId)).slice();
+    if (dmThreadScope === 'mine') return arr.filter(m => m && (POV ? m.from === 'them' : m.from === 'me'));
+    if (dmThreadScope === 'ta') return arr.filter(m => m && !(POV ? m.from === 'them' : m.from === 'me'));
+    if (dmThreadScope === 'pic') return arr.filter(m => m && /^(image|pic|gif|sticker|voice)$/.test(String(m.kind || '')));
+    if (dmThreadScope === 'fav') return arr.filter(m => m && (m.fav || m.taFav || m.taSelfFav));
+    return arr;
+  }
+  function dmSearchFiltered() {
+    return RK.filter(dmSearchBase(), { state: dmThreadState, ts: m => Number(m && m.at) || 0, fields: dmSearchFields }).list;
+  }
+  function dmSearchListHtml() {
+    const all = dmMsgsOf(threadOf(dmId));
+    if (!all.length) return '<div class="rk-empty">还没有消息。</div>';
+    const list = dmSearchFiltered().slice().sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    if (!list.length) return '<div class="rk-empty">没有找到匹配的消息。</div>';
+    const parsed = RK.parseQuery(dmThreadState.query);
+    const shown = list.slice(0, 200);
+    const groups = RK.groups(shown, { ts: m => Number(m && m.at) || 0, state: dmThreadState, sort: false });
+    let html = RK.groupsHtml(groups, {
+      state: dmThreadState,
+      dayItemsClass: 'rk-search-items',
+      renderItem: function (m) {
+        const idx = all.indexOf(m);
+        const t = Number(m.at) || 0;
+        const mine = POV ? m.from === 'them' : m.from === 'me';
+        let snip = dmMsgPreview(m);
+        if (snip.length > 180) snip = snip.slice(0, 180) + '…';
+        return '<button type="button" class="rk-search-item" data-xdm-hit="' + idx + '">' +
+          '<span class="rk-search-meta"><i>' + (mine ? '我' : 'TA') + '</i><span>' + esc((H.hm ? H.hm(t) : '') + ' · ' + dayLabel(t)) + '</span></span>' +
+          '<span class="rk-search-text">' + (parsed ? RK.highlight(snip, parsed) : esc(snip)) + '</span>' +
+        '</button>';
+      }
+    });
+    if (list.length > 200) html += '<p class="rk-sheet-note">只显示前 200 条，共 ' + list.length + ' 条匹配。</p>';
+    return html;
+  }
+  function dmSearchRefresh() {
+    if (!xRecordOverlay) return;
+    const box = xRecordOverlay.querySelector('#xdmSearchList');
+    if (box) box.innerHTML = dmSearchListHtml();
+    const cnt = xRecordOverlay.querySelector('.rk-sheet-body [data-rk-count]');
+    if (cnt) cnt.textContent = RK.countText(dmSearchFiltered().length, dmMsgsOf(threadOf(dmId)).length, RK.stateHasFilter(dmThreadState) || dmThreadScope !== 'all');
+    xRecordOverlay.querySelectorAll('[data-xdm-scope]').forEach(b => b.classList.toggle('on', b.dataset.xdmScope === dmThreadScope));
+  }
+  function closeXOverlay() {
+    if (!xRecordOverlay) return;
+    const back = xRecordOverlay.parentNode === document.body ? document.getElementById('xRecordBackdrop') : null;
+    xRecordOverlay.hidden = true;
+    if (back) back.hidden = true;
+  }
+  function dmJumpTo(idx) {
+    closeXOverlay();
+    const t = threadOf(dmId);
+    if (!t) return;
+    const total = dmMsgsOf(t).length;
+    const need = total - idx;
+    if (need > dmShown) {
+      dmShown = Math.min(total, need);
+      refreshDmBody(t, true);
+    }
+    requestAnimationFrame(function () {
+      const body = bodyEl && bodyEl.querySelector('.x-dm-body');
+      const el = body && body.querySelector('[data-mi="' + Number(idx) + '"]');
+      if (!el) return;
+      try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
+      el.classList.add('rk-jump-hit');
+      setTimeout(function () { try { el.classList.remove('rk-jump-hit'); } catch (e) {} }, 1600);
+    });
+  }
+  function ensureXOverlay() {
+    if (xRecordOverlay && xRecordOverlay.isConnected) return;
+    const back = document.createElement('div');
+    back.className = 'rk-sheet-backdrop';
+    back.id = 'xRecordBackdrop';
+    back.hidden = true;
+    back.addEventListener('click', closeXOverlay);
+    document.body.appendChild(back);
+    xRecordOverlay = document.createElement('section');
+    xRecordOverlay.className = 'rk-sheet';
+    xRecordOverlay.setAttribute('role', 'dialog');
+    xRecordOverlay.setAttribute('aria-modal', 'true');
+    xRecordOverlay.setAttribute('aria-label', '搜索私信记录');
+    xRecordOverlay.hidden = true;
+    const SCOPES = [['all', '全部'], ['mine', '我发的'], ['ta', 'TA 发的'], ['pic', '图片/表情'], ['fav', '收藏']];
+    xRecordOverlay.innerHTML =
+      '<div class="rk-sheet-head"><b>搜索私信记录</b><button type="button" class="rk-sheet-close" data-xdm-search-close aria-label="关闭搜索">×</button></div>' +
+      '<div class="rk-sheet-body">' +
+        RK.barHtml({ id: 'xdm-q', state: dmThreadState, total: 0, shown: 0, placeholder: '搜私信内容、发送人、类型或日期… 多词/“短语”/-排除' }) +
+        '<div class="rk-scopes" role="group" aria-label="搜索范围">' +
+          SCOPES.map(s => '<button type="button" data-xdm-scope="' + s[0] + '">' + s[1] + '</button>').join('') +
+        '</div>' +
+        '<div id="xdmSearchList" class="rk-sheet-list"></div>' +
+      '</div>';
+    document.body.appendChild(xRecordOverlay);
+    RK.bind(xRecordOverlay, { state: dmThreadState, onChange: dmSearchRefresh });
+    xRecordOverlay.addEventListener('click', function (e) {
+      if (e.target.closest('[data-xdm-search-close]')) { closeXOverlay(); return; }
+      const sc = e.target.closest('[data-xdm-scope]');
+      if (sc) { dmThreadScope = sc.dataset.xdmScope || 'all'; dmSearchRefresh(); return; }
+      const hit = e.target.closest('[data-xdm-hit]');
+      if (hit) dmJumpTo(Number(hit.dataset.xdmHit));
+    });
+  }
+  function openDmThreadSearch() {
+    if (!dmId) return;
+    ensureXOverlay();
+    const sc = xRecordOverlay && xRecordOverlay.previousElementSibling;
+    if (xRecordOverlay) {
+      const b = document.getElementById('xRecordBackdrop');
+      if (b) b.hidden = false;
+      xRecordOverlay.hidden = false;
+    }
+    dmSearchRefresh();
+    setTimeout(function () {
+      const i = xRecordOverlay && xRecordOverlay.querySelector('[data-rk-q]');
+      if (i) { try { i.focus(); } catch (e) {} }
+    }, 30);
+  }
+  function dmDayFoldToggle(head) {
+    if (!head) return;
+    const folded = !head.classList.contains('is-folded');
+    if (folded) { if (!head.dataset.orig) head.dataset.orig = head.textContent; }
+    let n = head.nextElementSibling, count = 0;
+    while (n) {
+      if (n.classList && n.classList.contains('x-dm-day')) break;
+      if (folded) { n.hidden = true; count++; }
+      else n.hidden = false;
+      n = n.nextElementSibling;
+    }
+    head.classList.toggle('is-folded', folded);
+    if (folded) head.textContent = (head.dataset.orig || '') + ' · 已折叠 ' + count + ' 条';
+    else head.textContent = head.dataset.orig || head.textContent;
   }
 
   function dmBodyInner(t) {
@@ -1830,6 +2087,16 @@
       return '<div class="x-dm-via ' + ((POV ? m.from === 'them' : m.from === 'me') ? 'me' : 'them') +
         (center ? ' center' : '') + '">由 ' + esc(realName) + ' 发送</div>';
     };
+    let legacyPokeMap = null;
+    let renderConf = null;
+    try {
+      if (typeof H.smsLegacyPokeMap === 'function') legacyPokeMap = H.smsLegacyPokeMap();
+      const R = window.Y && window.Y.reply;
+      if (R && R.load) {
+        const allCfg = R.load();
+        renderConf = R.cfgFor ? R.cfgFor('dm', allCfg) : allCfg;
+      }
+    } catch (e) {}
     msgs.forEach((m, idx) => {
       const mi = start + idx;
       const d = dayOnly(m.at);
@@ -1885,14 +2152,17 @@
         return;
       }
       /* 拍一拍：居中一行系统话，动作原文按发送时的格式现拼；不套气泡 */
-      if (m.kind === 'poke') {
+      const legacyPoke = (m.kind === 'poke' || !legacyPokeMap || typeof H.smsLegacyPoke !== 'function')
+        ? null : H.smsLegacyPoke(m, legacyPokeMap, 'dm', renderConf);
+      if (m.kind === 'poke' || legacyPoke) {
+        const pm = m.kind === 'poke' ? m : legacyPoke;
         const R = window.Y && window.Y.reply;
         let pline;
         if (R && R.pokeSay) {
-          pline = R.pokeSay(m.from, m.text || '', { me: dataUserName(), peer: dataContactName(t) }, m.pokeFmt || 'std', m.pokeTpl || '');
+          pline = R.pokeSay(pm.from, pm.text || '', { me: dataUserName(), peer: dataContactName(t) }, pm.pokeFmt || 'std', pm.pokeTpl || '');
         } else {
-          const who = m.from === 'me' ? dataUserName() : dataContactName(t);
-          pline = who + (m.text ? (' ' + m.text) : ' 拍了拍你');
+          const who = pm.from === 'me' ? dataUserName() : dataContactName(t);
+          pline = who + (pm.text ? (' ' + pm.text) : ' 拍了拍你');
         }
         html += '<div class="x-dm-line"><div class="x-dm-poke-line" data-mi="' + mi + '">' + esc(pline) + '</div></div>';
         html += viaMark(m, true);
@@ -2636,6 +2906,7 @@
         '<span class="x-dm-head-ava x-userlink" data-xuser="' + esc(nm) + '" data-xuid="' + esc(t && !POV ? t.id : '') + '"><img src="' + esc(avatarFor(nm)) + '" alt=""></span>' +
         '<span class="x-dm-head-main"><b class="x-userlink" data-xuser="' + esc(nm) + '" data-xuid="' + esc(t && !POV ? t.id : '') + '">' + esc(nm) + '<span class="x-badge">' + IC.verified + '</span></b>' +
           '<small>' + esc(hd) + '</small></span>' +
+        '<button class="x-hbtn" type="button" data-xdm-search aria-label="搜索私信记录" title="搜索私信记录">' + IC.search + '</button>' +
         (POV ? '' : '<button class="x-hbtn" type="button" data-xpoke aria-label="让 TA 主动发一条" title="让 TA 主动发一条">' + IC.sparkle + '</button>') +
       '</header>';
     }
@@ -3512,6 +3783,7 @@
   /* ---------------- 渲染 ---------------- */
   function render() {
     if (!bodyEl) return;
+    if (xRecordOverlay && !xRecordOverlay.hidden) closeXOverlay();
     /* 正看着时间线 / 通知页 / 私信：把对应未读就地收掉（桌面角标随即归零） */
     if (momentsOnScreen()) {
       if (page === 'home') markPostsReadIfNeeded();
@@ -3742,6 +4014,13 @@
   }
 
   function onClick(e) {
+    const moreCmt = e.target.closest('[data-xcmt-more]');
+    if (moreCmt) {
+      const mid = moreCmt.dataset.xcmtMore;
+      if (cmtOpen.has(mid)) cmtOpen.delete(mid); else cmtOpen.add(mid);
+      renderKeepScroll();
+      return;
+    }
     const recallBtn = e.target.closest('[data-xrecall]');
     if (recallBtn) {
       const rid = recallBtn.dataset.xrecall;
@@ -3821,7 +4100,7 @@
     }
     if (e.target.closest('[data-xeditbannerdel]')) {
       saveViewerBanner('');
-      render();
+      renderKeepScroll();
       H.toast('已移除背景图');
       return;
     }
@@ -3851,7 +4130,7 @@
         o.defaultVisibility = o.defaultVisibility === 'contacts' ? 'all' : 'contacts';
       }
       mc.save(o);
-      render();
+      renderKeepScroll();
       return;
     }
     if (e.target.closest('[data-xbookmarks]')) { page = 'bookmarks'; render(); return; }
@@ -3859,6 +4138,9 @@
     const dm = e.target.closest('[data-xdm]');
     if (dm) { dmId = dm.dataset.xdm; dmQuote = null; readThreads.add(dmId); saveUI(); render(); return; }
     if (e.target.closest('[data-xdm-back]')) { if (stkOpen) saveStkPos(); dmId = null; dmQuote = null; stkOpen = false; gifOpen = false; render(); return; }
+    if (e.target.closest('[data-xdm-search]')) { if (page === 'dm' && dmId) openDmThreadSearch(); return; }
+    const dmDay = e.target.closest('.x-dm-day');
+    if (dmDay && bodyEl && bodyEl.contains(dmDay)) { dmDayFoldToggle(dmDay); return; }
     if (e.target.closest('[data-xdm-more]')) { loadOlderDm(); return; }
     if (e.target.closest('[data-xpoke]')) {
       if (page === 'dm' && dmId && typeof H.contactPoke === 'function') {
@@ -4140,16 +4422,32 @@
         }
       });
     }
-    const dq = $('#x-dm-q', bodyEl);
-    if (dq) {
-      dq.addEventListener('input', function () {
-        dmQuery = dq.value;
-        const list = $('#x-dm-list', bodyEl);
-        if (list) list.innerHTML = dmRowsHtml();
+    const dmRk = $('#x-dm-rk', bodyEl);
+    if (dmRk && RK.bind) {
+      RK.bind(dmRk, {
+        state: dmListState,
+        onChange: function () {
+          const list = $('#x-dm-list', bodyEl);
+          if (list) list.innerHTML = dmRowsHtml();
+          const cnt = dmRk.querySelector('[data-rk-count]');
+          if (cnt) cnt.textContent = RK.countText(dmListFiltered().length, dmThreads().length, RK.stateHasFilter(dmListState));
+        }
       });
     }
     const stkq = $('#x-stk-gpick-q', bodyEl);
     if (stkq) stkq.addEventListener('input', function () { paintStkGpick(stkq.value); });
+    const searchRk = $('#x-search-rk', bodyEl);
+    if (searchRk && RK.bind && searchQ) {
+      RK.bind(searchRk, {
+        state: searchRKState,
+        onChange: function () {
+          searchRKState.query = searchQ;
+          searchRk.innerHTML = searchResultsHtml();
+          paintHighlightDom(searchRk, searchQ);
+        }
+      });
+      paintHighlightDom(searchRk, searchQ);
+    }
     dmWatchImages();
     const dfile = $('#x-dm-file', bodyEl);
     if (dfile) {
@@ -4228,7 +4526,7 @@
           IDENT = loadIdentity();
           try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (err) {}
           try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (err) {}
-          render();
+          renderKeepScroll();
           H.toast('头像已更新');
         });
       });
@@ -4246,7 +4544,7 @@
             H.toast('图片没保存上，换一张小一点的试试');
             return;
           }
-          render();
+          renderKeepScroll();
           H.toast('背景图已更新');
         });
       });
@@ -4264,7 +4562,7 @@
           IDENT = loadIdentity();
           try { if (H.widgets && H.widgets.refresh) H.widgets.refresh(); } catch (err) {}
           try { window.dispatchEvent(new CustomEvent('yanio:identity')); } catch (err) {}
-          render();
+          renderKeepScroll();
           H.toast('头像已更新');
         });
       });
@@ -4284,7 +4582,7 @@
             H.toast('图片没保存上，换一张小一点的试试');
             return;
           }
-          render();
+          renderKeepScroll();
           H.toast('背景图已更新');
         });
       });
@@ -4505,4 +4803,5 @@
   };
 
   H.register('moments', { title: '动态', theme: 'x', build: buildMoments });
+  window.addEventListener('yanio:panel-close', function () { try { closeXOverlay(); } catch (e) {} });
 })();

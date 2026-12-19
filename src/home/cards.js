@@ -187,6 +187,8 @@
     let addMoodPick = '😊';
     /* 添加面板里选中的分组（跟随分类）；分组管理弹层当前分类 */
     let addGrp = '';
+    /* 添加面板是否用小字（一行一张批量粘贴时一屏能看更多行） */
+    let addSmall = false;
     let gmPath = '';
     let editingAct = null;
     let editingMsg = null;
@@ -538,7 +540,10 @@
       return '<div class="rp-card add-card">' +
         '<div class="rp-top"><span class="rp-name">添加字卡</span><span class="rp-badge">状态 / 心情</span></div>' +
         '<div class="rp-fields">' +
-          '<div class="add-row"><input type="search" class="id-input" id="add-chat" maxlength="12" placeholder="例如：开会中">' +
+          '<textarea class="id-input add-multi' + (addSmall ? ' is-small' : '') + '" id="add-chat" rows="2" spellcheck="false" placeholder="例如：开会中（可贴多行，一行一个）"></textarea>' +
+          '<div class="add-ta-meta"><span class="add-lines" id="add-chat-count" aria-live="polite"></span>' +
+          '<button class="id-btn add-small-btn' + (addSmall ? ' on' : '') + '" type="button" data-add-small aria-pressed="' + (addSmall ? 'true' : 'false') + '">小字</button></div>' +
+          '<div class="add-row"><span class="rp-hint add-note">一行一个，自动去重。</span>' +
           '<button class="id-btn" type="button" data-add="chat">添加状态</button></div>' +
           (weightMode ? '<div class="rp-line"><span class="rp-k">权重<small>0–100，越大越常被抽到；0 不参与随机</small></span>' +
             '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-chat-weight" min="0" max="100" value="5"></div></div>' : '') +
@@ -548,9 +553,13 @@
           '</div>' +
         '</div>' +
         '<div class="rp-line col">' +
-          '<span class="rp-k">心情<small>一个 emoji + 一个词</small></span>' +
+          '<span class="rp-k">心情<small>一个 emoji + 一个词，可一行一条粘贴</small></span>' +
           '<div class="add-row"><input type="search" class="id-input st-emoji-input" id="add-emoji" maxlength="4" placeholder="😊">' +
-          '<input type="search" class="id-input" id="add-mood" maxlength="8" placeholder="例如：放空">' +
+          '<span class="rp-hint add-note">每行开头可写 emoji（如 😊 开心），不写就用左边这个。</span></div>' +
+          '<textarea class="id-input add-multi' + (addSmall ? ' is-small' : '') + '" id="add-mood" rows="2" spellcheck="false" placeholder="例如：放空（一行一条）"></textarea>' +
+          '<div class="add-ta-meta"><span class="add-lines" id="add-mood-count" aria-live="polite"></span>' +
+          '<button class="id-btn add-small-btn' + (addSmall ? ' on' : '') + '" type="button" data-add-small aria-pressed="' + (addSmall ? 'true' : 'false') + '">小字</button></div>' +
+          '<div class="add-row"><span class="rp-hint add-note">一行一条，自动去重。</span>' +
           '<button class="id-btn" type="button" data-add="mood">添加</button></div>' +
           (weightMode ? '<div class="rp-line"><span class="rp-k">心情权重<small>0–100，默认 1；越大越常被抽到，0 不参与随机</small></span>' +
             '<div class="rp-num"><input class="rp-input" type="number" inputmode="numeric" id="add-mood-weight" min="0" max="100" value="1"></div></div>' : '') +
@@ -745,8 +754,8 @@
       const cur = cats.find(function(c){ return c.path === catFilter; }) || cats[0];
       const isCheck = cur.path === 'check.查岗文案';
       const ph = cur.path === 'readno.已读不回原因'
-        ? '写原因，如 对方正在想怎么回复 → 正在组织语言…'
-        : (isCheck ? '写一句查岗文案，如 怎么还不理我…' : '写一条内容…');
+        ? '写原因，如 对方正在想怎么回复 → 正在组织语言…（可贴多行，一行一张）'
+        : (isCheck ? '写一句查岗文案，如 怎么还不理我…（可贴多行，一行一张）' : '写一条内容…（可贴多行，一行一张）');
       return '<div class="rp-card add-card"><div class="rp-top"><span class="rp-name">' +
           (cats.length === 1 && cats[0].path === 'check.查岗文案' ? '添加查岗文案' : '添加查手机字卡') +
         '</span>' +
@@ -754,7 +763,9 @@
         '<div class="rp-fields">' +
           '<button class="id-input" type="button" id="add-phone-cat" data-v="' + esc(cur.path) + '">' +
             esc(MAT.pathLabel(cur.path)) + '</button>' +
-          '<textarea class="id-input" id="add-phone-text" rows="2" maxlength="180" placeholder="' + esc(ph) + '"></textarea>' +
+          '<textarea class="id-input add-multi' + (addSmall ? ' is-small' : '') + '" id="add-phone-text" rows="3" spellcheck="false" placeholder="' + esc(ph) + '"></textarea>' +
+          '<div class="add-ta-meta"><span class="add-lines" id="add-phone-count" aria-live="polite"></span>' +
+          '<button class="id-btn add-small-btn' + (addSmall ? ' on' : '') + '" type="button" data-add-small aria-pressed="' + (addSmall ? 'true' : 'false') + '">小字</button></div>' +
           '<div class="add-row"><span class="rp-hint add-note" id="add-phone-hint"></span>' +
           '<button class="id-btn" type="button" data-add="phone">添加</button></div>' +
         '</div>' + linkBoxHtml('phone') + '</div>';
@@ -860,7 +871,9 @@
         '<div class="rp-fields">' +
           '<button class="id-input" type="button" id="add-card-cat" data-v="' + esc(curV) + '">' +
             esc(cardPickLabel(curV)) + '</button>' +
-          '<textarea class="id-input" id="add-card-text" rows="2" maxlength="180" placeholder="' + (isVoiceCat ? '语音字卡请在下方上传音频文件…' : (isActCat ? '写动作名，如 捏捏脸…' : '写一张字卡…')) + '"></textarea>' +
+          '<textarea class="id-input add-multi' + (addSmall ? ' is-small' : '') + '" id="add-card-text" rows="3" spellcheck="false" placeholder="' + (isVoiceCat ? '语音字卡请在下方上传音频文件…' : (isActCat ? '写动作名，如 捏捏脸…（可贴多行，一行一张）' : '写一张字卡…（可贴多行，一行一张）')) + '"></textarea>' +
+          '<div class="add-ta-meta"><span class="add-lines" id="add-card-count" aria-live="polite"></span>' +
+          '<button class="id-btn add-small-btn' + (addSmall ? ' on' : '') + '" type="button" data-add-small aria-pressed="' + (addSmall ? 'true' : 'false') + '">小字</button></div>' +
           (isActCat ? '<div class="act-tpl" data-act-tpl>' +
             '<span class="rp-hint add-note">动作模板（可选，留空则按动作名拼句）：</span>' +
             '<input class="id-input" id="add-act-user" maxlength="120" placeholder="对我的说法，如 轻轻捏了捏你的脸">' +
@@ -871,8 +884,8 @@
           '<div class="add-row"><span class="rp-hint add-note">' + (isVoiceCat
             ? '选到「└ 分组」就把语音加进分组；只写文字不会发给联系人，真实语音请在下方上传音频。'
             : (isActCat
-              ? '选到「└ 分组」就把动作字卡加进分组；下方模板字段留空也能用。'
-              : '选到「└ 分组」就把字卡加进分组；「分组管理…」可新建 / 改名 / 删除。')) + '</span>' +
+              ? '选到「└ 分组」就把动作字卡加进分组；可整段粘贴，一行一张，也可用 动作名|对我的|对TA的|申请问法|核心短语。'
+              : '选到「└ 分组」就把字卡加进分组；可整段粘贴，一行一张自动去重；「分组管理…」可新建 / 改名 / 删除。')) + '</span>' +
           '<button class="id-btn" type="button" data-add="cards">添加</button></div>' +
         '</div>' +
         '<div class="add-row img-tools" data-img-tools hidden>' +
@@ -1071,16 +1084,16 @@
       const pick = phonePick();
       const cat = MAT.PATHS.find(function(p){ return p.path === pick.path; }) || { kind: 'text' };
       if(cat.path === 'check.查岗文案'){
-        hint.textContent = '写一句查岗文案；分组决定用在哪：开场查岗 / 未回追问 / 收网反馈；不选分组默认算开场。';
+        hint.textContent = '写一句查岗文案；分组决定用在哪：开场查岗 / 未回追问 / 收网反馈；不选分组默认算开场。可多行，一行一张。';
         return;
       }
       if(cat.path === 'readno.已读不回原因'){
-        hint.textContent = '写原因；可用「你看到的 → 联系人手机看到的」分开两边，句末加 | 阻挡 会真的挡下消息。';
+        hint.textContent = '写原因；可用「你看到的 → 联系人手机看到的」分开两边，句末加 | 阻挡 会真的挡下消息。可多行，一行一张。';
         return;
       }
       const map = {
-        text: '一句话。会进入对应应用的随机池。',
-        photo: '格式：名字|备注'
+        text: '一句话，一行一张，可整段粘贴。会进入对应应用的随机池。',
+        photo: '格式：名字|备注（一行一张）'
       };
       hint.textContent = map[cat.kind] || map.text;
     }
@@ -1088,49 +1101,169 @@
     /* ---------------- 添加 / 删除 ---------------- */
     function addChatStatus(){
       const input = $('#add-chat', wrap);
-      const text = input ? input.value.trim().slice(0, 12) : '';
-      if(!text) return;
-      if(statusChatCards().some(function(c){ return c.text === text; })){ H.toast('已经有这张字卡了'); return; }
+      const lines = addLines(input ? input.value : '').map(function(x){ return x.slice(0, 12); }).filter(Boolean);
+      if(!lines.length) return;
       const weightInput = $('#add-chat-weight', wrap);
+      const weight = weightNum(weightInput && weightInput.value, 5);
+      const seen = {};
+      statusChatCards().forEach(function(c){ seen[c.text] = 1; });
       const list = statusRead(STATUS_CHAT_KEY);
-      list.push({ id: statusUid(), text: text, tone: addTone || 'online', weight: weightNum(weightInput && weightInput.value, 5), system: false });
+      const added = [];
+      lines.forEach(function(text){
+        if(seen[text]) return;
+        seen[text] = 1;
+        const item = { id: statusUid(), text: text, tone: addTone || 'online', weight: weight, system: false };
+        list.push(item);
+        added.push(item);
+      });
+      const dups = lines.length - added.length;
+      if(!added.length){
+        if(lines.length === 1) H.toast('已经有这张字卡了');
+        else H.toast('已添加 0 个聊天状态：' + dups + ' 个重复已自动去重跳过', 3000);
+        return;
+      }
       statusWrite(STATUS_CHAT_KEY, list);
       notifyStatus();
+      if(input && typeof input.blur === 'function') input.blur();
       draw();
-      H.toast('已添加聊天状态');
+      if(added.length === 1 && !dups) H.toast('已添加聊天状态');
+      else H.toast('已添加 ' + added.length + ' 个聊天状态' +
+        (dups ? '，自动去重跳过 ' + dups + ' 个重复' : ''), dups ? 3000 : 1800);
+    }
+
+    function parseMoodLine(raw, fallbackEmoji){
+      const s = String(raw || '').trim();
+      if(!s) return null;
+      let emoji = '', text = '';
+      const m = s.match(/^(\S+?)\s*[|｜]\s*(.+)$/);
+      if(m){ emoji = m[1]; text = m[2]; }
+      else {
+        const pe = s.match(/^([^\sA-Za-z0-9\u4e00-\u9fff]+)\s*([\s\S]+)$/);
+        if(pe){ emoji = pe[1]; text = pe[2]; }
+        else { emoji = fallbackEmoji; text = s; }
+      }
+      emoji = (emoji || fallbackEmoji || '💬').trim().slice(0, 4) || '💬';
+      text = text.replace(/\s+/g, ' ').trim().slice(0, 8);
+      return text ? { emoji: emoji, text: text } : null;
     }
 
     function addMood(){
       const input = $('#add-mood', wrap);
-      const text = input ? input.value.trim().slice(0, 8) : '';
-      if(!text) return;
       const emojiInput = $('#add-emoji', wrap);
-      const emoji = ((emojiInput && emojiInput.value.trim()) || addMoodPick || '💬').slice(0, 4) || '💬';
-      if(statusMoodCards().some(function(c){ return c.text === text && c.emoji === emoji; })){ H.toast('已经有这张字卡了'); return; }
+      const fallbackEmoji = ((emojiInput && emojiInput.value.trim()) || addMoodPick || '💬').slice(0, 4) || '💬';
+      const lines = addLines(input ? input.value : '');
+      if(!lines.length) return;
       const weightInput = $('#add-mood-weight', wrap);
+      const weight = weightNum(weightInput && weightInput.value, 1);
+      const seen = {};
+      statusMoodCards().forEach(function(c){ seen[c.emoji + '|' + c.text] = 1; });
       const list = statusRead(STATUS_MOOD_KEY);
-      list.push({ id: statusUid(), text: text, emoji: emoji, weight: weightNum(weightInput && weightInput.value, 1), system: false });
+      const added = [];
+      let valid = 0;
+      lines.forEach(function(raw){
+        const parsed = parseMoodLine(raw, fallbackEmoji);
+        if(!parsed) return;
+        valid++;
+        const key = parsed.emoji + '|' + parsed.text;
+        if(seen[key]) return;
+        seen[key] = 1;
+        const item = { id: statusUid(), text: parsed.text, emoji: parsed.emoji, weight: weight, system: false };
+        list.push(item);
+        added.push(item);
+      });
+      if(!valid){ H.toast('先写一个心情'); if(input) input.focus(); return; }
+      const dups = valid - added.length;
+      if(!added.length){
+        if(valid === 1) H.toast('已经有这张字卡了');
+        else H.toast('已添加 0 个心情：' + dups + ' 个重复已自动去重跳过', 3000);
+        return;
+      }
       statusWrite(STATUS_MOOD_KEY, list);
       notifyStatus();
+      if(input && typeof input.blur === 'function') input.blur();
       draw();
-      H.toast('已添加心情');
+      if(added.length === 1 && !dups) H.toast('已添加心情');
+      else H.toast('已添加 ' + added.length + ' 个心情' +
+        (dups ? '，自动去重跳过 ' + dups + ' 个重复' : ''), dups ? 3000 : 1800);
     }
 
-    function addPhone(){
-      if(!MAT) return;
+    /* 添加面板的「一行一张」：整段粘贴后按换行拆开，空行忽略 */
+    function addLines(raw){
+      return String(raw || '').split(/\r?\n/).map(function(x){ return x.trim(); }).filter(Boolean);
+    }
+    function updateAddCounts(){
+      [
+        ['#add-card-text', '#add-card-count'],
+        ['#add-phone-text', '#add-phone-count'],
+        ['#add-chat', '#add-chat-count'],
+        ['#add-mood', '#add-mood-count']
+      ].forEach(function(pair){
+        const ta = $(pair[0], wrap), c = $(pair[1], wrap);
+        if(!ta || !c) return;
+        const n = addLines(ta.value).length;
+        c.textContent = n ? ('一行一张 · 已写 ' + n + ' 行') : '';
+      });
+    }
+    function syncAddSmall(){
+      wrap.querySelectorAll('textarea.add-multi').forEach(function(ta){ ta.classList.toggle('is-small', addSmall); });
+      wrap.querySelectorAll('[data-add-small]').forEach(function(b){
+        b.classList.toggle('on', addSmall);
+        b.setAttribute('aria-pressed', addSmall ? 'true' : 'false');
+      });
+    }
+    async function addPhone(){
+      if(!MAT || committing) return;
       const sel = $('#add-phone-cat', wrap);
       const ta = $('#add-phone-text', wrap);
       if(!sel || !ta) return;
-      const text = ta.value.trim();
-      if(!text){ H.toast('先写一点内容'); ta.focus(); return; }
       const pick = phonePick();
       const cat = MAT.PATHS.find(function(p){ return p.path === pick.path; }) || { path: pick.path, kind: 'text' };
-      if(MAT.imported(mid, cat.path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
-      const parsed = MAT.parseLine(cat.kind, { text: text }) || { text: text };
-      if(pick.group) parsed.group = pick.group;
-      MAT.addText(mid, cat.path, parsed);
-      draw();
-      H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
+      const lines = addLines(ta.value).map(function(x){ return x.slice(0, 180); }).filter(Boolean);
+      if(!lines.length){ H.toast('先写一点内容'); ta.focus(); return; }
+      const seen = {};
+      MAT.imported(mid, cat.path).forEach(function(it){
+        const t = String(cardText(it) || '').trim();
+        if(t) seen[t] = 1;
+        const raw = it && typeof it === 'object' && it.text ? String(it.text).trim() : '';
+        if(raw) seen[raw] = 1;
+      });
+      const batch = [];
+      lines.forEach(function(text){
+        const parsed = MAT.parseLine(cat.kind, { text: text }) || { text: text };
+        const key = cardText(parsed) || text;
+        if(seen[key] || seen[text]) return;
+        seen[key] = 1;
+        seen[text] = 1;
+        if(pick.group) parsed.group = pick.group;
+        batch.push({ path: cat.path, item: parsed });
+      });
+      const dups = lines.length - batch.length;
+      if(!batch.length){
+        if(lines.length === 1) H.toast('这个分类里已经有一张一样的字卡了');
+        else H.toast('已添加 0 张字卡：' + dups + ' 张重复字卡已自动去重跳过', 3000);
+        return;
+      }
+      committing = true;
+      try {
+        const wr = await MAT.addTextBatchAsync(mid, batch);
+        if(!wr || !wr.saved){
+          H.toast('这次没有保存，请稍后再试', 4200);
+          return;
+        }
+        if(typeof ta.blur === 'function') ta.blur();
+        ta.value = '';
+        draw();
+        if(batch.length === 1 && !dups){
+          H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
+        } else {
+          H.toast('已添加 ' + batch.length + ' 张字卡' +
+            (dups ? '，自动去重跳过 ' + dups + ' 张重复' : ''), dups ? 3000 : 1800);
+        }
+      } catch(e) {
+        H.toast('字卡保存出错了，这次没有添加', 3200);
+      } finally {
+        committing = false;
+      }
     }
 
     /* ---------------- 全屏批量添加聊天字卡 ----------------
@@ -1164,9 +1297,10 @@
         '<div class="fs-body">' +
           '<button class="id-input" type="button" id="fs-add-cat" data-v="' + esc(curV) + '">' +
             esc(cardPickLabel(curV)) + '</button>' +
-          '<textarea class="id-input" id="fs-add-text" spellcheck="false" placeholder="一行一张字卡…&#10;把批量文本整段贴进来，点右下角「添加」"></textarea>' +
+          '<textarea class="id-input add-multi' + (addSmall ? ' is-small' : '') + '" id="fs-add-text" spellcheck="false" placeholder="一行一张字卡…&#10;把批量文本整段贴进来，点右下角「添加」"></textarea>' +
         '</div>' +
         '<footer><span class="rp-hint" id="fs-add-count">一行一张，空行忽略</span>' +
+        '<button class="id-btn add-small-btn' + (addSmall ? ' on' : '') + '" type="button" data-add-small aria-pressed="' + (addSmall ? 'true' : 'false') + '">小字</button>' +
         '<button class="id-btn" type="button" data-fs-cancel>关闭</button>' +
         '<button class="id-btn pv-ok" type="button" data-fs-add>添加</button></footer>' +
         '</div>';
@@ -1200,7 +1334,7 @@
         }
       }
       const seen = {};
-      MAT.imported(mid, pick.path).forEach(function(it){ seen[cardText(it)] = 1; });
+      MAT.imported(mid, pick.path).forEach(function(it){ seen[String(cardText(it) || '').trim()] = 1; });
       const batch = [];
       const isActPath = pick.path === 'import.触碰动作';
       lines.forEach(function(t){
@@ -1233,13 +1367,13 @@
       committing = true;
       try {
         const wr = await MAT.addTextBatchAsync(mid, batch);
-        catFilter = pick.path;
-        hidePreview();
-        draw();
         if(!wr || !wr.saved){
           H.toast('这次没有保存，请稍后再试', 4200);
           return;
         }
+        catFilter = pick.path;
+        hidePreview();
+        draw();
         H.toast('已添加 ' + batch.length + ' 张字卡' +
           (dups ? '，自动去重跳过 ' + dups + ' 张重复' : ''), dups ? 3000 : 1800);
       } catch(e) {
@@ -1249,44 +1383,103 @@
       }
     }
 
-    function addChatCard(){
-      if(!MAT) return;
+    async function addChatCard(){
+      if(!MAT || committing) return;
       const pick = cardPick();
       const ta = $('#add-card-text', wrap);
       if(!pick || !ta) return;
-      const text = ta.value.trim();
-      if(!text){ H.toast('先写一张字卡'); ta.focus(); return; }
       const path = pick.path;
       if(isChatVoiceCat(path)){ H.toast('语音字卡请在下方上传音频文件'); ta.focus(); return; }
-      if(MAT.imported(mid, path).some(function(it){ return cardText(it) === text; })){ H.toast('这个分类里已经有一张一样的字卡了'); return; }
-      const doAdd = function(){
-        const item = { text: text };
-        if(pick.group) item.group = pick.group;
-        if(path === 'import.触碰动作'){
-          const readTpl = function(id){
-            const el = $('#' + id, wrap);
-            return el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
-          };
-          const tplUser = readTpl('add-act-user');
-          const tplPeer = readTpl('add-act-peer');
-          const tplAsk = readTpl('add-act-ask');
-          const tplCore = readTpl('add-act-core');
-          if(tplUser) item.touchToUser = tplUser;
-          if(tplPeer) item.touchToPeer = tplPeer;
-          if(tplAsk) item.ask = tplAsk;
-          if(tplCore) item.askCore = tplCore;
-        }
-        MAT.addText(mid, path, item);
-        draw();
-        H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
+      const lines = addLines(ta.value);
+      if(!lines.length){ H.toast('先写一张字卡'); ta.focus(); return; }
+      const isActPath = path === 'import.触碰动作';
+      const readTpl = function(id){
+        const el = $('#' + id, wrap);
+        return el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
       };
-      const isOverride = path === 'import.触碰动作' && (MAT.builtin(path) || []).some(function(it){ return cardText(it) === text; });
-      if(isOverride && H.confirm){
-        H.confirm('覆盖系统预设动作', '「' + text + '」是系统预设动作，确定用这张卡覆盖它的模板吗？', '覆盖')
-          .then(function(ok){ if(ok) doAdd(); }, function(){});
+      const tpl = isActPath ? {
+        touchToUser: readTpl('add-act-user'),
+        touchToPeer: readTpl('add-act-peer'),
+        ask: readTpl('add-act-ask'),
+        askCore: readTpl('add-act-core')
+      } : null;
+      const parsedLines = [];
+      lines.forEach(function(t){
+        if(!isActPath){
+          const text = t.slice(0, 180);
+          if(text) parsedLines.push({ label: text, item: { text: text } });
+          return;
+        }
+        const parts = t.split(/\s*[|｜]\s*/);
+        const label = String(parts[0] || '').trim().slice(0, 180);
+        if(!label) return;
+        const item = { text: label };
+        if(parts.length > 1){
+          if(parts[1]) item.touchToUser = parts[1].slice(0, 120);
+          if(parts[2]) item.touchToPeer = parts[2].slice(0, 120);
+          if(parts[3]) item.ask = parts[3].slice(0, 120);
+          if(parts[4]) item.askCore = parts[4].slice(0, 120);
+        } else if(tpl){
+          if(tpl.touchToUser) item.touchToUser = tpl.touchToUser;
+          if(tpl.touchToPeer) item.touchToPeer = tpl.touchToPeer;
+          if(tpl.ask) item.ask = tpl.ask;
+          if(tpl.askCore) item.askCore = tpl.askCore;
+        }
+        parsedLines.push({ label: label, item: item });
+      });
+      if(!parsedLines.length){ H.toast('先写一张字卡'); ta.focus(); return; }
+      if(isActPath){
+        const builtinLabels = {};
+        (MAT.builtin(path) || []).forEach(function(it){ builtinLabels[cardText(it)] = 1; });
+        const overrides = [];
+        parsedLines.forEach(function(x){
+          if(builtinLabels[x.label] && overrides.indexOf(x.label) < 0) overrides.push(x.label);
+        });
+        if(overrides.length && H.confirm){
+          let go = false;
+          try {
+            go = await H.confirm('覆盖系统预设动作', '这些动作会覆盖系统预设模板：' + overrides.join('、') + '。确定继续吗？', '覆盖');
+          } catch(e) { go = false; }
+          if(!go) return;
+        }
+      }
+      const seen = {};
+      MAT.imported(mid, path).forEach(function(it){ seen[String(cardText(it) || '').trim()] = 1; });
+      const batch = [];
+      parsedLines.forEach(function(x){
+        if(seen[x.label]) return;
+        seen[x.label] = 1;
+        const item = Object.assign({}, x.item);
+        if(pick.group) item.group = pick.group;
+        batch.push({ path: path, item: item });
+      });
+      const dups = lines.length - batch.length;
+      if(!batch.length){
+        if(lines.length === 1) H.toast('这个分类里已经有一张一样的字卡了');
+        else H.toast('已添加 0 张字卡：' + dups + ' 张重复字卡已自动去重跳过', 3000);
         return;
       }
-      doAdd();
+      committing = true;
+      try {
+        const wr = await MAT.addTextBatchAsync(mid, batch);
+        if(!wr || !wr.saved){
+          H.toast('这次没有保存，请稍后再试', 4200);
+          return;
+        }
+        if(typeof ta.blur === 'function') ta.blur();
+        ta.value = '';
+        draw();
+        if(batch.length === 1 && !dups){
+          H.toast(pick.group ? '已添加到「' + pick.group + '」' : '已添加字卡');
+        } else {
+          H.toast('已添加 ' + batch.length + ' 张字卡' +
+            (dups ? '，自动去重跳过 ' + dups + ' 张重复' : ''), dups ? 3000 : 1800);
+        }
+      } catch(e) {
+        H.toast('字卡保存出错了，这次没有添加', 3200);
+      } finally {
+        committing = false;
+      }
     }
 
     /* 本地上传：表情包 / 图片。图存 IndexedDB，字卡里只留 mref 地址。
@@ -2135,6 +2328,11 @@
         });
         return;
       }
+      if(e.target.closest('[data-add-small]')){
+        addSmall = !addSmall;
+        syncAddSmall();
+        return;
+      }
       if(e.target.closest('[data-add-full]')){ openFullAdd(); return; }
       if(e.target.closest('[data-fs-cancel]')){ hidePreview(); return; }
       if(e.target.closest('[data-fs-add]')){ commitFullAdd(); return; }
@@ -2423,6 +2621,8 @@
         syncAddPickers();
       }
       if(e.target.id === 'fs-add-text') fsCount();
+      if(e.target.id === 'add-card-text' || e.target.id === 'add-phone-text' ||
+         e.target.id === 'add-chat' || e.target.id === 'add-mood') updateAddCounts();
     });
     wrap.addEventListener('keydown', function(e){
       /* 分组管理弹层里回车＝改名 / 新建 */

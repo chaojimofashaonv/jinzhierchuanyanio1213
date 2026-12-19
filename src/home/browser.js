@@ -5,6 +5,8 @@
   const H = window.Home;
   const $ = H.$;
   const esc = H.esc;
+  const Y = window.Y || {};
+  const RK = Y.recordkit || {};
   /* 联系人手机里直接跑桌面同一份原生浏览器页（H.pov==='ta'）：只读联系人手机本地搜索记录，不联网 */
   const POV = !!(H && H.pov === 'ta');
 
@@ -253,27 +255,22 @@
         '<div id="b-out"></div>' +
       '</div>';
     const out = $('#b-out', el), q = $('#b-q', el), heroEl = $('#b-hero', el);
+    const browserState = RK.createState();
     function showHero(on) { if (heroEl) heroEl.hidden = !on; }
 
-    function history() {
-      watchStop();
-      showHero(true);
-      if (POV && H.povBrowserList) { renderPovHistory(); return; }
-      const list = H.S.searches;
-      out.innerHTML =
-        '<div class="rp-group">' +
-          '<h4 class="rp-gt"><span>01</span>搜索记录' + (list.length ? ' · ' + list.length : '') + '</h4>' +
-          (list.length
-            ? '<div class="hist-list">' + list.map(s =>
-                '<div class="rp-card hist-row">' +
-                  '<button class="hist-main" type="button" data-q="' + esc(s) + '">' + icon('clock') + '<span>' + esc(s) + '</span></button>' +
-                  '<button class="hist-share" type="button" data-share-q="' + esc(s) + '" aria-label="把这条发给 TA" title="发给 TA">' + icon('share') + '</button>' +
-                '</div>'
-              ).join('') + '</div>'
-            : '<div class="id-empty">还没有搜索记录。搜点什么，或者直接输入网址。</div>') +
-        '</div>' +
-        '<p class="rp-hint lib-tiny">搜索会真的联网，结果直接开在站内 · 记录只保存在这台设备上。</p>';
-
+    function userHistRows(list, parsed) {
+      if (!list.length) {
+        return '<div class="id-empty">' + (RK.stateHasFilter(browserState) ? '没有匹配的搜索记录。' : '还没有搜索记录。搜点什么，或者直接输入网址。') + '</div>';
+      }
+      return '<div class="hist-list">' + list.map(function (s) {
+        const hi = parsed ? RK.highlight(s, parsed) : esc(s);
+        return '<div class="rp-card hist-row">' +
+          '<button class="hist-main" type="button" data-q="' + esc(s) + '">' + icon('clock') + '<span>' + hi + '</span></button>' +
+          '<button class="hist-share" type="button" data-share-q="' + esc(s) + '" aria-label="把这条发给 TA" title="发给 TA">' + icon('share') + '</button>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+    function bindUserHistRows() {
       out.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
         q.value = b.dataset.q;
         search(b.dataset.q);
@@ -284,27 +281,110 @@
         shareSheet({ q: v, url: url, search: isSearchUrl(url) });
       }));
     }
-
-    function renderPovHistory() {
-      const list = H.povBrowserList();
+    function renderUserHist() {
+      const list = H.S.searches;
+      const filtered = RK.filter(list, {
+        state: browserState,
+        ts: function () { return Date.now(); },
+        fields: function (s) { return [s, '搜索记录']; }
+      }).list;
+      const box = out.querySelector('#b-hist-list');
+      if (box) {
+        box.innerHTML = userHistRows(filtered, RK.parseQuery(browserState.query));
+        bindUserHistRows();
+      }
+      const cnt = out.querySelector('.pg-browser [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(filtered.length, list.length, RK.stateHasFilter(browserState));
+    }
+    function history() {
+      watchStop();
+      showHero(true);
+      if (POV && H.povBrowserList) { renderPovHistory(); return; }
+      const list = H.S.searches;
+      const filtered = RK.filter(list, {
+        state: browserState,
+        ts: function () { return Date.now(); },
+        fields: function (s) { return [s, '搜索记录']; }
+      }).list;
       out.innerHTML =
         '<div class="rp-group">' +
           '<h4 class="rp-gt"><span>01</span>搜索记录' + (list.length ? ' · ' + list.length : '') + '</h4>' +
-          (list.length
-            ? '<div class="hist-list">' + list.map(function (s) {
-                return '<div class="rp-card hist-row">' +
-                  '<button class="hist-main" type="button" data-povrec="' + esc(s.id) + '">' + icon('clock') + '<span>' + esc(s.q) + '</span></button>' +
-                '</div>';
-              }).join('') + '</div>'
-            : '<div class="id-empty">还没有搜索记录。搜点什么，或者直接输入网址。</div>') +
+          RK.barHtml({
+            id: 'b-hist-q',
+            state: browserState,
+            total: list.length,
+            shown: filtered.length,
+            placeholder: '筛选搜索记录… 多词/“短语”/-排除',
+            dateRange: false
+          }) +
+          '<div id="b-hist-list">' + userHistRows(filtered, RK.parseQuery(browserState.query)) + '</div>' +
         '</div>' +
-        '<p class="rp-hint lib-tiny">这是联系人手机浏览器里留下的搜索记录 · 只看本机，不联网。</p>';
+        '<p class="rp-hint lib-tiny">搜索会真的联网，结果直接开在站内 · 记录只保存在这台设备上。</p>';
+      bindUserHistRows();
+      if (RK.bind) RK.bind(out, { state: browserState, onChange: renderUserHist });
+    }
+
+    function povHistRows(list, parsed) {
+      if (!list.length) {
+        return '<div class="id-empty">' + (RK.stateHasFilter(browserState) ? '没有匹配的搜索记录。' : '还没有搜索记录。搜点什么，或者直接输入网址。') + '</div>';
+      }
+      const groups = RK.groups(list, { ts: function (s) { return s.at; }, state: browserState });
+      return RK.groupsHtml(groups, {
+        state: browserState,
+        dayItemsClass: 'hist-list',
+        renderItem: function (s) {
+          const hi = parsed ? RK.highlight(s.q || '', parsed) : esc(s.q);
+          return '<div class="rp-card hist-row">' +
+            '<button class="hist-main" type="button" data-povrec="' + esc(s.id) + '">' + icon('clock') + '<span>' + hi + '</span></button>' +
+          '</div>';
+        }
+      });
+    }
+    function bindPovHistRows() {
       out.querySelectorAll('[data-povrec]').forEach(function (b) {
         b.addEventListener('click', function () {
           const rec = H.povBrowserList().filter(function (x) { return x.id === b.dataset.povrec; })[0];
           if (rec) openPovRecord(rec);
         });
       });
+    }
+    function renderPovHist() {
+      const list = H.povBrowserList();
+      const filtered = RK.filter(list, {
+        state: browserState,
+        ts: function (s) { return s.at; },
+        fields: function (s) { return [s.q || '', s.cat || '', s.note || '', s.at || '']; }
+      }).list;
+      const box = out.querySelector('#b-hist-list');
+      if (box) {
+        box.innerHTML = povHistRows(filtered, RK.parseQuery(browserState.query));
+        bindPovHistRows();
+      }
+      const cnt = out.querySelector('.pg-browser [data-rk-count]');
+      if (cnt) cnt.textContent = RK.countText(filtered.length, list.length, RK.stateHasFilter(browserState));
+    }
+    function renderPovHistory() {
+      const list = H.povBrowserList();
+      const filtered = RK.filter(list, {
+        state: browserState,
+        ts: function (s) { return s.at; },
+        fields: function (s) { return [s.q || '', s.cat || '', s.note || '', s.at || '']; }
+      }).list;
+      out.innerHTML =
+        '<div class="rp-group">' +
+          '<h4 class="rp-gt"><span>01</span>搜索记录' + (list.length ? ' · ' + list.length : '') + '</h4>' +
+          RK.barHtml({
+            id: 'b-hist-q',
+            state: browserState,
+            total: list.length,
+            shown: filtered.length,
+            placeholder: '搜搜索词、分类或日期… 多词/“短语”/-排除'
+          }) +
+          '<div id="b-hist-list">' + povHistRows(filtered, RK.parseQuery(browserState.query)) + '</div>' +
+        '</div>' +
+        '<p class="rp-hint lib-tiny">这是联系人手机浏览器里留下的搜索记录 · 只看本机，不联网。</p>';
+      bindPovHistRows();
+      if (RK.bind) RK.bind(out, { state: browserState, onChange: renderPovHist });
     }
 
     function povResults(qText) {

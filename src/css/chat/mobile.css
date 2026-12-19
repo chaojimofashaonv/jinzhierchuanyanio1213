@@ -15,6 +15,9 @@
   textarea,
   select{font-size:16px !important}
   .msg img,.bubble img,.avatar img{-webkit-touch-callout:none}
+  /* 消息长按走站内菜单（引用 / 复制 / 转发 / 收藏）：iOS 让文字默认被选中并弹系统菜单，
+     会抢走 pointer 事件，自定义长按菜单反而弹不出来。触屏下关掉选区与系统 callout。 */
+  .chat{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   /* 滚动时不再给每颗日期胶囊实时算背景模糊（安卓上很吃帧） */
   .date-chip,.chat-more{-webkit-backdrop-filter:none;backdrop-filter:none}
   /* 顶栏玻璃同理：真机翻消息时实时模糊最贵，只关模糊，浓度仍跟「顶栏不透明度」走 */
@@ -28,6 +31,16 @@
 /* 键盘弹起：输入栏抬到键盘上方，消息区同步让出这块高度 */
 .composer-wrap{bottom:var(--kb,0px)}
 .chat{padding-bottom:calc(106px + var(--safe-b, env(safe-area-inset-bottom, 0px)) + var(--kb,0px))}
+
+/* 320 / 超窄屏：两侧按钮收窄一点，把中间联系人胶囊让出来，
+   否则联系人名字被截成「联…」、状态只露半个字（比挤到叠一起更难受） */
+@media (max-width:360px){
+  .topbar{gap:6px;padding-left:10px;padding-right:10px}
+  .back{padding:0 10px 0 8px}
+  .topbar .top-actions{gap:4px}
+  .topbar .more,.topbar .chat-search-pill{width:36px}
+  .peer{gap:7px;padding:0 10px 0 6px;max-width:calc(100vw - 184px)}
+}
 
 /* 横屏手机的刘海在左右两侧：顶栏 / 消息区 / 输入栏避开安全区 */
 @media (orientation:landscape) and (max-height:560px){

@@ -11,6 +11,7 @@
   if (!H) return;
   const Y = window.Y || {};
   const U = Y.util || {};
+  const RK = Y.recordkit || {};
   const esc = H.esc || function (s) { return String(s == null ? '' : s); };
   const Heart = Y.heart || {
     statusOf: function () { return '平静、放松'; },
@@ -636,25 +637,76 @@
     '</section>';
   }
 
-  function taEventsHtml(m) {
-    const list = m.events.slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 24);
-    if (!list.length) {
-      return emptyBlock('今天还很安静', '你给 TA 发消息、打电话或发动态，这里会记下 TA 的心跳变化。');
+  function hbEvFields(ev, mode) {
+    const desc = mode === 'sense'
+      ? ((ev.detail ? ev.detail + ' · ' : '') + '实际 ' + ev.real + ' · ' + (ev.brief || ''))
+      : ((ev.detail ? ev.detail + ' · ' : '') + (ev.status || ''));
+    return [ev.label || '', desc, String(ev.bpm || '') + ' BPM', String(ev.real || ''),
+      U.hm(ev.at), RK.dayLabel ? RK.dayLabel(ev.at) : ''];
+  }
+  function hbEvFilter(events, mode) {
+    return RK.filter(events || [], {
+      state: hbState,
+      ts: function (ev) { return ev.at; },
+      fields: function (ev) { return hbEvFields(ev, mode); }
+    }).list;
+  }
+  function hbEventsBody(events, mode, filtered) {
+    if (!filtered.length) {
+      return RK.stateHasFilter(hbState)
+        ? '<div class="rk-empty">没有匹配的波动记录。</div>'
+        : '<div class="rk-empty">今天还没有波动记录。</div>';
     }
-    return '<div class="hb-ev-list">' + list.map(function (ev) {
-      return evRow(ev.label, ev.tone, ev.ico,
-        (ev.detail ? ev.detail + ' · ' : '') + ev.status, U.hm(ev.at), ev.bpm);
-    }).join('') + '</div>';
+    const parsed = RK.parseQuery(hbState.query);
+    const groups = RK.groups(filtered, { ts: function (ev) { return ev.at; }, state: hbState });
+    return RK.groupsHtml(groups, {
+      state: hbState,
+      dayItemsClass: 'hb-ev-list',
+      renderItem: function (ev) {
+        const parsedRow = parsed;
+        const label = parsedRow ? RK.highlight(ev.label || '', parsedRow) : esc(ev.label || '');
+        const desc = mode === 'sense'
+          ? ((ev.detail ? ev.detail + ' · ' : '') + '实际 ' + ev.real + ' · ' + (ev.brief || ''))
+          : ((ev.detail ? ev.detail + ' · ' : '') + (ev.status || ''));
+        const hiDesc = parsedRow ? RK.highlight(desc, parsedRow) : esc(desc);
+        return '<div class="hb-ev">' +
+          '<span class="hb-ev-ico" style="color:' + ev.tone + ';background:color-mix(in srgb,' + ev.tone + ' 13%,transparent)">' + evIcon(ev.ico) + '</span>' +
+          '<div class="hb-ev-main"><b>' + label + '</b><span>' + hiDesc + '</span></div>' +
+          '<div class="hb-ev-side"><time>' + esc(U.hm(ev.at)) + '</time><em style="color:' + ev.tone + '">' + ev.bpm + '<small> BPM</small></em></div>' +
+        '</div>';
+      }
+    });
+  }
+  function hbEventsSection(events, mode, emptyTitle, emptySub) {
+    events = events || [];
+    if (!events.length) return emptyBlock(emptyTitle, emptySub);
+    const filtered = hbEvFilter(events, mode);
+    return RK.barHtml({
+      id: 'hb-q',
+      state: hbState,
+      total: events.length,
+      shown: filtered.length,
+      dateRange: false,
+      placeholder: '搜波动、时间或 BPM… 多词/“短语”/-排除'
+    }) + '<div id="hb-ev-body">' + hbEventsBody(events, mode, filtered) + '</div>';
+  }
+  function taEventsHtml(m) {
+    return hbEventsSection(m.events, 'ta', '今天还很安静', '你给 TA 发消息、打电话或发动态，这里会记下 TA 的心跳变化。');
   }
   function senseEventsHtml(s) {
-    const list = s.events.slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 24);
-    if (!list.length) {
-      return emptyBlock('TA 还没感知到波动', '等 TA 给你发消息、发动态或评论你，TA 就能隔着屏幕感觉到你的心跳。');
-    }
-    return '<div class="hb-ev-list">' + list.map(function (ev) {
-      return evRow(ev.label, ev.tone, ev.ico,
-        (ev.detail ? ev.detail + ' · ' : '') + '实际 ' + ev.real + ' · ' + ev.brief, U.hm(ev.at), ev.bpm);
-    }).join('') + '</div>';
+    return hbEventsSection(s.events, 'sense', 'TA 还没感知到波动', '等 TA 给你发消息、发动态或评论你，TA 就能隔着屏幕感觉到你的心跳。');
+  }
+  function refreshHbEvents() {
+    if (!appRoot) return;
+    const m = hbCache.m, s = hbCache.s;
+    if (!m || !s) return;
+    const events = activeTab === 'sense' ? (s.events || []) : (m.events || []);
+    const mode = activeTab === 'sense' ? 'sense' : 'ta';
+    const filtered = hbEvFilter(events, mode);
+    const box = appRoot.querySelector('#hb-ev-body');
+    if (box) box.innerHTML = hbEventsBody(events, mode, filtered);
+    const cnt = appRoot.querySelector('.hb-events [data-rk-count]');
+    if (cnt) cnt.textContent = RK.countText(filtered.length, events.length, RK.stateHasFilter(hbState));
   }
 
   function chartCardHtml(m, mode) {
@@ -734,6 +786,8 @@
   let activeTab = 'ta';
   let lastSig = '';
   let dbTimer = null;
+  let hbState = RK.createState();
+  let hbCache = { m: null, s: null };
 
   function sigOf(m, s) {
     return [m.today, m.count, m.current.bpm, s.count, s.current.bpm, s.current.real, Math.floor(Date.now() / 60000)].join('|');
@@ -743,11 +797,13 @@
     if (!appRoot || !appRoot.isConnected) return;
     const m = buildHeartModel();
     const s = buildSenseModel();
+    hbCache.m = m; hbCache.s = s;
     const scrollTop = H.panelBody ? H.panelBody.scrollTop : 0;
     appRoot.innerHTML = headerHtml() + tabsHtml(activeTab, m, s) +
       '<div class="hb-view" id="hb-view" role="tabpanel" aria-labelledby="hb-tab-' + activeTab + '">' +
         (activeTab === 'sense' ? senseView(s) : taView(m)) +
       '</div>';
+    if (RK.bind) RK.bind(appRoot, { state: hbState, onChange: refreshHbEvents });
     lastSig = sigOf(m, s);
     if (opts.keepScroll && H.panelBody) H.panelBody.scrollTop = scrollTop;
   }

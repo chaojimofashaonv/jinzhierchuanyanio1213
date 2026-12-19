@@ -9,6 +9,7 @@
   const input = document.getElementById('input');
   const jump = document.getElementById('jump');
   const POV = /(?:^|[?&])pov=ta(?:&|$)/.test(location.search);
+  const RK = (window.Y && window.Y.recordkit) || {};
   /* 真实预览容器：只 hydrate / 排版 / 应用外观，不响应任何会写数据的操作 */
   const PREVIEW = !!window.YANIO_PREVIEW;
 
@@ -162,6 +163,8 @@
     if(!time) return;
     const heart = hrNode(drawHr());
     time.after(heart);
+    /* 给 CSS 一个不依赖 :has() 的标记（旧安卓 / 微信内核不支持 :has） */
+    if(meta) meta.classList.add('has-hr');
     // 出现后进入暂隐，隐藏时长本身也随机
     hrNextAt = at + HR_HIDE_MIN + Math.pow(Math.random(), 1.5) * (HR_HIDE_MAX - HR_HIDE_MIN);
   }
@@ -834,6 +837,8 @@
     }
     var name = mark && mark.querySelector('.via-name');
     if(name) name.textContent = viaSenderName(from === 'me' ? 'me' : 'ta');
+    /* 同段合并时靠这个类让带「由 xx 发送」的 meta 仍然显示，不依赖 :has() */
+    meta.classList.add('has-mark');
   }
   /* 拍一拍这类居中系统话没有 .meta，小标直接挂在胶囊旁边 */
   function addSysVia(el, from){
@@ -861,6 +866,7 @@
     mark.appendChild(who);
     mark.appendChild(document.createTextNode(' 发送'));
     meta.insertBefore(mark, meta.firstChild);
+    meta.classList.add('has-mark');
   }
 
   function makeMine(text, at, quote){
@@ -3094,4 +3100,237 @@
   requestAnimationFrame(initScroll);
   window.addEventListener('load', initScroll);
   setTimeout(initScroll, 300);
+
+  /* ---------- 聊天记录搜索 + 日期折叠（RecordKit） ---------- */
+  (function initChatRecordTools(){
+    if(!RK || !RK.groupsHtml) return;
+    function escS(v){
+      var U = window.Y && window.Y.util;
+      if(U && typeof U.esc === 'function') return U.esc(v == null ? '' : v);
+      return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+      });
+    }
+    function msgPreviewText(m){
+      if(!m) return '';
+      var k = String(m.kind || '');
+      var pre = '';
+      if(k === 'poke') pre = '[拍一拍] ';
+      else if(k === 'image' || k === 'pic' || k === 'gif') pre = '[图片] ';
+      else if(k === 'sticker') pre = '[表情] ';
+      else if(k === 'voice') pre = '[语音] ';
+      else if(k === 'card') pre = '[字卡] ';
+      else if(k === 'link') pre = '[网页] ';
+      var txt = String(m.text || '');
+      if(k === 'card' && m.card && m.card.quote) txt += ' ' + String(m.card.quote);
+      if(m.quote && m.quote.text) txt += ' 引用：' + String(m.quote.text);
+      return (pre + txt).trim() || '[消息]';
+    }
+    function fieldsOf(m){
+      var t = msgAt(m);
+      var who = m.from === 'me' ? '我 我发的 发送' : 'TA 联系人 对方 对方发的 收到';
+      var kind = String(m.kind || 'text');
+      var kindWords = kind === 'poke' ? '拍一拍' : /^(image|pic|gif)$/.test(kind) ? '图片' : kind === 'sticker' ? '表情包 表情' : kind === 'voice' ? '语音' : kind === 'card' ? '字卡' : kind === 'link' ? '网页卡 链接' : '文字';
+      var fav = (m.fav || m.taFav || m.taSelfFav) ? '收藏 星标' : '';
+      return [msgPreviewText(m), who, kindWords, fav, dayLabel(t), timeText(t), RK.dayLabel ? RK.dayLabel(t) : ''];
+    }
+    var state = RK.createState();
+    var scope = 'all';
+    var built = false, sheet = null, backdrop = null;
+    var SCOPES = [
+      ['all', '全部'], ['mine', '我发的'], ['ta', 'TA 发的'], ['pic', '图片/表情'],
+      ['fav', '收藏'], ['sys', '拍一拍/系统']
+    ];
+    function baseList(){
+      var arr = (chatList || []).slice();
+      if(scope === 'mine') arr = arr.filter(function(m){ return m && m.from === 'me'; });
+      else if(scope === 'ta') arr = arr.filter(function(m){ return m && m.from !== 'me'; });
+      else if(scope === 'pic') arr = arr.filter(function(m){ return m && /^(image|pic|gif|sticker|voice)$/.test(String(m.kind || '')); });
+      else if(scope === 'fav') arr = arr.filter(function(m){ return m && (m.fav || m.taFav || m.taSelfFav); });
+      else if(scope === 'sys') arr = arr.filter(function(m){
+        return m && (m.from === 'sys' || m.from === 'system' || m.kind === 'sys' || m.kind === 'poke' || m.recalled || m.sys);
+      });
+      return arr;
+    }
+    function filteredList(){
+      return RK.filter(baseList(), {
+        state: state,
+        ts: function(m){ return msgAt(m); },
+        fields: fieldsOf
+      }).list;
+    }
+    function listHtml(){
+      var list = filteredList().slice().sort(function(a, b){ return msgAt(b) - msgAt(a); });
+      if(!list.length){
+        return '<div class="rk-empty">' + ((chatList && chatList.length) ? (RK.stateHasFilter(state) || scope !== 'all' ? '没有找到匹配的消息。' : '还没有聊天记录。') : '还没有聊天记录。') + '</div>';
+      }
+      var parsed = RK.parseQuery(state.query);
+      var shown = list.slice(0, 200);
+      var groups = RK.groups(shown, { ts: function(m){ return msgAt(m); }, state: state, sort: false });
+      var html = RK.groupsHtml(groups, {
+        state: state,
+        dayItemsClass: 'chat-search-items',
+        renderItem: function(m){
+          var t = msgAt(m);
+          var who = m.from === 'me' ? '我' : 'TA';
+          var snip = msgPreviewText(m);
+          if(snip.length > 200) snip = snip.slice(0, 200) + '…';
+          var text = parsed ? RK.highlight(snip, parsed) : escS(snip);
+          return '<button type="button" class="chat-search-item" data-chat-hit="' + escS(m.id) + '">' +
+            '<span class="chat-search-meta"><i>' + who + '</i><span>' + escS(dayLabel(t) + ' ' + timeText(t)) + '</span></span>' +
+            '<span class="chat-search-text">' + text + '</span>' +
+          '</button>';
+        }
+      });
+      if(list.length > 200){
+        html += '<p class="chat-search-note">只显示前 200 条，共 ' + list.length + ' 条匹配；再加关键词可以缩小范围。</p>';
+      }
+      return html;
+    }
+    function updateScopes(){
+      if(!sheet) return;
+      sheet.querySelectorAll('[data-chat-scope]').forEach(function(b){
+        b.classList.toggle('on', b.dataset.chatScope === scope);
+      });
+    }
+    function refreshSearch(){
+      if(!sheet) return;
+      var box = sheet.querySelector('#chatSearchList');
+      if(box) box.innerHTML = listHtml();
+      var cnt = sheet.querySelector('.chat-search-body [data-rk-count]');
+      if(cnt){
+        var list = filteredList();
+        cnt.textContent = RK.countText(list.length, (chatList || []).length, RK.stateHasFilter(state) || scope !== 'all');
+      }
+    }
+    function ensureSheet(){
+      if(built) return;
+      built = true;
+      backdrop = document.createElement('div');
+      backdrop.className = 'chat-search-backdrop';
+      backdrop.hidden = true;
+      backdrop.addEventListener('click', closeSearch);
+      document.body.appendChild(backdrop);
+      sheet = document.createElement('section');
+      sheet.className = 'chat-search';
+      sheet.id = 'chatSearchSheet';
+      sheet.hidden = true;
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+      sheet.setAttribute('aria-label', '搜索聊天记录');
+      sheet.innerHTML =
+        '<div class="chat-search-head"><b>搜索聊天记录</b><button type="button" class="chat-search-close" data-chat-search-close aria-label="关闭搜索">×</button></div>' +
+        '<div class="chat-search-body">' +
+          RK.barHtml({
+            id: 'chat-search-q',
+            state: state,
+            total: 0,
+            shown: 0,
+            placeholder: '搜消息、发送人、类型或日期… 多词/“短语”/-排除'
+          }) +
+          '<div class="chat-search-scopes" role="group" aria-label="搜索范围">' +
+            SCOPES.map(function(s){ return '<button type="button" data-chat-scope="' + s[0] + '">' + s[1] + '</button>'; }).join('') +
+          '</div>' +
+          '<div id="chatSearchList" class="chat-search-list"></div>' +
+        '</div>';
+      document.body.appendChild(sheet);
+      RK.bind(sheet, { state: state, onChange: refreshSearch });
+      sheet.addEventListener('click', function(e){
+        if(e.target.closest('[data-chat-search-close]')){ closeSearch(); return; }
+        var sc = e.target.closest('[data-chat-scope]');
+        if(sc){ scope = sc.dataset.chatScope || 'all'; updateScopes(); refreshSearch(); return; }
+        var hit = e.target.closest('[data-chat-hit]');
+        if(hit){ jumpToMessage(hit.dataset.chatHit); }
+      });
+    }
+    function openSearch(){
+      ensureSheet();
+      updateScopes();
+      refreshSearch();
+      backdrop.hidden = false;
+      sheet.hidden = false;
+      setTimeout(function(){
+        var inp = sheet && sheet.querySelector('[data-rk-q]');
+        if(inp){ try{ inp.focus(); }catch(e){} }
+      }, 30);
+    }
+    function closeSearch(){
+      if(sheet) sheet.hidden = true;
+      if(backdrop) backdrop.hidden = true;
+    }
+    function findMid(mid){
+      var nodes = chat.querySelectorAll('[data-mid]');
+      for(var i = 0; i < nodes.length; i++) if(nodes[i].dataset.mid === mid) return nodes[i];
+      return null;
+    }
+    function expandHiddenAncestor(el){
+      if(!el || !el.hidden) return;
+      var p = el.previousElementSibling;
+      while(p){
+        if(p.classList && p.classList.contains('date-chip') && p.classList.contains('is-folded')){
+          dayFoldToggle(p);
+          break;
+        }
+        p = p.previousElementSibling;
+      }
+    }
+    function jumpToMessage(mid){
+      var idx = -1;
+      for(var i = 0; i < chatList.length; i++){ if(chatList[i] && chatList[i].id === mid){ idx = i; break; } }
+      if(idx < 0) return;
+      closeSearch();
+      var el = findMid(mid);
+      var guard = 0;
+      while(!el && idx < loadFrom && loadFrom > 0 && guard++ < 150){
+        loadOlder();
+        el = findMid(mid);
+      }
+      if(!el) return;
+      expandHiddenAncestor(el);
+      try { el.scrollIntoView({ block: 'center' }); } catch(e){}
+      el.classList.add('rk-jump-hit');
+      setTimeout(function(){ try{ el.classList.remove('rk-jump-hit'); }catch(e){} }, 1600);
+    }
+    function dayFoldToggle(chip){
+      var wasFolded = chip.classList.contains('is-folded');
+      if(!wasFolded){
+        if(!chip.dataset.orig) chip.dataset.orig = chip.textContent;
+      }
+      var n = chip.nextSibling, count = 0;
+      while(n && n !== typing && n !== moreChip){
+        if(n.nodeType === 1){
+          if(n.classList && n.classList.contains('date-chip')) break;
+          if(n.classList && (n.classList.contains('msg') || n.classList.contains('sys-line') || n.classList.contains('recall-line'))){
+            n.hidden = !wasFolded;
+            if(!wasFolded) count++;
+          }
+        }
+        n = n.nextSibling;
+      }
+      chip.classList.toggle('is-folded', !wasFolded);
+      if(!wasFolded){
+        chip.textContent = (chip.dataset.orig || '') + ' · 已折叠 ' + count + ' 条';
+      } else {
+        chip.textContent = chip.dataset.orig || chip.textContent;
+      }
+    }
+    chat.addEventListener('click', function(e){
+      var chip = e.target.closest && e.target.closest('.date-chip');
+      if(chip){ dayFoldToggle(chip); }
+    });
+    var btn = document.getElementById('chatSearchBtn');
+    if(btn) btn.addEventListener('click', function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      openSearch();
+    });
+    document.addEventListener('keydown', function(e){
+      if(e.key !== 'Escape') return;
+      if(sheet && !sheet.hidden){
+        e.preventDefault();
+        e.stopPropagation();
+        closeSearch();
+      }
+    }, true);
+  })();
 })();
