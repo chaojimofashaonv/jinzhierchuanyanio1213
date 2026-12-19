@@ -50,5 +50,71 @@
     return normalize(DEFAULT);
   }
 
-  Y.statusConfig = { KEY: KEY, DEFAULT: DEFAULT, load: load, save: save, reset: reset, normalize: normalize };
+  /* ---------- 状态变化通知 ----------
+     联系人自己换状态 / 联系人改我的状态：走顶层页面的 Y.system.notify，
+     前台看桌面横幅，后台交给系统通知。聊天 / 手机 iframe 里调也会爬到顶层。 */
+  function topWindow() {
+    let w = window;
+    try { while (w.parent && w.parent !== w) w = w.parent; } catch (e) {}
+    return w;
+  }
+  function isDefaultPeerName(n) {
+    return !n || n === '联系人' || n === 'TA' || n === 'ta' || n === '梦角' || n === '言';
+  }
+  function peerDisplayName() {
+    let name = '';
+    try {
+      const d = JSON.parse(localStorage.getItem('yanio.chat.v1') || 'null');
+      name = String((d && d.profile && d.profile.name) || '').trim();
+    } catch (e) {}
+    if (!name) {
+      try {
+        const st = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || 'null');
+        name = String((st && st.peer) || '').trim();
+      } catch (e) {}
+    }
+    return isDefaultPeerName(name) ? '梦角' : name;
+  }
+  function chatPeerAvatar() {
+    try {
+      const ID = window.Y && window.Y.store && window.Y.store.identity;
+      const v = ID && typeof ID.get === 'function' ? ID.get('chat') : null;
+      if (v && v.peerAvatar) return v.peerAvatar;
+    } catch (e) {}
+    try {
+      const raw = JSON.parse(localStorage.getItem('yanio.chat.style.v1') || 'null');
+      if (raw) {
+        const view = raw.idPool === 'split' && raw.idViews ? raw.idViews.chat : null;
+        if (view && view.peerAvatar) return view.peerAvatar;
+        if (raw.peerAvatar) return raw.peerAvatar;
+      }
+    } catch (e) {}
+    return '';
+  }
+  function notifyChange(title, body, at) {
+    body = String(body || '').trim();
+    if (!body) return false;
+    const top = topWindow();
+    let sys = null;
+    try { sys = top && top.Y && top.Y.system; } catch (e) {}
+    if (!sys || typeof sys.notify !== 'function') return false;
+    const opts = {
+      at: Number(at) || Date.now(),
+      route: 'chat',
+      avatar: chatPeerAvatar(),
+      action: function () {
+        try { if (top.YanioShell && typeof top.YanioShell.open === 'function') top.YanioShell.open('chat'); } catch (e) {}
+      }
+    };
+    const name = String(title || '').trim() || peerDisplayName();
+    const titleText = /^\[[^\]]+\]\s/.test(name) ? name : ('[状态] ' + name);
+    try {
+      return sys.notify('social', titleText, body, opts) !== false;
+    } catch (e) { return false; }
+  }
+
+  Y.statusConfig = {
+    KEY: KEY, DEFAULT: DEFAULT, load: load, save: save, reset: reset, normalize: normalize,
+    peerName: peerDisplayName, notifyChange: notifyChange
+  };
 })();

@@ -422,8 +422,8 @@
   }
   function keepElapsed() {
     if (!S.keep.on) return '';
-    const live = kaBeatAt > 0 ? Math.max(0, Date.now() - kaBeatAt) : 0;
-    return elapsedText(kaMs + live);
+    /* 当前音频时钟还没落进 kaMs 的那一小段也实时算上，不再用墙钟估算 */
+    return elapsedText(kaMs + kaClockPending());
   }
   function fmtBytes(n) {
     n = Number(n) || 0;
@@ -571,8 +571,8 @@
   /* 全屏提示弹窗：进入全屏后讲清浏览器限制。
      · 切后台会自动退出全屏、系统状态栏跟着回来 —— 浏览器限制；
      · 长期全屏要走「添加到主屏幕」。可选「不再提醒」持久记住。 */
-  function showFullTip() {
-    if (S.full.tipOff || document.querySelector('.ctrl-ask')) return;
+  function showFullTip(force) {
+    if ((!force && S.full.tipOff) || document.querySelector('.ctrl-ask')) return;
     const box = document.createElement('div');
     box.className = 'ctrl-ask';
     box.innerHTML =
@@ -582,7 +582,7 @@
         '<p>注意：把浏览器切到后台会<b style="color:#e5484d">自动退出全屏模式</b>。手机系统自带的顶部栏（状态栏）也会跟着回来——这是<b style="color:#e5484d">浏览器的限制</b>而非网站的问题。</p>' +
         '<p>想长期使用全屏模式：把本网页「添加到主屏幕」，之后从桌面图标打开，就是不带地址栏的独立全屏应用。</p>' +
         '<div class="ctrl-ask-acts">' +
-          '<button type="button" data-fask="off" class="ghost">不再提醒</button>' +
+          '<button type="button" data-fask="off" class="ghost">' + (S.full.tipOff ? '已关闭自动提醒' : '不再提醒') + '</button>' +
           '<button type="button" data-fask="ok">知道了</button>' +
         '</div>' +
       '</div>';
@@ -594,6 +594,7 @@
       if (b.dataset.fask === 'off') {
         S.full.tipOff = true;
         saveNow();
+        toast('已关闭自动提醒 · 长按控制中心的「全屏模式」可再次查看');
       }
       box.classList.remove('on');
       setTimeout(function () { box.remove(); }, 220);
@@ -794,33 +795,85 @@
      太小会被系统当成静音通道挂起，太大又怕有人听得到。 */
   const KA_RATE = 44100, KA_SECS = 1, KA_GAIN = 0.2;
   const KA_WATCH_STEPS = [5000, 15000, 60000];
+  const KA_SAVE_MS = 15000;
   let kaCtx = null, kaSrc = null, kaBuf = null, kaEl = null, kaArmed = false, kaBound = false;
   let kaWatchTimer = null, kaWatchDue = 0, kaWatchStep = 0, kaUnlockAt = 0, kaLastOkAt = 0;
   let kaSilentSrc = '';
-  /* 实际保活计时：只在保活音频确认在运行时把相邻两次检查的间隔计入 kaMs。
-     页面被系统挂起/杀掉、音频停止时 kaBeatAt 清零，中断的那段不会算进来；
-     S.keep.ms 定时落盘，整页刷新/重开后接着之前已确认的时间累加。 */
+  /* 实际保活计时：直接读保活音频自己的时钟（WebAudio currentTime / <audio> currentTime），
+     只有它真的在走的那一段才算进 kaMs；页面被系统挂起、音频停止、上下文挂起时
+     时钟不会前进，自然不计入。S.keep.ms 定时落盘（15 秒一次 + 切后台/冻结/离页强制），
+     整页刷新/重开后接着之前已确认的时间累加。 */
   let kaMs = Number(S.keep.ms) || 0;
   let kaBeatAt = 0, kaSaveAt = 0, kaTickTimer = null;
-  function kaBreakAlive() { kaBeatAt = 0; }
+  let kaClockEl = null, kaClockElPos = 0, kaClockCtx = null, kaClockCtxPos = 0;
+  let kaRecoverTimer = null, kaRecoverAt = 0;
+  function kaClockSource() {
+    if (kaEl && !kaEl.paused && !kaEl.ended) {
+      const dur = Number(kaEl.duration);
+      return { kind: 'el', ref: kaEl, pos: Number(kaEl.currentTime) || 0, dur: isFinite(dur) && dur > 0 ? dur : 0 };
+    }
+    if (kaSrc && kaCtx && kaCtx.state === 'running') {
+      return { kind: 'ctx', ref: kaCtx, pos: Number(kaCtx.currentTime) || 0, dur: 0 };
+    }
+    return null;
+  }
+  function kaClockStep(src) {
+    if (!src) { kaClockEl = null; kaClockElPos = 0; kaClockCtx = null; kaClockCtxPos = 0; return 0; }
+    let add = 0;
+    if (src.kind === 'el') {
+      if (kaClockEl === src.ref) {
+        let d = src.pos - kaClockElPos;
+        if (d < 0) d = src.dur > 0 ? Math.max(0, src.dur - kaClockElPos + src.pos) : 0;
+        if (d > 0) add = d * 1000;
+      }
+      kaClockEl = src.ref; kaClockElPos = src.pos;
+      kaClockCtx = null; kaClockCtxPos = 0;
+    } else {
+      if (kaClockCtx === src.ref) {
+        const d = src.pos - kaClockCtxPos;
+        if (d > 0) add = d * 1000;
+      }
+      kaClockCtx = src.ref; kaClockCtxPos = src.pos;
+      kaClockEl = null; kaClockElPos = 0;
+    }
+    return add;
+  }
+  /* 还没并进 kaMs 的当前音频时钟增量（给「实际保活」显示用） */
+  function kaClockPending() {
+    const src = kaClockSource();
+    if (!src) return 0;
+    if (src.kind === 'el') {
+      if (kaClockEl !== src.ref) return 0;
+      let d = src.pos - kaClockElPos;
+      if (d < 0) d = src.dur > 0 ? Math.max(0, src.dur - kaClockElPos + src.pos) : 0;
+      return d > 0 ? d * 1000 : 0;
+    }
+    if (kaClockCtx !== src.ref) return 0;
+    const d = src.pos - kaClockCtxPos;
+    return d > 0 ? d * 1000 : 0;
+  }
+  function kaBreakAlive() {
+    kaBeatAt = 0;
+    kaClockEl = null; kaClockElPos = 0;
+    kaClockCtx = null; kaClockCtxPos = 0;
+  }
   function kaPersistMs(force) {
     const ms = Math.max(0, Math.round(kaMs));
     if (!force && S.keep.ms === ms) return;
     S.keep.ms = ms;
-    /* 保活计时每 5 秒自动落盘一次，不是用户改设置：别让它触发「已保存」 */
+    /* 保活计时定时落盘，不是用户改设置：别让它触发「已保存」 */
     const write = function () { if (force) saveNow(); else save(); };
     if (Y.util && Y.util.quiet) Y.util.quiet(write); else write();
   }
   function kaAliveTick() {
     if (!S.keep.on) { kaBreakAlive(); return; }
-    if (!kaAudioAlive()) { kaBreakAlive(); return; }
+    const src = kaClockSource();
+    if (!src) { kaBreakAlive(); return; }
+    const add = kaClockStep(src);
+    if (add > 0) kaMs += add;
     const now = Date.now();
-    if (kaBeatAt > 0) {
-      const d = now - kaBeatAt;
-      if (d > 0) kaMs += d;
-    }
     kaBeatAt = now;
-    if (now - kaSaveAt >= 5000) { kaSaveAt = now; kaPersistMs(false); }
+    if (now - kaSaveAt >= KA_SAVE_MS) { kaSaveAt = now; kaPersistMs(false); }
   }
   function kaTickStart() {
     if (kaTickTimer) return;
@@ -858,6 +911,38 @@
     for (let i = 0; i < n; i++) d[i] = Math.sin(k * i) * amp;
     return b;
   }
+  /* 把 WebAudio 里还没计入的时钟增量并进 kaMs；上下文挂起时它不前进，所以不计 */
+  function kaFlushCtx(ctx) {
+    if (!ctx || kaClockCtx !== ctx) return;
+    const pos = Number(ctx.currentTime) || 0;
+    const d = pos - kaClockCtxPos;
+    if (d > 0) kaMs += d * 1000;
+    kaClockCtxPos = pos;
+    if (ctx.state !== 'running') { kaClockCtx = null; kaClockCtxPos = 0; }
+  }
+  /* 事件驱动恢复：上下文被系统挂起/打断时立刻尝试补播，不再等 5s/15s/60s 看门狗 */
+  function kaBindCtx(ctx) {
+    if (!ctx || ctx.__yanioKeepBound) return;
+    ctx.__yanioKeepBound = true;
+    ctx.onstatechange = function () {
+      if (kaCtx !== ctx) return;
+      if (ctx.state === 'running') {
+        if (!S.keep.on) return;
+        kaMarkOk();
+        kaAliveTick();
+        return;
+      }
+      kaFlushCtx(ctx);
+      if (ctx.state === 'closed') {
+        if (kaCtx === ctx) { kaSrc = null; kaCtx = null; kaBuf = null; }
+        kaBreakAlive();
+        return;
+      }
+      if (!S.keep.on) return;
+      kaBreakAlive();
+      kaRecoverSoon();
+    };
+  }
   function kaEnsure() {
     if (kaCtx && kaCtx.state === 'closed') { kaCtx = null; kaSrc = null; kaBuf = null; }
     if (!kaCtx) {
@@ -868,6 +953,7 @@
         kaBuf = kaBuffer(kaCtx);
       } catch (e) { kaCtx = null; kaBuf = null; return null; }
     }
+    kaBindCtx(kaCtx);
     return kaCtx;
   }
   /* 系统媒体卡（安卓通知栏 / 锁屏）读的是这个页面的 MediaSession：
@@ -884,7 +970,7 @@
           title: 'yanio · 后台保活',
           artist: 'yanio',
           album: 'yanio',
-          artwork: [{ src: 'assets/icons/png/yanio-square-512.png', sizes: '512x512', type: 'image/png' }]
+          artwork: [{ src: absAsset('assets/icons/png/yanio-square-512.png'), sizes: '512x512', type: 'image/png' }]
         });
         ms.playbackState = 'playing';
         if (!kaActions) {
@@ -908,10 +994,31 @@
   }
   function kaDropEl() {
     if (!kaEl) return;
-    if (!kaEl.paused && !kaEl.ended) kaBreakAlive();
-    try { kaEl.pause(); } catch (e) {}
-    try { kaEl.removeAttribute('src'); kaEl.load(); } catch (e) {}
+    const el = kaEl;
+    if (!el.paused && !el.ended) kaAliveTick();
+    el.__yanioKeepDrop = true;
+    try { el.pause(); } catch (e) {}
+    try { el.removeAttribute('src'); el.load(); } catch (e) {}
     kaEl = null;
+    kaBreakAlive();
+  }
+  /* 音频元素事件：起播立即确认存活；被系统暂停 / 播放失败立即走恢复 */
+  function kaBindEl(el) {
+    if (!el || el.__yanioKeepBound) return;
+    el.__yanioKeepBound = true;
+    el.addEventListener('playing', function () {
+      if (!S.keep.on || kaEl !== el) return;
+      kaApplyToneVolume();
+      kaMarkOk();
+      kaAliveTick();
+    });
+    ['pause', 'ended', 'error'].forEach(function (type) {
+      el.addEventListener(type, function () {
+        if (!S.keep.on || kaEl !== el || el.__yanioKeepDrop) return;
+        kaBreakAlive();
+        kaRecoverSoon();
+      });
+    });
   }
   function kaEnsureEl(want) {
     if (!want) return null;
@@ -923,6 +1030,7 @@
       kaEl.preload = 'auto';
       kaEl.setAttribute('playsinline', '');
       kaEl.dataset.src = want;
+      kaBindEl(kaEl);
       kaApplyToneVolume();
       kaEl.src = want;
       return kaEl;
@@ -937,6 +1045,7 @@
   }
   function kaStopTone() {
     if (kaSrc) {
+      if (S.keep.on) kaAliveTick();
       kaBreakAlive();
       try { kaSrc.stop(); } catch (e) {}
       try { kaSrc.disconnect(); } catch (e) {}
@@ -981,7 +1090,7 @@
         const p = el.play();
         kaMeta(true);
         const ok = function () {
-          if (S.keep.on && kaEl === el && !el.paused) kaMarkOk();
+          if (S.keep.on && kaEl === el && !el.paused) { kaMarkOk(); kaAliveTick(); }
         };
         const fail = function () {
           if (!S.keep.on || kaEl !== el) return;
@@ -1038,11 +1147,11 @@
     if (kaUseEl()) return !(kaEl && !kaEl.paused && !kaEl.ended);
     return !kaAudioAlive();
   }
-  function kaBindUnlock() {
-    if (kaBound) return;
-    kaBound = true;
+  function kaBindUnlockDoc(doc) {
+    if (!doc || doc.__yanioKeepUnlock) return;
+    doc.__yanioKeepUnlock = 1;
     ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'].forEach(function (ev) {
-      document.addEventListener(ev, function () {
+      doc.addEventListener(ev, function () {
         if (!kaArmed) return;
         kaApplyToneVolume();
         /* 自定义音频 / 后台优先依赖 <audio>：刷新后如果浏览器拦了自动播放，
@@ -1055,6 +1164,43 @@
       }, { passive: true });
     });
   }
+  function kaBindFrameUnlock(frame) {
+    try { if (frame && frame.contentDocument) kaBindUnlockDoc(frame.contentDocument); } catch (e) {}
+  }
+  function kaBindFrames() {
+    try {
+      const list = document.querySelectorAll('iframe');
+      for (let i = 0; i < list.length; i++) kaBindFrameUnlock(list[i]);
+    } catch (e) {}
+  }
+  function kaBindUnlock() {
+    if (kaBound) return;
+    kaBound = true;
+    kaBindUnlockDoc(document);
+    kaBindFrames();
+    /* 聊天 / 手机是同源 iframe：它们里的点击不会冒泡到顶层 document，
+       懒加载或刷新后要把解锁手势重新挂进子文档 */
+    document.addEventListener('load', function (e) {
+      const t = e && e.target;
+      if (t && String(t.tagName || '').toUpperCase() === 'IFRAME') kaBindFrameUnlock(t);
+    }, true);
+  }
+  /* 事件驱动恢复：音频/上下文掉线后尽快补播，带冷却避免失败时反复重建元素 */
+  function kaRecoverSoon() {
+    if (!S.keep.on || kaRecoverTimer) return;
+    const now = Date.now();
+    if (now - kaRecoverAt < 800) return;
+    kaRecoverAt = now;
+    kaRecoverTimer = setTimeout(function () {
+      kaRecoverTimer = null;
+      if (!S.keep.on) return;
+      kaApplyToneVolume();
+      if (kaNeedsPlay()) kaPlay();
+    }, 250);
+  }
+  function kaRecoverStop() {
+    if (kaRecoverTimer) { clearTimeout(kaRecoverTimer); kaRecoverTimer = null; }
+  }
   function kaWatchStop() {
     if (kaWatchTimer) { clearTimeout(kaWatchTimer); kaWatchTimer = null; }
     kaWatchDue = 0;
@@ -1065,11 +1211,9 @@
     kaWatchTimer = null;
     kaWatchDue = 0;
     if (!S.keep.on || !document.hidden) { kaWatchStep = 0; return; }
+    kaAliveTick();
     kaApplyToneVolume();
-    if (kaNeedsPlay()) {
-      if (!kaAudioAlive()) kaBreakAlive();
-      kaPlay();
-    }
+    if (kaNeedsPlay()) kaPlay();
     kaWatchStep = Math.min(kaWatchStep + 1, KA_WATCH_STEPS.length - 1);
     kaWatchSchedule();
   }
@@ -1090,11 +1234,13 @@
       kaArmed = false;
       kaTickStop();
       kaWatchStop();
+      kaRecoverStop();
       kaStop();
       return;
     }
     kaArmed = true;
     kaBindUnlock();
+    kaBindFrames();
     kaTickStart();
     if (document.hidden) kaWatchStart(); else kaWatchStop();
     kaApplyToneVolume();
@@ -1112,7 +1258,7 @@
       audio: !!(elPlaying || (kaSrc && kaCtx && kaCtx.state === 'running')),
       hidden: !!document.hidden,
       since: S.keep.at || 0,
-      ms: Math.max(0, Math.round(kaMs)),
+      ms: Math.max(0, Math.round(kaMs + kaClockPending())),
       custom: !!S.keep.custom,
       mode: S.keep.mode === 'bg' ? 'bg' : 'mix',
       ctx: kaCtx ? kaCtx.state : 'none',
@@ -1158,8 +1304,9 @@
     S.keep.at = on ? Date.now() : 0;
     /* 每次手动打开都重新计时；关掉后清空，重新打开不会把上一次的时间带过来 */
     kaMs = 0; kaBeatAt = 0; kaSaveAt = 0;
+    kaBreakAlive();
     S.keep.ms = 0;
-    if (!on) kaTickStop();
+    if (!on) { kaTickStop(); kaRecoverStop(); }
     /* keepAuto 是旧版自动保活标记，留字段兼容旧存档；现在保活只认这里的开关 */
     if (S.notify) S.notify.keepAuto = true;
     saveNow();
@@ -1178,43 +1325,50 @@
   document.addEventListener('visibilitychange', function () {
     if (!S.keep.on) return;
     /* 切后台 / 回前台都确认保活音频还在；默认 WebAudio 混音，不抢其他 App 声音。 */
+    kaAliveTick();
     kaApplyToneVolume();
-    if (kaNeedsPlay()) {
-      if (!kaAudioAlive()) kaBreakAlive();
-      kaPlay();
-    }
+    if (kaNeedsPlay()) kaPlay();
     if (document.hidden) {
-      kaAliveTick();
       kaPersistMs(true);
       kaWatchStart();
       const retry = function () {
         if (!S.keep.on || !document.hidden) return;
+        kaAliveTick();
         kaApplyToneVolume();
-        if (kaNeedsPlay()) {
-          if (!kaAudioAlive()) kaBreakAlive();
-          kaPlay();
-        }
+        if (kaNeedsPlay()) { kaPlay(); }
       };
       setTimeout(retry, 500);
       setTimeout(retry, 1800);
     } else {
       kaWatchStop();
+      kaBindFrames();
     }
   });
   window.addEventListener('pageshow', function () {
     if (!S.keep.on) return;
+    kaAliveTick();
     kaApplyToneVolume();
-    if (kaNeedsPlay()) {
-      if (!kaAudioAlive()) kaBreakAlive();
-      kaPlay();
-    }
+    if (kaNeedsPlay()) kaPlay();
     if (document.hidden) { kaWatchStart(); }
-    else { kaWatchStop(); }
+    else { kaWatchStop(); kaBindFrames(); }
   });
   window.addEventListener('pagehide', function () {
     if (!S.keep.on) return;
     kaAliveTick();
     kaPersistMs(true);
+  });
+  /* Page Lifecycle：冻结前落盘并记下音频停点；解冻后立刻核对并补播 */
+  document.addEventListener('freeze', function () {
+    if (!S.keep.on) return;
+    kaAliveTick();
+    kaPersistMs(true);
+  });
+  document.addEventListener('resume', function () {
+    if (!S.keep.on) return;
+    kaApplyToneVolume();
+    if (kaNeedsPlay()) kaPlay();
+    kaAliveTick();
+    if (document.hidden) kaWatchStart(); else { kaWatchStop(); kaBindFrames(); }
   });
   /* 自定义保活音频存在 IndexedDB 里，异步读完后再起播；没读完前先用默认静音兜底 */
   window.addEventListener('yanio-media-ready', function () {
@@ -1385,6 +1539,27 @@
     const ctx = kind === 'sms' ? 'sms' : (kind === 'social' || kind === 'dm') ? 'moments' : 'chat';
     return peerAvatar(ctx);
   }
+  /* 通知来源：聊天 / 短信 / 私信 / 动态 / 触碰 / 雪迹 / 查手机，标题前统一加 [来源] 前缀 */
+  function notifySrcLabel(kind, route) {
+    const k = String(kind || ''), r = String(route || '');
+    if (r === 'touch') return '触碰';
+    if (r === 'xueji') return '雪迹';
+    if (r === 'phone') return '手机';
+    if (k === 'sms' || r === 'sms') return '短信';
+    if (k === 'dm' || r === 'dm') return '私信';
+    if (k === 'social' || r === 'moments') return '动态';
+    if (k === 'call') return '通话';
+    if (k === 'msg' || r === 'chat' || !k) return '聊天';
+    return '';
+  }
+  function notifyTitle(name, kind, route) {
+    const n = String(name || '').trim() || 'TA';
+    if (/^\[[^\]]+\]\s/.test(n)) return n;
+    if (n === 'yanio' || n.indexOf('yanio ·') === 0) return n;
+    const label = notifySrcLabel(kind, route);
+    if (!label || n.indexOf(label) === 0) return n;
+    return '[' + label + '] ' + n;
+  }
   function ensureSW() {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
     /* 后台通知离不开 SW；本机调试也注册，但默认不带 local=1，
@@ -1442,6 +1617,7 @@
   function routeNotify(route, dmId) {
     route = String(route || 'chat');
     dmId = String(dmId || '');
+    clearSystemNotify(route, dmId);
     hideBanner();
     if (route === 'chat') {
       if (window.YanioShell) window.YanioShell.open('chat');
@@ -1478,12 +1654,90 @@
     if (ctl && typeof ctl.routeNotify === 'function') return ctl.routeNotify(route, dmId);
     return routeNotify(route, dmId);
   }
-  function pageNotify(title, body, tag, route, dmId, silent, iconUrl) {
+  /* ---------- 同一会话系统通知合并 + 清理 ---------- */
+  /* 聊天 / 短信 / 私信各自固定一个 tag：新消息原地替换旧通知（renotify 仍会再提醒），
+     短时间连发时正文带「共 N 条新消息」，通知栏不会堆一串。
+     用户点通知、读到消息或回前台确认已读后，把对应会话的通知清掉并重置计数。 */
+  const notifyConvs = Object.create(null);
+  const NOTIFY_MERGE_MS = 10 * 60 * 1000;
+  function notifyConvInfo(route, dmId) {
+    route = String(route || '');
+    dmId = String(dmId || '');
+    if (route !== 'chat' && route !== 'sms' && route !== 'dm') return null;
+    if (route === 'dm' && !dmId) return null;
+    return {
+      key: route + '|' + dmId,
+      route: route,
+      dmId: route === 'dm' ? dmId : '',
+      tag: route === 'dm'
+        ? ('yanio-msg-dm-' + encodeURIComponent(dmId).slice(0, 60))
+        : ('yanio-msg-' + route)
+    };
+  }
+  function notifyConvTake(info, at, now) {
+    if (!info) return null;
+    let prev = notifyConvs[info.key];
+    if (prev && now - prev.lastAt > NOTIFY_MERGE_MS) { prev = null; delete notifyConvs[info.key]; }
+    const count = (prev && prev.count ? prev.count : 0) + 1;
+    const rec = {
+      key: info.key, route: info.route, dmId: info.dmId, tag: info.tag,
+      count: count, at: at, lastAt: now
+    };
+    notifyConvs[info.key] = rec;
+    return rec;
+  }
+  function swClearNotify(route, dmId) {
+    const msg = { type: 'yanio:notify-clear', route: String(route || ''), dmId: String(dmId || '') };
+    const post = function (reg) {
+      try { if (reg && reg.active) reg.active.postMessage(msg); } catch (e) {}
+    };
+    if (swReg && swReg.active) { post(swReg); return; }
+    if (swPromise) { swPromise.then(post, function () {}); return; }
+    if (window.isSecureContext && 'serviceWorker' in navigator) ensureSW().then(post, function () {});
+  }
+  function clearSystemNotify(route, dmId) {
+    route = String(route || '');
+    dmId = String(dmId || '');
+    Object.keys(notifyConvs).forEach(function (key) {
+      const rec = notifyConvs[key];
+      if (!rec) return;
+      if (route && rec.route !== route) return;
+      if (route === 'dm' && dmId && rec.dmId !== dmId) return;
+      delete notifyConvs[key];
+    });
+    swClearNotify(route, dmId);
+  }
+  /* 扫描已读水位：后台弹过的通知，用户已经在前台读过了就关掉 */
+  function sweepReadNotify() {
+    Object.keys(notifyConvs).forEach(function (key) {
+      const rec = notifyConvs[key];
+      if (!rec) return;
+      let read = false;
+      if (rec.route === 'chat') read = alreadyRead('chat', '', rec.at);
+      else if (rec.route === 'sms') read = alreadyRead('sms', '', rec.at);
+      else if (rec.route === 'dm') read = alreadyRead('dm', rec.dmId, rec.at);
+      if (read) clearSystemNotify(rec.route, rec.dmId);
+    });
+  }
+  /* 页面在后台、系统通知会真正弹出时，由系统通知负责提示音，页面不再叠一层音效 */
+  function bgNotifyOwnsSound(kind) {
+    if (!document.hidden) return false;
+    if (!S.notify.on) return false;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    if (!S.sound.on || S.notify.sound === false || dndActive()) return false;
+    const isMsg = !kind || kind === 'msg' || kind === 'chat' || kind === 'sms' || kind === 'dm';
+    if (isMsg && S.notify.msg === false) return false;
+    if (kind === 'social' && S.notify.social === false) return false;
+    if (kind === 'call' && S.notify.call === false) return false;
+    return true;
+  }
+  function pageNotify(title, body, tag, route, dmId, silent, iconUrl, stampedAt) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
       const n = new Notification(title, {
         body: body, tag: tag || 'yanio-msg',
         icon: iconUrl || absAsset(NOTIFY_ICON), badge: absAsset(NOTIFY_BADGE),
+        timestamp: Number(stampedAt) || Date.now(),
         silent: !!silent
       });
       n.onclick = function () {
@@ -1535,17 +1789,28 @@
     if (!checkValid()) return Promise.resolve(false);
     const route = String(opts.route || 'chat');
     const dmId = String(opts.dmId || '');
-    /* tag 每条唯一：同一 tag 会让安卓/桌面 Chrome 把旧通知原地替换、不重新弹横幅/响铃；
-       时间戳 + 随机尾数保留来源前缀，方便排查又不互相顶掉 */
+    const showTitle = notifyTitle(title, opts.kind, route);
     const baseTag = tag || 'yanio-msg';
-    /* 整体音效关掉 / notify.sound 关掉 / 免打扰生效时，系统通知也静音，不额外响一声 */
+    const now = Date.now();
+    const stampedAt = Number(opts.at) || now;
+    /* 聊天 / 短信 / 私信同会话合并到固定 tag；其它事件（动态 / 通话 / 测试）仍用唯一 tag */
+    const conv = baseTag === 'yanio-msg' ? notifyConvInfo(route, dmId) : null;
+    const convRec = conv ? notifyConvTake(conv, stampedAt, now) : null;
+    const rawBody = String(body || '收到一条新消息').slice(0, 140);
+    const showBody = convRec && convRec.count > 1
+      ? ('共 ' + convRec.count + ' 条新消息 · ' + rawBody).slice(0, 160)
+      : rawBody.slice(0, 160);
+    const notifTag = convRec
+      ? convRec.tag
+      : (baseTag + '-' + now.toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36));
+    /* 整体音效关掉 / notify.sound 关掉 / 免打扰生效时，系统通知也静音，不额外响一声。
+       后台提示音交由系统通知负责时，页面不再同时播自己的音效（见 bgNotifyOwnsSound）。 */
     const silent = !S.sound.on || S.notify.sound === false || dndActive();
     const ava = resolveAvaSrc(opts.avatar);
     const iconUrl = ava || absAsset(NOTIFY_ICON);
-    const stampedAt = Number(opts.at) || Date.now();
     const payload = {
-      body: String(body || '收到一条新消息').slice(0, 160),
-      tag: baseTag + '-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e4).toString(36),
+      body: showBody,
+      tag: notifTag,
       icon: iconUrl,
       badge: absAsset(NOTIFY_BADGE),
       renotify: true,
@@ -1561,29 +1826,29 @@
     return ensureSW().then(function (reg) {
       if (!checkValid()) return false;
       if (!reg || typeof reg.showNotification !== 'function') {
-        return checkValid() ? pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl) : false;
+        return checkValid() ? pageNotify(showTitle, payload.body, payload.tag, route, dmId, payload.silent, iconUrl, payload.timestamp) : false;
       }
       const show = function (p) {
         if (!checkValid()) return Promise.resolve(false);
-        try { return Promise.resolve(reg.showNotification(title, p)).then(function () { return true; }, function () { return false; }); }
+        try { return Promise.resolve(reg.showNotification(showTitle, p)).then(function () { return true; }, function () { return false; }); }
         catch (e) { return Promise.resolve(false); }
       };
       return show(payload).then(function (ok) {
         if (ok) return true;
         /* 某些安卓浏览器 / 系统版本会拒绝带 renotify / vibrate / requireInteraction 的完整 payload：
-           退回最小字段再试一次，仍不行才用页面 Notification 兜底 */
+           退回最小字段再试一次（timestamp 要留着，否则通知上没有时间），仍不行才用页面 Notification 兜底 */
         const minimal = {
           body: payload.body, tag: payload.tag, icon: payload.icon, badge: payload.badge,
-          data: payload.data, silent: payload.silent
+          timestamp: payload.timestamp, data: payload.data, silent: payload.silent
         };
         return show(minimal).then(function (ok2) {
           if (ok2) return true;
-          /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag 与跳转数据再试 */
-          const bare = { body: payload.body, tag: payload.tag, data: payload.data, silent: payload.silent };
+          /* 部分安卓 WebView 连 icon / badge 也不吃：只剩正文、tag、时间与跳转数据再试 */
+          const bare = { body: payload.body, tag: payload.tag, timestamp: payload.timestamp, data: payload.data, silent: payload.silent };
           return show(bare).then(function (ok3) {
             if (ok3) return true;
             if (!checkValid()) return false;
-            return pageNotify(title, payload.body, payload.tag, route, dmId, payload.silent, iconUrl);
+            return pageNotify(showTitle, payload.body, payload.tag, route, dmId, payload.silent, iconUrl, payload.timestamp);
           });
         });
       });
@@ -1612,7 +1877,10 @@
     systemNotify('yanio · 后台通知测试', '看到这条就说明后台通知通了。', 'yanio-test-bg', { force: true });
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) fireBgTestNow();
+    if (document.hidden) { fireBgTestNow(); return; }
+    /* 回到前台后给角标 / 会话一点时间推进已读水位，再把已读会话的系统通知收掉 */
+    setTimeout(sweepReadNotify, 400);
+    setTimeout(sweepReadNotify, 1600);
   });
 
   /* 桌面横幅 */
@@ -1842,6 +2110,7 @@
       else if (kind === 'dm') ui.dmRead[id] = ts;
       localStorage.setItem('yanio.x.ui.v1', JSON.stringify(ui));
     } catch (e) {}
+    sweepReadNotify();
   }
 
   let lastTaAt = 0, lastMeAt = 0;
@@ -1890,7 +2159,7 @@
     const msgAt = Number(last.at) || Date.now();
     /* 回到前台后才补到的旧事件（后台积压的 storage / 定时回调）：不补响、不补横幅、不补通知 */
     const stale = !hiddenNow && visSince > 0 && msgAt < visSince;
-    if (!stale) playEvent('chatMsg');
+    if (!stale && !bgNotifyOwnsSound('chat')) playEvent('chatMsg');
     if (dndActive()) return;   /* 免打扰：消息照收，不弹不响（声音已在 playEvent 里拦） */
     const chatView = document.getElementById('view-chat');
     /* 正在聊天页里看且页面还亮着，才不重复弹；切到后台后照样发系统通知 */
@@ -1900,9 +2169,10 @@
     }
     if (stale) return;
     const name = peerName();
-    if (S.notify.msg !== false && S.notify.banner) showBanner(name, msgText(last), null, 'msg', msgImageRef(last), peerAvatar('chat'));
+    const title = notifyTitle(name, 'msg', 'chat');
+    if (S.notify.msg !== false && S.notify.banner) showBanner(title, msgText(last), null, 'msg', msgImageRef(last), peerAvatar('chat'));
     if (S.notify.msg !== false) systemNotify(name, msgText(last), 'yanio-msg', {
-      route: 'chat', avatar: peerAvatar('chat'), at: msgAt,
+      route: 'chat', kind: 'msg', avatar: peerAvatar('chat'), at: msgAt,
       valid: function () { return !alreadyRead('chat', '', msgAt); }
     });
   });
@@ -1932,7 +2202,7 @@
     if (alreadyRead(kind, rid, msgAt)) return;
     /* 回到前台后才补到的旧事件（后台积压的回调）：不补响、不补横幅、不补通知 */
     const stale = !hiddenNow && visSince > 0 && msgAt < visSince;
-    if (!stale) playEvent(isSms ? 'smsMsg' : 'dmMsg');
+    if (!stale && !bgNotifyOwnsSound(isSms ? 'sms' : 'dm')) playEvent(isSms ? 'smsMsg' : 'dmMsg');
     if (dndActive()) return;
     /* 正在看这条会话且页面还亮着就不弹；切到后台后照样发系统通知 */
     const over = viewsOverlay();
@@ -1960,9 +2230,10 @@
           else if (H.current !== 'moments') H.openApp('moments');
         };
     const ava = isSms ? peerAvatar('sms') : peerAvatar('moments');
-    if (S.notify.banner) showBanner(name, text, action, isSms ? 'sms' : 'social', thumb, ava);
+    const title = notifyTitle(name, kind, kind);
+    if (S.notify.banner) showBanner(title, text, action, isSms ? 'sms' : 'social', thumb, ava);
     systemNotify(name, text, 'yanio-msg', {
-      route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id, avatar: ava, at: msgAt,
+      route: isSms ? 'sms' : 'dm', dmId: isSms ? '' : id, kind: kind, avatar: ava, at: msgAt,
       valid: function () { return !alreadyRead(kind, rid, msgAt); }
     });
   });
@@ -2837,6 +3108,54 @@
     brandBtn.addEventListener('touchcancel', cancelBrandTimer);
   }
 
+  /* 全屏模式格子：点按开关全屏；长按（约 0.52 秒）即使关过「不再提醒」也能再看提示 */
+  let fullPressTimer = 0, fullPressPoint = null, fullPressAt = 0;
+  let fullLongFired = false;
+  function cancelFullPress() {
+    if (fullPressTimer) { clearTimeout(fullPressTimer); fullPressTimer = 0; }
+    fullPressPoint = null;
+  }
+  function fireFullLongPress() {
+    fullPressTimer = 0;
+    fullPressPoint = null;
+    fullLongFired = true;
+    fullPressAt = Date.now();
+    close();
+    setTimeout(function () { showFullTip(true); }, 190);
+  }
+  layer.addEventListener('pointerdown', function (e) {
+    if (!openOn || e.button) return;
+    const tile = e.target.closest && e.target.closest('[data-ctrl="full"]');
+    if (!tile) return;
+    cancelFullPress();
+    fullLongFired = false;
+    fullPressPoint = { x: e.clientX, y: e.clientY };
+    fullPressTimer = setTimeout(fireFullLongPress, 520);
+  }, true);
+  layer.addEventListener('pointermove', function (e) {
+    if (!fullPressTimer || !fullPressPoint) return;
+    if (Math.abs(e.clientX - fullPressPoint.x) > 10 || Math.abs(e.clientY - fullPressPoint.y) > 10) cancelFullPress();
+  }, { passive: true });
+  layer.addEventListener('pointerup', cancelFullPress, { passive: true });
+  layer.addEventListener('pointercancel', cancelFullPress, { passive: true });
+  /* 长按后松手的那一下 click 不要误触（触屏浏览器还会补发一次 click） */
+  window.addEventListener('click', function (e) {
+    if (!fullLongFired) return;
+    fullLongFired = false;
+    if (fullPressAt && Date.now() - fullPressAt < 1800) {
+      fullPressAt = 0;
+      try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
+    }
+  }, true);
+  layer.addEventListener('contextmenu', function (e) {
+    if (!openOn) return;
+    const tile = e.target.closest && e.target.closest('[data-ctrl="full"]');
+    if (!tile) return;
+    e.preventDefault();
+    cancelFullPress();
+    if (!fullPressAt || Date.now() - fullPressAt > 900) fireFullLongPress();
+  });
+
   layer.addEventListener('click', function (e) {
     if (e.target.closest('[data-ctrl-close]')) {
       /* 面板刚弹出的 450ms 内忽略关闭点击，挡住迟到的合成 click 落到遮罩/完成键 */
@@ -2847,6 +3166,10 @@
     const tile = e.target.closest('[data-ctrl]');
     if (!tile) return;
     const id = tile.dataset.ctrl;
+    if (id === 'full' && fullPressAt && Date.now() - fullPressAt < 1800) {
+      fullPressAt = 0;
+      return;
+    }
     if (id === 'decor') {
       close();
       setTimeout(function () { if (H.decor && H.decor.open) H.decor.open(); }, 220);
@@ -2996,6 +3319,7 @@
   setInterval(function () {
     if (S.keep.on) refreshKeepTile();
     if (S.dnd.on || S.dnd.nightOn || S.dnd.mode === 'auto') setTileStatus('dnd', dndLabel());
+    sweepReadNotify();
   }, 1000);
   setInterval(dndTick, 30000);
   setTimeout(dndTick, 800);
@@ -3024,7 +3348,7 @@
     /* 页面已经回到前台，却才处理到后台积压的旧事件（比如动态排期 due 很久以前）：
        不补提示音 / 横幅 / 通知，免得一切回来就弹一串旧提醒 */
     if (!hiddenNow && visSince > 0 && stamp < visSince) return false;
-    if (kind === 'social') playEvent('socialMsg');
+    if (kind === 'social' && !bgNotifyOwnsSound('social')) playEvent('socialMsg');
     if (dndActive()) return false;
     if ((!kind || kind === 'msg' || kind === 'sms' || kind === 'dm') && S.notify.msg === false) return false;
     if (kind === 'social' && S.notify.social === false) return false;
@@ -3037,10 +3361,11 @@
       try { action(); } catch (e) {}
     } : null;
     const ava = opts && opts.avatar !== undefined ? resolveAvaSrc(opts.avatar) : notifyAvatar(kind, title);
-    if (S.notify.banner) showBanner(title, body, bannerAct, icon, opts && (opts.thumb || opts.image || opts.img), ava);
     const route = (opts && opts.route) || (kind === 'social' ? 'moments' : kind === 'sms' ? 'sms' : kind === 'dm' ? 'dm' : 'chat');
+    const titleText = notifyTitle(title, kind, route);
+    if (S.notify.banner) showBanner(titleText, body, bannerAct, icon, opts && (opts.thumb || opts.image || opts.img), ava);
     systemNotify(title, body, 'yanio-' + (kind || 'event'), {
-      call: kind === 'call', route: route, dmId: opts && opts.dmId, avatar: ava,
+      call: kind === 'call', route: route, dmId: opts && opts.dmId, kind: kind, avatar: ava,
       at: stamp, valid: opts && opts.valid
     });
     return true;
@@ -4410,7 +4735,7 @@
         card('全屏模式', { text: full ? '已全屏' : '窗口' }, null,
           '<div class="id-acts"><button class="id-btn" type="button" data-sys-act="fs-toggle">' +
           (full ? '退出全屏' : '进入全屏') + '</button></div>' +
-          '<p class="rp-hint">浏览器要求点一下才能进入；按 Esc 或再点一次退出。</p>' +
+          '<p class="rp-hint">浏览器要求点一下才能进入；按 Esc 或再点一次退出。长按控制中心的「全屏模式」格子可随时再看本提示。</p>' +
           '<p class="rp-hint">把浏览器切到后台会<span style="color:#e5484d">自动退出全屏</span>。手机系统自带的顶部栏也会跟着回来——这是<span style="color:#e5484d">浏览器的限制</span>而非网站的问题。想长期全屏：把网页「添加到主屏幕」后从桌面图标打开。</p>')) +
     '</div>';
     mount(root, function (act) {

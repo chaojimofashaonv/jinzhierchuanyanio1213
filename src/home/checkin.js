@@ -463,6 +463,12 @@
     all.me = me;
     all.statusNote = { text: '梦角把你的状态改成了：' + cp[0] + ' · ' + mp[0] + mp[1], at: now };
     statusStateWrite(all);
+    try {
+      var sc = window.Y && window.Y.statusConfig;
+      if (sc && typeof sc.notifyChange === 'function') {
+        sc.notifyChange('', '把你的状态改成了：' + cp[0] + ' · ' + mp[0] + mp[1], now);
+      }
+    } catch (e) {}
   }
   function statusDirectNow() {
     const cf = document.getElementById('chat-frame');

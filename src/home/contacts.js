@@ -160,7 +160,21 @@
   function cardText(x) {
     return typeof x === 'string' ? x : String((x && x.text) || '');
   }
+  /* 桌面 / 手机 / 其他标签同步 home 存储时，core.js 会整份替换 H.S；
+     之前捕获的会话对象就脱离当前数据了。每次落消息前按 id 取回当前会话，
+     避免回复写进旧对象、H.save 又保存新对象，导致「弹窗有了、点进去没有」。 */
+  function resolveThread(t) {
+    if (!t || !t.id) return t;
+    const list = H.S && Array.isArray(H.S.sms) ? H.S.sms : null;
+    if (!list) return t;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      if (x && x.id === t.id) return x;
+    }
+    return t;
+  }
   function push(t, item) {
+    t = resolveThread(t);
     if (!t || !Array.isArray(t.msgs)) return;
     const m = item && typeof item === 'object' ? Object.assign({}, item) : { text: String(item == null ? '' : item) };
     m.from = 'them';
@@ -175,13 +189,15 @@
     });
   }
   function deliver(t, lines, i, hooks) {
-    if (i >= lines.length) {
+    t = resolveThread(t);
+    if (!t || i >= lines.length) {
       if (hooks && hooks.onDone) hooks.onDone();
       return;
     }
     if (i > 0 && hooks && hooks.onTyping) hooks.onTyping(true);
     setTimeout(function () {
       if (hooks && hooks.onTyping) hooks.onTyping(false);
+      t = resolveThread(t);
       push(t, lines[i]);
       if (hooks && hooks.onMessage) hooks.onMessage(lines[i]);
       deliver(t, lines, i + 1, hooks);
@@ -473,10 +489,11 @@
       rec.from = 'me';
       rec.viaPhone = 1;
       rec.at = Date.now();
-      thread.msgs.push(rec);
+      const cur = resolveThread(thread);
+      cur.msgs.push(rec);
       H.save();
       markStealAt(rec.at);
-      emit('yanio:contacts-changed', { id: thread.id, name: thread.name });
+      emit('yanio:contacts-changed', { id: cur.id, name: cur.name });
       return { ok: true, channel: channel === 'dm' ? 'dm' : 'sms', item: rec };
     } catch (e) { return { ok: false, reason: 'err' }; }
   };
@@ -522,15 +539,16 @@
           return;
         }
         if (!canMsg || !hasThread) return;
-        const rec = R.makeStealRecord(picked.item) || null;
-        if (!rec) return;
-        rec.from = 'me';
-        rec.viaPhone = 1;
-        rec.at = Date.now();
-        thread.msgs.push(rec);
-        H.save();
-        markStealAt(rec.at);
-        if (typeof onSteal === 'function') { try { onSteal(thread, rec, 'msg'); } catch (e) {} }
+      const rec = R.makeStealRecord(picked.item) || null;
+      if (!rec) return;
+      rec.from = 'me';
+      rec.viaPhone = 1;
+      rec.at = Date.now();
+      const cur = resolveThread(thread);
+      cur.msgs.push(rec);
+      H.save();
+      markStealAt(rec.at);
+      if (typeof onSteal === 'function') { try { onSteal(cur, rec, 'msg'); } catch (e) {} }
       } catch (e) {}
     }, 1200 + Math.random() * 2400);
     return true;
@@ -551,6 +569,7 @@
     if (hooks.onTyping) hooks.onTyping(true);
     setTimeout(function () {
       if (hooks.onTyping) hooks.onTyping(false);
+      thread = resolveThread(thread);
       if (!thread || !Array.isArray(thread.msgs)) return;
       const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
@@ -581,13 +600,15 @@
   /* 手动让 TA 主动发一条（动态私信顶栏的小星星） */
   H.contactPoke = function (id, hooks) {
     hooks = hooks || {};
-    const t = id
+    let t = id
       ? (H.S.sms || []).filter(function (x) { return x && x.id === id; })[0]
       : ensureThread();
     if (!t) return false;
     if (hooks.onTyping) hooks.onTyping(true);
     setTimeout(function () {
       if (hooks.onTyping) hooks.onTyping(false);
+      t = resolveThread(t);
+      if (!t || !Array.isArray(t.msgs)) return;
       push(t, cardFor(t.ch === 'dm' ? 'dm' : 'sms'));
       if (hooks.onMessage) hooks.onMessage();
     }, 700 + Math.random() * 900);

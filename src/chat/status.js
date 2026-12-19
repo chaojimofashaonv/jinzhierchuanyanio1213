@@ -385,13 +385,24 @@
     return (window.Y && window.Y.statusConfig) ? window.Y.statusConfig.load()
       : { enabled: true, directProb: 15, requestProb: 25, cooldownMin: 30 };
   }
+  /* 状态变化通知：前台桌面横幅 + 后台系统通知都交给顶层 Y.system.notify */
+  function notifyStatusChange(body, at){
+    if(PREVIEW || !body) return;
+    try {
+      var sc = window.Y && window.Y.statusConfig;
+      if(sc && typeof sc.notifyChange === 'function'){
+        sc.notifyChange(displayNames().peer, body, at || Date.now());
+      }
+    } catch(e) {}
+  }
   function directChange(){
     var c = pickChat(allChatCards());
     var m = pickMood(allMoodCards());
     setMe(Object.assign({}, c, { by: 'ta' }), Object.assign({}, m, { by: 'ta' }));
     var names = displayNames();
-    var noteText = names.peer + '把你的状态改成了：' + c.text + ' · ' + m.emoji + m.text;
-    showStatusNote(noteText);
+    var statusText = c.text + ' · ' + m.emoji + m.text;
+    showStatusNote(names.peer + '把你的状态改成了：' + statusText);
+    notifyStatusChange('把你的状态改成了：' + statusText);
   }
   /* 状态变化提示：未读聊天时也记在 statusNote 里，刷新 / 之后打开聊天仍在。
      传 at 用于刷新后按同一时刻去重；不传则用当前时间。 */
@@ -523,9 +534,9 @@
     /* 联系人自己到期换状态：和「梦角把你的状态改成了」同一颗系统提示胶囊 */
     if((chatChanged || moodChanged) && (hadOldChat || hadOldMood) && !PREVIEW){
       var names = displayNames();
-      var note = names.peer + '把自己的状态改成了：' + (chat.text || '') + ' · ' +
-        (mood.emoji || '') + (mood.text || '');
-      showStatusNote(note);
+      var statusText = (chat.text || '') + ' · ' + (mood.emoji || '') + (mood.text || '');
+      showStatusNote(names.peer + '把自己的状态改成了：' + statusText);
+      notifyStatusChange('把自己的状态改成了：' + statusText);
     }
     return { state: cur, chat: chat, mood: mood };
   }

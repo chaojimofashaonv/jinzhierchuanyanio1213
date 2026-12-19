@@ -1,3 +1,8 @@
+- 2026-12-19 发版 0.3.15 (build 20261219a)：动态截图引用/头像、私信拍一拍、全屏长按提示、私信/短信来信丢失、状态通知与保活/通知合并；改 version/notice/三入口及全部改动；check-site 绿。
+- 2026-12-19 修动态私信截图：补用户头像样式与引用消息/引用图片、正在输入不再整段重建导致拍一拍消失；撤回动态显示占位可看原文；全屏长按可再看提示；私信/短信回复改按当前会话落库防跨页同步丢消息；改 home/{moments,social,contacts,sms,control}.js、css/home/moments.css；check-site 绿，无头 Chrome 实测。
+- 2026-12-19 保活改音频时钟计时+事件化恢复/iframe 解锁；SW 清通知+同会话合并，后台系统通知负责提示音防双响；改 home/control.js、sw.js；check-site 绿。
+- 2026-12-19 状态变化补通知：联系人换自己/我的状态弹前台横幅与后台系统通知，标题 [状态]；改 shared/status-config、chat/status、home/{checkin,xueji}；check-site 绿，无头 Chrome 实测。
+- 2026-12-19 通知标题加来源前缀（聊天/短信/私信/动态/触碰/雪迹/通话），兜底通知补 timestamp；改 home/control.js；check-site 绿。
 - 2026-12-18 发版 0.3.14 (build 20261218b)：动态评论/发圈/截图配文字卡来源修正并更新公告；改 version/notice/三入口；check-site 绿。
 - 2026-12-18 发圈/截图配文主字卡固定基底，发动态/截图配文与聊天卡按概率合入可两张共用，按概率从库补颜文字/emoji；改 social/settings；check 绿。
 - 2026-12-18 动态评论回复改用字卡库聊天主字卡+按概率补颜文字/emoji，图片表情包不混入正文；改 src/home/social.js；check-site 绿，Node 抽卡实测。

@@ -148,6 +148,17 @@
   function isDmThread(t) {
     return !!t && (t.ch === 'dm' || String(t.id || '').indexOf('dm-') === 0);
   }
+  /* home 存储被其他窗口同步替换后，旧会话对象会脱离当前 H.S；落消息 / 画页前按 id 取回当前会话 */
+  function resolveThread(t) {
+    if (!t || !t.id) return t;
+    const list = H.S && Array.isArray(H.S.sms) ? H.S.sms : null;
+    if (!list) return t;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      if (x && x.id === t.id) return x;
+    }
+    return t;
+  }
   function threadOf(c) {
     const id = 'sms-' + c.id;
     if (!Array.isArray(H.S.sms)) H.S.sms = [];
@@ -322,6 +333,8 @@
   function paintActive(keepScroll) {
     const a = active;
     if (!a || !a.log || !a.log.isConnected) return;
+    const live = resolveThread(a.thread);
+    if (live && live !== a.thread) a.thread = live;
     const t = a.thread;
     const msgs = (t.msgs || []).slice().sort(function (x, y) {
       return (x.at || 0) - (y.at || 0);
@@ -560,11 +573,12 @@
   }
 
   function deliver(t, items, i) {
+    t = resolveThread(t);
     if (!t || i >= items.length) {
       /* 回完短信后按偷拿手机概率：偷发一条或去动态点赞 */
       if (t && H && typeof H.maybeStealPhone === 'function') {
         H.maybeStealPhone(t, 'sms', function () {
-          if (active && active.thread === t) paintActive();
+          if (active) paintActive();
         });
       }
       return;
@@ -573,6 +587,8 @@
     if (i > 0) token = showTyping(t, true);
     setTimeout(function () {
       if (i > 0) hideTyping(t, token);
+      t = resolveThread(t);
+      if (!t || !Array.isArray(t.msgs)) return;
       const it = items[i];
       const msg = typeof it === 'string' ? { text: it } : Object.assign({}, it);
       msg.from = 'them';
@@ -588,7 +604,7 @@
           }
         }));
       } catch (e) {}
-      if (active && active.thread === t) active.forceBottom = true;
+      if (active && active.thread && active.thread.id === t.id) active.forceBottom = true;
       paintActive();
       deliver(t, items, i + 1);
     }, i === 0 ? 280 : 650 + Math.random() * 700);
@@ -604,11 +620,13 @@
     if (silent) return;
     const pace = (window.Y && window.Y.reply && window.Y.reply.paceFor) ? window.Y.reply.paceFor('sms', conf) : conf.pace;
     const wait = Math.max(700, span(pace.min, pace.max) * 1000);
-    const t = thread || (active && active.thread);
+    let t = resolveThread(thread || (active && active.thread));
     if (!t) return;
     const token = showTyping(t, true);
     setTimeout(function () {
       hideTyping(t, token);
+      t = resolveThread(t);
+      if (!t || !Array.isArray(t.msgs)) return;
       const maxB = Math.max(1, Math.min(5, Number(pace.bubbles) || 3));
       const n = 1 + Math.floor(Math.random() * maxB);
       const lines = [];
@@ -625,7 +643,7 @@
   /* 落一条拍一拍：和聊天同口径（动作原文 + 发送那一刻的格式/模板入库），
      TA 按短信节奏回话。系统话居中一行，不从字卡库取回话内容。 */
   function sendPokeMsg(action, fmt, tpl, t){
-    t = t || (active && active.thread);
+    t = resolveThread(t || (active && active.thread));
     if (!t) return;
     const fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
     const f = fmts.indexOf(fmt) >= 0 ? fmt : 'std';
@@ -663,7 +681,15 @@
   /* ---------------- 页面 ---------------- */
   function buildSms(el) {
     const c = contact();
-    const t = threadOf(c);
+    let t = threadOf(c);
+    const liveT = function () {
+      const cur = resolveThread(t);
+      if (cur) {
+        t = cur;
+        if (active && active.thread && active.thread.id === cur.id) active.thread = cur;
+      }
+      return t;
+    };
 
     const titleEl = document.getElementById('panel-title');
     if (titleEl) {
@@ -1281,14 +1307,15 @@
 
     function sendEmoji(item) {
       if (!item) return;
+      const th = liveT();
       if (item.src) {
         const im = { from: POV ? 'them' : 'me', kind: 'image', img: item.src, text: item.text || '表情包', at: Date.now() };
         if (POV) im.viaPhone = 1;
-        t.msgs.push(im);
+        th.msgs.push(im);
         H.save();
         if (active) active.forceBottom = true;
         paintActive();
-        if (!POV) replyTo('表情', t);
+        if (!POV) replyTo('表情', th);
         return;
       }
       const text = String(item.text || '').trim();
@@ -1298,14 +1325,14 @@
       const msg = { from: POV ? 'them' : 'me', text: text, at: Date.now() };
       if (POV) msg.viaPhone = 1;
       if (emojiBig && (item.kind === 'emoji' || item.kind === 'sticker')) { msg.kind = 'emoji'; msg.big = 1; }
-      t.msgs.push(msg);
+      th.msgs.push(msg);
       H.save();
       if (!POV && H.social && H.social.onUserMessage) {
-        try { H.social.onUserMessage('sms', t.msgs[t.msgs.length - 1], t.msgs); } catch (e) {}
+        try { H.social.onUserMessage('sms', th.msgs[th.msgs.length - 1], th.msgs); } catch (e) {}
       }
       if (active) active.forceBottom = true;
       paintActive();
-      if (!POV) replyTo(text, t);
+      if (!POV) replyTo(text, th);
     }
 
     let stkMenu = null;
@@ -1553,16 +1580,17 @@
         if (pendingQuote.viaPhone) msg.quote.viaPhone = 1;
         if (pendingQuote.fwdVia) msg.quote.fwdVia = pendingQuote.fwdVia;
       }
-      t.msgs.push(msg);
+      const th = liveT();
+      th.msgs.push(msg);
       clearQuote();
       H.save();
       if (!POV && H.social && H.social.onUserMessage) {
-        try { H.social.onUserMessage('sms', t.msgs[t.msgs.length - 1], t.msgs); } catch (e) {}
+        try { H.social.onUserMessage('sms', th.msgs[th.msgs.length - 1], th.msgs); } catch (e) {}
       }
       if (active) active.forceBottom = true;
       paintActive();
       if (!POV) {
-        replyTo(v, t);
+        replyTo(v, th);
         if (H.relay && H.relay.autoSms) H.relay.autoSms('短信', v);
       }
       input.focus();

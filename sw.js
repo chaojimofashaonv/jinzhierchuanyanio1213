@@ -226,7 +226,25 @@ self.addEventListener('fetch', function (event) {
    不补这一份的话，第一次（最慢的那次）进来的人，第二次断网仍然会缺 JS / CSS。 */
 self.addEventListener('message', function (event) {
   var data = event.data;
-  if (!data || data.type !== 'yanio:cache' || !data.urls || !data.urls.length) return;
+  if (!data) return;
+  /* 页面读完了 / 点开了某个会话：把对应路由的系统通知从通知栏收掉 */
+  if (data.type === 'yanio:notify-clear') {
+    var route = String(data.route || '');
+    var dmId = String(data.dmId || '');
+    event.waitUntil(Promise.resolve().then(function () {
+      return self.registration.getNotifications();
+    }).then(function (list) {
+      return Promise.all((list || []).map(function (n) {
+        var nd = (n && n.data) || {};
+        if (route && String(nd.route || '') !== route) return null;
+        if (dmId && String(nd.dmId || '') !== dmId) return null;
+        try { n.close(); } catch (e) {}
+        return null;
+      }));
+    }).catch(function () {}));
+    return;
+  }
+  if (data.type !== 'yanio:cache' || !data.urls || !data.urls.length) return;
   var origin = SELF_URL.origin;
   var jobs = data.urls.slice(0, 300).map(function (raw) {
     var href;
@@ -260,7 +278,11 @@ self.addEventListener('notificationclick', function (event) {
   event.waitUntil((function () {
     return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
       if (list && list.length) {
-        var client = list[0];
+        var client = null;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i] && list[i].focused) { client = list[i]; break; }
+        }
+        if (!client) client = list[0];
         return Promise.resolve(client.focus()).catch(function () {}).then(function () {
           try { client.postMessage({ type: 'yanio:notify-click', tag: tag, route: route, dmId: dmId }); } catch (e) {}
         });

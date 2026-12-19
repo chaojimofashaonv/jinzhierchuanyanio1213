@@ -461,7 +461,9 @@ button.x-tool:hover,label.x-tool:hover{background:rgba(29,155,240,.1)}
 .x-shot.src-dm .x-shot-peer{justify-self:start;gap:8px}
 .x-shot.src-dm .x-shot-ava{
   border-radius:50%;width:30px;height:30px;
-  background:rgba(207,217,222,.9);border:0;box-shadow:none;
+  background-color:rgba(207,217,222,.9);
+  background-image:none;background-size:cover;background-position:center;background-repeat:no-repeat;
+  border:0;box-shadow:none;
 }
 .x-shot.src-dm .x-shot-peer-name{
   font-family:var(--sans);font-size:12.5px;font-weight:700;line-height:1.2;letter-spacing:0;
@@ -510,6 +512,23 @@ button.x-tool:hover,label.x-tool:hover{background:rgba(29,155,240,.1)}
 .x-shot-msgava svg{width:70%;height:70%;fill:currentColor}
 .x-shot-msgbody{display:flex;flex-direction:column;align-items:flex-start;max-width:78%;min-width:0}
 .x-shot-msg.right .x-shot-msgbody{align-items:flex-end}
+/* 截图里的引用消息：引用文本 + 引用图片 / 表情包缩略图 */
+.x-shot-quote{
+  max-width:100%;margin:0 0 5px;padding:4px 7px;border-radius:7px;
+  background:rgba(20,20,18,.06);border-left:2px solid rgba(20,20,18,.22);
+  font-size:10px;line-height:1.45;text-align:left;
+}
+.x-shot-qhead{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:2px}
+.x-shot-qhead b{font-weight:600;opacity:.88}
+.x-shot-qimg{margin:3px 0 2px}
+.x-shot-qimg img{
+  display:block;width:auto;height:auto;max-width:100%;max-height:74px;
+  border-radius:6px;object-fit:contain;
+}
+.x-shot-qimg.sticker img{max-width:54px;max-height:54px}
+.x-shot-qtext{display:block;white-space:pre-wrap;word-break:break-word;opacity:.84}
+.x-shot.src-dm .x-shot-quote{background:rgba(15,20,25,.06);border-left-color:#1d9bf0}
+.x-shot.src-sms .x-shot-quote{background:rgba(60,60,67,.07);border-left-color:rgba(60,60,67,.3)}
 .x-shot-bubble{
   position:relative;max-width:100%;
   padding:8px 12px;border-radius:18px;
@@ -1655,3 +1674,37 @@ button.x-dm-tool:hover{background:var(--x-press);color:var(--x-blue)}
 .x-act.on.fav{color:#e0a63a}
 .x-act.on.fav .x-ic{fill:#e0a63a;stroke:#e0a63a}
 .x-dm-menu{min-width:142px}
+
+/* ---- 联系人撤回（隐藏 / 删除）的动态占位 ---- */
+.x-recall-item{align-items:flex-start}
+.x-recall-card{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 12px;border-radius:16px;
+  border:1px dashed var(--x-line);background:var(--x-chip);
+}
+.x-recall-ic{
+  width:28px;height:28px;flex:none;display:grid;place-items:center;
+  border-radius:50%;background:var(--x-hover,var(--x-line));color:var(--x-dim);
+  font-size:14px;line-height:1;
+}
+.x-recall-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.x-recall-tx b{font-size:13.5px;font-weight:600;color:var(--x-text);line-height:1.35}
+.x-recall-tx span{
+  font-size:11.5px;color:var(--x-dim);line-height:1.35;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.x-recall-btn{
+  flex:none;padding:6px 10px;border-radius:999px;
+  background:var(--x-bg);color:var(--x-blue);
+  font-size:12px;font-weight:600;line-height:1;
+  border:1px solid var(--x-line);
+}
+.x-recall-btn:active{opacity:.7}
+.x-recall-banner{
+  display:flex;align-items:center;gap:8px;
+  margin:0 0 8px;padding:7px 10px;border-radius:10px;
+  background:var(--x-chip);font-size:11.5px;color:var(--x-dim);
+}
+.x-recall-banner span{flex:1;min-width:0;line-height:1.45}
+.x-recall-banner button{flex:none;color:var(--x-blue);font-size:11.5px;font-weight:600}
+.x-item.x-recalled .x-text{opacity:.88}

@@ -572,6 +572,8 @@
   const dmRead = Object.create(null);
   const liked = new Set(), reposted = new Set(), saved = new Set();
   const readThreads = new Set(), seenNotif = new Set(), following = new Set();
+  /* 联系人隐藏 / 删除的动态：用户端保留成「撤回」占位，点「查看原文」临时展开 */
+  const recallOpen = new Set();
   /* 联系人发的新动态看到哪儿了：桌面角标用它算「动态」未读 */
   let postsReadAt = 0;
   const EMOJI = ['🌙', '❄️', '☕️', '🐈', '✨', '🫧'];
@@ -689,8 +691,8 @@
   /* ---------------- 数据派生 ---------------- */
   function visiblePost(m) {
     if (!m) return false;
-    /* 用户这边：联系人自己发的动态被隐藏 / 删除后不再出现；联系人手机里仍看得到 */
-    if (!POV && m.by && m.hidden) return false;
+    /* 联系人自己发的动态被隐藏 / 删除后，用户端不再无声消失：
+       保留「撤回了一条动态」占位，可点开查看原文；联系人手机里照旧带已隐藏 / 已删除标记 */
     return true;
   }
   function momentsSorted() {
@@ -1339,7 +1341,14 @@
     const img = ava ? (which === 'me' ? ava.me : ava.peer) : '';
     const shape = look.avatarShape === 'circle' ? ' circle' : '';
     const c = cls || 'x-shot-ava';
-    if (img) return '<span class="' + c + shape + '" style="background-image:url(\'' + img + '\')"></span>';
+    if (img) {
+      const raw = String(img);
+      const sync = shotBgSrc(raw);
+      if (sync || raw.indexOf('mref:') !== 0) {
+        return '<span class="' + c + shape + '" style="background-image:url(\'' + esc(sync || raw).replace(/'/g, '%27') + '\')"></span>';
+      }
+      return '<span class="' + c + shape + '" data-shot-ava="' + esc(raw) + '"></span>';
+    }
     return '<span class="' + c + ' ' + (which === 'me' ? 'xu' : 'yan') + shape + '">' + SHOT_PERSON + '</span>';
   }
   function shotBubbleStyle(mine, look) {
@@ -1356,29 +1365,50 @@
       ';border-bottom-' + (mine ? 'left' : 'right') + '-radius:' + Math.min(6, r) + 'px' +
       ';font-size:' + fs + 'px;padding:' + py + 'px ' + pad + 'px';
   }
+  function shotQuoteHtml(m, look, names) {
+    const q = m && m.quote;
+    if (!q || typeof q !== 'object' || !(q.text || q.img)) return '';
+    const meN = (names && names.me) || '用户';
+    const peerN = (names && names.peer) || '联系人';
+    const qMine = q.from === 'me';
+    const who = qMine ? meN : peerN;
+    let via = '';
+    if (q.viaPhone || q.fwdVia) {
+      const real = q.viaPhone
+        ? who
+        : (q.fwdVia === 'contact' ? peerN : meN);
+      via = '<i class="via-mark quote-via">由 <b>' + esc(real) + '</b> 发送</i>';
+    }
+    const img = q.img
+      ? '<div class="x-shot-qimg' + (q.sticker ? ' sticker' : '') + '">' + shotMsgImgHtml(q.img, q.sticker ? '表情包' : '图片') + '</div>'
+      : '';
+    const txt = q.text ? '<span class="x-shot-qtext">' + esc(String(q.text).slice(0, 120)) + '</span>' : '';
+    return '<div class="x-shot-quote"><div class="x-shot-qhead"><b>' + esc(who) + '</b>' + via + '</div>' + img + txt + '</div>';
+  }
   function shotMsgImgHtml(ref, alt) {
     const src = shotBgSrc(ref);
     if (src) return '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '">';
     return '<img data-shot-img="' + esc(ref) + '" alt="' + esc(alt || '') + '">';
   }
-  function shotMsgHtml(m, look, ava) {
+  function shotMsgHtml(m, look, ava, names) {
     const mine = m && m.from === 'me';
     const ts = Number(m && m.at) || Date.now();
     const imgRef = m && m.img ? String(m.img) : '';
+    const quote = shotQuoteHtml(m, look, names);
     let body;
     if (m && m.kind === 'sticker') {
-      if (imgRef) body = '<div class="x-shot-bubble sticker">' + shotMsgImgHtml(imgRef, m.text || '表情') + '</div>';
-      else body = '<div class="x-shot-bubble sticker">' + esc(m.text || '表情') + '</div>';
+      if (imgRef) body = quote + '<div class="x-shot-bubble sticker">' + shotMsgImgHtml(imgRef, m.text || '表情') + '</div>';
+      else body = quote + '<div class="x-shot-bubble sticker">' + esc(m.text || '表情') + '</div>';
     } else if (m && m.kind === 'voice') {
       const dur = String(Math.max(1, Number(m.dur) || 4)).padStart(2, '0');
-      body = '<div class="x-shot-bubble voice"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
+      body = quote + '<div class="x-shot-bubble voice"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
         '<span class="x-shot-voice-ic">▶</span><em>0:' + dur + '</em></div>';
     } else if (m && m.kind === 'image') {
-      body = '<div class="x-shot-bubble image">' +
+      body = quote + '<div class="x-shot-bubble image">' +
         (imgRef ? shotMsgImgHtml(imgRef, '图片') : '<span>图片</span>') + '</div>';
     } else {
       body = '<div class="x-shot-bubble"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
-        esc((m && m.text) || '') + '</div>';
+        quote + esc((m && m.text) || '') + '</div>';
     }
     return '<div class="x-shot-msg ' + (mine ? 'left' : 'right') + '">' +
       shotAvaHtml(mine ? 'me' : 'peer', look, 'x-shot-msgava', ava) +
@@ -1424,7 +1454,9 @@
     const ts = Number(shot.at) || Date.now();
     const dateLabel = dayOnly(ts) + ' ' + H.hm(ts);
     const ava = shotAvaPair(how);
-    const rows = shot.msgs.map(function (m) { return shotMsgHtml(m, look, ava); }).join('');
+    const peerName = String((sv && sv.peer) || (POV ? IDENT.me : IDENT.peer) || '联系人');
+    const names = { me: meName, peer: peerName };
+    const rows = shot.msgs.map(function (m) { return shotMsgHtml(m, look, ava, names); }).join('');
     const custom = how === 'chat' ? shotCustomCss(cls, look) : '';
     const head = how === 'chat' ? shotStatusHtml(look)
       : how === 'dm' ? '<span class="x-shot-peer-status"><span class="x-shot-handle">' + esc('@' + (String(look.meHandle || '').trim() || meName)) + '</span></span>'
@@ -1490,7 +1522,7 @@
       if (sync) { done(sync); return; }
       try { M.getRaw(M.nameFrom(ref)).then(done, function () {}); } catch (e) {}
     });
-    /* 截图里的聊天图片 / 表情包：引用在媒体库 IndexedDB 时异步补地址 */
+    /* 截图里的聊天图片 / 表情包 / 引用图 / 头像：引用在媒体库 IndexedDB 时异步补地址 */
     bodyEl.querySelectorAll('img[data-shot-img]').forEach(function (img) {
       const ref = img.dataset.shotImg;
       if (!ref || String(ref).indexOf('mref:') !== 0) return;
@@ -1503,6 +1535,23 @@
         M.getRaw(M.nameFrom(ref)).then(function (v) {
           if (v && img.isConnected) { img.src = v; img.removeAttribute('data-shot-img'); }
         }, function () {});
+      } catch (e) {}
+    });
+    bodyEl.querySelectorAll('[data-shot-ava]').forEach(function (el) {
+      const ref = el.dataset.shotAva;
+      if (!ref || String(ref).indexOf('mref:') !== 0) return;
+      const M = window.Y && window.Y.store && window.Y.store.media;
+      if (!M) return;
+      let sync = '';
+      try { sync = M.src(ref) || ''; } catch (e) {}
+      const apply = function (src) {
+        if (!src || !el.isConnected) return;
+        el.style.backgroundImage = 'url(\'' + String(src).replace(/'/g, '%27') + '\')';
+        el.removeAttribute('data-shot-ava');
+      };
+      if (sync) { apply(sync); return; }
+      try {
+        M.getRaw(M.nameFrom(ref)).then(function (v) { apply(v || ''); }, function () {});
       } catch (e) {}
     });
   }
@@ -1553,6 +1602,25 @@
       return '<img src="' + esc(u) + '" alt="" loading="lazy" decoding="async">';
     }).join('') + '</div>';
   }
+  /* 联系人撤回（隐藏 / 删除）的动态占位：点「查看原文」展开仍留在本机的原帖 */
+  function recallPostHtml(m) {
+    const author = postAuthorName(m);
+    const aid = postAuthorId(m);
+    const ava = avatarFor(author);
+    const what = m.hiddenMode === 'delete' ? '删除' : '隐藏';
+    const at = Number(m.hiddenAt) || Number(m.at) || Date.now();
+    return '<article class="x-item x-recall-item" data-recall-item="' + esc(m.id) + '">' +
+      '<span class="x-ava x-userlink" data-xuser="' + esc(author) + '" data-xuid="' + esc(aid) + '"><img src="' + ava + '" alt=""></span>' +
+      '<div class="x-main"><div class="x-recall-card">' +
+        '<span class="x-recall-ic" aria-hidden="true">↺</span>' +
+        '<div class="x-recall-tx">' +
+          '<b>' + esc(author) + ' 撤回了一条动态</b>' +
+          '<span>' + esc('联系人在 ' + ago(at) + ' ' + what + '了这条动态') + '</span>' +
+        '</div>' +
+        '<button class="x-recall-btn" type="button" data-xrecall="' + esc(m.id) + '">查看原文</button>' +
+      '</div></div>' +
+    '</article>';
+  }
   function postHtml(m) {
     const st = stats(m);
     const isMe = isMyPost(m);
@@ -1563,9 +1631,16 @@
     const ava = isMe ? meAvatar() : avatarFor(author);
     const onLike = viewerLiked(m), onRep = viewerReposted(m), onSave = saved.has(m.id);
     const onFav = POV ? !!m.taFav : !!m.fav;
-    const hiddenTag = POV && m.hidden
+    const recalled = !POV && !!m.by && !!m.hidden;
+    if (recalled && !recallOpen.has(m.id)) return recallPostHtml(m);
+    const hiddenTag = (POV || recalled) && m.hidden
       ? '<span class="x-vis">' + IC.lock + (m.hiddenMode === 'delete' ? '已删除' : '已隐藏') + '</span>' : '';
-    return '<article class="x-item" data-post="' + esc(m.id) + '">' +
+    const recallBar = recalled
+      ? '<div class="x-recall-banner"><span>' +
+          esc('这条动态已被联系人' + (m.hiddenMode === 'delete' ? '删除' : '隐藏') + '（撤回）；下面是你本机仍保留的原文。') +
+        '</span><button type="button" data-xrecall="' + esc(m.id) + '">收起</button></div>'
+      : '';
+    return '<article class="x-item' + (recalled ? ' x-recalled' : '') + '" data-post="' + esc(m.id) + '">' +
       '<span class="x-ava x-userlink" data-xuser="' + esc(author) + '" data-xuid="' + esc(aid) + '"><img src="' + ava + '" alt=""></span>' +
       '<div class="x-main">' +
         '<div class="x-head">' +
@@ -1577,6 +1652,7 @@
           '<span class="x-meta">' + esc(handle) + ' · ' + esc(ago(m.at)) + '</span>' +
           '<span class="x-more-wrap"><button class="x-more" type="button" data-xmore="' + esc(m.id) + '" aria-label="更多">' + IC.more + '</button></span>' +
         '</div>' +
+        recallBar +
         '<div class="x-text">' + esc(m.text) + '</div>' +
         postShotsHtml(m) +
         postPhotosHtml(m) +
@@ -1849,7 +1925,7 @@
       const delays = [0, .15, .3].map(function (d) {
         return ' style="animation-delay:' + (d - elapsed).toFixed(3) + 's"';
       });
-      html += '<div class="x-dm-line them"><div class="x-dm-bubble them x-dm-typing">' +
+      html += '<div class="x-dm-line them x-dm-typing-line"><div class="x-dm-bubble them x-dm-typing">' +
         '<i' + delays[0] + '></i><i' + delays[1] + '></i><i' + delays[2] + '></i></div></div>';
     }
     return html;
@@ -1888,7 +1964,10 @@
     });
   }
   function refreshDmBody(t, keepScroll, forceBottom) {
-    if (!t || page !== 'dm' || dmId !== t.id) return;
+    if (!t || !t.id) return;
+    const cur = threadOf(t.id);
+    if (cur) t = cur;
+    if (page !== 'dm' || dmId !== t.id) return;
     const body = bodyEl && bodyEl.querySelector('.x-dm-body');
     if (!body) return;
     const sc = dmScrollEl();
@@ -1920,6 +1999,28 @@
     dmShown = Math.min(total, dmShown + DM_PAGE);
     refreshDmBody(t, true);
   }
+  /* 「正在输入」只增量补 / 收底部那行气泡，不整段重建消息流：
+     避免重建时打断滚动位置、闪掉中间的拍一拍 / 图片等消息。 */
+  function dmPaintTyping(t) {
+    if (!bodyEl || !t || page !== 'dm' || dmId !== t.id) return;
+    const body = bodyEl.querySelector('.x-dm-body');
+    if (!body) return;
+    body.querySelectorAll('.x-dm-typing-line').forEach(function (el) { el.remove(); });
+    const since = dmTyping[t.id];
+    if (!since) return;
+    const sc = dmScrollEl();
+    const near = sc ? (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160) : true;
+    const elapsed = Math.max(0, (Date.now() - since) / 1000);
+    const delays = [0, .15, .3].map(function (d) {
+      return ' style="animation-delay:' + (d - elapsed).toFixed(3) + 's"';
+    });
+    const wrap = document.createElement('div');
+    wrap.className = 'x-dm-line them x-dm-typing-line';
+    wrap.innerHTML = '<div class="x-dm-bubble them x-dm-typing">' +
+      '<i' + delays[0] + '></i><i' + delays[1] + '></i><i' + delays[2] + '></i></div>';
+    body.appendChild(wrap);
+    if (sc && near) { dmHoldBottom = true; dmPinBottomSoon(); }
+  }
   function setDmTyping(id, on) {
     if (!id) return;
     if (on) {
@@ -1929,7 +2030,7 @@
     }
     if (page === 'dm' && dmId === id) {
       const t = threadOf(id);
-      if (t) refreshDmBody(t);
+      if (t) dmPaintTyping(t);
     }
   }
   function updateDmBadge() {
@@ -3145,7 +3246,7 @@
   }
   /* 落一条拍一拍：动作原文 + 发送时的格式/模板入库，TA 按私信节奏回话 */
   function sendDmPoke(action, fmt, tpl, t){
-    t = t || threadOf(dmId);
+    t = t && t.id ? (threadOf(t.id) || t) : (threadOf(dmId) || t);
     if (!t) return;
     const at = Date.now();
     const fmts = (window.Y && window.Y.reply && window.Y.reply.POKE_FMTS) || ['std', 'raw', 'subj', 'tpl'];
@@ -3205,6 +3306,7 @@
   }
 
   function sendDmMedia(t, kind, img, context) {
+    if (t && t.id) { const cur = threadOf(t.id); if (cur) t = cur; }
     if (!t || !img) return;
     const at = Date.now();
     const mm = {
@@ -3640,6 +3742,14 @@
   }
 
   function onClick(e) {
+    const recallBtn = e.target.closest('[data-xrecall]');
+    if (recallBtn) {
+      const rid = recallBtn.dataset.xrecall;
+      if (!rid) return;
+      if (recallOpen.has(rid)) recallOpen.delete(rid); else recallOpen.add(rid);
+      renderKeepScroll();
+      return;
+    }
     if (e.target.closest('[data-xdrafts]')) { povDraftsOpen = !povDraftsOpen; renderKeepScroll(); return; }
     if (e.target.closest('[data-xdraft-close]')) { povDraftsOpen = false; renderKeepScroll(); return; }
     if (e.target.closest('[data-xexit]')) { H.closePanel(); return; }

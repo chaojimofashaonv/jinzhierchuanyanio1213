@@ -230,6 +230,22 @@
         const img = shotImgRef(x.img);
         if (img) out.img = img;
       }
+      /* 引用消息：保留引用文本与引用图片 / 表情包缩略图（雪迹图等） */
+      if (x && x.quote && typeof x.quote === 'object' && (x.quote.text || x.quote.img)) {
+        const q = {
+          from: x.quote.from === 'me' ? 'me' : 'ta',
+          kind: x.quote.kind === 'image' || x.quote.img ? 'image' : 'text',
+          text: String(x.quote.text || '').slice(0, 120)
+        };
+        if (x.quote.img) {
+          const qimg = shotImgRef(x.quote.img);
+          if (qimg) q.img = qimg;
+        }
+        if (x.quote.sticker) q.sticker = 1;
+        if (x.quote.viaPhone) q.viaPhone = 1;
+        if (x.quote.fwdVia) q.fwdVia = String(x.quote.fwdVia).slice(0, 20);
+        if (q.text || q.img) out.quote = q;
+      }
       return out;
     }).filter(function (x) { return x.kind !== 'text' || x.text; });
     if (!msgs.length) return null;
@@ -717,42 +733,66 @@
     if (!Array.isArray(msgs)) return;
     for (let i = 0; i < msgs.length; i++) {
       const m = msgs[i];
-      if (!m || (m.kind !== 'image' && m.kind !== 'sticker') || !m.img) continue;
-      if (String(m.img).indexOf('data:') === 0) m.img = shotImgRef({ img: m.img }) || m.img;
+      if (m && m.img && String(m.img).indexOf('data:') === 0) {
+        m.img = shotImgRef({ img: m.img }) || m.img;
+      }
+      if (m && m.quote && m.quote.img && String(m.quote.img).indexOf('data:') === 0) {
+        m.quote.img = shotImgRef({ img: m.quote.img }) || m.quote.img;
+      }
     }
   }
   /* 截图时把聊天美化一起存一份：壁纸 / 气泡 / 字号 / 字体 / 头像形状，
      以后用户换美化，这张旧截图仍保持当时的样子。 */
+  /* 消息里的引用（聊天 / 短信 / 私信共用形状）：保留文本与图片 / 表情包引用，
+     截图卡片里才能画出「引用的消息」和引用的雪迹图等图片。 */
+  function shotQuoteOf(m) {
+    const q = m && m.quote;
+    if (!q) return null;
+    if (typeof q === 'string') {
+      const t = q.trim().slice(0, 120);
+      return t ? { from: 'ta', kind: 'text', text: t } : null;
+    }
+    if (typeof q !== 'object') return null;
+    const text = String(q.text || '').trim().slice(0, 120);
+    const img = q.img ? shotImgRaw({ img: q.img }) : '';
+    if (!text && !img) return null;
+    const out = { from: q.from === 'me' ? 'me' : 'ta', kind: img ? 'image' : 'text', text: text };
+    if (img) {
+      out.img = img;
+      if (q.sticker) out.sticker = 1;
+    }
+    if (q.viaPhone) out.viaPhone = 1;
+    if (q.fwdVia) out.fwdVia = String(q.fwdVia).slice(0, 20);
+    return out;
+  }
   function shotItem(m, source) {
     if (!m) return null;
     const from = m.from === 'me' ? 'me' : 'ta';
     const kind = m.kind || 'text';
     const at = Number(m.at) || Date.now();
+    const quote = shotQuoteOf(m);
+    let out = null;
     if (kind === 'text' || kind === 'emoji') {
       const t = String(m.text || '').trim();
-      return t ? { from: from, kind: 'text', text: t.slice(0, 120), at: at } : null;
-    }
-    if (kind === 'sticker') {
+      out = t ? { from: from, kind: 'text', text: t.slice(0, 120), at: at } : null;
+    } else if (kind === 'sticker') {
       const img = shotImgRaw(m);
-      const out = { from: from, kind: 'sticker', text: String(m.text || '表情').slice(0, 40), at: at };
+      out = { from: from, kind: 'sticker', text: String(m.text || '表情').slice(0, 40), at: at };
       if (img) out.img = img;
-      return out;
-    }
-    if (kind === 'voice') {
-      return { from: from, kind: 'voice', dur: Math.max(1, Number(m.dur) || 4), at: at };
-    }
-    if (kind === 'image' || kind === 'pic' || kind === 'gif') {
+    } else if (kind === 'voice') {
+      out = { from: from, kind: 'voice', dur: Math.max(1, Number(m.dur) || 4), at: at };
+    } else if (kind === 'image' || kind === 'pic' || kind === 'gif') {
       const img = shotImgRaw(m);
       /* 聊天里图片表情包也是 kind:'image' + sticker:1，截图里按表情包画，不套图片气泡；
          私信里回话字卡存成 kind:'image' + src（无 img），私信页本来就按表情包显示 */
       const cardSticker = source === 'dm' && from === 'ta' && !m.sticker && !!m.src && !m.img;
       const sticker = !!m.sticker || cardSticker;
-      const out = { from: from, kind: sticker ? 'sticker' : 'image', at: at };
+      out = { from: from, kind: sticker ? 'sticker' : 'image', at: at };
       if (sticker) out.text = String(m.text || '表情').slice(0, 40);
       if (img) out.img = img;
-      return out;
     }
-    return null;
+    if (out && quote) out.quote = quote;
+    return out;
   }
   function num2(v, def, lo, hi) {
     const n = Number(v);
