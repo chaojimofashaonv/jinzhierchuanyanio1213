@@ -779,16 +779,22 @@
     };
 
     const titleEl = document.getElementById('panel-title');
+    const psmsTop = document.querySelector('.psms-top');
+    const searchBtnHTML = '<button class="rk-inline-search-btn sms-search-btn" id="sms-search-btn" type="button" aria-label="搜索短信" title="搜索短信"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.3 4.3"/></svg></button>';
     if (titleEl) {
       titleEl.innerHTML =
         '<span class="sms-nav">' +
           '<span class="sms-nav-name">' + esc(c.name) + '</span>' +
-        '</span>';
+        '</span>' + searchBtnHTML;
+    } else if (psmsTop) {
+      const oldBtn = psmsTop.querySelector('.sms-search-btn');
+      if (oldBtn) oldBtn.remove();
+      psmsTop.insertAdjacentHTML('beforeend', searchBtnHTML);
     }
 
     el.innerHTML =
       '<div class="sms-app">' +
-        '<button class="rk-inline-search-btn sms-search-btn" id="sms-search-btn" type="button" aria-label="搜索短信" title="搜索短信"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.3 4.3"/></svg></button>' +
+        (titleEl || psmsTop ? '' : searchBtnHTML) +
         '<div class="sms-log" id="sms-log" aria-live="polite"></div>' +
         '<div class="sms-typing" id="sms-typing" hidden>' +
           '<span class="sms-typing-bubble" role="status" aria-label="正在输入"><i></i><i></i><i></i></span>' +
@@ -1569,7 +1575,7 @@
     /* ---------- 短信搜索（RecordKit 时间段折叠 + 精确搜索，点击结果定位） ---------- */
     (function initSmsSearchTools(){
       if (!RK || !RK.groupsHtml) return;
-      var btn = $('#sms-search-btn', el);
+      var btn = document.getElementById('sms-search-btn') || $('#sms-search-btn', el);
       if (!btn) return;
       var state = RK.createState();
       var scope = 'all';

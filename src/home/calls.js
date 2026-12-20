@@ -244,7 +244,7 @@
      余额用完会自动中断，双方都停在这一档——要先模拟充值才能继续拨 / 继续通话。 */
   const CREDIT_KEY = 'yanio.call.credit.v1';
   const CALL_PREFS_KEY = 'yanio.call.prefs.v1';
-  const CREDIT_INIT = 500;            // 每人初始 ¥5.00
+  const CREDIT_INIT = 2000;           // 每人初始 ¥20.00
   const CREDIT_RATE = 100;            // ¥1.00 / 分钟，按秒折算
   const CREDIT_PACKS = [1000, 3000, 5000, 10000]; // 模拟充值：¥10 / 30 / 50 / 100
   let creditCache = null;
@@ -293,6 +293,12 @@
     try { raw = JSON.parse(localStorage.getItem(CREDIT_KEY) || 'null'); } catch (e) {}
     const out = { me: CREDIT_INIT, ta: CREDIT_INIT };
     if (raw && typeof raw === 'object') {
+      /* 旧版出厂初始各 ¥5（500 分）且没动过：一次性抬到新的 ¥20 */
+      const legacyInit = Number(raw.me) === 500 && Number(raw.ta) === 500;
+      if (legacyInit) {
+        raw = { me: CREDIT_INIT, ta: CREDIT_INIT };
+        try { localStorage.setItem(CREDIT_KEY, JSON.stringify(raw)); } catch (e) {}
+      }
       ['me', 'ta'].forEach(function (k) {
         const n = Number(raw[k]);
         if (isFinite(n) && n >= 0) out[k] = Math.round(n);
@@ -379,7 +385,7 @@
           '<button type="button" data-cr-who="me">我</button>' +
           '<button type="button" data-cr-who="ta">联系人</button>' +
         '</div>' +
-        '<p class="cr-sub" id="cr-sub">当前余额 ¥5.00</p>' +
+        '<p class="cr-sub" id="cr-sub">当前余额 ' + yuan(CREDIT_INIT) + '</p>' +
         '<div class="cr-packs">' +
           CREDIT_PACKS.map(function (c) {
             return '<button class="cr-pack" type="button" data-cr-pack="' + c + '">' +

@@ -2,13 +2,15 @@
    桌面设置写入，聊天页读取。 */
 (function () {
   const Y = window.Y;
+  const U = (window.Y && window.Y.util) || {};
   const KEY = 'yanio.status.cfg.v1';
   const DEFAULT = {
     v: 1,
     enabled: true,
     directProb: 15,
     requestProb: 25,
-    cooldownMin: 30
+    cooldownMin: 30,
+    cooldownMinUnit: 'min'
   };
 
   function clamp(n, min, max, def) {
@@ -19,12 +21,14 @@
 
   function normalize(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
+    const cu = U.timeUnitOf ? U.timeUnitOf(raw.cooldownMinUnit) : 'min';
     return {
       v: 1,
       enabled: raw.enabled !== false,
       directProb: clamp(raw.directProb, 0, 100, DEFAULT.directProb),
       requestProb: clamp(raw.requestProb, 0, 100, DEFAULT.requestProb),
-      cooldownMin: clamp(raw.cooldownMin, 1, 720, DEFAULT.cooldownMin)
+      cooldownMin: U.timeNorm ? U.timeNorm(raw.cooldownMin, cu, DEFAULT.cooldownMin, DEFAULT.cooldownMinUnit) : clamp(raw.cooldownMin, 1, 720, DEFAULT.cooldownMin),
+      cooldownMinUnit: cu
     };
   }
 

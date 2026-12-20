@@ -272,6 +272,19 @@
 .xj-field{display:flex;flex-direction:column;gap:5px;font-size:9.5px;color:var(--ink-3)}
 .xj-field:last-child{grid-column:1 / -1}
 .xj-field .id-input{height:32px;font-size:12.5px}
+.xj-time{display:flex;align-items:center;gap:6px;min-width:0}
+.xj-time .id-input{flex:1;min-width:0}
+.xj-unit{
+  flex:none;appearance:none;-webkit-appearance:none;height:32px;padding:0 16px 0 8px;
+  border:1px solid rgba(38,36,31,.12);border-radius:9px;background-color:transparent;
+  font-family:inherit;font-size:11px;color:var(--ink-2);cursor:pointer;outline:none;
+  background-image:linear-gradient(45deg,transparent 50%,rgba(38,36,31,.45) 50%),
+    linear-gradient(135deg,rgba(38,36,31,.45) 50%,transparent 50%);
+  background-position:right 6px top 13px,right 10px top 13px;
+  background-size:4px 4px,4px 4px;background-repeat:no-repeat;
+}
+.xj-unit:focus{border-color:rgba(38,36,31,.3)}
+.night .xj-unit{border-color:rgba(255,255,255,.16)}
 .xj-set > .xj-field{margin-top:11px}
 .xj-src-title{
   margin:13px 0 1px;padding-top:11px;border-top:1px solid rgba(38,36,31,.06);

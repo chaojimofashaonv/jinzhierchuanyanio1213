@@ -313,6 +313,17 @@
 .tc-set-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:11px}
 .tc-field{display:flex;flex-direction:column;gap:5px;font-size:9px;color:var(--ink-3);min-width:0}
 .tc-field .id-input{height:32px;font-size:12.5px;min-width:0;width:100%}
+.tc-time{display:flex;align-items:center;gap:5px;min-width:0}
+.tc-time .id-input{flex:1;min-width:0;width:auto}
+.tc-unit{
+  flex:none;appearance:none;-webkit-appearance:none;height:32px;padding:0 15px 0 7px;
+  border:1px solid rgba(38,36,31,.12);border-radius:9px;background-color:transparent;
+  font-family:inherit;font-size:10.5px;color:var(--ink-2);cursor:pointer;outline:none;
+  background-image:linear-gradient(45deg,transparent 50%,rgba(38,36,31,.45) 50%),
+    linear-gradient(135deg,rgba(38,36,31,.45) 50%,transparent 50%);
+  background-position:right 5px top 13px,right 9px top 13px;
+  background-size:4px 4px,4px 4px;background-repeat:no-repeat;
+}
 .tc-note{margin:9px 0 0;font-size:9.5px;line-height:1.65;color:var(--ink-3);letter-spacing:.01em}
 .tc-acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
 .tc-acts .id-btn.danger{color:#a66055}

@@ -8,20 +8,26 @@ window.Y = window.Y || {};
   "use strict";
 
   const KEY = 'yanio.x.social.cfg.v1';
+  const U = (window.Y && window.Y.util) || {};
 
   const DEFAULTS = {
+    defaultsRev: 2,
     postEnabled: true,
     publishProbability: 35,
     dailyMaxMoments: 2,
     minPublishIntervalMin: 90,
     maxPublishIntervalMin: 480,
+    publishUnit: 'min',
     publishCooldownMin: 60,
+    publishCooldownUnit: 'min',
 
     /* 联系人自己发的动态：有概率在过一阵后从「用户这边」隐藏 / 删除；
        联系人手机里仍然看得到（软隐藏，不丢内容） */
-    hideProbability: 30,
+    /* 默认不隐藏；想要 TA 动态过一阵从你这边消失，自己去设置里调概率 */
+    hideProbability: 0,
     hideAfterMin: 10,
     hideAfterMax: 240,
+    hideUnit: 'min',
 
     useKaomojiProb: 20,
     useEmojiProb: 20,
@@ -43,21 +49,25 @@ window.Y = window.Y || {};
     likeProbability: 70,
     likeMinSec: 2,
     likeMaxSec: 120,
+    likeUnit: 's',
 
     /* 言字卡出厂 0；这里默认 70＝开箱就有 TA 回你的动态 */
     taCommentOnMyPostProbability: 70,
     commentMinSec: 1,
     commentMaxSec: 60,
+    commentUnit: 's',
 
     /* 我评论 / 回复后，TA 再回我一句（动态评论可来回聊） */
     taReplyToMyCommentProbability: 70,
     replyMinSec: 20,
     replyMaxSec: 240,
+    replyUnit: 's',
 
     /* TA 发完动态后，用自己的账号追加一条评论（不是偷拿手机） */
-    selfCommentProbability: 55,
+    selfCommentProbability: 25,
     selfCommentMinSec: 10,
     selfCommentMaxSec: 60,
+    selfCommentUnit: 's',
 
     useKaomojiInComment: 15,
     useEmojiInComment: 15,
@@ -66,15 +76,18 @@ window.Y = window.Y || {};
     privateAccount: false,
     defaultVisibility: 'all',
 
-    /* TA 截图：你在聊天 / 短信 / 私信里说的话，按概率被 TA 截图发到动态 */
-    shotEnabled: true,
+    /* TA 截图：你在聊天 / 短信 / 私信里说的话，按概率被 TA 截图发到动态
+       默认关闭，打开后才会截；概率、冷却、每日上限照常可调 */
+    shotEnabled: false,
     shotChatProb: 10,
     shotSmsProb: 8,
     shotDmProb: 8,
     shotCooldownMin: 45,
+    shotCooldownUnit: 'min',
     shotDailyMax: 3,
     shotMinSec: 5,
     shotMaxSec: 60,
+    shotUnit: 's',
 
     /* 截图除了发动态，还可以再存一份进 TA 手机的「截图」相册 */
     shotAlbumEnabled: true,
@@ -125,6 +138,33 @@ window.Y = window.Y || {};
     shotAlbumProb: [0, 100]
   };
 
+  /* 时间字段按组共享一个单位：unitKey，字段默认单位与是否允许 0 */
+  const TIME_FIELDS = {
+    minPublishIntervalMin: { unit: 'publishUnit', defUnit: 'min' },
+    maxPublishIntervalMin: { unit: 'publishUnit', defUnit: 'min' },
+    publishCooldownMin: { unit: 'publishCooldownUnit', defUnit: 'min', zero: true },
+    hideAfterMin: { unit: 'hideUnit', defUnit: 'min' },
+    hideAfterMax: { unit: 'hideUnit', defUnit: 'min' },
+    selfCommentMinSec: { unit: 'selfCommentUnit', defUnit: 's' },
+    selfCommentMaxSec: { unit: 'selfCommentUnit', defUnit: 's' },
+    likeMinSec: { unit: 'likeUnit', defUnit: 's' },
+    likeMaxSec: { unit: 'likeUnit', defUnit: 's' },
+    commentMinSec: { unit: 'commentUnit', defUnit: 's' },
+    commentMaxSec: { unit: 'commentUnit', defUnit: 's' },
+    replyMinSec: { unit: 'replyUnit', defUnit: 's' },
+    replyMaxSec: { unit: 'replyUnit', defUnit: 's' },
+    shotCooldownMin: { unit: 'shotCooldownUnit', defUnit: 'min', zero: true },
+    shotMinSec: { unit: 'shotUnit', defUnit: 's' },
+    shotMaxSec: { unit: 'shotUnit', defUnit: 's' }
+  };
+  const UNIT_KEYS = ['publishUnit', 'publishCooldownUnit', 'hideUnit', 'selfCommentUnit',
+    'likeUnit', 'commentUnit', 'replyUnit', 'shotCooldownUnit', 'shotUnit'];
+  const UNIT_DEF = {
+    publishUnit: 'min', publishCooldownUnit: 'min', hideUnit: 'min',
+    selfCommentUnit: 's', likeUnit: 's', commentUnit: 's', replyUnit: 's',
+    shotCooldownUnit: 'min', shotUnit: 's'
+  };
+
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function num(v, def, lo, hi) {
     v = Number(v);
@@ -141,8 +181,23 @@ window.Y = window.Y || {};
     out.shotAlbumEnabled = o.shotAlbumEnabled == null ? DEFAULTS.shotAlbumEnabled : !!o.shotAlbumEnabled;
     out.defaultVisibility = o.defaultVisibility === 'contacts' ? 'contacts' : 'all';
     Object.keys(RANGE).forEach(function (k) {
+      if (TIME_FIELDS[k]) return;
       const r = RANGE[k];
       out[k] = num(o[k], DEFAULTS[k], r[0], r[1]);
+    });
+    /* 时间字段统一按「数值 + 单位」归一化；旧档没有单位时按字段原单位（分钟或秒）理解 */
+    const usedUnits = {};
+    UNIT_KEYS.forEach(function (uk) {
+      const raw = o[uk];
+      const u = (raw === 's' || raw === 'min' || raw === 'h') ? raw : UNIT_DEF[uk];
+      usedUnits[uk] = u;
+      out[uk] = u;
+    });
+    Object.keys(TIME_FIELDS).forEach(function (k) {
+      const info = TIME_FIELDS[k];
+      const u = usedUnits[info.unit];
+      out[k] = U.timeNorm ? U.timeNorm(o[k], u, DEFAULTS[k], info.defUnit, !!info.zero)
+        : Math.max(info.zero ? 0 : 1, Number(o[k] == null ? DEFAULTS[k] : o[k]) || 0);
     });
     if (out.shotMaxSec < out.shotMinSec) out.shotMaxSec = out.shotMinSec;
     if (out.maxPublishIntervalMin < out.minPublishIntervalMin) {
@@ -153,6 +208,15 @@ window.Y = window.Y || {};
     if (out.commentMaxSec < out.commentMinSec) out.commentMaxSec = out.commentMinSec;
     if (out.replyMaxSec < out.replyMinSec) out.replyMaxSec = out.replyMinSec;
     if (out.selfCommentMaxSec < out.selfCommentMinSec) out.selfCommentMaxSec = out.selfCommentMinSec;
+    /* 旧版出厂默认（隐藏 30% / 自己追加评论 55% / 截图默认开）迁移到新版默认，
+       用户改过的值保持不动；用 defaultsRev 标记只迁一次。 */
+    if (!(Number(o.defaultsRev) >= 2)) {
+      /* 这几格只要还是旧出厂值就迁到新默认，不受同一张卡里其它项是否改过影响 */
+      if (Number(o.hideProbability) === 30) out.hideProbability = DEFAULTS.hideProbability;
+      if (Number(o.selfCommentProbability) === 55) out.selfCommentProbability = DEFAULTS.selfCommentProbability;
+      if (o.shotEnabled === true) out.shotEnabled = DEFAULTS.shotEnabled;
+    }
+    out.defaultsRev = 2;
     return out;
   }
 

@@ -622,5 +622,64 @@
     });
   };
 
+  /* ---------- 时间单位（秒 / 分钟 / 小时） ----------
+     字段存数值 + 可选 *Unit（'s' | 'min' | 'h'，缺省按分钟兼容旧档）；
+     统一按总秒数 1 秒 ~ 48 小时钳制，保留三位小数方便单位互换。 */
+  U.TIME_FACTORS = { s: 1, min: 60, h: 3600 };
+  U.TIME_LABELS = { s: '秒', min: '分钟', h: '小时' };
+  U.TIME_MAX_SEC = 48 * 3600;
+  U.timeUnitOf = function (u) {
+    return U.TIME_FACTORS[u] ? u : 'min';
+  };
+  U.timeNorm = function (v, u, def, defUnit, allowZero) {
+    const unit = U.timeUnitOf(u);
+    const f = U.TIME_FACTORS[unit];
+    const cap = U.TIME_MAX_SEC / f;
+    const lo = allowZero ? 0 : (1 / f);
+    const round = function (x) { return Math.round(x * 1e6) / 1e6; };
+    const du = U.timeUnitOf(defUnit);
+    let defNum = (Number(def == null ? 1 : def) || 0) * U.TIME_FACTORS[du] / f;
+    if (!isFinite(defNum) || defNum < 0) defNum = lo;
+    defNum = Math.max(lo, Math.min(cap, defNum));
+    defNum = round(defNum);
+    let n = (v == null || v === '') ? defNum : Number(v);
+    if (!isFinite(n)) n = defNum;
+    if (allowZero && n <= 0) return 0;
+    n = Math.max(lo, Math.min(cap, n));
+    n = round(n);
+    if (n < lo) n = Math.ceil(lo * 1e6) / 1e6;
+    return n;
+  };
+  U.timeConvert = function (v, from, to, allowZero) {
+    const fu = U.TIME_FACTORS[U.timeUnitOf(from)];
+    const tu = U.timeUnitOf(to);
+    const f = U.TIME_FACTORS[tu];
+    const cap = U.TIME_MAX_SEC / f;
+    const lo = allowZero ? 0 : (1 / f);
+    let src = Number(v) || 0;
+    if (allowZero && src <= 0) return 0;
+    if (src <= 0) src = lo * fu;
+    let r = src * fu / f;
+    if (!isFinite(r) || r < 0) r = lo;
+    r = Math.max(lo, Math.min(cap, r));
+    r = Math.round(r * 1e6) / 1e6;
+    const nr = Math.round(r);
+    if (nr >= 1 && Math.abs(r - nr) < 0.01) r = nr;
+    if (r < lo) r = Math.ceil(lo * 1e6) / 1e6;
+    return r;
+  };
+  U.timeMs = function (v, u, def, defUnit, allowZero) {
+    const unit = U.timeUnitOf(u);
+    return U.timeNorm(v, unit, def == null ? 1 : def, defUnit || 'min', allowZero) * U.TIME_FACTORS[unit] * 1000;
+  };
+  U.timeSec = function (v, u, def, defUnit, allowZero) {
+    return U.timeMs(v, u, def, defUnit, allowZero) / 1000;
+  };
+  U.timeText = function (v, u, def, defUnit, allowZero) {
+    const unit = U.timeUnitOf(u);
+    const n = U.timeNorm(v, unit, def == null ? 1 : def, defUnit || 'min', allowZero);
+    return (Math.round(n * 1000) / 1000) + ' ' + U.TIME_LABELS[unit];
+  };
+
   Y.util = U;
 })();

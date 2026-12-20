@@ -23,6 +23,8 @@
     /* 顶栏按钮（yanio / ⋯）的白玻璃遮罩：默认跟原来一样带着；
        关掉后按钮没有底，聊天记录可以直接从按钮底下滚过去（美化里可切）。 */
     pillMask: true,
+    /* 顶栏搜索键可隐藏（美化 → 顶栏 / 输入栏）：默认显示 */
+    hideSearch: false,
     receipts: true,
     bubbleOn: false,
     inBg: 'rgba(255,255,255,.9)', inInk: '#26241f',
@@ -154,6 +156,7 @@
     }
     out.barsFull = !!out.barsFull;
     out.pillMask = !!out.pillMask;
+    out.hideSearch = !!out.hideSearch;
     /* 消息回执默认开；只有明确写过 false 才关闭 */
     out.receipts = out.receipts !== false;
     out.fontSize = num(out.fontSize, 15, 12, 22);
@@ -601,9 +604,13 @@
     var app = $('app');
     if(app) app.classList.toggle('bars-clear', full || head === 0);
     if(app) app.classList.toggle('pill-mask', !!st.pillMask);
+    if(app) app.classList.toggle('no-search-btn', !!st.hideSearch);
     var pm = $('csPillMask'), pms = $('csPillMaskSw');
     if(pm) { pm.classList.toggle('on', !!st.pillMask); pm.setAttribute('aria-checked', st.pillMask ? 'true' : 'false'); }
     if(pms) pms.classList.toggle('on', !!st.pillMask);
+    var hs = $('csHideSearch'), hss = $('csHideSearchSw');
+    if(hs) { hs.classList.toggle('on', !!st.hideSearch); hs.setAttribute('aria-checked', st.hideSearch ? 'true' : 'false'); }
+    if(hss) hss.classList.toggle('on', !!st.hideSearch);
     var h = $('csHeadOp'), i = $('csInputOp');
     if(h && document.activeElement !== h) h.value = num(st.headOp, 0, 0, 100);
     if(i && document.activeElement !== i) i.value = num(st.inputOp, 0, 0, 100);
@@ -1639,6 +1646,10 @@
     });
     if($('csPillMask')) $('csPillMask').addEventListener('click', function(){
       st.pillMask = !st.pillMask;
+      save(); applyBars();
+    });
+    if($('csHideSearch')) $('csHideSearch').addEventListener('click', function(){
+      st.hideSearch = !st.hideSearch;
       save(); applyBars();
     });
     if($('csReceipts')) $('csReceipts').addEventListener('click', function(){

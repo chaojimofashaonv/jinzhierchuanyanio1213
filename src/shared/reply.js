@@ -5,6 +5,7 @@ window.Y = window.Y || {};
 (function () {
   "use strict";
 
+  const U = (window.Y && window.Y.util) || {};
   const KEY = 'yanio.reply.v1';
   const SYMS = ['，', '。', '！', '？', '……', '——', ' ', '\n'];
 
@@ -38,9 +39,10 @@ window.Y = window.Y || {};
     recall: { on: true, pct: 25, refixPct: 35 },
     /* TA 偷偷拿我的手机：发消息来源 / 动态四类动作 / 独立定时 */
     steal: {
-      on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true,
+      on: true, pct: 18, cool: 20, coolUnit: 'min', cards: true, mine: true, fwd: true,
       like: true, comment: true, repost: true, post: true,
-      timerOn: true, timerMin: 6, timerPct: 18
+      /* 定时偷拿默认关闭，需要时再打开；间隔默认 30 分钟 */
+      timerOn: false, timerMin: 30, timerMinUnit: 'min', timerPct: 8
     },
     /* 收藏（设置 → 查岗 → 收藏）：联系人按概率给消息 / 动态标星；
        消息按发出人分开记：taFav＝收藏我发的，taSelfFav＝收藏自己发的 */
@@ -144,10 +146,23 @@ window.Y = window.Y || {};
   }
   function normSteal(src, def) {
     const o = obj(src);
+    const coolUnit = U.timeUnitOf ? U.timeUnitOf(o.coolUnit) : 'min';
+    let timerUnit = U.timeUnitOf ? U.timeUnitOf(o.timerMinUnit) : 'min';
+    let timerOn = bool(o.timerOn, def.timerOn);
+    let timerMin = U.timeNorm ? U.timeNorm(o.timerMin, timerUnit, def.timerMin, def.timerMinUnit || 'min') : num(o.timerMin, def.timerMin, 1, 720);
+    let timerPct = num(o.timerPct, def.timerPct, 0, 100);
+    /* 旧出厂档：定时偷拿开、每 6 分钟 18% 太频繁；没改过时迁到新的关闭 / 30 分钟 / 8% */
+    if (!o.timerMinUnit && o.timerOn === true && Number(o.timerMin) === 6 && Number(o.timerPct) === 18) {
+      timerOn = def.timerOn;
+      timerMin = def.timerMin;
+      timerPct = def.timerPct;
+      timerUnit = def.timerMinUnit || 'min';
+    }
     return {
       on: bool(o.on, def.on),
       pct: num(o.pct, def.pct, 0, 100),
-      cool: num(o.cool, def.cool, 1, 720),
+      cool: U.timeNorm ? U.timeNorm(o.cool, coolUnit, def.cool, def.coolUnit || 'min') : num(o.cool, def.cool, 1, 720),
+      coolUnit: coolUnit,
       cards: bool(o.cards, def.cards),
       mine: bool(o.mine, def.mine),
       fwd: bool(o.fwd, def.fwd),
@@ -155,9 +170,10 @@ window.Y = window.Y || {};
       comment: bool(o.comment, def.comment),
       repost: bool(o.repost, def.repost),
       post: bool(o.post, def.post),
-      timerOn: bool(o.timerOn, def.timerOn),
-      timerMin: num(o.timerMin, def.timerMin, 1, 720),
-      timerPct: num(o.timerPct, def.timerPct, 0, 100)
+      timerOn: timerOn,
+      timerMin: timerMin,
+      timerMinUnit: timerUnit,
+      timerPct: timerPct
     };
   }
   function normFav(src, def) {

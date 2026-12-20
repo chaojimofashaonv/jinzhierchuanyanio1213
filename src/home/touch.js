@@ -99,10 +99,12 @@
       settings: {
         activeOn: true,
         activeCool: 30,
+        activeCoolUnit: 'min',
         activePct: 100,
         acceptPct: 75,
         requestPct: 45,
         manualCool: 1,
+        manualCoolUnit: 'min',
         manualPct: 80,
         replyPct: 80,
         reqMin: 1,
@@ -424,11 +426,15 @@
     const out = def;
     const s = d.settings && typeof d.settings === 'object' ? d.settings : {};
     out.settings.activeOn = s.activeOn !== false;
-    out.settings.activeCool = Math.round(clampNum(s.activeCool, 30, 1, 1440));
+    const acU = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(s.activeCoolUnit) : 'min';
+    out.settings.activeCoolUnit = acU;
+    out.settings.activeCool = (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(s.activeCool, acU, 30, 'min') : Math.round(clampNum(s.activeCool, 30, 1, 1440));
     out.settings.activePct = Math.round(clampNum(s.activePct, 100, 0, 100));
     out.settings.acceptPct = Math.round(clampNum(s.acceptPct, 75, 0, 100));
     out.settings.requestPct = Math.round(clampNum(s.requestPct, 45, 0, 100));
-    out.settings.manualCool = Math.round(clampNum(s.manualCool, 1, 0, 1440));
+    const mcU = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(s.manualCoolUnit) : 'min';
+    out.settings.manualCoolUnit = mcU;
+    out.settings.manualCool = (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(s.manualCool, mcU, 1, 'min', true) : Math.round(clampNum(s.manualCool, 1, 0, 1440));
     out.settings.manualPct = Math.round(clampNum(s.manualPct, 80, 0, 100));
     out.settings.replyPct = Math.round(clampNum(s.replyPct, 80, 0, 100));
     out.settings.reqMin = Math.round(clampNum(s.reqMin, 1, 1, MAX_ACTIONS));
@@ -787,7 +793,7 @@
     return n;
   }
   function updateBadge() {
-    const appEl = document.querySelector('.app[data-app="touch"]');
+    const appEl = document.querySelector('.app[data-app="touch"], .dock-app[data-app="touch"]');
     if (!appEl) return;
     const host = appEl.querySelector('.app-ic') || appEl;
     let b = host.querySelector('.app-badge');
@@ -914,8 +920,19 @@
     return rec;
   }
   /* 主页面「让 TA 碰碰我」：立刻让联系人直接碰你一次，不受冷却与概率限制 */
+  function touchUnitOpts(unit) {
+    const u = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(unit) : 'min';
+    const L = { s: '秒', min: '分钟', h: '小时' };
+    return ['s', 'min', 'h'].map(function (k) {
+      return '<option value="' + k + '"' + (u === k ? ' selected' : '') + '>' + L[k] + '</option>';
+    }).join('');
+  }
+  function touchTimeMs(v, unit, def, allowZero) {
+    try { if (window.Y && Y.util && Y.util.timeMs) return Y.util.timeMs(v, unit, def, 'min', allowZero); } catch (e) {}
+    return Math.max(0, Number(v) || 0) * 60000;
+  }
   function manualCooldownLeft(now) {
-    const cool = Math.max(0, Number(DATA.settings.manualCool) || 0) * 60000;
+    const cool = touchTimeMs(DATA.settings.manualCool, DATA.settings.manualCoolUnit, 1, true);
     if (!cool) return 0;
     const last = Number(DATA.state.lastManualAt) || 0;
     if (!last) return 0;
@@ -930,9 +947,10 @@
       const mm = Math.floor(sec / 60), ss = sec % 60;
       return '冷却中 · ' + (mm > 0 ? mm + ' 分 ' : '') + ss + ' 秒后可再试';
     }
-    const coolMin = Math.max(0, Number(DATA.settings.manualCool) || 0);
-    if (!coolMin) return '成功概率 ' + pct + '% · 不限冷却间隔';
-    return '成功概率 ' + pct + '% · 点击后进入 ' + coolMin + ' 分钟间隔';
+    const coolMs = touchTimeMs(DATA.settings.manualCool, DATA.settings.manualCoolUnit, 1, true);
+    if (!coolMs) return '成功概率 ' + pct + '% · 不限冷却间隔';
+    const lab = (window.Y && Y.util && Y.util.timeText) ? Y.util.timeText(DATA.settings.manualCool, DATA.settings.manualCoolUnit, 1, 'min', true) : Math.round(coolMs / 60000) + ' 分钟';
+    return '成功概率 ' + pct + '% · 点击后进入 ' + lab + '间隔';
   }
   function updateManualCta() {
     if (!appRoot || !ui) return;
@@ -982,7 +1000,7 @@
     const now = Date.now();
     const liveTick = lastActiveTickAt > 0;
     lastActiveTickAt = now;
-    const cool = Math.max(1, Number(DATA.settings.activeCool) || 30) * 60000;
+    const cool = touchTimeMs(DATA.settings.activeCool, DATA.settings.activeCoolUnit, 30);
     const activePct = clampNum(DATA.settings.activePct, 100, 0, 100);
     const actions = enabledActions();
     if (!actions.length) {
@@ -2177,11 +2195,11 @@
         '<div class="rp-card tc-set">' +
           '<div class="tc-set-row"><span><b>允许联系人主动</b><em>联系人会随机来碰你，或向你申请一次触碰</em></span>' + sw('activeOn', st.activeOn, '允许联系人主动') + '</div>' +
           '<div class="tc-set-grid">' +
-            '<label class="tc-field"><span>主动间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="activeCool" value="' + st.activeCool + '"></label>' +
+            '<label class="tc-field"><span>主动间隔</span><span class="tc-time"><input class="id-input" type="number" inputmode="decimal" step="any" data-tcnum="activeCool" value="' + st.activeCool + '"><select class="tc-unit" data-tcunit="activeCoolUnit" aria-label="时间单位">' + touchUnitOpts(st.activeCoolUnit) + '</select></span></label>' +
             '<label class="tc-field"><span>主动触发概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="activePct" value="' + st.activePct + '"></label>' +
             '<label class="tc-field"><span>同意我的申请（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="acceptPct" value="' + st.acceptPct + '"></label>' +
             '<label class="tc-field"><span>先申请再碰（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="requestPct" value="' + st.requestPct + '"></label>' +
-            '<label class="tc-field"><span>按钮间隔（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualCool" value="' + st.manualCool + '"></label>' +
+            '<label class="tc-field"><span>按钮间隔</span><span class="tc-time"><input class="id-input" type="number" inputmode="decimal" step="any" data-tcnum="manualCool" value="' + st.manualCool + '"><select class="tc-unit" data-tcunit="manualCoolUnit" aria-label="时间单位">' + touchUnitOpts(st.manualCoolUnit) + '</select></span></label>' +
             '<label class="tc-field"><span>按钮成功概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="manualPct" value="' + st.manualPct + '"></label>' +
             '<label class="tc-field"><span>回复留言概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="replyPct" value="' + st.replyPct + '"></label>' +
             '<label class="tc-field"><span>申请动作最少（个）</span><input class="id-input" type="search" inputmode="numeric" data-tcnum="reqMin" value="' + st.reqMin + '"></label>' +
@@ -2430,6 +2448,12 @@
       if (document.activeElement === inputs[i]) continue;
       if (Object.prototype.hasOwnProperty.call(st, k)) inputs[i].value = String(st[k]);
     }
+    const units = appRoot.querySelectorAll('[data-tcunit]');
+    for (let k = 0; k < units.length; k++) {
+      const uk = units[k].dataset.tcunit;
+      const u = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(st[uk]) : 'min';
+      if (units[k].value !== u) units[k].value = u;
+    }
     const binds = appRoot.querySelectorAll('[data-tcbind]');
     for (let j = 0; j < binds.length; j++) {
       const k = binds[j].dataset.tcbind;
@@ -2632,14 +2656,33 @@
       }
     });
     root.addEventListener('change', function (e) {
+      const usel = e.target && e.target.closest ? e.target.closest('[data-tcunit]') : null;
+      if (usel) {
+        const uk = usel.dataset.tcunit;
+        const field = uk.replace(/Unit$/, '');
+        const next = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(usel.value) : 'min';
+        const oldUnit = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(DATA.settings[uk]) : 'min';
+        if (next !== oldUnit) {
+          const allowZero = field === 'manualCool';
+          DATA.settings[field] = (window.Y && Y.util && Y.util.timeConvert)
+            ? Y.util.timeConvert(DATA.settings[field], oldUnit, next, allowZero)
+            : DATA.settings[field];
+          DATA.settings[uk] = next;
+          save();
+          if (H.toast) H.toast('已保存');
+        }
+        syncSettingsUi();
+        updateManualCta();
+        return;
+      }
       const el = e.target && e.target.closest ? e.target.closest('[data-tcnum]') : null;
       if (!el) return;
       const key = el.dataset.tcnum;
       const def = defaults().settings[key];
       let v = Number(String(el.value || '').trim());
       if (!isFinite(v)) v = def;
-      if (key === 'activeCool') v = Math.round(clampNum(v, 30, 1, 1440));
-      else if (key === 'manualCool') v = Math.round(clampNum(v, 1, 0, 1440));
+      if (key === 'activeCool') v = (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(el.value, DATA.settings.activeCoolUnit, 30, 'min') : Math.round(clampNum(v, 30, 1, 1440));
+      else if (key === 'manualCool') v = (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(el.value, DATA.settings.manualCoolUnit, 1, 'min', true) : Math.round(clampNum(v, 1, 0, 1440));
       else if (key === 'reqMin' || key === 'reqMax' || key === 'touchMin' || key === 'touchMax') v = Math.round(clampNum(v, def || 1, 1, MAX_ACTIONS));
       else v = Math.round(clampNum(v, def == null ? 75 : def, 0, 100));
       DATA.settings[key] = v;

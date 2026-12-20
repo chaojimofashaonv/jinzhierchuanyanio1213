@@ -81,6 +81,10 @@
     try { return !!(window.Y && window.Y.system && window.Y.system.isDnd && window.Y.system.isDnd()); }
     catch (e) { return false; }
   }
+  function timeMs(v, unit, def) {
+    try { if (window.Y && window.Y.util && window.Y.util.timeMs) return window.Y.util.timeMs(v, unit, def, 'min'); } catch (e) {}
+    return Math.max(1, Number(v) || def) * 60e3;
+  }
   function relayDoc() {
     try { return H.relay && H.relay.load ? H.relay.load() : null; } catch (e) { return null; }
   }
@@ -314,7 +318,7 @@
     if (!o || !Array.isArray(o.checks) || !o.checks.length) return;
     const cfg = o.check || {};
     const now = Date.now();
-    const coolMs = Math.max(1, Math.min(720, Number(cfg.nudgeCool) || 15)) * 60e3;
+    const coolMs = timeMs(cfg.nudgeCool, cfg.nudgeCoolUnit, 15);
     let changed = false;
     o.checks.slice().forEach(function (rec) {
       if (!rec || rec.state !== 'pending') return;
@@ -396,7 +400,7 @@
       if (!s.on) return;
       const cd = chatForDeliver();
       const last = Number(cd.meta && cd.meta.lastStealAt) || 0;
-      const cool = Math.max(1, Number(s.cool) || 20) * 60e3;
+      const cool = timeMs(s.cool, s.coolUnit, 20);
       if (last && Date.now() - last < cool) return;
       if (!(Math.random() * 100 < (Number(s.pct) || 0))) return;
       const o = relayDoc();
@@ -516,7 +520,7 @@
       if (!c || !c.enabled) return;
       const all = statusStateRead();
       const now = Date.now();
-      const cool = Math.max(1, Number(c.cooldownMin) || 30) * 60e3;
+      const cool = timeMs(c.cooldownMin, c.cooldownMinUnit, 30);
       if (all.autoAt && now - Number(all.autoAt) < cool) return;
       const direct = Number(c.directProb) || 0;
       const req = Number(c.requestProb) || 0;
@@ -603,7 +607,7 @@
     if (hasPending(o)) return;
     if (dndOn()) return;
     const now = Date.now();
-    const everyMs = Math.max(1, Number(c.every) || 30) * 60e3;
+    const everyMs = timeMs(c.every, c.everyUnit, 30);
     if (now - (Number(c.lastRollAt) || 0) < everyMs) return;
     c.lastRollAt = now;
     const hit = Math.random() * 100 < (Number(c.pct) || 0);

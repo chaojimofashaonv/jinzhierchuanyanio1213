@@ -385,7 +385,11 @@
   /* ---------- 梦角主动换我的状态 ---------- */
   function autoCfg(){
     return (window.Y && window.Y.statusConfig) ? window.Y.statusConfig.load()
-      : { enabled: true, directProb: 15, requestProb: 25, cooldownMin: 30 };
+      : { enabled: true, directProb: 15, requestProb: 25, cooldownMin: 30, cooldownMinUnit: 'min' };
+  }
+  function cfgCoolMs(cfg){
+    try { if(window.Y && window.Y.util && window.Y.util.timeMs) return window.Y.util.timeMs(cfg.cooldownMin, cfg.cooldownMinUnit, 30, 'min'); } catch(e){}
+    return Math.max(1, Number(cfg.cooldownMin) || 30) * 60000;
   }
   /* 状态变化通知：前台桌面横幅 + 后台系统通知都交给顶层 Y.system.notify */
   function notifyStatusChange(body, at){
@@ -478,7 +482,7 @@
     lastAutoId = last.id;
     var all = readJSON(STATE_KEY, {}) || {};
     var now = Date.now();
-    if(all.autoAt && now - all.autoAt < cfg.cooldownMin * 60000) return;
+    if(all.autoAt && now - all.autoAt < cfgCoolMs(cfg)) return;
     all.autoAt = now;
     writeJSON(STATE_KEY, all);
     var r = Math.random() * 100;

@@ -304,7 +304,7 @@
     kao: { on: true, pct: 5 },
     quote: { on: true, pct: 30, selfPct: 15 },
     recall: { on: true, pct: 25, refixPct: 35 },
-    steal: { on: true, pct: 18, cool: 20, cards: true, mine: true, fwd: true }
+    steal: { on: true, pct: 18, cool: 20, coolUnit: 'min', cards: true, mine: true, fwd: true, timerOn: false, timerMin: 30, timerMinUnit: 'min', timerPct: 8 }
   };
   function replyCfg(){
     try {
@@ -1275,7 +1275,10 @@
     } catch(e) { return false; }
   }
   function stealCfg(cfg){ return (cfg && cfg.steal) || FALLBACK.steal; }
-  function stealCool(s){ return Math.max(1, Number(s.cool) || 20) * 60e3; }
+  function stealCool(s){
+    try { if(window.Y && window.Y.util && window.Y.util.timeMs) return window.Y.util.timeMs(s && s.cool, s && s.coolUnit, 20, 'min'); } catch(e){}
+    return Math.max(1, Number(s && s.cool) || 20) * 60e3;
+  }
 
   function deliverSteal(item){
     const doc = readChatDoc();

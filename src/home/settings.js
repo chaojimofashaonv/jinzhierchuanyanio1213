@@ -8,6 +8,46 @@
 
   let settingsTab = 'reply';
   let relayViewEl = null;
+  /* 时间单位（秒 / 分钟 / 小时）统一走 shared/util 的换算；缺省按分钟兼容旧档 */
+  const TU = (Y && Y.util) || {};
+  function timeUnitOf(u) { return TU.timeUnitOf ? TU.timeUnitOf(u) : ((u === 's' || u === 'h') ? u : 'min'); }
+  function timeNorm(v, u, def, defUnit, allowZero) {
+    if (TU.timeNorm) return TU.timeNorm(v, u, def, defUnit, allowZero);
+    var n = Number(v);
+    if (!isFinite(n)) n = def == null ? 1 : def;
+    if (allowZero && n <= 0) return 0;
+    return Math.round(n * 1e6) / 1e6;
+  }
+  function timeText(v, u, def, defUnit, allowZero) {
+    if (TU.timeText) return TU.timeText(v, u, def, defUnit, allowZero);
+    return timeNorm(v, u, def, defUnit, allowZero) + ' ' + ((TU.TIME_LABELS && TU.TIME_LABELS[timeUnitOf(u)]) || '分钟');
+  }
+  function timeConvert(v, from, to, allowZero) {
+    if (TU.timeConvert) return TU.timeConvert(v, from, to, allowZero);
+    return Math.round(Number(v) * 1e6) / 1e6;
+  }
+  function rangeText(minV, maxV, u, defMin, defMax, defUnit, allowZero) {
+    const a = timeNorm(minV, u, defMin, defUnit, allowZero);
+    const b = Math.max(a, timeNorm(maxV, u, defMax, defUnit, allowZero));
+    const lab = (TU.TIME_LABELS && TU.TIME_LABELS[timeUnitOf(u)]) || '分钟';
+    function fmt(n) { return String(Math.round(n * 1e6) / 1e6); }
+    return fmt(a) + '~' + fmt(b) + ' ' + lab;
+  }
+  function unitSel(attr, key, unit) {
+    const u = timeUnitOf(unit);
+    const L = (TU.TIME_LABELS) || { s: '秒', min: '分钟', h: '小时' };
+    return '<select class="rp-unit" ' + attr + '="' + key + '" aria-label="时间单位">' +
+      ['s', 'min', 'h'].map(function (k) {
+        return '<option value="' + k + '"' + (u === k ? ' selected' : '') + '>' + L[k] + '</option>';
+      }).join('') +
+    '</select>';
+  }
+  function timeWrap(inp, attr, key, unit) {
+    return '<span class="rp-time">' + inp + unitSel(attr, key, unit) + '</span>';
+  }
+  function timeRange(inpA, inpB, attr, key, unit) {
+    return '<span class="rp-time rp-range">' + inpA + '<em>–</em>' + inpB + unitSel(attr, key, unit) + '</span>';
+  }
   let checkRecState = RK.createState();
   function R() { return Y.reply.load(); }
   function M() { return Y.momentsConfig.load(); }
@@ -16,7 +56,7 @@
   const SNOW_KEY = 'yanio.snow.v1';
   const SNOW_EXT_DEFAULT = {
     sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20,
-    remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45
+    remindPct: 60, syncReply: true, nudgeCool: 15, nudgeCoolUnit: 'min', stealMomentPct: 45
   };
   function snowClampNum(v, def, min, max) {
     const n = Number(v);
@@ -32,7 +72,8 @@
       momentPct: snowClampNum(x.momentPct, SNOW_EXT_DEFAULT.momentPct, 0, 100),
       remindPct: snowClampNum(x.remindPct, SNOW_EXT_DEFAULT.remindPct, 0, 100),
       syncReply: x.syncReply !== false,
-      nudgeCool: snowClampNum(x.nudgeCool, SNOW_EXT_DEFAULT.nudgeCool, 1, 720),
+      nudgeCool: timeNorm(x.nudgeCool, x.nudgeCoolUnit, SNOW_EXT_DEFAULT.nudgeCool, SNOW_EXT_DEFAULT.nudgeCoolUnit),
+      nudgeCoolUnit: timeUnitOf(x.nudgeCoolUnit),
       stealMomentPct: snowClampNum(x.stealMomentPct, SNOW_EXT_DEFAULT.stealMomentPct, 0, 100)
     };
   }
@@ -76,8 +117,9 @@
     return '<button type="button" class="rp-switch' + (on ? ' on' : '') + (small ? ' small' : '') +
       '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-snow-switch="' + key + '"><i></i></button>';
   }
-  function snowNum(key, val, min, max) {
-    return '<input class="rp-input" type="number" inputmode="numeric" min="' + min + '" max="' + max +
+  function snowNum(key, val, min, max, any) {
+    return '<input class="rp-input" type="number" inputmode="' + (any ? 'decimal' : 'numeric') + '"' +
+      (any ? ' step="any"' : '') + ' min="' + min + '" max="' + max +
       '" value="' + val + '" data-snow-num="' + key + '">';
   }
   function syncSnow(el) {
@@ -88,13 +130,17 @@
       const v = sx[input.dataset.snowNum];
       if (v != null && String(input.value) !== String(v)) input.value = v;
     });
+    el.querySelectorAll('[data-snow-unit]').forEach(function (sel) {
+      const u = timeUnitOf(sx[sel.dataset.snowUnit]);
+      if (sel.value !== u) sel.value = u;
+    });
     el.querySelectorAll('[data-snow-switch]').forEach(function (btn) {
       const on = !!sx[btn.dataset.snowSwitch];
       btn.classList.toggle('on', on);
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
     });
     el.querySelectorAll('[data-snow-sum]').forEach(function (node) {
-      node.textContent = '外发 ' + sx.sendPct + '% · 提醒 ' + sx.remindPct + '% · 追问 ' + sx.nudgeCool + ' 分';
+      node.textContent = '外发 ' + sx.sendPct + '% · 提醒 ' + sx.remindPct + '% · 追问 ' + timeText(sx.nudgeCool, sx.nudgeCoolUnit, 15, 'min');
     });
   }
   /* 给动态设置页提示：当前是否有可用的发圈文字 / 配图字卡（只做提示，不改配置） */
@@ -190,8 +236,9 @@
     return '<button type="button" class="rp-switch' + (on ? ' on' : '') + (small ? ' small' : '') +
       '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-rp-switch="' + path + '"><i></i></button>';
   }
-  function num(path, val, min, max) {
-    return '<input class="rp-input" type="number" inputmode="numeric" min="' + min + '" max="' + max +
+  function num(path, val, min, max, any) {
+    return '<input class="rp-input" type="number" inputmode="' + (any ? 'decimal' : 'numeric') + '"' +
+      (any ? ' step="any"' : '') + ' min="' + min + '" max="' + max +
       '" value="' + val + '" data-rp-num="' + path + '">';
   }
   function tile(label, ctrl) {
@@ -238,7 +285,7 @@
       kao: o.kao.on ? o.kao.pct + '%' : '关',
       quote: o.quote.on ? ('你的 ' + o.quote.pct + '% · 自己 ' + o.quote.selfPct + '%') : '关',
       recall: o.recall.on ? (o.recall.pct + '% · 补发 ' + o.recall.refixPct + '%') : '关',
-      steal: o.steal.on ? (o.steal.pct + '% · 冷却 ' + o.steal.cool + ' 分') : '关',
+      steal: o.steal.on ? (o.steal.pct + '% · 冷却 ' + timeText(o.steal.cool, o.steal.coolUnit, 20, 'min')) : '关',
       fav: (o.fav && o.fav.on)
         ? ('我发 ' + o.fav.msgMinePct + '% · 自己 ' + o.fav.msgSelfPct + '% · 动态 ' + o.fav.postMinePct + '%')
         : '关'
@@ -250,15 +297,25 @@
     return '<button type="button" class="rp-switch' + (on ? ' on' : '') + (small ? ' small' : '') +
       '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-relay-switch="' + key + '"><i></i></button>';
   }
-  function rnum(key, val, min, max) {
-    return '<input class="rp-input" type="number" inputmode="numeric" min="' + min + '" max="' + max +
+  function rnum(key, val, min, max, any) {
+    return '<input class="rp-input" type="number" inputmode="' + (any ? 'decimal' : 'numeric') + '"' +
+      (any ? ' step="any"' : '') + ' min="' + min + '" max="' + max +
       '" value="' + val + '" data-relay-num="' + key + '">';
+  }
+  const PRO_UNIT_FACTOR = { s: 1, min: 60, h: 3600 };
+  const PRO_UNIT_LABEL = { s: '秒', min: '分钟', h: '小时' };
+  const PRO_UNIT_MAX = { s: 172800, min: 2880, h: 48 };
+  function proUnit(p) { return p && PRO_UNIT_FACTOR[p.unit] ? p.unit : 'min'; }
+  function proNum(v) {
+    const n = Number(v);
+    if (!isFinite(n)) return '0';
+    return String(Math.round(n * 1000) / 1000);
   }
   function relaySum(o) {
     const p = o.proactive, f = o.fwd;
     return {
-      proactive: p.on ? (p.pct + '% · 闲置 ' + p.idle + ' 小时 · ' + p.min + '~' + p.max + ' 秒') : '关',
-      fwd: f.on ? (f.pct + '% · ' + (((f.chat ? '聊天 ' : '') + (f.sms ? '短信/私信' : '')).trim() || '没有来源') + ' · 冷却 ' + f.cool + ' 分') : '关'
+      proactive: p.on ? (p.pct + '% · ' + proNum(p.min) + '~' + proNum(p.max) + ' ' + PRO_UNIT_LABEL[proUnit(p)]) : '关',
+      fwd: f.on ? (f.pct + '% · ' + (((f.chat ? '聊天 ' : '') + (f.sms ? '短信/私信' : '')).trim() || '没有来源') + ' · 冷却 ' + timeText(f.cool, f.coolUnit, 15, 'min')) : '关'
     };
   }
 
@@ -266,7 +323,7 @@
   const CHECK_LABEL = { chat: '聊天', sms: '短信', dm: '私信' };
   function checkSum(ck) {
     if (!ck || !ck.on) return '关';
-    return (ck.auto ? ('每 ' + ck.every + ' 分 · ' + ck.pct + '%') : '仅手动') + ' · 追问 ' + ck.nudgeCool + ' 分';
+    return (ck.auto ? ('每 ' + timeText(ck.every, ck.everyUnit, 30, 'min') + ' · ' + ck.pct + '%') : '仅手动') + ' · 追问 ' + timeText(ck.nudgeCool, ck.nudgeCoolUnit, 15, 'min');
   }
   function checkPresetsHtml() {
     if (!window.YanioCheck || typeof window.YanioCheck.builtinPools !== 'function') return '';
@@ -382,7 +439,7 @@
         '</div>' +
         '<div class="rp-fields">' +
           '<div class="rp-grid">' +
-            tile('每隔', rnum('check.every', ck.every, 1, 720) + '<em>分钟</em>') +
+            tile('每隔', timeWrap(rnum('check.every', ck.every, 0.001, 172800, true), 'data-relay-unit', 'check.everyUnit', ck.everyUnit)) +
             tile('触发概率', rnum('check.pct', ck.pct, 0, 100) + '<em>%</em>') +
           '</div>' +
           '<div class="rp-grid">' +
@@ -390,7 +447,7 @@
             tile('3 个框都发', rnum('check.threePct', ck.threePct, 0, 100) + '<em>%</em>') +
           '</div>' +
           '<div class="rp-grid">' +
-            tile('未回追问冷却', rnum('check.nudgeCool', ck.nudgeCool, 1, 720) + '<em>分钟</em>') +
+            tile('未回追问冷却', timeWrap(rnum('check.nudgeCool', ck.nudgeCool, 0.001, 172800, true), 'data-relay-unit', 'check.nudgeCoolUnit', ck.nudgeCoolUnit)) +
           '</div>' +
           line('自动查岗', '按上面的间隔与概率自己发起，不用等雪迹', rsw('check.auto', ck.auto, true)) +
           line('查岗时同步我的回复', '首次回复后以「查岗」副本同步到其他查岗框', rsw('check.syncReply', ck.syncReply !== false, true)) +
@@ -416,7 +473,7 @@
         '<div class="rp-fields">' +
           '<div class="rp-grid">' +
             tile('概率', rnum('fwd.pct', f.pct, 0, 100) + '<em>%</em>') +
-            tile('冷却', rnum('fwd.cool', f.cool, 1, 720) + '<em>分钟</em>') +
+            tile('冷却', timeWrap(rnum('fwd.cool', f.cool, 0.001, 172800, true), 'data-relay-unit', 'fwd.coolUnit', f.coolUnit)) +
           '</div>' +
           line('查岗聊天', '你说的话转到短信 / 私信', rsw('fwd.chat', f.chat, true)) +
           line('查岗短信 / 私信', '你在两边说的话转到聊天', rsw('fwd.sms', f.sms, true)) +
@@ -429,10 +486,10 @@
       card('steal', 'TA 偷用我的手机发消息', rs.steal, r.steal.on,
         '<div class="rp-grid">' +
           tile('概率', num('steal.pct', r.steal.pct, 0, 100) + '<em>%</em>') +
-          tile('冷却', num('steal.cool', r.steal.cool, 1, 720) + '<em>分钟</em>') +
+          tile('冷却', timeWrap(num('steal.cool', r.steal.cool, 0.001, 172800, true), 'data-rp-unit', 'steal.coolUnit', r.steal.coolUnit)) +
         '</div>' +
         '<div class="rp-grid">' +
-          tile('定时间隔', num('steal.timerMin', r.steal.timerMin, 1, 720) + '<em>分钟</em>') +
+          tile('定时间隔', timeWrap(num('steal.timerMin', r.steal.timerMin, 0.001, 172800, true), 'data-rp-unit', 'steal.timerMinUnit', r.steal.timerMinUnit)) +
           tile('定时概率', num('steal.timerPct', r.steal.timerPct, 0, 100) + '<em>%</em>') +
         '</div>' +
         line('定时偷拿', '按上面间隔单独掷概率', sw('steal.timerOn', r.steal.timerOn !== false, true)) +
@@ -468,7 +525,7 @@
             tile('申请更换', snum('requestProb', c.requestProb, 0, 100) + '<em>%</em>') +
           '</div>' +
           '<div class="rp-grid">' +
-            tile('最短间隔', snum('cooldownMin', c.cooldownMin, 1, 720) + '<em>分钟</em>') +
+            tile('最短间隔', timeWrap(snum('cooldownMin', c.cooldownMin, 0.001, 172800, true), 'data-st-unit', 'cooldownMinUnit', c.cooldownMinUnit)) +
           '</div>' +
           '<p class="rp-hint">梦角每回一条消息后掷一次。直接更换会用他的状态 / 心情字卡改你的在线状态或心情；申请更换会弹窗让你自己挑。冷却时间内不重复触发。</p>' +
         '</div>' +
@@ -492,7 +549,7 @@
       '<div class="rp-card" data-snow-card="check">' +
         '<div class="rp-top">' +
           '<span class="rp-name">雪迹多框查岗</span>' +
-          '<span class="rp-badge" data-snow-sum>' + '外发 ' + sx.sendPct + '% · 提醒 ' + sx.remindPct + '% · 追问 ' + sx.nudgeCool + ' 分' + '</span>' +
+          '<span class="rp-badge" data-snow-sum>' + '外发 ' + sx.sendPct + '% · 提醒 ' + sx.remindPct + '% · 追问 ' + timeText(sx.nudgeCool, sx.nudgeCoolUnit, 15, 'min') + '</span>' +
         '</div>' +
         '<div class="rp-fields">' +
           '<div class="rp-grid">' +
@@ -505,13 +562,13 @@
           '</div>' +
           '<div class="rp-grid">' +
             tile('3 个框都发', snowNum('threePct', sx.threePct, 0, 100) + '<em>%</em>') +
-            tile('未回追问冷却', snowNum('nudgeCool', sx.nudgeCool, 1, 720) + '<em>分钟</em>') +
+            tile('未回追问冷却', timeWrap(snowNum('nudgeCool', sx.nudgeCool, 0.001, 172800, true), 'data-snow-unit', 'nudgeCoolUnit', sx.nudgeCoolUnit)) +
           '</div>' +
           '<div class="rp-grid">' +
             tile('偷拿手机优先动动态', snowNum('stealMomentPct', sx.stealMomentPct, 0, 100) + '<em>%</em>') +
           '</div>' +
           line('雪迹查岗同步我的回复', '首次回复后以「查岗」副本同步到其他查岗框', snowSwitch('syncReply', sx.syncReply !== false, true)) +
-          '<p class="rp-hint">区间：概率 0–100%，冷却 1–720 分钟。作品先按「发到聊天框」概率决定外发；外发时按「3 个框 / 2 个框」概率决定一次发 2~3 个框，否则发 1 个框；发到 2 个以上框即进入雪迹查岗（其余框标 fwd 查岗转发）。「发动态」独立生效。外发作品不计入桌面「雪迹」未读但保留记录；只留在雪迹里的作品按「只在雪迹时提醒查看」概率决定亮未读 / 弹通知。</p>' +
+          '<p class="rp-hint">区间：概率 0–100%，冷却 1 秒–48 小时（单位可选秒 / 分钟 / 小时）。作品先按「发到聊天框」概率决定外发；外发时按「3 个框 / 2 个框」概率决定一次发 2~3 个框，否则发 1 个框；发到 2 个以上框即进入雪迹查岗（其余框标 fwd 查岗转发）。「发动态」独立生效。外发作品不计入桌面「雪迹」未读但保留记录；只留在雪迹里的作品按「只在雪迹时提醒查看」概率决定亮未读 / 弹通知。</p>' +
           '<p class="rp-hint">雪迹查岗触发时按「03 偷拿手机」的概率 / 冷却与「04 换我的状态」的直接 / 申请概率 / 冷却各掷一次；未回超过上面「未回追问冷却」后追问一次。雪迹记录保留完整查岗轨迹。</p>' +
         '</div>' +
       '</div>' +
@@ -535,6 +592,7 @@
     if (!H.relay) return '';
     const o = H.relay.load();
     const p = o.proactive, s = relaySum(o);
+    const umax = 172800;
     return '<div class="rp-sec pro-sec">' +
       '<div class="rp-hero">' +
         '<span class="rp-hero-k">PROACTIVE</span>' +
@@ -543,8 +601,8 @@
       '</div>' +
       '<div class="rp-jump">' +
         '<button type="button" data-pro-jump="g-pro">开关</button>' +
-        '<button type="button" data-pro-jump="g-when">触发</button>' +
-        '<button type="button" data-pro-jump="g-wait">等待</button>' +
+        '<button type="button" data-pro-jump="g-when">概率</button>' +
+        '<button type="button" data-pro-jump="g-wait">间隔</button>' +
       '</div>' +
       group('g-pro', '01', '主动消息',
         '<div class="rp-card pro-card" data-relay-card="proactive">' +
@@ -554,26 +612,25 @@
             rsw('proactive.on', p.on) +
           '</div>' +
           '<div class="rp-fields">' +
-            '<p class="rp-hint">打开后，安静超过「闲置」时间，TA 就会按概率先开口。</p>' +
+            '<p class="rp-hint">打开后，安静超过下面的随机间隔，TA 就会按概率先开口。</p>' +
           '</div>' +
         '</div>'
       ) +
-      group('g-when', '02', '什么时候开口',
+      group('g-when', '02', '触发概率',
         '<div class="rp-card">' +
-          '<div class="rp-grid">' +
-            tile('概率', rnum('proactive.pct', p.pct, 0, 100) + '<em>%</em>') +
-            tile('闲置超过', rnum('proactive.idle', p.idle, 1, 48) + '<em>小时</em>') +
+          '<div class="rp-grid one">' +
+            tile('每次到点开口的概率', rnum('proactive.pct', p.pct, 0, 100) + '<em>%</em>') +
           '</div>' +
-          '<p class="rp-hint">每次检查按概率掷一次；免打扰时段不主动发。</p>' +
+          '<p class="rp-hint">安静超过间隔后按概率掷一次；没掷中会再等一轮随机间隔。免打扰时段不主动发。</p>' +
         '</div>'
       ) +
-      group('g-wait', '03', '先等多久',
+      group('g-wait', '03', '间隔（默认 1~10 分钟）',
         '<div class="rp-card">' +
           '<div class="rp-grid">' +
-            tile('最早等', rnum('proactive.min', p.min, 5, 300) + '<em>秒</em>') +
-            tile('最晚等', rnum('proactive.max', p.max, 5, 300) + '<em>秒</em>') +
+            tile('最短间隔', timeWrap(rnum('proactive.min', p.min, 0.001, umax, true), 'data-relay-unit', 'proactive.unit', p.unit)) +
+            tile('最长间隔', timeWrap(rnum('proactive.max', p.max, 0.001, umax, true), 'data-relay-unit', 'proactive.unit', p.unit)) +
           '</div>' +
-          '<p class="rp-hint">超过闲置时间后，TA 会在最早~最晚之间随机等一会儿再出现。</p>' +
+          '<p class="rp-hint">距上次消息超过最短~最长之间的随机时间后，TA 才会冒出来。点数值右侧的单位可在秒 / 分钟 / 小时之间切换，切换时自动换算当前数值；区间上限 48 小时。</p>' +
           '<div class="add-row"><span class="rp-hint add-note">想立刻看看效果，就让 TA 现在发一条。</span>' +
           '<button class="id-btn" type="button" id="pro-now">让 TA 现在发一条</button></div>' +
         '</div>'
@@ -606,6 +663,10 @@
       if (document.activeElement === input) return;
       const v = get(o, input.dataset.relayNum);
       if (v != null && String(input.value) !== String(v)) input.value = v;
+    });
+    el.querySelectorAll('[data-relay-unit]').forEach(function (sel) {
+      const u = timeUnitOf(get(o, sel.dataset.relayUnit));
+      if (sel.value !== u) sel.value = u;
     });
     el.querySelectorAll('[data-relay-card]').forEach(function (card) {
       const g = o[card.dataset.relayCard];
@@ -663,7 +724,9 @@
           const o = H.relay.load();
           o.proactive = JSON.parse(JSON.stringify(H.relay.DEFAULTS.proactive));
           H.relay.save(o);
-          syncRelay(el);
+          const top = el.scrollTop;
+          paintSettings(el);
+          el.scrollTop = top;
           H.toast('主动设置已恢复默认');
         });
         return;
@@ -755,7 +818,7 @@
       const rawVal = String(input.value == null ? '' : input.value).trim();
       let v = rawVal === '' ? def : Number(rawVal);
       if (!isFinite(v)) v = def;
-      if (key === 'nudgeCool') v = Math.max(1, Math.min(720, Math.round(v)));
+      if (key === 'nudgeCool') v = timeNorm(rawVal, sx.nudgeCoolUnit, def, SNOW_EXT_DEFAULT.nudgeCoolUnit);
       else v = Math.max(0, Math.min(100, Math.round(v)));
       sx[key] = v;
       saveSnowExt(sx);
@@ -767,6 +830,41 @@
       if (input) saveSnowNum(input, false);
     });
     el.addEventListener('change', function (e) {
+      const sel = e.target.closest('[data-relay-unit]');
+      if (sel) {
+        const o = H.relay.load();
+        const unitPath = sel.dataset.relayUnit;
+        const next = timeUnitOf(sel.value);
+        let oldUnit, fields;
+        if (unitPath === 'proactive.unit') {
+          oldUnit = timeUnitOf(o.proactive.unit);
+          fields = ['proactive.min', 'proactive.max'];
+        } else {
+          oldUnit = timeUnitOf(get(o, unitPath));
+          fields = [unitPath.replace(/Unit$/, '')];
+        }
+        if (next === oldUnit) return;
+        fields.forEach(function (f) {
+          set(o, f, timeConvert(get(o, f), oldUnit, next));
+        });
+        if (unitPath === 'proactive.unit') o.proactive.unit = next;
+        else set(o, unitPath, next);
+        H.relay.save(o);
+        syncRelay(el);
+        return;
+      }
+      const snowSel = e.target.closest('[data-snow-unit]');
+      if (snowSel) {
+        const sx = snowExt();
+        const next = timeUnitOf(snowSel.value);
+        const oldUnit = timeUnitOf(sx[snowSel.dataset.snowUnit]);
+        if (next === oldUnit) return;
+        sx.nudgeCool = timeConvert(sx.nudgeCool, oldUnit, next);
+        sx.nudgeCoolUnit = next;
+        saveSnowExt(sx);
+        syncSnow(el);
+        return;
+      }
       const input = e.target.closest('[data-snow-num]');
       if (input) saveSnowNum(input, true);
     });
@@ -789,8 +887,8 @@
   function isAvaSrc(v) { return typeof v === 'string' && (IMG_RE.test(v) || REF_RE.test(v)); }
   const ID_CTXS = ['chat', 'sms', 'moments'];
   const SWAP_DEFAULT = {
-    peer: { on: true, pct: 30, min: 240, max: 720, avatar: true, nick: true, next: 0 },
-    me: { on: false, pct: 30, min: 240, max: 720, avatar: true, nick: true, next: 0 }
+    peer: { on: true, pct: 30, min: 240, max: 720, unit: 'min', avatar: true, nick: true, next: 0 },
+    me: { on: false, pct: 30, min: 240, max: 720, unit: 'min', avatar: true, nick: true, next: 0 }
   };
   function intVal(v, def, min, max) {
     const n = Number(v);
@@ -865,11 +963,13 @@
     ['peer', 'me'].forEach(function (w) {
       const d = SWAP_DEFAULT[w];
       const o = raw[w] && typeof raw[w] === 'object' ? raw[w] : {};
+      const unit = (o.unit === 's' || o.unit === 'min' || o.unit === 'h') ? o.unit : 'min';
       out[w] = {
         on: o.on != null ? !!o.on : d.on,
         pct: intVal(o.pct, d.pct, 0, 100),
-        min: intVal(o.min, d.min, 1, 10080),
-        max: intVal(o.max, d.max, 1, 10080),
+        min: timeNorm(o.min, unit, d.min, 'min'),
+        max: timeNorm(o.max, unit, d.max, 'min'),
+        unit: unit,
         avatar: o.avatar != null ? !!o.avatar : d.avatar,
         nick: o.nick != null ? !!o.nick : d.nick,
         next: Number(o.next) > 0 ? Number(o.next) : 0
@@ -885,14 +985,21 @@
   function swapSum(c) {
     if (!c.on) return '关';
     const what = (c.avatar ? '头像' : '') + (c.avatar && c.nick ? ' + ' : '') + (c.nick ? '昵称' : '');
-    return c.pct + '% · ' + c.min + '~' + c.max + ' 分钟 · ' + (what || '未选内容').replace(/ \+ /g, '\u00A0+\u00A0');
+    return c.pct + '% · ' + rangeText(c.min, c.max, c.unit, 240, 720, 'min') + ' · ' + (what || '未选内容').replace(/ \+ /g, '\u00A0+\u00A0');
+  }
+  function swapDelayMs(c) {
+    const lo = TU.timeMs ? TU.timeMs(c.min, c.unit, 240, 'min') : c.min * 60000;
+    const hi = TU.timeMs ? TU.timeMs(c.max, c.unit, 720, 'min') : c.max * 60000;
+    const a = Math.max(1000, lo);
+    const b = Math.max(a, hi);
+    return a + Math.random() * (b - a);
   }
   function setSwapOn(owner) {
     const st = styleDoc();
     const sw = swapState(st);
     const c = sw[owner];
     c.on = !c.on;
-    c.next = c.on ? Date.now() + rndInt(c.min, c.max) * 60000 : 0;
+    c.next = c.on ? Date.now() + swapDelayMs(c) : 0;
     putSwap(st, owner, c);
     return commitStyle(st, c.on
       ? '这个开关没打开，请稍后再试'
@@ -917,10 +1024,27 @@
     const st = styleDoc();
     const sw = swapState(st);
     const c = sw[owner];
-    c[key] = intVal(raw, c[key], key === 'pct' ? 0 : 1, key === 'pct' ? 100 : 10080);
+    if (key === 'pct') c[key] = intVal(raw, c[key], 0, 100);
+    else c[key] = timeNorm(raw, c.unit, SWAP_DEFAULT[owner][key], 'min');
     if (c.max < c.min) { if (key === 'min') c.max = c.min; else c.min = c.max; }
     putSwap(st, owner, c);
     commitStyle(st, '这个数值没保存上，请稍后再试');
+    return c;
+  }
+  function setSwapUnit(owner, nextUnit) {
+    if (!SWAP_DEFAULT[owner]) return null;
+    const next = timeUnitOf(nextUnit);
+    const st = styleDoc();
+    const sw = swapState(st);
+    const c = sw[owner];
+    const oldUnit = timeUnitOf(c.unit);
+    if (oldUnit === next) return c;
+    c.min = timeConvert(c.min, oldUnit, next);
+    c.max = timeConvert(c.max, oldUnit, next);
+    if (c.max < c.min) c.max = c.min;
+    c.unit = next;
+    putSwap(st, owner, c);
+    commitStyle(st, '这个单位没保存上，请稍后再试');
     return c;
   }
   function swapContexts() {
@@ -945,7 +1069,7 @@
       return false;
     }
     if (!c.next) {
-      c.next = now + rndInt(c.min, c.max) * 60000;
+      c.next = now + swapDelayMs(c);
       const s = styleDoc();
       putSwap(s, owner, c);
       writeJSON(STYLE_KEY, s);
@@ -967,7 +1091,7 @@
     }
     const s = styleDoc();
     const cc = swapState(s)[owner];
-    cc.next = now + rndInt(cc.min, cc.max) * 60000;
+    cc.next = now + swapDelayMs(cc);
     putSwap(s, owner, cc);
     writeJSON(STYLE_KEY, s);
     if (changed) afterIdentity(false);
@@ -1361,8 +1485,9 @@
     return '<button type="button" class="rp-switch small' + (on ? ' on' : '') +
       '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-id-swap-flag="' + owner + '.' + flag + '"><i></i></button>';
   }
-  function swapNum(owner, key, val, max) {
-    return '<input class="rp-input" type="number" inputmode="numeric" min="' + (key === 'pct' ? 0 : 1) +
+  function swapNum(owner, key, val, max, any) {
+    return '<input class="rp-input" type="number" inputmode="' + (any ? 'decimal' : 'numeric') + '"' +
+      (any ? ' step="any"' : '') + ' min="' + (key === 'pct' ? 0 : 0.000001) +
       '" max="' + max + '" value="' + val + '" data-id-swap-num="' + owner + '.' + key + '">';
   }
   function swapCard(owner, title, c) {
@@ -1373,10 +1498,12 @@
         swapOn(owner, c.on) +
       '</div>' +
       '<div class="rp-fields">' +
-        '<div class="rp-grid" style="grid-template-columns:repeat(3,1fr)">' +
+        '<div class="rp-grid one">' +
           tile('概率', swapNum(owner, 'pct', c.pct, 100) + '<em>%</em>') +
-          tile('最短', swapNum(owner, 'min', c.min, 10080) + '<em>分钟</em>') +
-          tile('最长', swapNum(owner, 'max', c.max, 10080) + '<em>分钟</em>') +
+        '</div>' +
+        '<div class="rp-line col"><span class="rp-k">更换间隔</span>' +
+          timeRange(swapNum(owner, 'min', c.min, 172800, true), swapNum(owner, 'max', c.max, 172800, true),
+            'data-id-swap-unit', owner, c.unit) +
         '</div>' +
         line('换头像', '从当前场景属于这个人的头像库里抽一张', swapFlag(owner, 'avatar', c.avatar)) +
         line('换昵称', '从当前场景的昵称库里抽一个', swapFlag(owner, 'nick', c.nick)) +
@@ -1550,6 +1677,11 @@
         if (parts[0] !== w || document.activeElement === input) return;
         const v = c[parts[1]];
         if (v != null && String(input.value) !== String(v)) input.value = v;
+      });
+      el.querySelectorAll('[data-id-swap-unit]').forEach(function (sel) {
+        if (sel.dataset.idSwapUnit !== w) return;
+        const u = timeUnitOf(c.unit);
+        if (sel.value !== u) sel.value = u;
       });
       const card = el.querySelector('[data-id-swap-card="' + w + '"]');
       if (card) card.classList.toggle('off', !c.on);
@@ -1736,6 +1868,13 @@
         commitPendingName();
         return;
       }
+      const su = e.target.closest('[data-id-swap-unit]');
+      if (su) {
+        flushSwapNum();
+        const owner = su.dataset.idSwapUnit;
+        if (setSwapUnit(owner, su.value)) syncSwap(el, styleDoc());
+        return;
+      }
       const sn = e.target.closest('[data-id-swap-num]');
       if (sn) {
         flushSwapNum();
@@ -1777,10 +1916,23 @@
   }
 
   /* ---------------- 动态设置（言字卡【朋友圈设置】口径） ---------------- */
-  function mnum(key, val, min, max) {
-    return '<input class="rp-input" type="number" inputmode="numeric" min="' + min + '" max="' + max +
+  function mnum(key, val, min, max, any) {
+    return '<input class="rp-input" type="number" inputmode="' + (any ? 'decimal' : 'numeric') + '"' +
+      (any ? ' step="any"' : '') + ' min="' + min + '" max="' + max +
       '" value="' + val + '" data-mm-num="' + key + '">';
   }
+  /* 动态时间字段按组共享单位；换单位时整组一起换算 */
+  const MM_TIME_UNITS = {
+    publishUnit: { fields: ['minPublishIntervalMin', 'maxPublishIntervalMin'], def: [90, 480], defUnit: 'min' },
+    publishCooldownUnit: { fields: ['publishCooldownMin'], def: [60], defUnit: 'min', zero: true },
+    hideUnit: { fields: ['hideAfterMin', 'hideAfterMax'], def: [10, 240], defUnit: 'min' },
+    selfCommentUnit: { fields: ['selfCommentMinSec', 'selfCommentMaxSec'], def: [10, 60], defUnit: 's' },
+    likeUnit: { fields: ['likeMinSec', 'likeMaxSec'], def: [2, 120], defUnit: 's' },
+    commentUnit: { fields: ['commentMinSec', 'commentMaxSec'], def: [1, 60], defUnit: 's' },
+    replyUnit: { fields: ['replyMinSec', 'replyMaxSec'], def: [20, 240], defUnit: 's' },
+    shotCooldownUnit: { fields: ['shotCooldownMin'], def: [45], defUnit: 'min', zero: true },
+    shotUnit: { fields: ['shotMinSec', 'shotMaxSec'], def: [5, 60], defUnit: 's' }
+  };
   function msw(key, on) {
     return '<button type="button" class="rp-switch' + (on ? ' on' : '') +
       '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-mm-switch="' + key + '"><i></i></button>';
@@ -1788,11 +1940,11 @@
   function msum(o) {
     return {
       post: (o.postEnabled ? '开' : '关') + ' · ' + o.publishProbability + '% · 每天最多 ' + o.dailyMaxMoments + ' 条',
-      like: o.likeProbability + '% · ' + o.likeMinSec + '~' + o.likeMaxSec + ' 秒',
-      comment: o.taCommentOnMyPostProbability + '% · ' + o.commentMinSec + '~' + o.commentMaxSec + ' 秒',
-      reply: o.taReplyToMyCommentProbability + '% · ' + o.replyMinSec + '~' + o.replyMaxSec + ' 秒',
-      selfComment: o.selfCommentProbability + '% · ' + o.selfCommentMinSec + '~' + o.selfCommentMaxSec + ' 秒',
-      hide: o.hideProbability + '% · ' + o.hideAfterMin + '~' + o.hideAfterMax + ' 分钟后隐藏/删除',
+      like: o.likeProbability + '% · ' + rangeText(o.likeMinSec, o.likeMaxSec, o.likeUnit, 2, 120, 's'),
+      comment: o.taCommentOnMyPostProbability + '% · ' + rangeText(o.commentMinSec, o.commentMaxSec, o.commentUnit, 1, 60, 's'),
+      reply: o.taReplyToMyCommentProbability + '% · ' + rangeText(o.replyMinSec, o.replyMaxSec, o.replyUnit, 20, 240, 's'),
+      selfComment: o.selfCommentProbability + '% · ' + rangeText(o.selfCommentMinSec, o.selfCommentMaxSec, o.selfCommentUnit, 10, 60, 's'),
+      hide: o.hideProbability + '% · ' + rangeText(o.hideAfterMin, o.hideAfterMax, o.hideUnit, 10, 240, 'min') + '后隐藏/删除',
       content: '发圈 ' + o.useEmojiProb + '/' + o.useKaomojiProb + ' · 评论 ' + o.useEmojiInComment + '/' + o.useKaomojiInComment,
       postText: '发动态 ' + o.postMomentCardProb + '% · 聊天 ' + o.postChatCardProb + '% · 配图 ' + o.postImageProb + '%',
       shot: (o.shotEnabled ? '开' : '关') + ' · 聊天 ' + o.shotChatProb + '% · 短信 ' + o.shotSmsProb + '% · 私信 ' + o.shotDmProb + '%',
@@ -1837,18 +1989,22 @@
             tile('每天最多', mnum('dailyMaxMoments', o.dailyMaxMoments, 0, 99) + '<em>条</em>') +
           '</div>' +
           '<div class="rp-line col"><span class="rp-k">发圈间隔<small>两条之间等多久</small></span>' +
-            '<div class="rp-num">' + mnum('minPublishIntervalMin', o.minPublishIntervalMin, 1, 1440) + '<em>–</em>' +
-            mnum('maxPublishIntervalMin', o.maxPublishIntervalMin, 1, 1440) + '<em>分钟</em></div></div>' +
+            timeRange(mnum('minPublishIntervalMin', o.minPublishIntervalMin, 0.000001, 172800, true),
+              mnum('maxPublishIntervalMin', o.maxPublishIntervalMin, 0.000001, 172800, true),
+              'data-mm-unit', 'publishUnit', o.publishUnit) + '</div>' +
           '<div class="rp-line"><span class="rp-k">发完一条歇一歇</span>' +
-            '<div class="rp-num">' + mnum('publishCooldownMin', o.publishCooldownMin, 0, 1440) + '<em>分钟</em></div></div>' +
-          '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。可设区间：到点就发的概率 0–100%，每天最多 0–99 条，发圈间隔 1–1440 分钟，发完歇一歇 0–1440 分钟。</p>') +
+            timeWrap(mnum('publishCooldownMin', o.publishCooldownMin, 0, 172800, true),
+              'data-mm-unit', 'publishCooldownUnit', o.publishCooldownUnit) + '</div>' +
+          '<p class="rp-hint">关掉「自己发动态」＝TA 不再主动发。首轮先等 2~10 分钟再开始掷概率。可设区间：到点就发的概率 0–100%，每天最多 0–99 条；发圈间隔与发完歇一歇可选秒 / 分钟 / 小时，最长 48 小时。</p>') +
         mcard('selfComment', '发完自己追加评论', s.selfComment, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('selfCommentProbability', o.selfCommentProbability, 0, 100) + '<em>%</em>') +
-            tile('间隔', mnum('selfCommentMinSec', o.selfCommentMinSec, 1, 3600) + '<em>–</em>' +
-              mnum('selfCommentMaxSec', o.selfCommentMaxSec, 1, 3600) + '<em>秒</em>') +
+            tile('间隔', timeRange(
+              mnum('selfCommentMinSec', o.selfCommentMinSec, 0.000001, 172800, true),
+              mnum('selfCommentMaxSec', o.selfCommentMaxSec, 0.000001, 172800, true),
+              'data-mm-unit', 'selfCommentUnit', o.selfCommentUnit)) +
           '</div>' +
-          '<p class="rp-hint">TA 发完一条动态后，按概率过一会儿用自己的账号在下面追加一条评论（显示联系人账号，不带「由…发送」小标）。「偷评论」则是偷用你的手机、用你的账号评论，会显示你的账号并标「由联系人发送」。可设区间：概率 0–100%，间隔 1–3600 秒。</p>')
+          '<p class="rp-hint">TA 发完一条动态后，按概率过一会儿用自己的账号在下面追加一条评论（显示联系人账号，不带「由…发送」小标）。「偷评论」则是偷用你的手机、用你的账号评论，会显示你的账号并标「由联系人发送」。可设区间：概率 0–100%，间隔可选秒 / 分钟 / 小时，最长 48 小时。</p>')
       ) +
 
       group('mm-g-text', '02', '发圈文字与配图',
@@ -1876,34 +2032,42 @@
         mcard('hide', '动态过一阵隐藏 / 删除', s.hide, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('hideProbability', o.hideProbability, 0, 100) + '<em>%</em>') +
-            tile('多久后生效', mnum('hideAfterMin', o.hideAfterMin, 1, 1440) + '<em>–</em>' +
-              mnum('hideAfterMax', o.hideAfterMax, 1, 1440) + '<em>分钟</em>') +
+            tile('多久后生效', timeRange(
+              mnum('hideAfterMin', o.hideAfterMin, 0.000001, 172800, true),
+              mnum('hideAfterMax', o.hideAfterMax, 0.000001, 172800, true),
+              'data-mm-unit', 'hideUnit', o.hideUnit)) +
           '</div>' +
-          '<p class="rp-hint">只作用于 TA 自己发的动态：命中后先在你这边隐藏或删除（随机一种），内容仍留在 TA 手机里，查 TA 手机才能看到。填 0% 就不消失。可设区间：概率 0–100%，多久后生效 1–1440 分钟。</p>')
+          '<p class="rp-hint">只作用于 TA 自己发的动态：命中后先在你这边隐藏或删除（随机一种），内容仍留在 TA 手机里，查 TA 手机才能看到。填 0% 就不消失。可设区间：概率 0–100%，多久后生效可选秒 / 分钟 / 小时，最长 48 小时。</p>')
       ) +
 
       group('mm-g-react', '04', 'TA 回应你',
         mcard('like', '来点赞', s.like, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('likeProbability', o.likeProbability, 0, 100) + '<em>%</em>') +
-            tile('间隔', mnum('likeMinSec', o.likeMinSec, 1, 3600) + '<em>–</em>' +
-              mnum('likeMaxSec', o.likeMaxSec, 1, 3600) + '<em>秒</em>') +
+            tile('间隔', timeRange(
+              mnum('likeMinSec', o.likeMinSec, 0.000001, 172800, true),
+              mnum('likeMaxSec', o.likeMaxSec, 0.000001, 172800, true),
+              'data-mm-unit', 'likeUnit', o.likeUnit)) +
           '</div>' +
-          '<p class="rp-hint">可设区间：概率 0–100%，间隔 1–3600 秒。</p>') +
+          '<p class="rp-hint">可设区间：概率 0–100%，间隔可选秒 / 分钟 / 小时，最长 48 小时。</p>') +
         mcard('comment', '来评论', s.comment, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('taCommentOnMyPostProbability', o.taCommentOnMyPostProbability, 0, 100) + '<em>%</em>') +
-            tile('间隔', mnum('commentMinSec', o.commentMinSec, 1, 3600) + '<em>–</em>' +
-              mnum('commentMaxSec', o.commentMaxSec, 1, 3600) + '<em>秒</em>') +
+            tile('间隔', timeRange(
+              mnum('commentMinSec', o.commentMinSec, 0.000001, 172800, true),
+              mnum('commentMaxSec', o.commentMaxSec, 0.000001, 172800, true),
+              'data-mm-unit', 'commentUnit', o.commentUnit)) +
           '</div>' +
-          '<p class="rp-hint">「来评论」默认 70，让 TA 会回你的动态。改回 0 就安静。可设区间：概率 0–100%，间隔 1–3600 秒。</p>') +
+          '<p class="rp-hint">「来评论」默认 70，让 TA 会回你的动态。改回 0 就安静。可设区间：概率 0–100%，间隔可选秒 / 分钟 / 小时，最长 48 小时。</p>') +
         mcard('reply', '回你的评论', s.reply, '',
           '<div class="rp-grid">' +
             tile('概率', mnum('taReplyToMyCommentProbability', o.taReplyToMyCommentProbability, 0, 100) + '<em>%</em>') +
-            tile('间隔', mnum('replyMinSec', o.replyMinSec, 1, 3600) + '<em>–</em>' +
-              mnum('replyMaxSec', o.replyMaxSec, 1, 3600) + '<em>秒</em>') +
+            tile('间隔', timeRange(
+              mnum('replyMinSec', o.replyMinSec, 0.000001, 172800, true),
+              mnum('replyMaxSec', o.replyMaxSec, 0.000001, 172800, true),
+              'data-mm-unit', 'replyUnit', o.replyUnit)) +
           '</div>' +
-          '<p class="rp-hint">你在动态下面评论或回复 TA 之后，TA 会在这个间隔内回你一句；填 0 就只在聊天里回。评论下面的小箭头可以直接回复某一条。可设区间：概率 0–100%，间隔 1–3600 秒。</p>')
+          '<p class="rp-hint">你在动态下面评论或回复 TA 之后，TA 会在这个间隔内回你一句；填 0 就只在聊天里回。评论下面的小箭头可以直接回复某一条。可设区间：概率 0–100%，间隔可选秒 / 分钟 / 小时，最长 48 小时。</p>')
       ) +
 
       group('mm-g-content', '05', '内容',
@@ -1927,11 +2091,13 @@
             tile('每次最多截图', mnum('shotShotsMax', o.shotShotsMax, 1, 6) + '<em>张</em>') +
           '</div>' +
           '<div class="rp-line"><span class="rp-k">截图冷却<small>两次之间至少隔多久</small></span>' +
-            '<div class="rp-num">' + mnum('shotCooldownMin', o.shotCooldownMin, 0, 1440) + '<em>分钟</em></div></div>' +
+            timeWrap(mnum('shotCooldownMin', o.shotCooldownMin, 0, 172800, true),
+              'data-mm-unit', 'shotCooldownUnit', o.shotCooldownUnit) + '</div>' +
           '<div class="rp-line"><span class="rp-k">多久后发出来</span>' +
-            '<div class="rp-num">' + mnum('shotMinSec', o.shotMinSec, 1, 3600) + '<em>–</em>' +
-              mnum('shotMaxSec', o.shotMaxSec, 1, 3600) + '<em>秒</em></div></div>' +
-          '<p class="rp-hint">你在聊天 / 短信 / 私信里发的话，TA 会按上面的概率截图，过一会儿把截图发到动态。每次命中后会取最近最多 12 条对话内容，拆成 1~「每次最多截图」张截图卡（每张最多 6 条；内容不够自动少）。只把文字消息当作触发点，截图里图片和语音只显示占位。可设区间：触发概率 0–100%，每天最多 0–99 条，每次最多截图 1–6 张，截图冷却 0–1440 分钟，多久后发出来 1–3600 秒。</p>') +
+            timeRange(mnum('shotMinSec', o.shotMinSec, 0.000001, 172800, true),
+              mnum('shotMaxSec', o.shotMaxSec, 0.000001, 172800, true),
+              'data-mm-unit', 'shotUnit', o.shotUnit) + '</div>' +
+          '<p class="rp-hint">你在聊天 / 短信 / 私信里发的话，TA 会按上面的概率截图，过一会儿把截图发到动态。每次命中后会取最近最多 12 条对话内容，拆成 1~「每次最多截图」张截图卡（每张最多 6 条；内容不够自动少）。只把文字消息当作触发点；截图里会保留图片、表情包、语音、链接卡、随机字卡与拍一拍，撤回 / 系统提示不画。夜间模式下截图会跟着变成深色。可设区间：触发概率 0–100%，每天最多 0–99 条，每次最多截图 1–6 张，截图冷却 0–48 小时，多久后发出来 1 秒–48 小时（均可选秒 / 分钟 / 小时）。</p>') +
         mcard('shotText', '截图配文的文字来源', s.shotText, '',
           '<div class="rp-grid">' +
             tile('发动态字卡', mnum('shotMomentCardProb', o.shotMomentCardProb, 0, 100) + '<em>%</em>') +
@@ -1947,7 +2113,7 @@
           '<button class="id-btn" type="button" id="mm-test-shot">立刻试发一条</button></div>') +
         mcard('shotPerm', '截图动态：字卡权限与可用数量', '', '',
           '<p class="rp-hint">只在对应来源中取「已启用」的字卡：<br>' +
-          '· 触发权限：只截你在聊天 / 短信 / 私信里发出的文字，受上方截图开关、概率、冷却与每日上限限制；图片 / 语音不截。<br>' +
+          '· 触发权限：只有你在聊天 / 短信 / 私信里发出文字消息才触发截图，受上方截图开关、概率、冷却与每日上限限制；截图内容本身会保留图片 / 语音 / 链接卡 / 拍一拍等消息（撤回与系统提示除外）。<br>' +
           '· 配文权限：聊天字卡（聊天 → 主字卡，固定基底；颜文字 / emoji 按内容概率追加）+ 发动态字卡（查手机 → 动态 → 六类，系统预设 + 自行添加，按概率合用）+ 截图配文（查手机 → 动态 → 截图配文；系统预设 + 自行添加，按概率合用）中已启用的字卡；系统预设可在字卡库单张 / 整组关闭，自行添加的文案可删除。<br>' +
           '· 截图数量：每次最多按「每次最多截图」拆成 1~N 张截图卡（1~6 张），最近最多 12 条对话内容按张分块、每张最多 6 条；对话内容不够会自动少。<br>' +
           '· 配图权限：字卡库 → 聊天 → 表情包 / 图片 里已启用的图片字卡，每次按「最多追加」随机取 1~N 张附在截图动态后面（同一帖内不重复，最多 9 张）；关闭 / 删除的字卡不会抽到，没有可用图片卡时不会附图。<br>' +
@@ -1964,7 +2130,7 @@
           '<p class="rp-hint">所有输入框都可以直接修改，超出区间会自动收回到边界内：<br>' +
           '· 概率类：0–100%（发圈概率、发动态 / 聊天字卡、带图片、截图触发、截图配文来源、追加图片、隐藏 / 删除、点赞、评论、回复、自己追加评论、emoji / 颜文字、截图存相册）。<br>' +
           '· 每天最多：发圈 0–99 条；截图 0–99 条。<br>' +
-          '· 时间间隔：发圈间隔 1–1440 分钟；发完歇一歇 0–1440 分钟；隐藏 / 删除生效 1–1440 分钟；截图冷却 0–1440 分钟；点赞 / 评论 / 回复 / 自己追加评论间隔 1–3600 秒；截图多久后发出来 1–3600 秒。<br>' +
+          '· 时间间隔：发圈间隔、发完歇一歇（可为 0）、隐藏 / 删除生效、截图冷却（可为 0）、点赞 / 评论 / 回复 / 自己追加评论、截图多久后发出来都可用「秒 / 分钟 / 小时」单位，最长 48 小时。<br>' +
           '· 图片数量：正常发圈「最多几张图」1–9 张；截图动态「最多追加」1–9 张；「每次最多截图」1–6 张。<br>' +
           '· 顶部栏字卡权重：0–100（字卡库 → 顶部栏；系统预设与自行添加都可改，聊天状态默认 5、心情默认 1，填 0 不参与随机）。</p>')
       ) +
@@ -1988,6 +2154,10 @@
       if (document.activeElement === input) return;
       const v = o[input.dataset.mmNum];
       if (v != null && String(input.value) !== String(v)) input.value = v;
+    });
+    el.querySelectorAll('[data-mm-unit]').forEach(function (sel) {
+      const u = timeUnitOf(o[sel.dataset.mmUnit]);
+      if (sel.value !== u) sel.value = u;
     });
     el.querySelectorAll('[data-mm-row]').forEach(function (row) {
       const k = row.dataset.mmRow;
@@ -2054,6 +2224,23 @@
       syncMoments(el);
     });
     el.addEventListener('change', function (e) {
+      const sel = e.target.closest('[data-mm-unit]');
+      if (sel) {
+        const uk = sel.dataset.mmUnit;
+        const info = MM_TIME_UNITS[uk];
+        if (!info) return;
+        const o = M();
+        const oldUnit = timeUnitOf(o[uk]);
+        const next = timeUnitOf(sel.value);
+        if (oldUnit === next) return;
+        info.fields.forEach(function (f) {
+          o[f] = timeConvert(o[f], oldUnit, next, !!info.zero);
+        });
+        o[uk] = next;
+        Y.momentsConfig.save(o);
+        syncMoments(el);
+        return;
+      }
       const input = e.target.closest('[data-mm-num]');
       if (!input) return;
       const o = M();
@@ -2193,6 +2380,10 @@
       if (document.activeElement === input) return;
       const v = get(o, input.dataset.rpNum);
       if (v != null && String(input.value) !== String(v)) input.value = v;
+    });
+    el.querySelectorAll('[data-rp-unit]').forEach(function (sel) {
+      const u = timeUnitOf(get(o, sel.dataset.rpUnit));
+      if (sel.value !== u) sel.value = u;
     });
     el.querySelectorAll('[data-rp-seg]').forEach(function (seg) {
       const v = get(o, seg.dataset.rpSeg);
@@ -2375,6 +2566,20 @@
     });
 
     el.addEventListener('change', function (e) {
+      const sel = e.target.closest('[data-rp-unit]');
+      if (sel) {
+        const o = R();
+        const unitPath = sel.dataset.rpUnit;
+        const next = timeUnitOf(sel.value);
+        const oldUnit = timeUnitOf(get(o, unitPath));
+        if (next === oldUnit) return;
+        const field = unitPath.replace(/Unit$/, '');
+        set(o, field, timeConvert(get(o, field), oldUnit, next));
+        set(o, unitPath, next);
+        Y.reply.save(o);
+        sync(el);
+        return;
+      }
       const input = e.target.closest('[data-rp-num]');
       if (!input) return;
       const o = R();
@@ -2387,17 +2592,18 @@
   }
 
   /* ---------------- 状态：梦角换我的状态 ---------------- */
-  function SC() { return Y.statusConfig ? Y.statusConfig.load() : { enabled: true, directProb: 15, requestProb: 25, cooldownMin: 30 }; }
+  function SC() { return Y.statusConfig ? Y.statusConfig.load() : { enabled: true, directProb: 15, requestProb: 25, cooldownMin: 30, cooldownMinUnit: 'min' }; }
   function ssw(key, on) {
     return '<button type="button" class="rp-switch' + (on ? ' on' : '') +
       '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-st-switch="' + key + '"><i></i></button>';
   }
-  function snum(key, val, min, max) {
-    return '<input class="rp-input" type="number" inputmode="numeric" min="' + min + '" max="' + max +
+  function snum(key, val, min, max, any) {
+    return '<input class="rp-input" type="number" inputmode="' + (any ? 'decimal' : 'numeric') + '"' +
+      (any ? ' step="any"' : '') + ' min="' + min + '" max="' + max +
       '" value="' + val + '" data-st-num="' + key + '">';
   }
   function statusSum(c) {
-    return c.enabled ? (c.directProb + '% 直接 · ' + c.requestProb + '% 申请 · 冷却 ' + c.cooldownMin + ' 分') : '关';
+    return c.enabled ? (c.directProb + '% 直接 · ' + c.requestProb + '% 申请 · 冷却 ' + timeText(c.cooldownMin, c.cooldownMinUnit, 30, 'min')) : '关';
   }
   function syncStatus(el) {
     if (!Y.statusConfig) return;
@@ -2411,6 +2617,10 @@
     });
     el.querySelectorAll('[data-st-num]').forEach(function (i) {
       if (document.activeElement !== i) i.value = c[i.dataset.stNum];
+    });
+    el.querySelectorAll('[data-st-unit]').forEach(function (sel) {
+      const u = timeUnitOf(c[sel.dataset.stUnit]);
+      if (sel.value !== u) sel.value = u;
     });
   }
   function bindStatus(el) {
@@ -2442,6 +2652,19 @@
       if (i) saveNum(i);
     });
     el.addEventListener('change', function (e) {
+      const sel = e.target.closest('[data-st-unit]');
+      if (sel) {
+        const c = SC();
+        const next = timeUnitOf(sel.value);
+        const oldUnit = timeUnitOf(c[sel.dataset.stUnit]);
+        if (next === oldUnit) return;
+        const field = sel.dataset.stUnit.replace(/Unit$/, '');
+        c[field] = timeConvert(c[field], oldUnit, next);
+        c[sel.dataset.stUnit] = next;
+        Y.statusConfig.save(c);
+        syncStatus(el);
+        return;
+      }
       const i = e.target.closest('[data-st-num]');
       if (i) saveNum(i);
     });

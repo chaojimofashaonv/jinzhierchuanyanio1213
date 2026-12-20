@@ -127,6 +127,12 @@
     emitPage();
   }
 
+  /* 装修模式下横向拖动是在摆图标，不翻页（页仍可用底部圆点切） */
+  function decorMode() {
+    const h = document.getElementById('home');
+    return !!(h && h.classList.contains('decor-on'));
+  }
+
   function begin(x, y) {
     if (MAX <= 0) return;
     sx = x; sy = y;
@@ -210,6 +216,7 @@
 
   if (window.PointerEvent) {
     pager.addEventListener('pointerdown', function (e) {
+      if (decorMode()) return;
       if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
       if (pid !== null) return;
       pid = e.pointerId;
@@ -233,6 +240,7 @@
     window.addEventListener('blur', function () { if (pid !== null) cancel(); });
   } else {
     pager.addEventListener('touchstart', function (e) {
+      if (decorMode()) return;
       if (e.touches && e.touches.length > 1) { cancel(); return; }
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;

@@ -4,16 +4,23 @@
    设置存 yanio.relay.v1；手动转发不受概率 / 冷却影响。 */
 (function () {
   const H = window.Home;
+  const U = (window.Y && window.Y.util) || {};
   const KEY = 'yanio.relay.v1';
 
+  /* 主动消息间隔：数值 + 单位（s 秒 / min 分钟 / h 小时），默认 1~10 分钟；
+     旧档只有 idle（小时）和 min/max（秒），语义不同，读到时恢复成新的默认区间。 */
+  const PRO_UNITS = { s: 1, min: 60, h: 3600 };
+  const PRO_MAX_SEC = 48 * 3600;
+  const PRO_DEFAULT = { on: true, pct: 30, min: 1, max: 10, unit: 'min' };
+
   const DEFAULTS = {
-    proactive: { on: true, pct: 60, idle: 3, min: 20, max: 45 },
-    fwd: { on: true, pct: 20, chat: true, sms: true, cool: 15 },
+    proactive: { on: true, pct: 30, min: 1, max: 10, unit: 'min' },
+    fwd: { on: true, pct: 20, chat: true, sms: true, cool: 15, coolUnit: 'min' },
     /* 独立查岗：按间隔与概率自动发起（auto），或设置里手动发起；
        checks 是最近 20 条查岗生命周期记录（pending / replied + 联动结果）。 */
     check: {
-      on: true, auto: true, every: 30, pct: 30, twoPct: 20, threePct: 5,
-      nudgeCool: 15, syncReply: true, lastRollAt: 0, lastAt: 0
+      on: true, auto: true, every: 30, everyUnit: 'min', pct: 30, twoPct: 20, threePct: 5,
+      nudgeCool: 15, nudgeCoolUnit: 'min', syncReply: true, lastRollAt: 0, lastAt: 0
     },
     last: 0
   };
@@ -30,14 +37,18 @@
   function normalizeCheck(raw) {
     const d = DEFAULTS.check;
     const c = (raw && typeof raw === 'object') ? raw : {};
+    const everyUnit = U.timeUnitOf(c.everyUnit);
+    const nudgeCoolUnit = U.timeUnitOf(c.nudgeCoolUnit);
     return {
       on: bool(c.on, d.on),
       auto: bool(c.auto, d.auto),
-      every: num(c.every, d.every, 1, 720),
+      every: U.timeNorm(c.every, everyUnit, d.every, d.everyUnit),
+      everyUnit: everyUnit,
       pct: num(c.pct, d.pct, 0, 100),
       twoPct: num(c.twoPct, d.twoPct, 0, 100),
       threePct: num(c.threePct, d.threePct, 0, 100),
-      nudgeCool: num(c.nudgeCool, d.nudgeCool, 1, 720),
+      nudgeCool: U.timeNorm(c.nudgeCool, nudgeCoolUnit, d.nudgeCool, d.nudgeCoolUnit),
+      nudgeCoolUnit: nudgeCoolUnit,
       syncReply: bool(c.syncReply, d.syncReply),
       lastRollAt: num(c.lastRollAt, d.lastRollAt, 0, 9e15),
       lastAt: num(c.lastAt, d.lastAt, 0, 9e15)
@@ -73,22 +84,52 @@
     return out.slice(0, 20);
   }
 
+  function normalizeProactive(raw) {
+    const p = (raw && typeof raw === 'object') ? raw : {};
+    const legacy = !PRO_UNITS[p.unit];
+    let pct = num(p.pct, PRO_DEFAULT.pct, 0, 100);
+    /* 旧出厂概率 60% 偏高，迁移时一起收到 30% */
+    if (legacy && Number(p.pct) === 60) pct = PRO_DEFAULT.pct;
+    const out = {
+      on: bool(p.on, PRO_DEFAULT.on),
+      pct: pct,
+      unit: 'min',
+      min: PRO_DEFAULT.min,
+      max: PRO_DEFAULT.max
+    };
+    if (!legacy) {
+      const unit = p.unit;
+      out.unit = unit;
+      out.min = U.timeNorm(p.min, unit, PRO_DEFAULT.min, 'min');
+      out.max = U.timeNorm(p.max, unit, PRO_DEFAULT.max, 'min');
+      if (out.max < out.min) out.max = out.min;
+    } else {
+      /* 旧档没有 unit：idle 小时 + min/max 秒的两段式。
+         旧出厂值直接回到新的 1~10 分钟；用户改过 idle 的保留为小时区间。 */
+      const wasDefault = (p.idle == null || Number(p.idle) === 3) &&
+        (p.min == null || Number(p.min) === 20) &&
+        (p.max == null || Number(p.max) === 45);
+      if (!wasDefault && isFinite(Number(p.idle)) && Number(p.idle) > 0) {
+        const hrs = Math.max(1, Math.min(48, Math.round(Number(p.idle))));
+        out.unit = 'h';
+        out.min = hrs;
+        out.max = hrs;
+      }
+    }
+    return out;
+  }
   function normalize(raw) {
     const d = DEFAULTS;
     const o = (raw && typeof raw === 'object') ? raw : {};
-    const p = o.proactive || {};
     const f = o.fwd || {};
     const out = clone(d);
-    out.proactive.on = bool(p.on, d.proactive.on);
-    out.proactive.pct = num(p.pct, d.proactive.pct, 0, 100);
-    out.proactive.idle = num(p.idle, d.proactive.idle, 1, 48);
-    out.proactive.min = num(p.min, d.proactive.min, 5, 300);
-    out.proactive.max = num(p.max, d.proactive.max, out.proactive.min, 300);
+    out.proactive = normalizeProactive(o.proactive);
     out.fwd.on = bool(f.on, d.fwd.on);
     out.fwd.pct = num(f.pct, d.fwd.pct, 0, 100);
     out.fwd.chat = bool(f.chat, d.fwd.chat);
     out.fwd.sms = bool(f.sms, d.fwd.sms);
-    out.fwd.cool = num(f.cool, d.fwd.cool, 1, 720);
+    out.fwd.coolUnit = U.timeUnitOf(f.coolUnit);
+    out.fwd.cool = U.timeNorm(f.cool, out.fwd.coolUnit, d.fwd.cool, d.fwd.coolUnit);
     out.check = normalizeCheck(o.check);
     out.checks = normalizeChecks(o.checks);
     out.last = num(o.last, 0, 0, 9e15);
@@ -167,7 +208,7 @@
     else write();
   }
   function ready(s) {
-    return !!(s.fwd.on && (!s.last || Date.now() - s.last >= s.fwd.cool * 60e3));
+    return !!(s.fwd.on && (!s.last || Date.now() - s.last >= U.timeMs(s.fwd.cool, s.fwd.coolUnit, 15, 'min')));
   }
   function won(pct) { return Math.random() * 100 < Number(pct || 0); }
 

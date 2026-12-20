@@ -106,6 +106,8 @@
   }
 
   /* ---------------- 一起看：联系人的弹幕 / 聊天 ---------------- */
+  /* 内置兜底只在字卡库彻底没有可用卡时用；正常回话和其他聊天一样从
+     字卡库「聊天 / 主字卡」抽，系统预设 + 自行添加都走同一套停用开关。 */
   const WATCH_LINES = [
     '这段我循环了好几遍', '你也在看吗', '别快进这一段', '画面好好看',
     '声音开小一点', '这里有点想哭', '一起看到结尾吧', '这个镜头我喜欢',
@@ -114,6 +116,35 @@
   const WATCH_REPLIES = [
     '嗯，我在看', '这一段我也喜欢', '你看得比我快', '刚刚走神了一下',
     '别跳，等下这段', '好，看到最后', '和你一起看感觉不一样', '记得眨眼', '我在'
+  ];
+  /* 与聊天页 cardSource / bankFor 同一套分类口径 */
+  const WATCH_RULES = [
+    { k: ['晚安', '睡了', '困', '睡觉', '好梦'], b: 'night' },
+    { k: ['累', '忙', '加班', '辛苦', '烦'], b: 'work' },
+    { k: ['想', '喜欢', '爱', '心动', '贴贴'], b: 'miss' },
+    { k: ['冷', '降温', '下雨', '天气', '风', '雪'], b: 'snow' },
+    { k: ['吃', '饿', '饭', '咖啡', '奶茶'], b: 'food' },
+    { k: ['照片', '图', '拍', '好看'], b: 'photo' },
+    { k: ['难受', '不开心', '生气', '难过', '哭'], b: 'mood' },
+    { k: ['谢谢', '感谢', '在吗', '在干嘛', '干嘛'], b: 'idle' }
+  ];
+  const WATCH_BANK_PATHS = {
+    night: ['reply.晚安'],
+    work: ['reply.工作', 'reply.累了'],
+    miss: ['reply.想你'],
+    snow: ['reply.天气'],
+    food: ['reply.吃饭'],
+    photo: ['reply.照片'],
+    mood: ['reply.难过'],
+    idle: ['reply.疑问', 'reply.闲聊', 'reply.通用'],
+    poetic: ['reply.通用'],
+    warm: ['reply.通用']
+  };
+  const STK_CATS = [
+    { key: 'kao', name: '颜文字', kind: 'text', path: 'import.颜文字' },
+    { key: 'emoji', name: 'emoji', kind: 'emoji', path: 'import.emoji' },
+    { key: 'sticker', name: '表情包', kind: 'sticker', path: 'import.表情包' },
+    { key: 'image', name: '图片', kind: 'image', path: 'import.图片' }
   ];
   let watchStops = [];
   function watchStop() {
@@ -124,6 +155,7 @@
     }
     var bw = document.querySelector('#watch');
     if (bw && bw.parentNode === document.body) bw.parentNode.removeChild(bw);
+    try { if (H.closePoke) H.closePoke(); } catch (e) {}
     for (let i = 0; i < watchStops.length; i++) {
       try { watchStops[i](); } catch (e) {}
     }
@@ -135,6 +167,280 @@
   }
   function pickLine(list) {
     return list[Math.floor(Math.random() * list.length)];
+  }
+  const WATCH_UI_KEY = 'yanio.watch.ui';
+  function readWatchUi() {
+    try {
+      const raw = sessionStorage.getItem(WATCH_UI_KEY);
+      const d = raw ? JSON.parse(raw) : null;
+      return d && typeof d === 'object' ? d : {};
+    } catch (e) { return {}; }
+  }
+  function saveWatchUi(patch) {
+    try {
+      const cur = readWatchUi();
+      const next = Object.assign({}, cur, patch || {});
+      sessionStorage.setItem(WATCH_UI_KEY, JSON.stringify(next));
+      return next;
+    } catch (e) { return patch || {}; }
+  }
+  const WATCH_REPLY_FALLBACK = {
+    pace: { min: 1, max: 40, bubbles: 2 },
+    rn: { on: true, pct: 20, tipOn: true, tipPct: 35 },
+    poke: { on: true, pct: 10, fmt: 'std', tpl: '' },
+    multi: { on: true, pct: 38, min: 2, max: 5, rand: true, syms: ['，', '。', '！', '？', '……', '——'] },
+    media: { on: true, sticker: 10, image: 5, voice: 5, emoji: 8, bigEmoji: 30 },
+    kao: { on: true, pct: 5 },
+    quote: { on: true, pct: 30, selfPct: 15 }
+  };
+  const WATCH_QUIET = ['对方未读', '那头安静了下来', '对方正在想怎么回复 · 等一下', '这一轮字卡还没抽出来'];
+  function watchReplyCfg() {
+    try {
+      if (window.Y && window.Y.reply) {
+        const cfg = window.Y.reply.load();
+        if (window.Y.reply.cfgFor) return window.Y.reply.cfgFor('chat', cfg);
+        return cfg;
+      }
+    } catch (e) {}
+    return WATCH_REPLY_FALLBACK;
+  }
+  function watchRoll(p) { return Number(p) > 0 && Math.random() * 100 < Number(p); }
+  function watchSpan(a, b) {
+    a = Number(a) || 0;
+    b = Number(b);
+    if (!isFinite(b) || b < a) b = a;
+    return a + Math.random() * (b - a);
+  }
+  function watchMatId() {
+    try {
+      const d = readChat();
+      return (d && d.profile && d.profile.id) || 'ta';
+    } catch (e) { return 'ta'; }
+  }
+  /* 按聊天同一口径从字卡库取卡（含系统预设 + 自行添加，已关的不取） */
+  function watchPool(paths) {
+    const M = window.Y && window.Y.materials;
+    if (!M || !M.pool) return [];
+    const id = watchMatId();
+    const out = [];
+    const seen = {};
+    try { if (M.invalidate) M.invalidate(); } catch (e) {}
+    (Array.isArray(paths) ? paths : [paths]).forEach(function (path) {
+      let list = [];
+      try { list = M.pool(id, path) || []; } catch (e) { list = []; }
+      list.forEach(function (card) {
+        if (!card) return;
+        const text = String(card.text || card.title || card.name || '').replace(/\s+/g, ' ').trim();
+        const src = String(card.src || '').trim();
+        const audio = String(card.audio || (card.media === '语音' ? card.src : '') || card.url || '').trim();
+        if (!text && !src && !audio) return;
+        const key = text + '\u0000' + src + '\u0000' + audio;
+        if (seen[key]) return;
+        seen[key] = 1;
+        out.push({ text: text, src: src, audio: audio, dur: Number(card.dur) || 4, path: path, raw: card });
+      });
+    });
+    return out;
+  }
+  function watchBankFor(text) {
+    const s = String(text || '');
+    for (let i = 0; i < WATCH_RULES.length; i++) {
+      if (WATCH_RULES[i].k.some(function (k) { return s.indexOf(k) >= 0; })) return WATCH_RULES[i].b;
+    }
+    return Math.random() < .35 ? 'poetic' : 'idle';
+  }
+  function watchCardPool(userText) {
+    /* 和聊天一样：先看「字卡库 → 聊天 → 主字卡」，没有就按最近一句选回复分类 */
+    let pool = watchPool(['import.主字卡']);
+    if (pool.length) return pool;
+    const bank = watchBankFor(userText);
+    pool = watchPool(WATCH_BANK_PATHS[bank] || WATCH_BANK_PATHS.idle);
+    if (pool.length) return pool;
+    /* 该分类全部被关掉时，再看其它聊天回复分类里有没有可用卡 */
+    const M = window.Y && window.Y.materials;
+    const paths = [];
+    if (M && Array.isArray(M.PATHS)) {
+      M.PATHS.forEach(function (p) {
+        if (p && typeof p.path === 'string' && p.path.indexOf('reply.') === 0) paths.push(p.path);
+      });
+    }
+    return paths.length ? watchPool(paths) : [];
+  }
+  function watchPickCards(userText, n) {
+    let pool = watchCardPool(userText).filter(function (c) { return c && c.text; });
+    let texts = pool.map(function (c) { return c.text; });
+    if (!texts.length) texts = WATCH_REPLIES.slice();
+    const out = [];
+    let bag = texts.slice();
+    while (out.length < n) {
+      if (!bag.length) bag = texts.slice();
+      const i = Math.floor(Math.random() * bag.length);
+      out.push(bag.splice(i, 1)[0]);
+    }
+    return out;
+  }
+  function watchJoinCards(parts, cfg) {
+    const list = parts.filter(function (x) { return x !== '' && x != null; });
+    if (list.length <= 1) return list.join('');
+    const ends = '，。！？…—、；：';
+    const multi = (cfg && cfg.multi) || WATCH_REPLY_FALLBACK.multi;
+    let out = String(list[0]);
+    for (let i = 1; i < list.length; i++) {
+      let sym = ' ';
+      if (multi.rand && multi.syms && multi.syms.length) sym = pickLine(multi.syms);
+      const prev = out.slice(-1);
+      if (sym !== ' ' && sym !== '\n' && ends.indexOf(prev) >= 0) sym = ' ';
+      out += sym + String(list[i]);
+    }
+    return out;
+  }
+  function watchPickMatItem(path, needSrc) {
+    let list = watchPool([path]);
+    if (needSrc) list = list.filter(function (c) { return !!c.src; });
+    return list.length ? pickLine(list) : null;
+  }
+  function watchPickVoice() {
+    const list = watchPool(['import.语音']).filter(function (c) { return !!c.audio; });
+    if (!list.length) return null;
+    const c = pickLine(list);
+    return { kind: 'voice', dur: Math.max(1, Math.round(Number(c.dur) || 4)), audio: c.audio, text: c.text || '语音' };
+  }
+  function watchRollMedia(cfg) {
+    const m = cfg && cfg.media;
+    if (!m || m.on === false) return null;
+    if (watchRoll(m.sticker)) {
+      const card = watchPickMatItem('import.表情包');
+      if (card && card.src) return { kind: 'image', img: card.src, text: card.text || '表情', sticker: 1 };
+      if (card && card.text) return { kind: 'sticker', text: card.text };
+    }
+    if (watchRoll(m.image)) {
+      const card = watchPickMatItem('import.图片', true);
+      if (card) return { kind: 'image', img: card.src, text: card.text || '' };
+    }
+    if (watchRoll(m.voice)) {
+      const v = watchPickVoice();
+      if (v) return v;
+    }
+    if (watchRoll(m.emoji)) {
+      const card = watchPickMatItem('import.emoji');
+      if (card && card.text) {
+        const out = { kind: 'emoji', text: card.text };
+        if (watchRoll(m.bigEmoji)) out.big = 1;
+        return out;
+      }
+      const emo = pickLine(['🌙', '☕️', '❄️', '🐈', '🫧', '🌿', '🍂', '💭']);
+      return { kind: 'emoji', text: emo, big: watchRoll(m.bigEmoji) ? 1 : 0 };
+    }
+    return null;
+  }
+  function watchPickQuote(cfg, mine, ta) {
+    if (!cfg || !cfg.quote || !cfg.quote.on || !watchRoll(cfg.quote.pct)) return null;
+    if (ta && watchRoll(cfg.quote.selfPct)) return { from: 'ta', text: String(ta).slice(0, 60) };
+    if (mine) return { from: 'me', text: String(mine).slice(0, 60) };
+    return null;
+  }
+  function watchComposeOne(cfg, userText, quote) {
+    const med = watchRollMedia(cfg);
+    if (med) return med;
+    const multi = (cfg && cfg.multi) || WATCH_REPLY_FALLBACK.multi;
+    const n = (multi.on && watchRoll(multi.pct))
+      ? Math.max(2, Number(multi.min) || 2) + Math.floor(Math.random() * Math.max(1, (Number(multi.max) || 5) - Math.max(2, Number(multi.min) || 2) + 1))
+      : 1;
+    const cards = watchPickCards(userText, n);
+    if (!cards.length) return null;
+    const item = { kind: 'text', text: watchJoinCards(cards, cfg) };
+    if (quote) item.quote = quote;
+    if (cfg && cfg.kao && cfg.kao.on && watchRoll(cfg.kao.pct)) {
+      const kao = watchPickMatItem('import.颜文字');
+      if (kao && kao.text) item.kao = kao.text;
+    }
+    return item;
+  }
+  function watchPickPokeForTa() {
+    const list = watchPool(['import.拍一拍']);
+    const card = list.length ? pickLine(list) : null;
+    const action = card ? card.text : '';
+    let key = '';
+    if (card && card.raw) {
+      const system = !!card.raw.system;
+      const group = card.raw.group ? String(card.raw.group).trim() : (system ? '常用' : '未分组');
+      key = (system ? 'preset' : 'added') + '::' + group;
+    }
+    let pf = { fmt: 'std', tpl: '' };
+    try {
+      const R = window.Y && window.Y.reply;
+      if (R && R.pokeCfgFor) pf = R.pokeCfgFor(key, R.load());
+    } catch (e) {}
+    const out = { kind: 'poke', text: action, pokeFmt: pf.fmt || 'std' };
+    if (out.pokeFmt === 'tpl' && pf.tpl) out.pokeTpl = String(pf.tpl).slice(0, 120);
+    return out;
+  }
+  function watchQuietLine() {
+    const pool = watchPool(['readno.已读不回原因']).map(function (c) { return c.text; }).filter(function (t) {
+      return t && t.indexOf('阻挡') < 0 && t.indexOf('拦下') < 0 && t.indexOf('信号') < 0 && t.indexOf('盲区') < 0;
+    });
+    return pool.length ? pickLine(pool) : pickLine(WATCH_QUIET);
+  }
+  function watchPickDm() {
+    const pool = watchCardPool('').filter(function (c) { return c && c.text && !c.src; });
+    const text = pool.length ? pickLine(pool).text : pickLine(WATCH_LINES);
+    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+  function watchChatNames() {
+    let me = '用户';
+    try {
+      const d = readChat();
+      const p = (d && d.profile) || {};
+      me = String(p.me || '').trim() || '用户';
+    } catch (e) {}
+    if (!me || me === '序' || me === '我') me = '用户';
+    return { me: me, peer: contactName() };
+  }
+  function watchMediaSrc(ref) {
+    if (!ref) return '';
+    if (String(ref).indexOf('mref:') !== 0) return String(ref);
+    const m = window.Y && window.Y.store && window.Y.store.media;
+    try { if (m && m.src) return m.src(ref) || ''; } catch (e) {}
+    return '';
+  }
+  function hydrateWatchImgs(root) {
+    const m = window.Y && window.Y.store && window.Y.store.media;
+    if (!m || !root || !root.querySelectorAll) return;
+    Array.prototype.forEach.call(root.querySelectorAll('img[data-wref]'), function (img) {
+      const ref = img.getAttribute('data-wref');
+      if (!ref || img.dataset.wloading === '1') return;
+      img.dataset.wloading = '1';
+      let name = ref;
+      try { name = m.nameFrom ? m.nameFrom(ref) : String(ref).replace(/^mref:/, ''); } catch (e) {}
+      if (m.getRaw) {
+        m.getRaw(name).then(function (v) {
+          if (v && img.isConnected) {
+            img.src = v;
+            img.removeAttribute('data-wref');
+          }
+        }, function () {});
+      }
+    });
+  }
+  function watchPokeLine(m, who, names) {
+    const R = window.Y && window.Y.reply;
+    if (R && R.pokeSay) {
+      return R.pokeSay(m.from, m.text || '', names, m.pokeFmt || 'std', m.pokeTpl || '');
+    }
+    const n = names || { me: '用户', peer: who || '联系人' };
+    const a = String(m.text || '').trim();
+    const from = m.from === 'me' ? n.me : n.peer;
+    const other = m.from === 'me' ? n.peer : n.me;
+    if (!a) return from + ' 拍了拍 ' + other;
+    if (m.pokeFmt === 'raw') return a;
+    const act = a.replace(/^我/, '');
+    if (m.pokeFmt === 'subj') return from + ' ' + act;
+    if (m.pokeFmt === 'tpl') {
+      const t = String(m.pokeTpl || '').trim() || '{拍} {动作}';
+      return t.replace(/\{我\}/g, n.me).replace(/\{TA\}/g, n.peer)
+        .replace(/\{拍\}/g, from).replace(/\{被拍\}/g, other).replace(/\{动作\}/g, act);
+    }
+    return from + ' ' + act.replace(/你(?!们)/g, other);
   }
 
   /* ---------------- 分享 ---------------- */
@@ -306,7 +612,16 @@
         ts: function () { return Date.now(); },
         fields: function (s) { return [s, '搜索记录']; }
       }).list;
+      const wui = POV ? null : readWatchUi();
+      const resumeHtml = (wui && (wui.bvid || wui.aid))
+        ? '<button class="rp-card watch-resume" type="button" id="b-watch-resume">' +
+            '<span class="wr-k">继续上次一起看</span>' +
+            '<b class="wr-title">' + esc(String(wui.title || 'B 站视频')) + '</b>' +
+            '<span class="wr-go">打开 →</span>' +
+          '</button>'
+        : '';
       out.innerHTML =
+        resumeHtml +
         '<div class="rp-group">' +
           '<h4 class="rp-gt"><span>01</span>搜索记录' + (list.length ? ' · ' + list.length : '') + '</h4>' +
           RK.barHtml({
@@ -320,6 +635,13 @@
           '<div id="b-hist-list">' + userHistRows(filtered, RK.parseQuery(browserState.query)) + '</div>' +
         '</div>' +
         '<p class="rp-hint lib-tiny">搜索会真的联网，结果直接开在站内 · 记录只保存在这台设备上。</p>';
+      const rb = $('#b-watch-resume', out);
+      if (rb) rb.addEventListener('click', function () {
+        const u = readWatchUi();
+        if (!u) return;
+        if (u.bvid) watch(null, { bvid: u.bvid });
+        else if (u.aid) watch(null, { aid: u.aid });
+      });
       bindUserHistRows();
       if (RK.bind) RK.bind(out, { state: browserState, onChange: renderUserHist });
     }
@@ -522,18 +844,42 @@
       watchStop();
       showHero(false);
       const bvid = (info && info.bvid) || idObj.bvid || '';
-      const title = (info && info.title) || 'B 站视频';
-      const url = bvid ? (BILI_VIDEO + bvid) : (BILI_VIDEO + 'av' + idObj.aid);
-      const openUrl = bvid ? (BILI_OPEN + bvid) : (BILI_OPEN + 'av' + idObj.aid);
+      const aid = !bvid ? (idObj.aid || '') : '';
+      const videoKey = bvid || ('av' + aid);
+      const savedUi = readWatchUi();
+      const savedSame = !!(savedUi && savedUi.key === videoKey && savedUi.startAt &&
+        Date.now() - Number(savedUi.startAt) < 6 * 3600 * 1000);
+      const sessionStart = savedSame ? Number(savedUi.startAt) : Date.now();
+      let title = (info && info.title) || (savedSame && savedUi.title) || 'B 站视频';
+      const url = bvid ? (BILI_VIDEO + bvid) : (BILI_VIDEO + 'av' + aid);
+      const openUrl = bvid ? (BILI_OPEN + bvid) : (BILI_OPEN + 'av' + aid);
       const who = contactName();
+      const duration = (info && Number(info.duration)) || (savedSame && Number(savedUi.dur)) || 0;
+      let scope = (savedUi && savedUi.scope === 'all') ? 'all' : 'session';
+      let dmOn = !savedUi || savedUi.dm !== false;
+      let watchEpoch = 0;
       current = { q: title, title: title, url: url, search: false };
+      function saveUi() {
+        saveWatchUi({
+          key: videoKey,
+          bvid: bvid,
+          aid: bvid ? '' : String(aid || ''),
+          title: title,
+          startAt: sessionStart,
+          scope: scope,
+          dm: dmOn,
+          dur: duration || 0,
+          at: Date.now()
+        });
+      }
+      saveUi();
       const src = BILI_PLAYER + encodeURIComponent(bvid) +
         '&page=1&high_quality=1&danmaku=0&autoplay=1&as_wide=1' +
         '&hideCoverInfo=1&hideDanmakuButton=1&noFullScreenButton=1' +
         '&noShareButton=1&noRecommendButton=1&noRelated=1&noEndPage=1&noLogo=1';
 
       out.innerHTML =
-        '<div class="web-top">' +
+        '<div class="web-top watch-top">' +
           '<button class="web-back" id="b-back" type="button">' + icon('back') + '<span>视频</span></button>' +
           '<span class="web-host" title="' + esc(url) + '">' + esc(title) + '</span>' +
           '<div class="web-tools">' +
@@ -554,13 +900,17 @@
           '</div>' +
           '<div class="watch-rotate-tip">把手机横过来看</div>' +
           '<div class="watch-head">' +
-            '<div><b>' + esc(title) + '</b><span>和 ' + esc(who) + ' 一起看</span></div>' +
+            '<div><b>' + esc(title) + '</b><span>和 ' + esc(who) + ' 一起看 · 后台听声请用播放器小窗或在 B 站打开</span></div>' +
             '<a class="watch-open" href="' + esc(openUrl) + '" target="_blank" rel="noopener noreferrer">在 B 站</a>' +
           '</div>' +
           '<div class="watch-chat">' +
-            '<div class="wc-head"><b>' + esc(who) + '</b><span>边看边聊 · 发的话也会进聊天记录</span></div>' +
+            '<div class="wc-head"><b>' + esc(who) + '</b><span>边看边聊 · 发的话也会进聊天记录</span>' +
+              '<button class="wc-scope" id="wc-scope" type="button">本次</button></div>' +
             '<div class="wc-list" id="wc-list"></div>' +
+            '<div class="wc-typing" id="wc-typing" hidden><span class="who">' + esc(who) + '</span><span class="wc-typing-dots" aria-label="正在输入"><i></i><i></i><i></i></span></div>' +
             '<div class="wc-input">' +
+              '<button class="wc-tool" id="wc-stk" type="button" aria-label="表情包" title="表情包">表情</button>' +
+              '<button class="wc-tool" id="wc-poke" type="button" aria-label="拍一拍" title="拍一拍">拍</button>' +
               '<input id="wc-text" type="search" maxlength="60" placeholder="说点什么…" autocomplete="off">' +
               '<button id="wc-send" type="button">发送</button>' +
             '</div>' +
@@ -568,47 +918,362 @@
         '</div>';
 
       const listEl = $('#wc-list', out);
+      const typingEl = $('#wc-typing', out);
+      const scopeBtn = $('#wc-scope', out);
+      const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      let wcLimit = 30;
+      let lastMineText = '';
+      let lastTaText = '';
+      let replyQueue = [];
+      let replyDraining = false;
+      let watchAudio = null;
+      let watchAudioBtn = null;
+      let dmLaneAt = [0, 0, 0, 0, 0];
 
-      function renderMsgs() {
+      function showTyping(on) {
+        if (!typingEl) return;
+        typingEl.hidden = !on;
+        if (on) {
+          const w = typingEl.querySelector('.who');
+          if (w) w.textContent = who;
+        }
+      }
+      function stopWatchAudio() {
+        if (watchAudio) {
+          try { watchAudio.pause(); } catch (e) {}
+          watchAudio = null;
+        }
+        if (watchAudioBtn) {
+          watchAudioBtn.classList.remove('playing');
+          const ic = watchAudioBtn.querySelector('.wc-voice-ic');
+          if (ic) ic.textContent = '▶';
+          watchAudioBtn = null;
+        }
+      }
+      function audioSrcAsync(ref, cb) {
+        if (!ref) { cb(''); return; }
+        if (String(ref).indexOf('mref:') !== 0) { cb(String(ref)); return; }
+        const m = window.Y && window.Y.store && window.Y.store.media;
+        try { if (m && m.src) { const s = m.src(ref); if (s) { cb(s); return; } } } catch (e) {}
+        if (m && m.getRaw) {
+          let name = ref;
+          try { name = m.nameFrom ? m.nameFrom(ref) : String(ref).replace(/^mref:/, ''); } catch (e) {}
+          m.getRaw(name).then(function (v) { cb(v || ''); }, function () { cb(''); });
+          return;
+        }
+        cb('');
+      }
+      function playWatchAudio(btn, ref) {
+        const same = !!(watchAudio && watchAudioBtn === btn);
+        stopWatchAudio();
+        if (same) return;
+        audioSrcAsync(ref, function (srcUrl) {
+          if (!srcUrl) {
+            if (H.toast) H.toast('这条语音没有可播放的音频');
+            return;
+          }
+          if (!document.querySelector('#watch')) return;
+          const a = new Audio(srcUrl);
+          watchAudio = a;
+          watchAudioBtn = btn;
+          btn.classList.add('playing');
+          const ic = btn.querySelector('.wc-voice-ic');
+          if (ic) ic.textContent = '■';
+          a.onended = function () { if (watchAudio === a) stopWatchAudio(); };
+          try {
+            const p = a.play();
+            if (p && p.catch) p.catch(function () { if (watchAudio === a) stopWatchAudio(); });
+          } catch (e) { stopWatchAudio(); }
+        });
+      }
+
+      function renderMsgs(keepPos) {
         const d = readChat();
-        const msgs = d.messages.filter(function (m) { return m && m.kind === 'text' && m.text; }).slice(-24);
-        listEl.innerHTML = msgs.length
-          ? msgs.map(function (m) {
-              return '<div class="wc-row ' + (m.from === 'me' ? 'me' : '') + '">' +
-                '<span class="who">' + (m.from === 'me' ? '我' : esc(who)) + '</span>' +
-                '<span class="txt">' + esc(m.text) + '</span>' +
-                '<time>' + H.hm(m.at) + '</time>' +
+        const names = watchChatNames();
+        const oldH = listEl.scrollHeight;
+        const oldTop = listEl.scrollTop;
+        const stickerRefs = {};
+        try {
+          watchPool(['import.表情包']).forEach(function (c) {
+            if (!c.src) return;
+            stickerRefs[c.src] = 1;
+            if (c.src.indexOf('mref:') === 0) stickerRefs[c.src.slice(5)] = 1;
+          });
+        } catch (e) {}
+        function stickerOf(m, ref) {
+          if (!m) return false;
+          if (m.sticker || m.kind === 'sticker') return true;
+          if (!ref || m.kind !== 'image') return false;
+          if (stickerRefs[ref]) return true;
+          if (ref.indexOf('mref:') === 0 && stickerRefs[ref.slice(5)]) return true;
+          return false;
+        }
+        function quoteHtml(m) {
+          const q = m && m.quote;
+          if (!q) return '';
+          let pic = '';
+          if (q.img) {
+            const qref = String(q.img);
+            const qsrc = watchMediaSrc(qref);
+            pic = '<span class="wc-quote-pic"><img' +
+              (qsrc ? ' src="' + esc(qsrc) + '"' : ' data-wref="' + esc(qref) + '"') +
+              ' alt=""></span>';
+          }
+          const qwho = q.from === 'me' ? '我' : esc(who);
+          return '<div class="wc-quote"><b>' + qwho + '</b>' + pic +
+            (q.text ? '<span>' + esc(String(q.text)) + '</span>' : '') + '</div>';
+        }
+        function linkOf(m, text) {
+          const L = window.Y && window.Y.links;
+          let lu = (m && m.url) ? String(m.url) : '';
+          if (!lu && L && L.first) {
+            try { lu = L.first(text || '') || ''; } catch (e) { lu = ''; }
+          }
+          if (!lu || !/^https?:\/\//i.test(lu)) return '';
+          return '<button type="button" class="wc-link" data-wlink="' + esc(lu) + '">' + esc(shortUrl(lu)) + '</button>';
+        }
+        const kinds = ['text', 'emoji', 'sticker', 'image', 'pic', 'gif', 'poke', 'card', 'voice', 'quiet'];
+        const all = d.messages.filter(function (m) {
+          if (!m) return false;
+          const k = m.kind || (m.from === 'sys' ? 'quiet' : 'text');
+          if (kinds.indexOf(k) < 0) return false;
+          if (scope === 'session' && (Number(m.at) || 0) < sessionStart) return false;
+          if (k === 'text' && !m.text && !m.quote) return false;
+          if ((k === 'image' || k === 'pic' || k === 'gif' || k === 'sticker') && !(m.img || m.src) && !m.text) return false;
+          if (k === 'quiet' && !m.text) return false;
+          return true;
+        });
+        const total = all.length;
+        const hasMore = total > wcLimit;
+        const msgs = hasMore ? all.slice(total - wcLimit) : all;
+        const moreHtml = hasMore
+          ? '<button class="wc-more" type="button" data-wc-more>加载更早的 ' + Math.min(30, total - wcLimit) + ' 条</button>'
+          : '';
+        const bodyHtml = msgs.map(function (m) {
+          const k = m.kind || (m.from === 'sys' ? 'quiet' : 'text');
+          const mine = m.from === 'me';
+          const rowCls = 'wc-row ' + (mine ? 'me' : '');
+          const whoHtml = '<span class="who">' + (mine ? '我' : esc(who)) + '</span>';
+          const timeHtml = '<time>' + H.hm(m.at) + '</time>';
+          if (k === 'quiet' || m.from === 'sys') {
+            return '<div class="wc-row sys quiet">' +
+              '<span class="txt">' + esc(m.text || '') + '</span>' + timeHtml +
+            '</div>';
+          }
+          if (k === 'poke') {
+            return '<div class="wc-row sys">' +
+              '<span class="txt">' + esc(watchPokeLine(m, who, names)) + '</span>' +
+              timeHtml +
+            '</div>';
+          }
+          if (k === 'image' || k === 'pic' || k === 'gif' || (k === 'sticker' && (m.img || m.src))) {
+            const ref = String(m.img || m.src || '');
+            const fast = watchMediaSrc(ref);
+            let art = '';
+            if (!ref && m.art) {
+              try {
+                const A = window.Y && window.Y.art;
+                if (A && A.photo) art = A.photo(m.art) || '';
+              } catch (e) {}
+            }
+            const srcUrl = fast || art;
+            if (ref || srcUrl) {
+              const isSticker = stickerOf(m, ref);
+              return '<div class="' + rowCls + '">' + whoHtml +
+                '<span class="txt wc-media"><span class="wc-pic-wrap' + (isSticker ? ' sticker' : '') + '">' +
+                  '<img' + (srcUrl ? ' src="' + esc(srcUrl) + '"' : ' data-wref="' + esc(ref) + '"') +
+                  ' alt="' + (isSticker ? '表情包' : '图片') + '" loading="lazy" decoding="async">' +
+                '</span></span>' + timeHtml +
               '</div>';
-            }).join('')
-          : '<p class="wc-empty">还没有聊过，说一句一起看吧。</p>';
-        listEl.scrollTop = listEl.scrollHeight;
+            }
+            if (!m.text) return '';
+            return '<div class="' + rowCls + '">' + whoHtml +
+              '<span class="txt wc-sticker">' + esc(m.text) + '</span>' + timeHtml +
+            '</div>';
+          }
+          if (k === 'sticker') {
+            return '<div class="' + rowCls + '">' + whoHtml +
+              '<span class="txt wc-sticker">' + esc(m.text || '表情') + '</span>' + timeHtml +
+            '</div>';
+          }
+          if (k === 'emoji') {
+            return '<div class="' + rowCls + '">' + whoHtml +
+              '<span class="txt' + (m.big ? ' wc-bigemoji' : '') + '">' + esc(m.text) + '</span>' + timeHtml +
+            '</div>';
+          }
+          if (k === 'voice') {
+            const dur = Math.max(1, Math.round(Number(m.dur) || 4));
+            const durText = '0:' + String(Math.min(59, dur)).padStart(2, '0');
+            const audio = String(m.audio || '');
+            if (audio) {
+              return '<div class="' + rowCls + '">' + whoHtml +
+                '<span class="txt"><button type="button" class="wc-voice" data-waudio="' + esc(audio) + '">' +
+                  '<span class="wc-voice-ic">▶</span><span>' + durText + '</span>' +
+                '</button></span>' + timeHtml +
+              '</div>';
+            }
+            return '<div class="' + rowCls + '">' + whoHtml +
+              '<span class="txt wc-voice-off">语音 ' + durText + '</span>' + timeHtml +
+            '</div>';
+          }
+          if (k === 'card') {
+            const c = m.card || {};
+            const cardText = String(c.quote || m.text || '[字卡]');
+            return '<div class="' + rowCls + '">' + whoHtml +
+              '<span class="txt">' + quoteHtml(m) +
+                '<span class="wc-card-txt">' + esc(cardText) + '</span>' +
+                (c.note ? '<span class="wc-card-note">' + esc(c.note) + '</span>' : '') +
+                linkOf(m, cardText) +
+              '</span>' + timeHtml +
+            '</div>';
+          }
+          return '<div class="' + rowCls + '">' + whoHtml +
+            '<span class="txt">' + quoteHtml(m) + esc(m.text || '') +
+              (m.kao ? '<span class="wc-kao">' + esc(m.kao) + '</span>' : '') +
+              linkOf(m, m.text) +
+            '</span>' + timeHtml +
+          '</div>';
+        }).join('');
+        const empty = (scope === 'session' && d.messages.length)
+          ? '本次一起看还没有聊天，说一句吧。'
+          : '还没有聊过，说一句一起看吧。';
+        listEl.innerHTML = bodyHtml ? (moreHtml + bodyHtml) : ('<p class="wc-empty">' + empty + '</p>');
+        hydrateWatchImgs(listEl);
+        if (keepPos) {
+          requestAnimationFrame(function () {
+            if (!listEl.isConnected) return;
+            listEl.scrollTop = oldTop + (listEl.scrollHeight - oldH);
+          });
+        } else {
+          listEl.scrollTop = listEl.scrollHeight;
+        }
       }
 
       function spawnDm(text) {
+        if (REDUCED || !dmOn || document.hidden) return;
         const layer = document.querySelector('#dm-layer');
         const toggle = document.querySelector('#dm-toggle');
         if (!layer || !text || !toggle || !toggle.classList.contains('on')) return;
+        if (layer.children.length >= 6) return;
+        let s = String(text).replace(/\s+/g, ' ').trim();
+        if (!s) return;
+        if (s.length > 36) s = s.slice(0, 35) + '…';
+        const now = Date.now();
+        let lane = 0;
+        for (let i = 1; i < dmLaneAt.length; i++) {
+          if (dmLaneAt[i] < dmLaneAt[lane]) lane = i;
+        }
+        if (now - (dmLaneAt[lane] || 0) < 900) return;
+        dmLaneAt[lane] = now;
         const dm = document.createElement('span');
         dm.className = 'dm';
-        dm.textContent = text;
-        dm.style.top = (8 + Math.floor(Math.random() * 5) * 13) + '%';
+        dm.textContent = s;
+        dm.style.top = (8 + lane * 13) + '%';
         dm.style.animationDuration = (7 + Math.random() * 4).toFixed(1) + 's';
         layer.appendChild(dm);
         dm.addEventListener('animationend', function () { dm.remove(); });
       }
 
-      function pushMsg(from, text) {
+      function pushMsg(from, payload) {
+        const item = (typeof payload === 'string')
+          ? { kind: 'text', text: payload }
+          : Object.assign({ kind: 'text', text: '' }, payload || {});
         const d = readChat();
-        d.messages.push({
-          id: 'watch-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        const at = Date.now();
+        const m = {
+          id: 'watch-' + at.toString(36) + Math.random().toString(36).slice(2, 5),
           from: from,
-          kind: 'text',
-          text: text,
-          at: Date.now()
-        });
+          kind: item.kind || (from === 'sys' ? 'quiet' : 'text'),
+          text: String(item.text == null ? '' : item.text),
+          at: at
+        };
+        const ref = String(item.img || item.src || '').trim();
+        if (ref) m.img = ref;
+        if (item.sticker) m.sticker = 1;
+        if (item.big) m.big = 1;
+        if (item.kao) m.kao = item.kao;
+        if (item.quote) m.quote = item.quote;
+        if (item.pokeFmt) m.pokeFmt = item.pokeFmt;
+        if (item.pokeTpl) m.pokeTpl = item.pokeTpl;
+        if (item.audio) m.audio = item.audio;
+        if (item.dur) m.dur = item.dur;
+        if (item.card) m.card = item.card;
+        if (item.url) m.url = item.url;
+        if (item.event) m.event = item.event;
+        if (item.taText) m.taText = item.taText;
+        d.messages.push(m);
+        if (!d.meta) d.meta = {};
+        d.meta.lastReplyAt = at;
         try { window.Y.store.saveChat(d); } catch (e) {}
         renderMsgs();
-        if (from === 'ta') spawnDm(text);
+        if (from === 'ta' && (m.kind === 'text' || m.kind === 'emoji') && m.text) spawnDm(m.text);
+        return m;
+      }
+
+      function watchDelay(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+      }
+      async function respondWatch(job, epoch) {
+        const cfg = watchReplyCfg();
+        let pace = (window.Y && window.Y.reply && window.Y.reply.paceFor)
+          ? window.Y.reply.paceFor('chat', cfg)
+          : (cfg && cfg.pace);
+        if (!pace) pace = WATCH_REPLY_FALLBACK.pace;
+        let waitMs = watchSpan(pace.min, pace.max) * 1000;
+        if (waitMs < 350) waitMs = 350;
+        const silent = !!(cfg.rn && cfg.rn.on && watchRoll(cfg.rn.pct));
+        const poke = !silent && !!(cfg.poke && cfg.poke.on && watchRoll(cfg.poke.pct));
+        if (silent || poke) waitMs = Math.min(waitMs, 4200);
+        if (!silent) showTyping(true);
+        await watchDelay(Math.max(250, waitMs));
+        if (epoch !== watchEpoch || !document.querySelector('#watch')) return;
+        if (silent) {
+          showTyping(false);
+          await watchDelay(600 + Math.random() * 600);
+          if (epoch !== watchEpoch || !document.querySelector('#watch')) return;
+          const line = watchQuietLine();
+          pushMsg('sys', { kind: 'quiet', text: line, taText: line });
+          return;
+        }
+        if (poke) {
+          await watchDelay(380 + Math.random() * 420);
+          if (epoch !== watchEpoch || !document.querySelector('#watch')) return;
+          showTyping(false);
+          pushMsg('ta', watchPickPokeForTa());
+          return;
+        }
+        const quote = watchPickQuote(cfg, job.text || lastMineText, lastTaText);
+        const bubbles = Math.max(1, Math.min(5, Number(pace.bubbles) || 2));
+        const count = 1 + Math.floor(Math.random() * bubbles);
+        for (let i = 0; i < count; i++) {
+          showTyping(true);
+          await watchDelay(420 + Math.random() * 620);
+          if (epoch !== watchEpoch || !document.querySelector('#watch')) { showTyping(false); return; }
+          showTyping(false);
+          const item = watchComposeOne(cfg, job.text || lastMineText, i === 0 ? quote : null);
+          if (!item) continue;
+          pushMsg('ta', item);
+          if (item.kind === 'text' && item.text) lastTaText = item.text;
+        }
+      }
+      function drainReplies() {
+        if (replyDraining) return;
+        replyDraining = true;
+        const epoch = watchEpoch;
+        (async function () {
+          while (replyQueue.length) {
+            if (epoch !== watchEpoch || !document.querySelector('#watch')) break;
+            const job = replyQueue.shift();
+            try { await respondWatch(job, epoch); }
+            catch (e) { showTyping(false); }
+          }
+          replyDraining = false;
+          if (replyQueue.length && epoch === watchEpoch) drainReplies();
+        })();
+      }
+      function scheduleTaReply(text) {
+        replyQueue.push({ text: text || '' });
+        drainReplies();
       }
 
       function send() {
@@ -616,23 +1281,549 @@
         const text = inp.value.replace(/\s+/g, ' ').trim();
         if (!text) { inp.focus(); return; }
         inp.value = '';
-        pushMsg('me', text);
-        watchLater(function () { pushMsg('ta', pickLine(WATCH_REPLIES)); }, 800 + Math.random() * 900);
+        lastMineText = text;
+        pushMsg('me', { kind: 'text', text: text });
+        scheduleTaReply(text);
+      }
+
+      /* ---- 表情包：和聊天 / 短信共用字卡库的颜文字 / emoji / 表情包 / 图片 ---- */
+      let stkLayer = null;
+      let stkFlat = [];
+      let stkPosCats = {};
+      let stkPosTimer = 0;
+      function closeStk() {
+        if (stkPosTimer) { clearTimeout(stkPosTimer); stkPosTimer = 0; }
+        if (stkLayer) saveStkPosNow();
+        if (stkLayer) { stkLayer.remove(); stkLayer = null; }
+        stkFlat = [];
+      }
+      function readStkPos() {
+        try {
+          const d = JSON.parse(localStorage.getItem('yanio.stk.v1') || 'null');
+          if (d && typeof d === 'object') return d;
+        } catch (e) {}
+        return {};
+      }
+      function stkItemsOf(path, book) {
+        const M = window.Y && window.Y.materials;
+        const id = watchMatId();
+        const out = [];
+        if (!M || !M.pool) return out;
+        let cards = [];
+        try { if (M.invalidate) M.invalidate(); cards = M.pool(id, path, book) || []; } catch (e) { cards = []; }
+        cards.forEach(function (card) {
+          if (!card) return;
+          const text = String(card.text || card.title || card.name || '').trim();
+          const src = String(card.src || '').trim();
+          if (!text && !src) return;
+          out.push({
+            kind: src ? 'image' : (card.kind || ''),
+            src: src,
+            text: text || '表情包',
+            group: String(card.group || '').trim() || '未分组'
+          });
+        });
+        return out;
+      }
+      function readStkBig() {
+        try {
+          const st = window.Y && window.Y.store;
+          const p = st && st.prefs ? (st.prefs() || {}) : {};
+          return !!p.emojiBig;
+        } catch (e) { return false; }
+      }
+      function saveStkBig(on) {
+        try {
+          const st = window.Y && window.Y.store;
+          if (!st || !st.savePrefs) return;
+          const p = st.prefs() || {};
+          if (on) p.emojiBig = 1;
+          else delete p.emojiBig;
+          st.savePrefs(p);
+        } catch (e) {}
+      }
+      function readStkAutoClose() {
+        try {
+          const st = window.Y && window.Y.store;
+          const p = st && st.prefs ? (st.prefs() || {}) : {};
+          return p.stkAutoClose !== false && p.stkAutoClose !== 0;
+        } catch (e) { return true; }
+      }
+      function saveStkAutoClose(on) {
+        try {
+          const st = window.Y && window.Y.store;
+          if (!st || !st.savePrefs) return;
+          const p = st.prefs() || {};
+          p.stkAutoClose = on ? 1 : 0;
+          st.savePrefs(p);
+        } catch (e) {}
+      }
+      function saveStkPosNow() {
+        if (!stkLayer) return;
+        const grid = stkLayer.querySelector('.wcstk-grid');
+        const catBtn = stkLayer.querySelector('.wcstk-cat.on');
+        const bookBtn = stkLayer.querySelector('.wcstk-book.on');
+        const groupBtn = stkLayer.querySelector('.wcstk-gchip.on');
+        const curBook = bookBtn && bookBtn.dataset.wstkBook === 'added' ? 'added' : 'preset';
+        const curCat = catBtn ? catBtn.dataset.wstkCat : '';
+        const curGroup = groupBtn ? groupBtn.dataset.wstkGroup : 'all';
+        const curScroll = grid ? Math.max(0, Math.round(grid.scrollTop || 0)) : 0;
+        if (curCat) stkPosCats[curBook + ':' + curCat] = { group: curGroup, scroll: curScroll };
+        const state = {
+          book: curBook,
+          cat: curCat,
+          group: curGroup,
+          scroll: curScroll,
+          cats: stkPosCats
+        };
+        try {
+          const cur = readStkPos();
+          if (cur && typeof cur === 'object') {
+            Object.keys(cur).forEach(function (k) {
+              if (k !== 'book' && k !== 'cat' && k !== 'group' && k !== 'scroll' && k !== 'cats' && state[k] == null) state[k] = cur[k];
+            });
+          }
+          localStorage.setItem('yanio.stk.v1', JSON.stringify(state));
+        } catch (e) {}
+      }
+      function scheduleStkPos() {
+        if (stkPosTimer) clearTimeout(stkPosTimer);
+        stkPosTimer = setTimeout(function () { stkPosTimer = 0; saveStkPosNow(); }, 160);
+      }
+      function openStk() {
+        if (stkLayer) { closeStk(); return; }
+        const w = document.querySelector('#watch');
+        if (!w) return;
+        const saved = readStkPos();
+        stkPosCats = (saved.cats && typeof saved.cats === 'object' && !Array.isArray(saved.cats)) ? saved.cats : {};
+        let book = saved.book === 'added' ? 'added' : 'preset';
+        let catKey = String(saved.cat || '');
+        let cat = null;
+        for (let i = 0; i < STK_CATS.length; i++) {
+          if (STK_CATS[i].key === catKey) { cat = STK_CATS[i]; break; }
+        }
+        const savedCat = cat;
+        function firstNonEmpty() {
+          for (let i = 0; i < STK_CATS.length; i++) {
+            if (STK_CATS[i].key === 'emoji' && stkItemsOf(STK_CATS[i].path, book).length) return STK_CATS[i];
+          }
+          for (let i = 0; i < STK_CATS.length; i++) {
+            if (stkItemsOf(STK_CATS[i].path, book).length) return STK_CATS[i];
+          }
+          return null;
+        }
+        if (cat && !stkItemsOf(cat.path, book).length) {
+          const alt = firstNonEmpty();
+          if (alt) cat = alt;
+        }
+        if (!cat) cat = firstNonEmpty() || savedCat || STK_CATS[1] || STK_CATS[0];
+        let group = 'all';
+        const posKey = book + ':' + cat.key;
+        if (stkPosCats[posKey] && typeof stkPosCats[posKey] === 'object' && stkPosCats[posKey].group) {
+          group = String(stkPosCats[posKey].group || 'all');
+        } else if (!catKey || (savedCat && savedCat.key === cat.key && saved.group)) {
+          group = String(saved.group || 'all');
+        }
+        let stkBig = readStkBig();
+        let stkAutoClose = readStkAutoClose();
+        const layer = document.createElement('div');
+        layer.className = 'wcstk-layer';
+        layer.innerHTML =
+          '<div class="wcstk-back" data-wstk-close></div>' +
+          '<section class="wcstk-sheet" role="dialog" aria-modal="true" aria-label="表情包">' +
+            '<header class="wcstk-head">' +
+              '<b>表情</b>' +
+              '<div class="wcstk-books" role="tablist" aria-label="字卡来源">' +
+                '<button type="button" class="wcstk-book" data-wstk-book="preset">系统预设字卡</button>' +
+                '<button type="button" class="wcstk-book" data-wstk-book="added">自行添加字卡</button>' +
+              '</div>' +
+              '<button type="button" class="wcstk-x" data-wstk-close aria-label="关闭表情">×</button>' +
+            '</header>' +
+            '<nav class="wcstk-cats" aria-label="表情分类"></nav>' +
+            '<div class="wcstk-groups" hidden></div>' +
+            '<div class="wcstk-grid"></div>' +
+            '<div class="wcstk-gpick" hidden>' +
+              '<header class="wcstk-gpick-head"><b>选择分组</b><button type="button" class="wcstk-gpick-x" data-wstk-gpickclose aria-label="关闭分组选择">×</button></header>' +
+              '<input type="search" class="wcstk-gpick-q" placeholder="搜索分组名…" autocomplete="off">' +
+              '<div class="wcstk-gpick-list"></div>' +
+            '</div>' +
+            '<div class="wcstk-foot">' +
+              '<button type="button" class="wcstk-mode" data-wstk-mode>发送后关闭</button>' +
+              '<button type="button" class="wcstk-mode" data-wstk-big>小气泡</button>' +
+              '<span>点一下直接发送 · 和聊天共用字卡库</span>' +
+            '</div>' +
+          '</section>';
+        w.appendChild(layer);
+        stkLayer = layer;
+
+        function stkGroupsOf(items) {
+          const groups = [], map = {};
+          items.forEach(function (it) {
+            if (!map[it.group]) { map[it.group] = []; groups.push(it.group); }
+            map[it.group].push(it);
+          });
+          return { names: groups, map: map };
+        }
+        function paintMode() {
+          const b = stkLayer && stkLayer.querySelector('[data-wstk-mode]');
+          if (!b) return;
+          b.textContent = stkAutoClose ? '发送后关闭' : '发送后保持';
+          b.classList.toggle('on', stkAutoClose);
+          b.setAttribute('aria-pressed', stkAutoClose ? 'true' : 'false');
+        }
+        function paintBig() {
+          const b = stkLayer && stkLayer.querySelector('[data-wstk-big]');
+          if (!b) return;
+          b.textContent = stkBig ? '大表情' : '小气泡';
+          b.classList.toggle('on', stkBig);
+          b.setAttribute('aria-pressed', stkBig ? 'true' : 'false');
+        }
+        function restorePosScroll() {
+          const pos = stkPosCats[book + ':' + cat.key];
+          const y = pos ? Number(pos.scroll) || 0 : 0;
+          const g = stkLayer && stkLayer.querySelector('.wcstk-grid');
+          if (!g || !(y > 0)) return;
+          requestAnimationFrame(function () { if (g && g.isConnected) g.scrollTop = y; });
+        }
+        function paintGpick(q) {
+          const list = stkLayer && stkLayer.querySelector('.wcstk-gpick-list');
+          if (!list) return;
+          const items = stkItemsOf(cat.path, book);
+          const gm = stkGroupsOf(items);
+          const norm = String(q || '').trim().toLowerCase();
+          const rows = [{ name: 'all', label: '全部', count: items.length }].concat(gm.names.map(function (g) {
+            return { name: g, label: g, count: gm.map[g].length };
+          })).filter(function (x) {
+            return !norm || String(x.label).toLowerCase().indexOf(norm) >= 0;
+          });
+          if (!rows.length) { list.innerHTML = '<div class="wcstk-gempty">没有匹配的分组</div>'; return; }
+          list.innerHTML = rows.map(function (x) {
+            return '<button type="button" class="wcstk-grow' + (group === x.name ? ' on' : '') +
+              '" data-wstk-gset="' + esc(x.name) + '"><span>' + esc(x.label) + '</span><em>' + x.count + ' 张</em></button>';
+          }).join('');
+        }
+        function closeGpick() {
+          const g = stkLayer && stkLayer.querySelector('.wcstk-gpick');
+          if (g) g.hidden = true;
+        }
+        function saveCatPos() {
+          const grid = stkLayer && stkLayer.querySelector('.wcstk-grid');
+          stkPosCats[book + ':' + cat.key] = {
+            group: group,
+            scroll: grid ? Math.max(0, Math.round(grid.scrollTop || 0)) : 0
+          };
+        }
+        function paint() {
+          if (!stkLayer) return;
+          const items = stkItemsOf(cat.path, book);
+          const gm = stkGroupsOf(items);
+          const groups = gm.names;
+          if (group !== 'all' && !gm.map[group]) group = 'all';
+          if (group !== 'all' && !(gm.map[group] && gm.map[group].length)) group = 'all';
+          const catsEl = stkLayer.querySelector('.wcstk-cats');
+          if (catsEl) {
+            catsEl.innerHTML = STK_CATS.map(function (c) {
+              const n = stkItemsOf(c.path, book).length;
+              return '<button type="button" class="wcstk-cat' + (c.key === cat.key ? ' on' : '') +
+                '" data-wstk-cat="' + esc(c.key) + '">' + esc(c.name) + '<i>' + n + '</i></button>';
+            }).join('');
+          }
+          const booksEl = stkLayer.querySelector('.wcstk-books');
+          if (booksEl) {
+            Array.prototype.forEach.call(booksEl.querySelectorAll('[data-wstk-book]'), function (b) {
+              const on = b.dataset.wstkBook === book;
+              b.classList.toggle('on', on);
+              b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+          }
+          const groupsEl = stkLayer.querySelector('.wcstk-groups');
+          if (groupsEl) {
+            if (groups.length > 1) {
+              groupsEl.hidden = false;
+              let ghtml = '<button type="button" class="wcstk-gchip' + (group === 'all' ? ' on' : '') +
+                '" data-wstk-group="all">全部 · ' + items.length + '</button>';
+              if (groups.length > 8) {
+                if (group !== 'all') {
+                  ghtml += '<button type="button" class="wcstk-gchip on" data-wstk-group="' + esc(group) + '">' +
+                    esc(group) + ' · ' + gm.map[group].length + '</button>';
+                }
+                ghtml += '<button type="button" class="wcstk-gchip wcstk-gmore" data-wstk-gpickopen="1">选分组 · ' + groups.length + '</button>';
+              } else {
+                ghtml += groups.map(function (g) {
+                  return '<button type="button" class="wcstk-gchip' + (group === g ? ' on' : '') +
+                    '" data-wstk-group="' + esc(g) + '">' + esc(g) + ' · ' + gm.map[g].length + '</button>';
+                }).join('');
+              }
+              groupsEl.innerHTML = ghtml;
+            } else {
+              groupsEl.hidden = true;
+              groupsEl.innerHTML = '';
+            }
+          }
+          const gridEl = stkLayer.querySelector('.wcstk-grid');
+          if (!gridEl) return;
+          stkFlat = [];
+          if (!items.length) {
+            const empty = cat.key === 'sticker'
+              ? '还没有表情包 · 去字卡库「表情包」上传图片'
+              : cat.key === 'image'
+                ? '还没有图片 · 去字卡库「图片」加字卡'
+                : cat.key === 'kao'
+                  ? '还没有颜文字 · 去字卡库「颜文字」加一张'
+                  : '还没有 emoji · 去字卡库「emoji」加一个';
+            gridEl.innerHTML = '<div class="wcstk-empty">' + esc(empty) + '</div>';
+            return;
+          }
+          const shown = group === 'all' ? items : (gm.map[group] || []);
+          let html = '';
+          let lastGroup = '';
+          shown.forEach(function (it) {
+            if (group === 'all' && groups.length > 1 && it.group !== lastGroup) {
+              lastGroup = it.group;
+              html += '<div class="wcstk-gtitle"><b>' + esc(it.group) + '</b></div>';
+            }
+            const idx = stkFlat.length;
+            stkFlat.push(Object.assign({ catKind: cat.kind }, it));
+            let inner = '';
+            if (it.src) {
+              const fast = watchMediaSrc(it.src);
+              inner = '<img' + (fast ? ' src="' + esc(fast) + '"' : ' data-wref="' + esc(it.src) + '"') +
+                ' alt="" loading="lazy" decoding="async">';
+            } else {
+              const txt = String(it.text || '');
+              let cls = '';
+              if (cat.kind === 'text') cls = ' kao';
+              else if (txt.length > 2 && !/\p{Extended_Pictographic}/u.test(txt)) cls = ' small';
+              inner = '<span class="wcstk-txt' + cls + '">' + esc(txt) + '</span>';
+            }
+            html += '<button type="button" class="wcstk-item" data-wstk-i="' + idx + '" aria-label="发送表情">' + inner + '</button>';
+          });
+          gridEl.innerHTML = html;
+          hydrateWatchImgs(gridEl);
+          gridEl.scrollTop = 0;
+        }
+
+        layer.addEventListener('scroll', function (e) {
+          if (e.target && e.target.classList && e.target.classList.contains('wcstk-grid')) {
+            saveCatPos();
+            scheduleStkPos();
+          }
+        }, true);
+        layer.addEventListener('click', function (e) {
+          if (e.target.closest('[data-wstk-close]')) { closeStk(); return; }
+          if (e.target.closest('[data-wstk-gpickclose]')) { closeGpick(); return; }
+          if (e.target.closest('[data-wstk-gpickopen]')) {
+            const g = stkLayer.querySelector('.wcstk-gpick');
+            if (g) {
+              g.hidden = false;
+              const q = g.querySelector('.wcstk-gpick-q');
+              if (q) q.value = '';
+              paintGpick('');
+            }
+            return;
+          }
+          const gset = e.target.closest('[data-wstk-gset]');
+          if (gset) {
+            group = gset.dataset.wstkGset || 'all';
+            closeGpick();
+            paint();
+            saveCatPos();
+            scheduleStkPos();
+            return;
+          }
+          if (e.target.closest('[data-wstk-mode]')) {
+            stkAutoClose = !stkAutoClose;
+            saveStkAutoClose(stkAutoClose);
+            paintMode();
+            return;
+          }
+          if (e.target.closest('[data-wstk-big]')) {
+            stkBig = !stkBig;
+            saveStkBig(stkBig);
+            paintBig();
+            return;
+          }
+          const bk = e.target.closest('[data-wstk-book]');
+          if (bk) {
+            const next = bk.dataset.wstkBook === 'added' ? 'added' : 'preset';
+            if (next !== book) {
+              saveCatPos();
+              book = next;
+              group = 'all';
+              const alt = firstNonEmpty();
+              if (alt) cat = alt;
+              const pk = book + ':' + cat.key;
+              if (stkPosCats[pk] && stkPosCats[pk].group) group = String(stkPosCats[pk].group || 'all');
+              paint();
+              restorePosScroll();
+              scheduleStkPos();
+            }
+            return;
+          }
+          const cb = e.target.closest('[data-wstk-cat]');
+          if (cb) {
+            const key = cb.dataset.wstkCat;
+            const next = STK_CATS.filter(function (c) { return c.key === key; })[0];
+            if (next && next !== cat) {
+              saveCatPos();
+              cat = next;
+              group = 'all';
+              const pk = book + ':' + cat.key;
+              if (stkPosCats[pk] && stkPosCats[pk].group) group = String(stkPosCats[pk].group || 'all');
+              paint();
+              restorePosScroll();
+              scheduleStkPos();
+            }
+            return;
+          }
+          const gb = e.target.closest('[data-wstk-group]');
+          if (gb) {
+            group = gb.dataset.wstkGroup || 'all';
+            paint();
+            saveCatPos();
+            scheduleStkPos();
+            return;
+          }
+          const itemBtn = e.target.closest('[data-wstk-i]');
+          if (itemBtn) {
+            const it = stkFlat[Number(itemBtn.dataset.wstkI)];
+            if (it) sendStkItem(it);
+          }
+        });
+        layer.addEventListener('input', function (e) {
+          if (e.target && e.target.classList && e.target.classList.contains('wcstk-gpick-q')) {
+            paintGpick(e.target.value);
+          }
+        });
+        paintMode();
+        paintBig();
+        paint();
+        restorePosScroll();
+        requestAnimationFrame(function () { if (stkLayer) stkLayer.classList.add('show'); });
+      }
+      function sendStkItem(it) {
+        if (!it) return;
+        if (it.src) {
+          const isSticker = it.catKind === 'sticker' || it.kind === 'sticker';
+          lastMineText = '表情';
+          pushMsg('me', { kind: 'image', img: it.src, text: it.text || '表情包', sticker: isSticker ? 1 : 0 });
+        } else {
+          const txt = String(it.text || '').trim();
+          if (!txt) return;
+          const isEmoji = it.catKind === 'emoji' || it.catKind === 'sticker' || it.kind === 'emoji' || it.kind === 'sticker';
+          let big = readStkBig();
+          lastMineText = isEmoji ? '表情' : txt;
+          if (isEmoji) pushMsg('me', big ? { kind: 'emoji', text: txt, big: 1 } : { kind: 'emoji', text: txt });
+          else pushMsg('me', { kind: 'text', text: txt });
+        }
+        if (!readStkAutoClose()) {
+          saveCatPos();
+          scheduleStkPos();
+        } else {
+          closeStk();
+        }
+        scheduleTaReply(lastMineText);
+      }
+      function sendPoke(action, fmt, tpl) {
+        const f = fmt || 'std';
+        const item = { kind: 'poke', text: String(action || '').trim(), pokeFmt: f };
+        if (f === 'tpl' && tpl) item.pokeTpl = String(tpl).slice(0, 120);
+        lastMineText = item.text || '拍了拍你';
+        pushMsg('me', item);
+        scheduleTaReply(lastMineText);
       }
 
       function ambient() {
         if (!document.querySelector('#dm-layer')) { watchStop(); return; }
-        spawnDm(pickLine(WATCH_LINES));
-        watchLater(ambient, 9000 + Math.random() * 7000);
+        if (!document.hidden) spawnDm(watchPickDm());
+        watchLater(ambient, 7500 + Math.random() * 6000);
       }
 
+      function paintDmToggle() {
+        const b = document.querySelector('#dm-toggle');
+        if (!b) return;
+        b.classList.toggle('on', dmOn);
+        b.textContent = dmOn ? '弹幕' : '弹幕关';
+        if (!dmOn) {
+          const l = document.querySelector('#dm-layer');
+          if (l) l.innerHTML = '';
+        }
+      }
+      function paintScopeBtn() {
+        if (!scopeBtn) return;
+        scopeBtn.textContent = scope === 'all' ? '全部' : '本次';
+        scopeBtn.classList.toggle('all', scope === 'all');
+        scopeBtn.title = scope === 'all'
+          ? '当前显示全部聊天记录，点击只看本次一起看'
+          : '当前只看本次一起看，点击显示全部聊天记录';
+      }
+
+      listEl.addEventListener('click', function (e) {
+        const more = e.target.closest('[data-wc-more]');
+        if (more) { wcLimit += 30; renderMsgs(true); return; }
+        const ln = e.target.closest('[data-wlink]');
+        if (ln) {
+          const u = ln.dataset.wlink || '';
+          if (u && /^https?:\/\//i.test(u)) {
+            if (H.openUrl) H.openUrl(u);
+            else window.open(u, '_blank', 'noopener');
+          }
+          return;
+        }
+        const vb = e.target.closest('[data-waudio]');
+        if (vb) playWatchAudio(vb, vb.dataset.waudio || '');
+      });
+      if (scopeBtn) scopeBtn.addEventListener('click', function () {
+        scope = scope === 'all' ? 'session' : 'all';
+        wcLimit = 30;
+        saveUi();
+        paintScopeBtn();
+        renderMsgs();
+      });
+      document.querySelector('#dm-toggle').addEventListener('click', function () {
+        dmOn = !dmOn;
+        saveUi();
+        paintDmToggle();
+      });
+      paintDmToggle();
+      paintScopeBtn();
       renderMsgs();
       $('#b-back', out).addEventListener('click', function () { watchStop(); paintBili(info, idObj); });
       $('#b-share', out).addEventListener('click', function () { shareSheet(current); });
-      document.querySelector('#dm-toggle').addEventListener('click', function () {
-        const on = this.classList.toggle('on');
-        this.textContent = on ? '弹幕' : '弹幕关';
-        if (!on) document.querySelector('#dm-layer').innerHTML = '';
+      $('#wc-stk', out).addEventListener('click', function (e) { e.preventDefault(); openStk(); });
+      $('#wc-poke', out).addEventListener('click', function (e) {
+        e.preventDefault();
+        closeStk();
+        if (!H.openPoke) { if (H.toast) H.toast('拍一拍还没准备好'); return; }
+        const n = watchChatNames();
+        H.openPoke({
+          skin: 'sms',
+          me: n.me,
+          peer: n.peer,
+          send: function (action, fmt, tpl) { sendPoke(action, fmt, tpl); }
+        });
+        /* 原生全屏只显示 #watch 内部，把拍一拍浮层挪进全屏元素里才看得见 */
+        const fse = document.fullscreenElement;
+        if (fse) {
+          const pk = document.querySelector('.desk-poke-sheet');
+          if (pk && pk.parentNode !== fse) fse.appendChild(pk);
+        }
+      });
+      const onWatchKey = function (e) {
+        if (e.key === 'Escape' && stkLayer) {
+          const gp = stkLayer.querySelector('.wcstk-gpick');
+          if (gp && !gp.hidden) { gp.hidden = true; e.preventDefault(); return; }
+          e.preventDefault();
+          closeStk();
+        }
+      };
+      document.addEventListener('keydown', onWatchKey);
+      watchStops.push(function () {
+        document.removeEventListener('keydown', onWatchKey);
+        watchEpoch++;
+        stopWatchAudio();
+        showTyping(false);
+        closeStk();
       });
       function setWatchFs(on) {
         const w = document.querySelector('#watch');
@@ -719,6 +1910,8 @@
           const t = got.title || title;
           current.title = t;
           current.q = t;
+          title = t;
+          saveUi();
           const h = document.querySelector('.web-host');
           if (h) h.textContent = t;
           const b = document.querySelector('.watch-head b');
@@ -726,7 +1919,7 @@
         });
       }
 
-      watchLater(ambient, 2600);
+      if (!REDUCED) watchLater(ambient, 2600);
       const wd = setInterval(function () {
         if (!document.querySelector('#dm-layer') || (H.panel && H.panel.hidden)) { clearInterval(wd); watchStop(); }
       }, 1200);

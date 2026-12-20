@@ -340,7 +340,7 @@
       v: 1,
       settings: {
         activeOn: true, replyOn: true, animOn: true, snowBg: true,
-        activeCool: 45, replyCool: 10, maxLen: 40,
+        activeCool: 45, activeCoolUnit: 'min', replyCool: 10, replyCoolUnit: 'min', maxLen: 40,
         activePct: 70, replyPct: 80,
         /* 三类字卡来源：字卡库·系统预设聊天 / 字卡库·自行添加聊天 / 雪迹单独文字库 */
         cardSources: { preset: true, custom: true, snow: true },
@@ -351,7 +351,7 @@
           recent: { pats: [], fams: [], cards: [] }
         },
         /* 雪迹发送：联系人留下作品时按概率再发到聊天框 / 发动态；一次发 2~3 个框进入查岗模式 */
-        ext: { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45 }
+        ext: { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, nudgeCoolUnit: 'min', stealMomentPct: 45 }
       },
       customCards: [],
       canvases: [{ id: 'c1', createdAt: Date.now(), ratio: '9:13', size: 'medium' }],
@@ -361,6 +361,29 @@
       events: [],
       state: { lastActiveAt: 0, lastReplyAt: 0 }
     };
+  }
+  function timeMsOf(v, unit, def) {
+    try { if (window.Y && Y.util && Y.util.timeMs) return Y.util.timeMs(v, unit, def, 'min'); } catch (e) {}
+    return Math.max(1, Number(v) || def) * 60e3;
+  }
+  function timeUnitOf(u) {
+    try { if (window.Y && Y.util && Y.util.timeUnitOf) return Y.util.timeUnitOf(u); } catch (e) {}
+    return (u === 's' || u === 'h') ? u : 'min';
+  }
+  function timeNorm(v, unit, def) {
+    try { if (window.Y && Y.util && Y.util.timeNorm) return window.Y.util.timeNorm(v, unit, def, 'min'); } catch (e) {}
+    return Math.max(1, Math.min(720, Math.round(Number(v) || def)));
+  }
+  function timeConvert(v, from, to) {
+    try { if (window.Y && Y.util && Y.util.timeConvert) return window.Y.util.timeConvert(v, from, to); } catch (e) {}
+    return Math.round(Number(v) * 1000) / 1000;
+  }
+  function unitOptions(unit) {
+    const u = timeUnitOf(unit);
+    const L = { s: '秒', min: '分钟', h: '小时' };
+    return ['s', 'min', 'h'].map(function (k) {
+      return '<option value="' + k + '"' + (u === k ? ' selected' : '') + '>' + L[k] + '</option>';
+    }).join('');
   }
   function clampNum(v, def, min, max) {
     const n = Number(v);
@@ -376,8 +399,12 @@
     out.settings.replyOn = s.replyOn !== false;
     out.settings.animOn = s.animOn !== false;
     out.settings.snowBg = s.snowBg !== false;
-    out.settings.activeCool = Math.round(clampNum(s.activeCool, 45, 1, 1440));
-    out.settings.replyCool = Math.round(clampNum(s.replyCool, 10, 1, 1440));
+    const acu = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(s.activeCoolUnit) : 'min';
+    const rcu = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(s.replyCoolUnit) : 'min';
+    out.settings.activeCoolUnit = acu;
+    out.settings.replyCoolUnit = rcu;
+    out.settings.activeCool = (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(s.activeCool, acu, 45, 'min') : Math.round(clampNum(s.activeCool, 45, 1, 1440));
+    out.settings.replyCool = (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(s.replyCool, rcu, 10, 'min') : Math.round(clampNum(s.replyCool, 10, 1, 1440));
     out.settings.activePct = Math.round(clampNum(s.activePct, 70, 0, 100));
     out.settings.replyPct = Math.round(clampNum(s.replyPct, 80, 0, 100));
     out.settings.maxLen = Math.round(clampNum(s.maxLen, 40, 2, 120));
@@ -419,6 +446,7 @@
       }
     };
     const extRaw = s.ext && typeof s.ext === 'object' ? s.ext : {};
+    const coolUnit = (window.Y && Y.util && Y.util.timeUnitOf) ? Y.util.timeUnitOf(extRaw.nudgeCoolUnit) : 'min';
     out.settings.ext = {
       sendPct: Math.round(clampNum(extRaw.sendPct, 30, 0, 100)),
       twoPct: Math.round(clampNum(extRaw.twoPct, 20, 0, 100)),
@@ -426,7 +454,8 @@
       momentPct: Math.round(clampNum(extRaw.momentPct, 20, 0, 100)),
       remindPct: Math.round(clampNum(extRaw.remindPct, 60, 0, 100)),
       syncReply: extRaw.syncReply !== false,
-      nudgeCool: Math.round(clampNum(extRaw.nudgeCool, 15, 1, 720)),
+      nudgeCool: (window.Y && Y.util && Y.util.timeNorm) ? Y.util.timeNorm(extRaw.nudgeCool, coolUnit, 15, 'min') : Math.round(clampNum(extRaw.nudgeCool, 15, 1, 720)),
+      nudgeCoolUnit: coolUnit,
       stealMomentPct: Math.round(clampNum(extRaw.stealMomentPct, 45, 0, 100))
     };
     if (Array.isArray(d.customCards)) {
@@ -1178,7 +1207,7 @@
     return n;
   }
   function updateBadge() {
-    const appEl = document.querySelector('.app[data-app="xueji"]');
+    const appEl = document.querySelector('.app[data-app="xueji"], .dock-app[data-app="xueji"]');
     if (!appEl) return;
     const host = appEl.querySelector('.app-ic') || appEl;
     let b = host.querySelector('.app-badge');
@@ -1597,7 +1626,7 @@
   function activeTick() {
     if (!DATA.settings.activeOn) return;
     const now = Date.now();
-    const cool = Math.max(1, Number(DATA.settings.activeCool) || 45) * 60000;
+    const cool = timeMsOf(DATA.settings.activeCool, DATA.settings.activeCoolUnit, 45);
     if (now - (Number(DATA.state.lastActiveAt) || 0) < cool) return;
     if (DATA.events.some(function (e) { return e.kind === 'active' && (e.status === 'pending' || e.status === 'creating'); })) return;
     DATA.state.lastActiveAt = now;
@@ -1617,7 +1646,7 @@
       save();
       return;
     }
-    const cool = Math.max(1, Number(DATA.settings.replyCool) || 10) * 60000;
+    const cool = timeMsOf(DATA.settings.replyCool, DATA.settings.replyCoolUnit, 10);
     if (now - (Number(DATA.state.lastReplyAt) || 0) < cool) return;
     DATA.state.lastReplyAt = now;
     const ev = {
@@ -2101,8 +2130,8 @@
     if (ci.nudged || ci.state !== 'pending') return false;
     if (dndOnSnow()) return false;
     const ext = DATA.settings.ext || defaults().settings.ext;
-    const cool = Math.max(1, Math.min(720, Number(ext.nudgeCool) || 15));
-    const due = (Number(ci.at) || 0) + cool * 60e3;
+    const coolMs = timeMsOf(ext.nudgeCool, ext.nudgeCoolUnit, 15);
+    const due = (Number(ci.at) || 0) + coolMs;
     if (Date.now() < due) return false;
     const P = window.YanioCheck && window.YanioCheck.pools ? window.YanioCheck.pools() : null;
     const nudgePool = (P && Array.isArray(P.nudge)) ? P.nudge : [];
@@ -2179,7 +2208,7 @@
       if (!s.on) return;
       const doc = chatForDeliver();
       const last = Number(doc.meta && doc.meta.lastStealAt) || 0;
-      const cool = Math.max(1, Number(s.cool) || 20) * 60e3;
+      const cool = timeMsOf(s.cool, s.coolUnit, 20);
       if (last && Date.now() - last < cool) return;
       if (!(Math.random() * 100 < (Number(s.pct) || 0))) return;
       const canMoment = typeof H.stealMomentReady === 'function' && H.stealMomentReady();
@@ -2304,7 +2333,7 @@
       if (!c || !c.enabled) return;
       const all = statusStateRead();
       const now = Date.now();
-      const cool = Math.max(1, Number(c.cooldownMin) || 30) * 60e3;
+      const cool = timeMsOf(c.cooldownMin, c.cooldownMinUnit, 30);
       if (all.autoAt && now - Number(all.autoAt) < cool) return;
       const direct = Number(c.directProb) || 0;
       const req = Number(c.requestProb) || 0;
@@ -2613,7 +2642,7 @@
     const curCv = canvasOf(DATA.currentCanvasId) || { ratio: '9:13', size: 'medium' };
     const curDims = dimsFromRatio(curCv.ratio);
     const art = artCfg();
-    const ext = st.ext || { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, stealMomentPct: 45 };
+    const ext = st.ext || { sendPct: 30, twoPct: 20, threePct: 5, momentPct: 20, remindPct: 60, syncReply: true, nudgeCool: 15, nudgeCoolUnit: 'min', stealMomentPct: 45 };
     const catCounts = {};
     PATTERNS.forEach(function (p) { const k = CAT_KEY[p.cat]; if (k) catCounts[k] = (catCounts[k] || 0) + 1; });
     return '<div class="xj-settings">' +
@@ -2624,8 +2653,8 @@
         '<div class="xj-set-row"><span><b>播放创作动画</b><em>逐字显现与图案描线动画</em></span>' + swHtml('animOn', st.animOn) + '</div>' +
         '<div class="xj-set-row"><span><b>显示雪花背景</b><em>雪面纹理、雪丘雪光与飘雪</em></span>' + swHtml('snowBg', st.snowBg) + '</div>' +
         '<div class="xj-set-grid">' +
-          '<label class="xj-field"><span>主动创作冷却（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="activeCool" value="' + st.activeCool + '"></label>' +
-          '<label class="xj-field"><span>回应冷却（分钟）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="replyCool" value="' + st.replyCool + '"></label>' +
+          '<label class="xj-field"><span>主动创作冷却</span><span class="xj-time"><input class="id-input" type="number" inputmode="decimal" step="any" data-xjnum="activeCool" value="' + st.activeCool + '"><select class="xj-unit" data-xjnumunit="activeCoolUnit" aria-label="时间单位">' + unitOptions(st.activeCoolUnit) + '</select></span></label>' +
+          '<label class="xj-field"><span>回应冷却</span><span class="xj-time"><input class="id-input" type="number" inputmode="decimal" step="any" data-xjnum="replyCool" value="' + st.replyCool + '"><select class="xj-unit" data-xjnumunit="replyCoolUnit" aria-label="时间单位">' + unitOptions(st.replyCoolUnit) + '</select></span></label>' +
           '<label class="xj-field"><span>主动创作触发概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="activePct" value="' + st.activePct + '"></label>' +
           '<label class="xj-field"><span>回应作品触发概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="replyPct" value="' + st.replyPct + '"></label>' +
           '<label class="xj-field"><span>字卡字数上限</span><input class="id-input" type="search" inputmode="numeric" data-xjnum="maxLen" value="' + st.maxLen + '"></label>' +
@@ -2657,7 +2686,7 @@
             '<label class="xj-field"><span>只在雪迹显示时提醒查看概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="remindPct" value="' + ext.remindPct + '"></label>' +
             '<label class="xj-field"><span>发送时一次发 2 个框概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="twoPct" value="' + ext.twoPct + '"></label>' +
             '<label class="xj-field"><span>3 个框都发概率（%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="threePct" value="' + ext.threePct + '"></label>' +
-            '<label class="xj-field"><span>未回追问冷却（分钟，1–720）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="nudgeCool" value="' + ext.nudgeCool + '"></label>' +
+            '<label class="xj-field"><span>未回追问冷却</span><span class="xj-time"><input class="id-input" type="number" inputmode="decimal" step="any" data-xjext="nudgeCool" value="' + ext.nudgeCool + '"><select class="xj-unit" data-xjextunit="nudgeCoolUnit" aria-label="时间单位">' + unitOptions(ext.nudgeCoolUnit) + '</select></span></label>' +
             '<label class="xj-field"><span>偷拿手机时优先动动态概率（0–100%）</span><input class="id-input" type="search" inputmode="numeric" data-xjext="stealMomentPct" value="' + ext.stealMomentPct + '"></label>' +
           '</div>' +
           '<div class="xj-set-row"><span><b>查岗时同步我的回复</b><em>首次回复后把这条回复以「查岗」副本同步到其他查岗框</em></span>' + swHtml('ext.syncReply', ext.syncReply !== false) + '</div>' +
@@ -3785,6 +3814,21 @@
         syncSettingsUi();
         return;
       }
+      const extUnitEl = e.target && e.target.closest ? e.target.closest('[data-xjextunit]') : null;
+      if (extUnitEl) {
+        if (!DATA.settings.ext) DATA.settings.ext = defaults().settings.ext;
+        const ext = DATA.settings.ext;
+        const next = timeUnitOf(extUnitEl.value);
+        const oldUnit = timeUnitOf(ext.nudgeCoolUnit);
+        if (next !== oldUnit) {
+          ext.nudgeCool = timeConvert(ext.nudgeCool, oldUnit, next);
+          ext.nudgeCoolUnit = next;
+          save();
+          H.toast('已保存');
+        }
+        syncSettingsUi();
+        return;
+      }
       const extEl = e.target && e.target.closest ? e.target.closest('[data-xjext]') : null;
       if (extEl) {
         if (!DATA.settings.ext) DATA.settings.ext = defaults().settings.ext;
@@ -3793,12 +3837,27 @@
         const defExt = defaults().settings.ext;
         let ev = rawExt === '' ? defExt[key] : Number(rawExt);
         if (!isFinite(ev)) ev = defExt[key];
-        if (key === 'nudgeCool') ev = Math.round(clamp(ev, 1, 720));
+        if (key === 'nudgeCool') ev = timeNorm(rawExt, DATA.settings.ext.nudgeCoolUnit, defExt.nudgeCool);
         else ev = Math.round(clamp(ev, 0, 100));
         DATA.settings.ext[key] = ev;
         extEl.value = String(ev);
         save();
         H.toast('已保存');
+        return;
+      }
+      const numUnitEl = e.target && e.target.closest ? e.target.closest('[data-xjnumunit]') : null;
+      if (numUnitEl) {
+        const uk = numUnitEl.dataset.xjnumunit;
+        const field = uk.replace(/Unit$/, '');
+        const next = timeUnitOf(numUnitEl.value);
+        const oldUnit = timeUnitOf(DATA.settings[uk]);
+        if (next !== oldUnit) {
+          DATA.settings[field] = timeConvert(DATA.settings[field], oldUnit, next);
+          DATA.settings[uk] = next;
+          save();
+          H.toast('已保存');
+        }
+        syncSettingsUi();
         return;
       }
       const el = e.target && e.target.closest ? e.target.closest('[data-xjnum]') : null;
@@ -3809,7 +3868,10 @@
       if (!isFinite(v)) v = defMap[key] != null ? defMap[key] : 10;
       if (key === 'maxLen') v = Math.round(clamp(v, 2, 120));
       else if (key === 'activePct' || key === 'replyPct') v = Math.round(clamp(v, 0, 100));
-      else v = Math.round(clamp(v, 1, 1440));
+      else if (key === 'activeCool' || key === 'replyCool') {
+        const ukey = key + 'Unit';
+        v = timeNorm(el.value, DATA.settings[ukey], defMap[key]);
+      } else v = Math.round(clamp(v, 1, 1440));
       DATA.settings[key] = v;
       el.value = String(v);
       save();
@@ -3875,6 +3937,14 @@
       if (document.activeElement === i) return;
       const v = ext[i.dataset.xjext];
       if (v != null) i.value = String(v);
+    });
+    appRoot.querySelectorAll('[data-xjextunit]').forEach(function (sel) {
+      const u = timeUnitOf(ext[sel.dataset.xjextunit]);
+      if (sel.value !== u) sel.value = u;
+    });
+    appRoot.querySelectorAll('[data-xjnumunit]').forEach(function (sel) {
+      const u = timeUnitOf(st[sel.dataset.xjnumunit]);
+      if (sel.value !== u) sel.value = u;
     });
     appRoot.querySelectorAll('[data-xjartnum]').forEach(function (i) {
       if (document.activeElement === i) return;

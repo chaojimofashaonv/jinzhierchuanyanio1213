@@ -1,3 +1,14 @@
+- 2026-12-20 发版 0.3.23 (build 20261220e)：动态截图升级（夜间/链接卡/字卡/拍一拍/放大与多图切换）、时间单位与默认节奏调整、一起看深度补全、装修图标拖动；改当日累计全部文件；check-site 绿。
+- 2026-12-20 桌面美化加布局拖动：装修模式按住图标排序/跨页/宫格↔底栏对调，存 decor.v1.layout，新增布局页与重置；改 home/{decor,pager,xueji,touch}.js、css/home/{decor,night}.css；check-site 绿，Chrome 实测。
+- 2026-12-20 截图动态补全：夜间快照、链接卡/字卡/拍一拍、SVG 字体与壁纸位置/图片比例、旧图清 mref、多图切换；改 home/{moments,social,settings}.js、css/home/moments.css；check-site 绿，无头 Chrome 实测。
+- 2026-12-20 补齐时间单位（动态/换形象/触碰/雪迹冷却）与6位精度、主动消息回前台重等一轮、动态与话费旧默认迁移；改 shared/{util,moments-config}.js、home/{settings,social,touch,xueji,calls,contacts}.js、2 CSS、AGENTS；发版 0.3.22；check-site 绿，无头 Chrome 实测。
+- 2026-12-20 一起看深度补全：接入聊天回复设置（节奏/连发/引用/颜文字/媒体/已读不回/拍一拍/正在输入）、会话范围切换与更早消息分页、刷新续看、语音播放与引用/链接卡渲染、表情包位置持久化与分组搜索/大表情/保持开关、弹幕限流避让与开关记忆；改 home/browser.js、css/home/browser.css；check-site 绿，无头 Chrome 实测 320/390。
+- 2026-12-20 修动态社交 FALLBACK_CFG 同步新默认并补全字段；主动旧档仅在旧出厂值时迁到 1~10 分钟，自定义 idle 保留小时区间；改 home/{social,relay}.js；发版 0.3.21 (20261220c)；check-site 绿。
+- 2026-12-20 设置默认值与时间单位：偷拿定时默认关（30 分/8%）、主动概率 30%、动态隐藏 0%/自评论 25%/截图默认关、话费 ¥20；查岗/转发/偷拿/状态/雪迹时间统一秒分时控件；改 shared/{util,reply,status-config,moments-config}、home/{relay,contacts,checkin,settings,xueji,calls}、chat/{status,core}、2 CSS、AGENTS；发版 0.3.20 (20261220b)；check-site 绿，无头 Chrome 实测。
+- 2026-12-20 动态截图优化：快照头像/昵称、相册 SVG 引用与 mref 头像、截图点开放大、资源缓存；改 home/{moments,social}.js、css/home/moments.css；check-site 绿，无头 Chrome 实测。
+- 2026-12-20 一起看：回复改用聊天同源字卡库（主字卡→按句分类→兜底），支持表情/图片/拍一拍回显；新增输入栏拍一拍与表情包浮层（四类+分组+两本书，共用 yanio.stk 位置）；顶栏不再吸顶；改 home/browser.js、css/home/browser.css；check-site 绿。
+- 2026-12-20 设置→主动：间隔改随机区间（秒/分钟/小时可选，默认 1~10 分钟，旧档迁移为默认）；改 home/{relay,contacts,settings}.js、css/home/settings.css；发版 0.3.19 (build 20261220a)；check-site 绿。
+- 2026-12-20 短信搜索键移入顶栏（桌面panel-bar右侧/手机psms-top）；聊天搜索胶囊改实心纸白不吸壁纸色，美化新增「隐藏顶栏搜索」开关（hideSearch）；改home/sms.js、home/sms.css、phone/app-sms.css、chat/{settings.js,topbar,messages,night}.css、views/chat；check-site 绿。
 - 2026-12-19 发版 0.3.18 (build 20261219d)：全站记录页时间折叠与精确搜索、手机兼容修复、字卡批量添加、触碰爱心与输入体验修复；改 version/notice/三入口及全部改动；check-site 绿。
 - 2026-12-19 全站记录页接入 RecordKit：时间段折叠（今天/近7天/本月/更早+按日）+ 精确搜索（多词/短语/-排除/日期/高亮）；新增 shared/recordkit.js、css/shared/recordkit.css，三入口接入；触碰/雪迹/问心/收藏/通话/相册/浏览器/状态历史/统计/心率/查岗/聊天/短信/动态私信与动态搜索接入，评论区可展开全部；check-site 绿，无头 Chrome 实测。
 - 2026-12-19 手机兼容：面板/消息去 :has()改类与 data-app；改 home/core.js、chat/{core,favorites}、7 CSS；自检绿。

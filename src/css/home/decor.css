@@ -223,7 +223,8 @@
   border:1px solid rgba(38,36,31,.08);
   background:rgba(255,255,255,.7);
   color:rgba(38,36,31,.72);
-  font-size:10.5px;letter-spacing:.03em;
+  font-size:10px;letter-spacing:0;
+  white-space:nowrap;
 }
 .decor-bar-tools button:active{background:rgba(38,36,31,.06)}
 .home.decor-on .home-top{opacity:0;pointer-events:none}
@@ -236,6 +237,16 @@
 /* 外框关掉时别在空处再画一圈：虚线改画在四枚图标自己身上 */
 .home.decor-on.dock-noframe .dock{outline:0}
 .home.decor-on.dock-noframe .dock-app svg{outline:1.5px dashed rgba(38,36,31,.16);outline-offset:2px}
+/* 装修模式里图标直接拖动排序：关掉触摸滚动接管，拖到其它栏 / 另一页也能松手 */
+.home.decor-on .p1-apps [data-app],
+.home.decor-on .p2-apps [data-app],
+.home.decor-on #dock [data-app]{touch-action:none;-webkit-user-drag:none}
+/* 宫格被拖空时留一块可投放的虚线区域 */
+.home.decor-on .p1-apps.layout-empty,
+.home.decor-on .p2-apps.layout-empty{
+  min-height:58px;border-radius:16px;
+  border:1.5px dashed rgba(38,36,31,.14);
+}
 
 /* ---------------- 点图标 / 点卡片的小菜单 ---------------- */
 .dc-mini-layer{
@@ -653,6 +664,44 @@
   font-size:12px;line-height:1;
   box-shadow:0 2px 6px -3px rgba(0,0,0,.6);
 }
+
+/* 布局分页：说明 + 当前排列胶囊 */
+.dc-lay-help{
+  display:flex;flex-direction:column;gap:5px;padding:12px 13px;
+  font-size:11px;line-height:1.65;color:rgba(38,36,31,.6);
+}
+.dc-lay-help b{font-size:12px;font-weight:600;letter-spacing:.03em;color:#26241f}
+.dc-lay-row{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:10px 13px;
+}
+.dc-lay-k{
+  flex:none;width:48px;display:flex;flex-direction:column;gap:2px;
+  font-size:12px;line-height:1.4;color:#26241f;
+}
+.dc-lay-k em{font-style:normal;font-size:9.5px;color:rgba(38,36,31,.42);white-space:nowrap}
+.dc-lay-list{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:5px}
+.dc-lay-chip{
+  display:inline-flex;align-items:center;height:23px;padding:0 8px;border-radius:8px;
+  background:rgba(38,36,31,.045);border:1px solid rgba(38,36,31,.05);
+  font-size:10.5px;line-height:1;color:rgba(38,36,31,.72);white-space:nowrap;
+}
+.dc-lay-empty{font-style:normal;font-size:10.5px;color:rgba(38,36,31,.35)}
+
+/* 拖拽中的图标：原地占位淡出，浮起一枚跟手的影子 */
+.layout-ghost{
+  position:fixed;left:0;top:0;margin:0!important;z-index:55;
+  pointer-events:none;-webkit-user-select:none;user-select:none;
+  opacity:.94;transform-origin:50% 50%;
+  filter:drop-shadow(0 14px 18px rgba(0,0,0,.22));
+  transition:none!important;
+}
+.layout-ghost *{outline:0!important;transition:none!important;animation:none!important}
+.layout-src{opacity:.22!important;pointer-events:none!important}
+.layout-src .app-ic{outline:1.5px dashed rgba(38,36,31,.32)!important;outline-offset:2px}
+.home.layout-dragging .apps-page{overflow:hidden}
+.home.layout-dragging{cursor:grabbing}
+.home.layout-dragging .app,.home.layout-dragging .dock-app{cursor:grabbing}
 
 .dc-note{
   margin:8px 3px 0;font-size:10px;line-height:1.7;color:rgba(38,36,31,.42);

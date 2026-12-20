@@ -19,7 +19,7 @@
 | 状态/存储/面板路由/注册表 | `src/home/core.js` | `src/css/home/tokens.css` `shell.css` `dock.css` `panel.css` |
 | 时钟（顶栏时刻 + 面板状态栏时间） | `src/home/clock.js` | `shell.css` |
 | 情侣留言卡（双头像 / @动态昵称 / TA 留言）+ 天气（Open-Meteo 实时 / 城市搜索）+ 纪念日小组件 | `src/home/widgets.js` | `widgets.css` |
-| 桌面装修（长按桌面 / 图标 / 小组件：壁纸、组件图片、自定义图标、透明度与颜色） | `src/home/decor.js` | `decor.css` |
+| 桌面装修（长按桌面 / 图标 / 小组件：壁纸、组件图片、自定义图标、透明度与颜色；装修模式里直接拖动图标排序、跨页、宫格 ↔ 底栏对调，排列存 `yanio.decor.v1` 的 `layout`） | `src/home/decor.js` | `decor.css` |
 | 控制中心（顶栏下拉 / 点横条，12 格：音效 · 来电铃声 · 后台保活 · 通知弹窗 · MiniMax 语音 · 桌面美化 · 手机锁屏 · 信息诊断 · 夜间模式 · 全屏模式 · 免打扰 · 数据；音效/铃声按事件分开并支持自定义音频，保活走切后台的静音 WebAudio，通知分「桌面前台横幅 / 后台系统通知（Service Worker）」且默认都开，MiniMax 直连 t2a_v2，免打扰按 23:00–07:00 三档，诊断含能力自检 + 屏幕诊断（视口 / 安全区 / 横向溢出 / 键盘 / 屏幕测试图），写 `yanio.system.v1`） | `src/home/control.js` | `control.css` |
 | 夜间模式深色档（桌面纸卡 / 小组件 / 面板 / 控制中心；开关写 `yanio.system.v1`） | `control.js` | `night.css` |
 | 我的锁屏（自己的锁屏：真实手机布局（状态栏 / 居中锁标·日期·大时钟 / 玻璃小组件 / 通知卡 / 底部圆钮与 Home 条，桌面宽屏居中手机框）、8 套壁纸与上传/压暗/模糊、时钟字体（系统/衬线/等宽）与连续字号、一句话、通知、左右快捷键可选相机/相册/聊天/短信/无、4 位密码（内测口令兜底）；设计页带实时小预览，全屏预览 / 立刻锁屏，写 `yanio.system.v1` 的 `lock`） | `src/home/lockscreen.js` | `lockscreen.css` |

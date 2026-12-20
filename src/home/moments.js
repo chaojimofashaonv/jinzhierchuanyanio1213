@@ -1225,6 +1225,33 @@
      顶栏 / 壁纸 / 气泡 / 头像 / 字号都读截图时存下的美化快照。 */
   const SHOT_PERSON = '<svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(5 5) scale(1.25)" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></g></svg>';
   let shotSeq = 0;
+  /* 截图里的 mref 资源按引用名缓存：同一张图 / 壁纸在多次重绘里不再反复查 IndexedDB */
+  const shotAssetMem = new Map();
+  const shotAssetPending = new Map();
+  function shotLoadRef(ref) {
+    const s = String(ref || '');
+    if (!s || s.indexOf('mref:') !== 0) return Promise.resolve(s);
+    if (shotAssetMem.has(s)) return Promise.resolve(shotAssetMem.get(s));
+    if (shotAssetPending.has(s)) return shotAssetPending.get(s);
+    let M = null;
+    try { M = window.Y && window.Y.store && window.Y.store.media; } catch (e) {}
+    if (!M || !M.getRaw) return Promise.resolve('');
+    let sync = '';
+    try { sync = M.src(s) || ''; } catch (e) {}
+    if (sync) { shotAssetMem.set(s, sync); return Promise.resolve(sync); }
+    let p = null;
+    try {
+      p = M.getRaw(M.nameFrom ? M.nameFrom(s) : s.slice(5));
+    } catch (e) { p = null; }
+    if (!p || typeof p.then !== 'function') return Promise.resolve('');
+    p = p.then(function (v) {
+      shotAssetPending.delete(s);
+      if (v) shotAssetMem.set(s, v);
+      return v || '';
+    }, function () { shotAssetPending.delete(s); return ''; });
+    shotAssetPending.set(s, p);
+    return p;
+  }
 
   /* 老截图没存状态快照时，退回当前「我」的状态 / 心情 */
   function liveMeStatus() {
@@ -1245,6 +1272,7 @@
     const p = d.profile || {};
     const list = Array.isArray(st.bgList) ? st.bgList : [];
     const i = Number(st.bgIdx);
+    const sys = readStore('yanio.system.v1') || {};
     /* 旧截图没留 look 时，卡片顶栏仍是「用户」（按来源场景取原始身份，POV 下不能拿联系人名） */
     const sv = shotIdentView(how || 'chat');
     const meName = (sv && sv.me) || (POV ? IDENT.peer : IDENT.me) || pickMeName(p.me, st.me);
@@ -1258,6 +1286,10 @@
       avatarShape: st.avatarShape,
       fontFamily: st.fontFamily, fontFile: st.fontFile, fontCss: st.fontCss, bubbleCss: st.bubbleCss,
       meName: String(meName || '').slice(0, 16),
+      peerName: String((sv && sv.peer) || '').slice(0, 16),
+      meAvatar: String((sv && sv.meAvatar) || ''),
+      peerAvatar: String((sv && sv.peerAvatar) || ''),
+      night: !!(sys && sys.night && sys.night.on),
       meHandle: customHandle()
     });
   }
@@ -1341,13 +1373,21 @@
       return ID && ID.get ? ID.get(shotSceneCtx(how)) : null;
     } catch (e) { return null; }
   }
-  function shotAvaPair(how) {
+  function shotAvaPair(how, look) {
     const v = shotIdentView(how);
-    if (v) return { me: String(v.meAvatar || ''), peer: String(v.peerAvatar || '') };
-    /* 身份库暂不可用：退回首屏缓存的 IDENT（POV 下已对调，翻回来） */
+    const live = v
+      ? { me: String(v.meAvatar || ''), peer: String(v.peerAvatar || '') }
+      /* 身份库暂不可用：退回首屏缓存的 IDENT（POV 下已对调，翻回来） */
+      : {
+        me: String((POV ? IDENT.peerAva : IDENT.meAva) || ''),
+        peer: String((POV ? IDENT.meAva : IDENT.peerAva) || '')
+      };
+    if (!look || typeof look !== 'object') return live;
+    const own = function (k) { return Object.prototype.hasOwnProperty.call(look, k); };
+    /* 新截图存了头像快照；旧截图没有这两个字段才退回当前身份 */
     return {
-      me: String((POV ? IDENT.peerAva : IDENT.meAva) || ''),
-      peer: String((POV ? IDENT.meAva : IDENT.peerAva) || '')
+      me: own('meAvatar') ? String(look.meAvatar || '') : live.me,
+      peer: own('peerAvatar') ? String(look.peerAvatar || '') : live.peer
     };
   }
   function shotAvaHtml(which, look, cls, ava) {
@@ -1364,13 +1404,22 @@
     }
     return '<span class="' + c + ' ' + (which === 'me' ? 'xu' : 'yan') + shape + '">' + SHOT_PERSON + '</span>';
   }
-  function shotBubbleStyle(mine, look) {
+  function shotBubbleStyle(mine, look, how) {
+    if (how && how !== 'chat') return '';
     if (!look.bubbleOn) return '';
-    const alpha = shotNum(look.bubbleAlpha, 100, 0, 100) / 100;
     const r = shotNum(look.radius, 18, 6, 28);
     const fs = shotNum(look.fontSize, 15, 12, 22);
     const pad = shotNum(look.bubblePad, 18, 8, 26);
     const py = Math.max(4, Math.round(pad * 0.66));
+    if (look.night) {
+      return 'background:' + (mine ? 'rgba(38,40,48,.96)' : 'rgba(58,61,70,.95)') +
+        ';color:' + (mine ? '#ece9e1' : '#f3f0e8') +
+        ';border-color:rgba(255,255,255,.06)' +
+        ';border-radius:' + r + 'px' +
+        ';border-bottom-' + (mine ? 'left' : 'right') + '-radius:' + Math.min(6, r) + 'px' +
+        ';font-size:' + fs + 'px;padding:' + py + 'px ' + pad + 'px';
+    }
+    const alpha = shotNum(look.bubbleAlpha, 100, 0, 100) / 100;
     return 'background:' + shotAlpha(mine ? look.inBg : look.outBg, alpha) +
       ';color:' + (mine ? look.inInk : look.outInk) +
       ';border-color:rgba(255,255,255,.3)' +
@@ -1395,7 +1444,7 @@
     const img = q.img
       ? '<div class="x-shot-qimg' + (q.sticker ? ' sticker' : '') + '">' + shotMsgImgHtml(q.img, q.sticker ? '表情包' : '图片') + '</div>'
       : '';
-    const txt = q.text ? '<span class="x-shot-qtext">' + esc(String(q.text).slice(0, 120)) + '</span>' : '';
+    const txt = q.text ? '<span class="x-shot-qtext">' + esc(String(q.text).slice(0, 200)) + '</span>' : '';
     return '<div class="x-shot-quote"><div class="x-shot-qhead"><b>' + esc(who) + '</b>' + via + '</div>' + img + txt + '</div>';
   }
   function shotMsgImgHtml(ref, alt) {
@@ -1403,25 +1452,89 @@
     if (src) return '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '">';
     return '<img data-shot-img="' + esc(ref) + '" alt="' + esc(alt || '') + '">';
   }
-  function shotMsgHtml(m, look, ava, names) {
+  function shotLinkOf(m) {
+    if (m && m.link && typeof m.link === 'object' && m.link.url) return m.link;
+    const text = String((m && m.text) || '');
+    if (!text) return null;
+    try {
+      const L = window.Y && window.Y.links;
+      if (!L || !L.first || !L.meta) return null;
+      const url = L.first(text);
+      if (!url) return null;
+      const meta = L.meta(url);
+      if (!meta || !meta.url) return null;
+      const split = L.split ? L.split(text) : { rest: text };
+      return {
+        url: meta.url, site: meta.site, title: meta.title, desc: meta.desc,
+        mark: meta.mark, tone: meta.tone, kind: meta.kind,
+        only: !String((split && split.rest) || '').trim()
+      };
+    } catch (e) { return null; }
+  }
+  function shotLinkHtml(l) {
+    if (!l || !l.url) return '';
+    const tone = String(l.tone || '#9aa0a6').replace(/[<>"'&]/g, '');
+    return '<div class="x-shot-lcard">' +
+      '<div class="x-shot-lcard-main">' +
+        '<b>' + esc(l.title || l.site || l.url) + '</b>' +
+        (l.desc ? '<em>' + esc(l.desc) + '</em>' : '') +
+        '<span class="x-shot-lcard-site"><i style="background:' + esc(tone) + '"></i>' + esc(l.site || '') + '</span>' +
+      '</div>' +
+      '<div class="x-shot-lcard-thumb" style="background:' + esc(tone) + '">' + esc(l.mark || '?') + '</div>' +
+    '</div>';
+  }
+  function shotPokeText(m, names) {
+    const R = window.Y && window.Y.reply;
+    if (R && R.pokeSay) {
+      try {
+        return R.pokeSay(m && m.from, (m && m.text) || '', { me: names.me, peer: names.peer },
+          (m && m.pokeFmt) || 'std', (m && m.pokeTpl) || '');
+      } catch (e) {}
+    }
+    const a = String((m && m.text) || '').trim();
+    if (!a) return (m && m.from) === 'me' ? (names.me + ' 拍了拍 ' + names.peer) : (names.peer + ' 拍了拍 ' + names.me);
+    if (m && m.pokeFmt === 'raw') return a;
+    return ((m && m.from) === 'me' ? names.me : names.peer) + ' ' + a.replace(/^我/, '');
+  }
+  function shotCardHtml(m, quote) {
+    const c = (m && m.card && typeof m.card === 'object') ? m.card : {};
+    const quoteText = String(c.quote || (m && m.text) || '');
+    const note = c.note ? '<div class="x-shot-card-note">' + esc(String(c.note)) + '</div>' : '';
+    return '<div class="x-shot-bubble x-shot-card">' + quote +
+      '<div class="x-shot-card-top"><span>' + esc(String(c.label || '随机字卡 · 抽取')) + '</span>' +
+        '<span>' + esc(String(c.no || '')) + '</span></div>' +
+      '<div class="x-shot-card-quote">' + esc(quoteText).replace(/\n/g, '<br>') + '</div>' + note +
+      '<div class="x-shot-card-foot"><span>' + esc(String(c.foot || '')) + '</span>' +
+        '<span class="x-shot-card-seal">' + esc(String(c.seal || '言')) + '</span></div>' +
+    '</div>';
+  }
+  function shotMsgHtml(m, look, ava, names, how) {
+    if (m && m.kind === 'poke') {
+      return '<div class="x-shot-poke"><span>' + esc(shotPokeText(m, names)) + '</span></div>';
+    }
     const mine = m && m.from === 'me';
     const ts = Number(m && m.at) || Date.now();
     const imgRef = m && m.img ? String(m.img) : '';
     const quote = shotQuoteHtml(m, look, names);
-    let body;
+    const bst = (how === 'chat' && look.bubbleOn) ? ' style="' + shotBubbleStyle(mine, look, how) + '"' : '';
+    let body = '';
     if (m && m.kind === 'sticker') {
       if (imgRef) body = quote + '<div class="x-shot-bubble sticker">' + shotMsgImgHtml(imgRef, m.text || '表情') + '</div>';
       else body = quote + '<div class="x-shot-bubble sticker">' + esc(m.text || '表情') + '</div>';
     } else if (m && m.kind === 'voice') {
       const dur = String(Math.max(1, Number(m.dur) || 4)).padStart(2, '0');
-      body = quote + '<div class="x-shot-bubble voice"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
+      body = quote + '<div class="x-shot-bubble voice"' + bst + '>' +
         '<span class="x-shot-voice-ic">▶</span><em>0:' + dur + '</em></div>';
     } else if (m && m.kind === 'image') {
       body = quote + '<div class="x-shot-bubble image">' +
         (imgRef ? shotMsgImgHtml(imgRef, '图片') : '<span>图片</span>') + '</div>';
+    } else if (m && m.kind === 'card') {
+      body = shotCardHtml(m, quote);
     } else {
-      body = '<div class="x-shot-bubble"' + (look.bubbleOn ? ' style="' + shotBubbleStyle(mine, look) + '"' : '') + '>' +
-        quote + esc((m && m.text) || '') + '</div>';
+      const link = shotLinkOf(m);
+      const onlyLink = !!(link && link.only && !(m && m.quote));
+      if (!onlyLink) body = '<div class="x-shot-bubble"' + bst + '>' + quote + esc((m && m.text) || '') + '</div>';
+      if (link) body += shotLinkHtml(link);
     }
     return '<div class="x-shot-msg ' + (mine ? 'left' : 'right') + '">' +
       shotAvaHtml(mine ? 'me' : 'peer', look, 'x-shot-msgava', ava) +
@@ -1452,7 +1565,7 @@
       (mood ? '<span class="x-shot-st-mood">' + esc((look.meMoodEmoji || '') + ' ' + mood) + '</span>' : '') +
     '</span>';
   }
-  function shotHtml(shot, fallbackLook) {
+  function shotHtml(shot, fallbackLook, viewId) {
     if (!shot || !Array.isArray(shot.msgs) || !shot.msgs.length) return '';
     const how = shot.source === 'sms' ? 'sms' : shot.source === 'dm' ? 'dm' : 'chat';
     const look = (shot.look && typeof shot.look === 'object') ? shot.look
@@ -1466,15 +1579,15 @@
     const screenStyle = how === 'chat' && fam ? 'font-family:"' + fam + '",var(--sans);' : '';
     const ts = Number(shot.at) || Date.now();
     const dateLabel = dayOnly(ts) + ' ' + H.hm(ts);
-    const ava = shotAvaPair(how);
-    const peerName = String((sv && sv.peer) || (POV ? IDENT.me : IDENT.peer) || '联系人');
+    const ava = shotAvaPair(how, look);
+    const peerName = String(look.peerName || (sv && sv.peer) || (POV ? IDENT.me : IDENT.peer) || '联系人');
     const names = { me: meName, peer: peerName };
-    const rows = shot.msgs.map(function (m) { return shotMsgHtml(m, look, ava, names); }).join('');
+    const rows = shot.msgs.map(function (m) { return shotMsgHtml(m, look, ava, names, how); }).join('');
     const custom = how === 'chat' ? shotCustomCss(cls, look) : '';
     const head = how === 'chat' ? shotStatusHtml(look)
       : how === 'dm' ? '<span class="x-shot-peer-status"><span class="x-shot-handle">' + esc('@' + (String(look.meHandle || '').trim() || meName)) + '</span></span>'
       : '';
-    return '<div class="x-shot src-' + how + ' ' + cls + '">' +
+    return '<div class="x-shot src-' + how + (how === 'chat' && look.night ? ' night' : '') + ' ' + cls + '"' + (viewId ? ' data-shotview="' + esc(viewId) + '"' : '') + '>' +
       '<div class="x-shot-screen' + (bgSrc ? ' has-bg' : '') + '"' +
         (screenStyle ? ' style="' + esc(screenStyle) + '"' : '') +
         ' data-shot-bg="' + esc(look.bgRef || '') + '"' +
@@ -1501,71 +1614,58 @@
     const wall = el.querySelector('.x-shot-wall');
     if (wall) wall.style.backgroundImage = 'url("' + String(src).replace(/"/g, '%22') + '")';
   }
-  /* 壁纸 / 上传字体存在 IndexedDB：先同步取，取不到再异步补 */
+  /* 壁纸 / 上传字体存在 IndexedDB：先同步取，取不到再异步补（结果按引用缓存） */
   function paintShotAssets() {
     if (!bodyEl) return;
     bodyEl.querySelectorAll('.x-shot-screen[data-shot-bg]').forEach(function (el) {
       const ref = el.dataset.shotBg;
       if (!ref || String(ref).indexOf('mref:') !== 0) return;
-      const M = window.Y && window.Y.store && window.Y.store.media;
-      if (!M) return;
       let sync = '';
-      try { sync = M.src(ref) || ''; } catch (e) {}
+      try { sync = shotBgSrc(ref); } catch (e) {}
       if (sync) { applyShotBg(el, sync); return; }
-      try {
-        M.getRaw(M.nameFrom(ref)).then(function (v) { if (v) applyShotBg(el, v); }, function () {});
-      } catch (e) {}
+      shotLoadRef(ref).then(function (v) { if (v && el.isConnected) applyShotBg(el, v); });
     });
     bodyEl.querySelectorAll('.x-shot-screen[data-shot-font]').forEach(function (el) {
       const ref = el.dataset.shotFont, cls = el.dataset.shotCls;
       if (!ref || !cls) return;
-      const M = window.Y && window.Y.store && window.Y.store.media;
-      if (!M) return;
       const done = function (data) {
-        if (!data) return;
+        if (!data || !el.isConnected || el.querySelector('.x-shot-font-face')) return;
         const fam = 'yanio-shot-' + cls;
         const st = document.createElement('style');
+        st.className = 'x-shot-font-face';
         st.textContent = '@font-face{font-family:"' + fam + '";src:url("' +
           String(data).replace(/"/g, '%22') + '");font-display:swap;}' +
           '.' + cls + ' .x-shot-screen{font-family:"' + fam + '",var(--sans);}';
         el.appendChild(st);
       };
       let sync = '';
-      try { sync = M.src(ref) || ''; } catch (e) {}
+      try { sync = shotBgSrc(ref); } catch (e) {}
       if (sync) { done(sync); return; }
-      try { M.getRaw(M.nameFrom(ref)).then(done, function () {}); } catch (e) {}
+      shotLoadRef(ref).then(done);
     });
     /* 截图里的聊天图片 / 表情包 / 引用图 / 头像：引用在媒体库 IndexedDB 时异步补地址 */
     bodyEl.querySelectorAll('img[data-shot-img]').forEach(function (img) {
       const ref = img.dataset.shotImg;
       if (!ref || String(ref).indexOf('mref:') !== 0) return;
-      const M = window.Y && window.Y.store && window.Y.store.media;
-      if (!M) return;
       let sync = '';
-      try { sync = M.src(ref) || ''; } catch (e) {}
+      try { sync = shotBgSrc(ref); } catch (e) {}
       if (sync) { img.src = sync; img.removeAttribute('data-shot-img'); return; }
-      try {
-        M.getRaw(M.nameFrom(ref)).then(function (v) {
-          if (v && img.isConnected) { img.src = v; img.removeAttribute('data-shot-img'); }
-        }, function () {});
-      } catch (e) {}
+      shotLoadRef(ref).then(function (v) {
+        if (v && img.isConnected) { img.src = v; img.removeAttribute('data-shot-img'); }
+      });
     });
     bodyEl.querySelectorAll('[data-shot-ava]').forEach(function (el) {
       const ref = el.dataset.shotAva;
       if (!ref || String(ref).indexOf('mref:') !== 0) return;
-      const M = window.Y && window.Y.store && window.Y.store.media;
-      if (!M) return;
-      let sync = '';
-      try { sync = M.src(ref) || ''; } catch (e) {}
       const apply = function (src) {
         if (!src || !el.isConnected) return;
         el.style.backgroundImage = 'url(\'' + String(src).replace(/'/g, '%27') + '\')';
         el.removeAttribute('data-shot-ava');
       };
+      let sync = '';
+      try { sync = shotBgSrc(ref); } catch (e) {}
       if (sync) { apply(sync); return; }
-      try {
-        M.getRaw(M.nameFrom(ref)).then(function (v) { apply(v || ''); }, function () {});
-      } catch (e) {}
+      shotLoadRef(ref).then(apply);
     });
   }
   /* 私信里从字卡库发来的表情包：mref 先同步取，取不到异步补上 */
@@ -1589,9 +1689,10 @@
     const list = Array.isArray(m.shots) && m.shots.length ? m.shots : (m.shot ? [m.shot] : []);
     if (!list.length) return '';
     const firstLook = list[0] && list[0].look && typeof list[0].look === 'object' ? list[0].look : null;
-    if (list.length === 1) return shotHtml(list[0], firstLook);
-    return '<div class="x-shots">' + list.map(function (s) {
-      return shotHtml(s, firstLook);
+    const pid = String(m.id || '');
+    if (list.length === 1) return shotHtml(list[0], firstLook, pid + '|0');
+    return '<div class="x-shots">' + list.map(function (s, i) {
+      return shotHtml(s, firstLook, pid + '|' + i);
     }).join('') + '</div>';
   }
   function postPhotosHtml(m) {
@@ -3693,6 +3794,28 @@
       '</div></div>';
   }
   function lightboxHtml() {
+    /* 截图动态：点开大图看，点背景 / × / Esc 关闭 */
+    if (typeof lightbox === 'string' && lightbox.indexOf('shot:') === 0) {
+      const rest = lightbox.slice(5);
+      const cut = rest.lastIndexOf('|');
+      const pid = cut >= 0 ? rest.slice(0, cut) : rest;
+      const idx = Number(cut >= 0 ? rest.slice(cut + 1) : 0) || 0;
+      const post = (H.S.moments || []).filter(function (x) { return x && String(x.id || '') === pid; })[0];
+      const ps = post ? (Array.isArray(post.shots) && post.shots.length ? post.shots : (post.shot ? [post.shot] : [])) : [];
+      const shot = ps[idx];
+      if (!shot) return '';
+      const fl = ps[0] && ps[0].look && typeof ps[0].look === 'object' ? ps[0].look : null;
+      const nav = ps.length > 1
+        ? '<div class="x-shotview-nav">' +
+            '<button type="button" data-xshot-step="-1"' + (idx <= 0 ? ' disabled' : '') + ' aria-label="上一张">‹</button>' +
+            '<span>' + (idx + 1) + ' / ' + ps.length + '</span>' +
+            '<button type="button" data-xshot-step="1"' + (idx >= ps.length - 1 ? ' disabled' : '') + ' aria-label="下一张">›</button>' +
+          '</div>'
+        : '';
+      return '<div class="x-lightbox x-shotview">' +
+        '<div class="x-lightbox-top"><button class="x-lightbox-x" type="button" data-xlb-close aria-label="关闭">' + IC.close + '</button></div>' +
+        '<div class="x-shotview-box">' + shotHtml(shot, fl) + '</div>' + nav + '</div>';
+    }
     const p = profilePhotos().filter(x => x.id === lightbox)[0];
     if (!p) return '';
     return '<div class="x-lightbox">' +
@@ -4262,6 +4385,20 @@
       if (t && g) sendDmMedia(t, 'gif', g.src, '[GIF]');
       return;
     }
+    const shotStep = e.target.closest('[data-xshot-step]');
+    if (shotStep && typeof lightbox === 'string' && lightbox.indexOf('shot:') === 0) {
+      const rest = lightbox.slice(5);
+      const cut = rest.lastIndexOf('|');
+      const pid = cut >= 0 ? rest.slice(0, cut) : rest;
+      const cur = Number(cut >= 0 ? rest.slice(cut + 1) : 0) || 0;
+      const post = (H.S.moments || []).filter(function (x) { return x && String(x.id || '') === pid; })[0];
+      const ps = post ? (Array.isArray(post.shots) && post.shots.length ? post.shots : (post.shot ? [post.shot] : [])) : [];
+      const next = cur + (Number(shotStep.dataset.xshotStep) || 0);
+      if (ps[next]) { lightbox = 'shot:' + pid + '|' + next; renderKeepScroll(); }
+      return;
+    }
+    const shotCard = e.target.closest('[data-shotview]');
+    if (shotCard) { lightbox = 'shot:' + shotCard.dataset.shotview; renderKeepScroll(); return; }
     const photo = e.target.closest('[data-xphoto]');
     if (photo) { lightbox = photo.dataset.xphoto; renderKeepScroll(); return; }
     if (e.target.closest('[data-xlb-close]')) { lightbox = null; renderKeepScroll(); return; }

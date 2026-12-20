@@ -229,7 +229,11 @@
       else localStorage.setItem('yanio.chat.v1', JSON.stringify(d));
     } catch (e) {}
   }
-  function stealCoolMs(s) { return Math.max(1, Number(s && s.cool) || 20) * 60e3; }
+  function timeMs(v, unit, def) {
+    try { if (window.Y && Y.util && Y.util.timeMs) return Y.util.timeMs(v, unit, def, 'min'); } catch (e) {}
+    return Math.max(1, Number(v) || def) * 60e3;
+  }
+  function stealCoolMs(s) { return timeMs(s && s.cool, s && s.coolUnit, 20); }
   let stealTimerLast = null;
   function lastStealTimerAt() {
     if (stealTimerLast != null) return stealTimerLast;
@@ -636,13 +640,17 @@
     return true;
   };
 
-  /* ---------------- 长时间没动静：TA 主动发一条 ---------------- */
+  /* ---------------- 安静一阵子：TA 主动发一条 ----------------
+     间隔是「距上次消息多久」的随机区间，单位可选秒 / 分钟 / 小时，默认 1~10 分钟。
+     到点按概率掷一次；没掷中就再等一轮随机间隔。 */
   let pokeTimer = null;
+  let pokeArmed = 0;
+  let pokePlan = { key: '', sig: '', due: 0 };
   function pcfg() {
     try {
       if (H.relay && H.relay.load) return H.relay.load().proactive;
     } catch (e) {}
-    return { on: true, pct: 60, idle: 3, min: 20, max: 45 };
+    return { on: true, pct: 30, min: 1, max: 10, unit: 'min' };
   }
   /* 免打扰：TA 的定时主动消息让位（消息照常，只是不主动发） */
   function dndOn() {
@@ -659,31 +667,80 @@
     const ld = Number(d.msgs[d.msgs.length - 1].at) || 0;
     return ld > ls ? d : s;
   }
-  function maybePoke() {
-    if (dndOn()) return;
-    const c = pcfg();
-    if (!c.on) return;
-    const t = activeThread();
-    if (!t || !Array.isArray(t.msgs)) return;
-    const gap = Math.max(1, Number(c.idle) || 3) * 3600e3;
-    const last = t.msgs[t.msgs.length - 1];
-    if (last && Date.now() - (Number(last.at) || 0) < gap) return;
-    if (pokeTimer) return;
-    const lo = Math.max(5, Number(c.min) || 20);
-    const hi = Math.max(lo, Number(c.max) || 45);
+  function proGapMs(c) {
+    const unit = (c && c.unit && ({ s: 1, min: 60, h: 3600 })[c.unit]) ? c.unit : 'min';
+    const k = unit === 's' ? 1000 : unit === 'h' ? 3600000 : 60000;
+    const lo = Math.max(1, Number(c.min) || 1);
+    const hi = Math.max(lo, Number(c.max) || lo);
+    return (lo + Math.random() * (hi - lo)) * k;
+  }
+  function clearPokeTimer() {
+    if (pokeTimer) { clearTimeout(pokeTimer); pokeTimer = null; }
+    pokeArmed = 0;
+  }
+  function armPokeTimer(ms) {
+    clearPokeTimer();
+    const wait = Math.max(1000, Math.min(48 * 3600e3, Number(ms) || 0));
+    pokeArmed = pokePlan.due;
     pokeTimer = setTimeout(function () {
       pokeTimer = null;
-      if (dndOn()) return;
-      const cc = pcfg();
-      if (!cc.on) return;
-      const tt = activeThread();
-      if (!tt || !Array.isArray(tt.msgs)) return;
-      const l = tt.msgs[tt.msgs.length - 1];
-      const g = Math.max(1, Number(cc.idle) || 3) * 3600e3;
-      if (l && Date.now() - (Number(l.at) || 0) < g) return;
-      if (Math.random() * 100 >= (Number(cc.pct) || 0)) return;
-      push(tt, cardFor(tt.ch === 'dm' ? 'dm' : 'sms'));
-    }, (lo + Math.random() * (hi - lo)) * 1000);
+      pokeArmed = 0;
+      pokeTick();
+    }, wait);
+  }
+  function maybePoke() {
+    if (dndOn()) { clearPokeTimer(); pokePlan = { key: '', sig: '', due: 0 }; return; }
+    const c = pcfg();
+    if (!c.on) { clearPokeTimer(); pokePlan = { key: '', sig: '', due: 0 }; return; }
+    const t = activeThread();
+    if (!t || !Array.isArray(t.msgs)) return;
+    const last = t.msgs[t.msgs.length - 1];
+    const lastAt = last ? (Number(last.at) || 0) : 0;
+    const key = String(t.id || '') + ':' + lastAt;
+    const sig = [c.unit || 'min', c.min, c.max].join('|');
+    const now = Date.now();
+    if (pokePlan.key !== key || pokePlan.sig !== sig || !pokePlan.due) {
+      let due = (lastAt || now) + proGapMs(c);
+      /* 刚打开页面 / 回前台时早就过了点：重新等一轮随机间隔，不立刻补发 */
+      if (due <= now + 1000) due = now + proGapMs(c);
+      pokePlan = { key: key, sig: sig, due: due };
+    }
+    const remain = pokePlan.due - now;
+    if (pokeTimer) {
+      /* 已有定时器：重排了到点时刻（新消息 / 改了设置 / 过了点）就重新定时 */
+      if (pokeArmed !== pokePlan.due) armPokeTimer(remain);
+      return;
+    }
+    armPokeTimer(remain);
+  }
+  function pokeTick() {
+    if (dndOn()) { pokePlan = { key: '', sig: '', due: 0 }; return; }
+    const c = pcfg();
+    if (!c.on) { pokePlan = { key: '', sig: '', due: 0 }; return; }
+    const t = activeThread();
+    if (!t || !Array.isArray(t.msgs)) return;
+    const last = t.msgs[t.msgs.length - 1];
+    const lastAt = last ? (Number(last.at) || 0) : 0;
+    const key = String(t.id || '') + ':' + lastAt;
+    const sig = [c.unit || 'min', c.min, c.max].join('|');
+    const now = Date.now();
+    if (pokePlan.key !== key || pokePlan.sig !== sig) {
+      /* 等待期间来了新消息或改了设置：按新状态重新算间隔 */
+      maybePoke();
+      return;
+    }
+    if (now < pokePlan.due) {
+      armPokeTimer(pokePlan.due - now);
+      return;
+    }
+    if (Math.random() * 100 < (Number(c.pct) || 0)) {
+      pokePlan = { key: '', sig: '', due: 0 };
+      push(t, cardFor(t.ch === 'dm' ? 'dm' : 'sms'));
+      return;
+    }
+    /* 没掷中：再等一轮随机间隔 */
+    pokePlan = { key: key, sig: sig, due: now + proGapMs(c) };
+    armPokeTimer(pokePlan.due - now);
   }
 
   /* 启动 + 监听聊天资料 / 身份变化 */
@@ -698,20 +755,32 @@
   });
   window.addEventListener('focus', function () {
     try { ensureThread(); ensureDmThread(); } catch (e) {}
+    try { maybePoke(); } catch (e) {}
   });
   setTimeout(maybePoke, 4000);
-  setInterval(maybePoke, 5 * 60e3);
+  setInterval(maybePoke, 15e3);
+  /* 页面隐藏较久再回来：主动消息重新等一轮，不按旧到点时刻立刻补发 */
+  let pokeHiddenAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { pokeHiddenAt = Date.now(); return; }
+    if (pokeHiddenAt && Date.now() - pokeHiddenAt > 30e3) {
+      clearPokeTimer();
+      pokePlan = { key: '', sig: '', due: 0 };
+      try { maybePoke(); } catch (e) {}
+    }
+    pokeHiddenAt = 0;
+  });
   /* 定时随机偷拿手机（冷却与概率照设置；没会话也能偷动态） */
   function stealTimerTick() {
     try {
       const cfg = stealRootCfg();
       const s = (cfg && cfg.steal) || {};
       if (!s.on || s.timerOn === false || dndOn()) return false;
-      const mins = Math.max(1, Math.min(720, Number(s.timerMin) || 6));
+      const gapMs = timeMs(s.timerMin, s.timerMinUnit, 30);
       const now = Date.now();
       const last = lastStealTimerAt();
       if (!last) { markStealTimerAt(now); return false; }
-      if (now - last < mins * 60e3) return false;
+      if (now - last < gapMs) return false;
       markStealTimerAt(now);
       return H.maybeStealPhone(null, 'timer');
     } catch (e) { return false; }

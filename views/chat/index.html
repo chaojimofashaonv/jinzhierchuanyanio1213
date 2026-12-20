@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<script src="../../src/shared/idb-storage.js?v=20261219d"></script>
+<script src="../../src/shared/idb-storage.js?v=20261220e"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f0f0f0">
 <meta name="description" content="yanio · 蓝黑夜里的极光与字卡。">
@@ -30,22 +30,22 @@ window.addEventListener('error', function(e){
   if(t && t.tagName && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) window.__yanioAssetFails.push(t.src || t.href || '');
 }, true);
 </script>
-<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/voice.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/shared/recordkit.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261219d">
-<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261219d">
+<link rel="stylesheet" href="../../src/css/chat/base.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/shell.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/topbar.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/poke.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/messages.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/composer.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/menus.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/settings.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/favorites.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/actions.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/voice.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/stickers.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/pov.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/shared/recordkit.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/mobile.css?v=20261220e">
+<link rel="stylesheet" href="../../src/css/chat/night.css?v=20261220e">
 <script type="text/plain" data-idb-defer>
 /* 夜间模式：读父页写的 yanio.system.v1，首帧就挂 html.night；父页切开关走 storage / postMessage */
 (function(){
@@ -318,6 +318,11 @@ window.addEventListener('error', function(e){
             <span class="cs-txt">顶栏按钮遮罩<em>关掉后「yanio」「⋯」没有白底，聊天记录可以直接从按钮底下透出来</em></span>
             <span class="cs-switch on" id="csPillMaskSw" aria-hidden="true"><i></i></span>
           </button>
+          <button class="cs-row" type="button" id="csHideSearch" role="switch" aria-checked="false">
+            <i class="cs-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.3 4.3"/></svg></i>
+            <span class="cs-txt">隐藏顶栏搜索<em>打开后顶栏不显示「搜索聊天记录」键，只留「⋯」</em></span>
+            <span class="cs-switch" id="csHideSearchSw" aria-hidden="true"><i></i></span>
+          </button>
           <div class="cs-slider"><span>输入栏不透明度</span><input type="range" id="csInputOp" min="0" max="100" step="1" value="0"><b id="csInputOpVal">0%</b></div>
         </div>
         </div>
@@ -559,28 +564,28 @@ window.addEventListener('error', function(e){
 
 <div id="toast-root" aria-live="polite"></div>
 
-<script type="text/plain" data-idb-defer src="../../src/shared/bg-timer.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/config.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/util.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/recordkit.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/heart.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/linkcard.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/store.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/reply.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/fav.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/status-config.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/materials.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/core.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/status.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/poke.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/favorites.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/actions.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/voice.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/settings.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/stickers.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/chat/pov.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/mobile.js?v=20261219d"></script>
-<script type="text/plain" data-idb-defer src="../../src/shared/img-source.js?v=20261219d"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/bg-timer.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/config.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/util.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/recordkit.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/heart.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/linkcard.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/store.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/reply.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/fav.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/status-config.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/materials.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/core.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/status.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/poke.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/favorites.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/actions.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/voice.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/settings.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/stickers.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/chat/pov.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/mobile.js?v=20261220e"></script>
+<script type="text/plain" data-idb-defer src="../../src/shared/img-source.js?v=20261220e"></script>
 <script type="text/plain" data-idb-defer>
 /* 视图中：返回桌面 */
 (function(){

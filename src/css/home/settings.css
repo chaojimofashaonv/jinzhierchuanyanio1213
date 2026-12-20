@@ -131,6 +131,23 @@
 /* 统一 / 分开：只显示当前模式的那一组 */
 .rp-scope[hidden]{display:none}
 .rp-scope .rp-seg{margin-bottom:8px}
+.pro-sec .rp-input{width:56px;min-width:56px}
+/* 时间单位（秒 / 分钟 / 小时）：统一用在所有可调时间字段右侧 */
+.rp-time{display:inline-flex;align-items:baseline;gap:3px;min-width:0}
+.rp-time .rp-input{width:50px;min-width:50px}
+.rp-range em{font-style:normal;font-size:11px;color:var(--ink-3)}
+.mm-sec .rp-time .rp-input{width:52px;min-width:52px}
+.rp-unit{
+  appearance:none;-webkit-appearance:none;border:0;border-bottom:1px dashed rgba(38,36,31,.2);
+  border-radius:0;background-color:transparent;padding:0 12px 1px 1px;height:22px;
+  font-family:var(--serif);font-size:11px;color:var(--ink-2);cursor:pointer;outline:none;
+  background-image:linear-gradient(45deg,transparent 50%,rgba(38,36,31,.45) 50%),
+    linear-gradient(135deg,rgba(38,36,31,.45) 50%,transparent 50%);
+  background-position:right 2px top 9px,right 6px top 9px;
+  background-size:4px 4px,4px 4px;background-repeat:no-repeat;
+}
+.rp-unit:focus{border-bottom-color:var(--rp-accent);color:var(--ink)}
+.night .rp-unit{border-bottom-color:rgba(255,255,255,.2)}
 .rp-chan{padding-top:9px;padding-bottom:10px}
 .rp-input{
   width:34px;min-width:34px;height:22px;padding:0;

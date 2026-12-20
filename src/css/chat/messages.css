@@ -625,6 +625,7 @@ html.night .via-mark b{color:rgba(236,233,225,.76)}
 .topbar .top-actions{justify-self:end;display:inline-flex;align-items:center;gap:6px;pointer-events:auto}
 .chat-search-pill{width:38px;height:38px;padding:0;border-radius:19px}
 .chat-search-pill svg{width:17px;height:17px}
+.app.no-search-btn .chat-search-pill{display:none}
 .date-chip{cursor:pointer;user-select:none;-webkit-user-select:none}
 .date-chip.is-folded::after{content:" · 已折叠";opacity:.72}
 .chat .msg[hidden],.chat .sys-line[hidden],.chat .recall-line[hidden],.chat .date-chip[hidden]{display:none!important}

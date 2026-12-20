@@ -1,7 +1,9 @@
 /* yanio · 桌面：装修模式
-   - 长按桌面（或右键）进入，mochi 式底部分页：壁纸 / 小组件 / 图标 / 风格
+   - 长按桌面（或右键）进入，mochi 式底部分页：壁纸 / 小组件 / 图标 / 布局 / 风格
    - 壁纸、卡片背景、应用图标图片都存 IndexedDB，只在 yanio.decor.v1 里留 mref
    - 透明度与颜色落成 CSS 变量，改完即时预览
+   - 布局分页支持在装修模式里直接拖动图标：同页排序、跨页、宫格 ↔ 底栏对调，
+     顺序存在 yanio.decor.v1 的 layout 字段（只存 data-app key）
    - 不动桌面原有存储键与 data-app；小组件照片仍走 yanio.glass.home.v1 的 widgets 字段 */
 (function () {
   "use strict";
@@ -35,8 +37,73 @@
     /* 底栏三件套：外框长条 / 白方块 / 图标名字，各自能单独关；外框默认打开（长圆角玻璃条，把四枚图标框成一个导航栏）。
        size 为空＝与上方宫格同款 58px，有值＝按百分比缩放（走 --dock-scale）。 */
     dock: { label: false, frame: true, tile: true, size: '', v2: false, v3: false },
-    icons: {}
+    icons: {},
+    /* 图标排列：p1 / p2 为两页宫格顺序，dock 为底栏四枚；旧档为空时沿用 HTML 默认顺序。
+       只存 app key（data-app），图标图片与桌面数据不动。 */
+    layout: { p1: [], p2: [], dock: [] }
   };
+
+  /* ---------------- 布局：应用清单与默认排列 ----------------
+     启动时从原有 HTML 记下每个 App 的名字 / 矢量图标 / 默认所在栏；
+     重排只改 DOM 顺序，跨宫格与底栏时按这份清单重建对应结构的按钮（两处按钮结构不同）。 */
+  const LAYOUT_APPS = {};
+  const DEFAULT_LAYOUT = { p1: [], p2: [], dock: [] };
+  (function captureLayoutApps() {
+    const read = function (sel, list) {
+      document.querySelectorAll(sel).forEach(function (btn) {
+        const key = btn.dataset.app;
+        if (!key) return;
+        const label = btn.querySelector('.app-name') || btn.querySelector('span');
+        const svg = btn.querySelector('svg');
+        if (!LAYOUT_APPS[key]) {
+          LAYOUT_APPS[key] = {
+            key: key,
+            name: label ? String(label.textContent || '').trim() : key,
+            svg: svg ? svg.outerHTML : ''
+          };
+        }
+        list.push(key);
+      });
+    };
+    read('.p1-apps [data-app]', DEFAULT_LAYOUT.p1);
+    read('.p2-apps [data-app]', DEFAULT_LAYOUT.p2);
+    read('#dock [data-app]', DEFAULT_LAYOUT.dock);
+  })();
+
+  function cloneLayout(L) {
+    return {
+      p1: (L && Array.isArray(L.p1) ? L.p1 : []).slice(),
+      p2: (L && Array.isArray(L.p2) ? L.p2 : []).slice(),
+      dock: (L && Array.isArray(L.dock) ? L.dock : []).slice()
+    };
+  }
+  function defaultLayout() { return cloneLayout(DEFAULT_LAYOUT); }
+  function normalizeLayout(raw) {
+    const out = { p1: [], p2: [], dock: [] };
+    if (!raw || typeof raw !== 'object') return defaultLayout();
+    const seen = {};
+    const take = function (dst, arr) {
+      if (!Array.isArray(arr)) return;
+      arr.forEach(function (k) {
+        if (typeof k !== 'string' || !LAYOUT_APPS[k] || seen[k]) return;
+        seen[k] = 1;
+        dst.push(k);
+      });
+    };
+    take(out.p1, raw.p1);
+    take(out.p2, raw.p2);
+    take(out.dock, raw.dock);
+    /* 没存过布局时按 HTML 默认排列；存过则把后来新增的 App 补回它默认的那一栏 */
+    if (!out.p1.length && !out.p2.length && !out.dock.length) return defaultLayout();
+    ['p1', 'p2', 'dock'].forEach(function (c) {
+      DEFAULT_LAYOUT[c].forEach(function (k) {
+        if (seen[k]) return;
+        seen[k] = 1;
+        out[c].push(k);
+      });
+    });
+    return out;
+  }
 
   /* ---------------- 小工具 ---------------- */
   function num(v, def, min, max) {
@@ -153,6 +220,7 @@
         if (typeof src.icons[k] === 'string' && src.icons[k]) d.icons[k] = src.icons[k];
       });
     }
+    d.layout = normalizeLayout(src.layout && typeof src.layout === 'object' ? src.layout : null);
     return d;
   }
   function load() {
@@ -347,6 +415,83 @@
     else home.style.setProperty('--dock-scale', String(num(D.dock.size, 100, 60, 150) / 100));
   }
 
+  /* ---------------- 布局：把 D.layout 落成 DOM 顺序 ---------------- */
+  let layoutSig = '';
+  let layoutDragging = false;
+  let layoutSrcKey = '';
+  function layoutSigOf(L) { return L.p1.join(',') + '|' + L.p2.join(',') + '|' + L.dock.join(','); }
+  function findLayoutBtn(key) {
+    let found = null;
+    document.querySelectorAll('#apps [data-app],#dock [data-app]').forEach(function (b) {
+      if (!found && b.dataset.app === key) found = b;
+    });
+    return found;
+  }
+  function isDockBtn(btn) { return btn.classList.contains('dock-app'); }
+  function makeAppBtn(meta, dock) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.app = meta.key;
+    if (dock) {
+      b.className = 'dock-app';
+      b.setAttribute('aria-label', meta.name);
+      b.innerHTML = meta.svg + '<span>' + esc(meta.name) + '</span>';
+    } else {
+      b.className = 'app';
+      b.innerHTML = '<span class="app-ic">' + meta.svg + '</span><span class="app-name">' + esc(meta.name) + '</span>';
+    }
+    return b;
+  }
+  function renderLayout(L) {
+    const c1 = document.querySelector('.p1-apps');
+    const c2 = document.querySelector('.p2-apps');
+    const cd = document.getElementById('dock');
+    if (!c1 || !c2 || !cd) return;
+    const map = {};
+    document.querySelectorAll('#apps [data-app],#dock [data-app]').forEach(function (b) {
+      if (b.dataset.app) map[b.dataset.app] = b;
+    });
+    let rebuilt = false;
+    const place = function (keys, container, dock) {
+      keys.forEach(function (key) {
+        const meta = LAYOUT_APPS[key];
+        if (!meta) return;
+        let btn = map[key];
+        if (btn && isDockBtn(btn) !== dock) {
+          if (btn.parentNode) btn.parentNode.removeChild(btn);
+          btn = null;
+        }
+        if (!btn) {
+          btn = makeAppBtn(meta, dock);
+          rebuilt = true;
+        }
+        map[key] = btn;
+        container.appendChild(btn);
+      });
+    };
+    place(L.p1, c1, false);
+    place(L.p2, c2, false);
+    place(L.dock, cd, true);
+    c1.classList.toggle('layout-empty', !L.p1.length);
+    c2.classList.toggle('layout-empty', !L.p2.length);
+    layoutSig = layoutSigOf(L);
+    if (layoutDragging && layoutSrcKey) {
+      const cur = findLayoutBtn(layoutSrcKey);
+      if (cur) cur.classList.add('layout-src');
+    }
+    if (rebuilt) {
+      try { applyIcons(); } catch (e) {}
+      try { if (H.badges && H.badges.refresh) H.badges.refresh(); } catch (e) {}
+    }
+  }
+  function applyLayout(force) {
+    const L = normalizeLayout(D.layout);
+    D.layout = L;
+    const sig = layoutSigOf(L);
+    if (!force && sig === layoutSig) return;
+    renderLayout(L);
+  }
+
   function applyAll() {
     applyWall();
     applyGlass();
@@ -355,6 +500,7 @@
     applyIcons();
     applyCards();
     applyDockFrames();
+    applyLayout();
   }
 
   /* ---------------- 图片处理 ---------------- */
@@ -407,7 +553,7 @@
   }
 
   /* ---------------- 面板 ---------------- */
-  const TABS = [['wall', '壁纸'], ['widgets', '小组件'], ['icons', '图标'], ['style', '风格']];
+  const TABS = [['wall', '壁纸'], ['widgets', '小组件'], ['icons', '图标'], ['layout', '布局'], ['style', '风格']];
   const PANES = {};
 
   /* 自制取色层：色板 + 色号输入，代替浏览器原生取色面板 */
@@ -729,6 +875,37 @@
       '</div>';
   };
 
+  PANES.layout = function () {
+    const L = normalizeLayout(D.layout);
+    const chip = function (key) {
+      const meta = LAYOUT_APPS[key];
+      return '<span class="dc-lay-chip">' + esc(meta ? meta.name : key) + '</span>';
+    };
+    const row = function (label, hint, keys) {
+      return '<div class="dc-lay-row">' +
+        '<span class="dc-lay-k">' + label + '<em>' + hint + '</em></span>' +
+        '<span class="dc-lay-list">' + (keys.length ? keys.map(chip).join('') : '<i class="dc-lay-empty">空</i>') + '</span>' +
+      '</div>';
+    };
+    return '<div class="dc-kicker">拖动排序</div>' +
+      '<div class="dc-group"><div class="dc-lay-help">' +
+        '<b>装修模式里摆位置</b>' +
+        '<span>· 按住任意图标拖动，松手就换位置；点一下仍打开换图 / 透明度菜单。</span>' +
+        '<span>· 宫格和底栏之间拖动会自动对调，底栏始终保留四枚。</span>' +
+        '<span>· 拖到屏幕左 / 右边缘停一下翻到另一页，或把图标拖到下方分页圆点上。</span>' +
+      '</div></div>' +
+      '<div class="dc-kicker">当前排列</div>' +
+      '<div class="dc-group">' +
+        row('第一页', '宫格 4 列', L.p1) +
+        row('第二页', '2 列', L.p2) +
+        row('底栏', '固定四枚', L.dock) +
+      '</div>' +
+      '<div class="dc-acts">' +
+        '<button class="dc-btn ghost" type="button" data-dc-layout-reset>恢复默认排列</button>' +
+      '</div>' +
+      '<p class="dc-note">排列存在 yanio.decor.v1 的布局字段里，只改图标顺序与所在栏；图标图片、透明度、桌面小组件与聊天数据都不受影响。</p>';
+  };
+
   PANES.style = function () {
     return '<div class="dc-kicker">桌面文字</div>' +
       '<div class="dc-group">' +
@@ -831,12 +1008,13 @@
     bar = document.createElement('div');
     bar.className = 'decor-bar';
     bar.innerHTML =
-      '<span class="decor-bar-hint">装修模式 · 点图标换图 · 点卡片设背景 / 透明度</span>' +
+      '<span class="decor-bar-hint">装修模式 · 点图标换图 · 按住拖动排位置 · 点卡片设背景</span>' +
       '<button class="decor-bar-done" type="button" data-decor-done>完成</button>' +
       '<div class="decor-bar-tools">' +
         '<button type="button" data-decor-open="wall">壁纸</button>' +
         '<button type="button" data-decor-open="widgets">小组件</button>' +
         '<button type="button" data-decor-open="icons">图标</button>' +
+        '<button type="button" data-decor-open="layout">布局</button>' +
         '<button type="button" data-decor-open="style">风格</button>' +
         '<button type="button" data-decor-restore-icons>恢复图标</button>' +
       '</div>';
@@ -1189,6 +1367,18 @@
         return;
       }
 
+      if (e.target.closest('[data-dc-layout-reset]')) {
+        H.confirm('恢复默认排列', '所有图标回到最初所在的页和位置？\n\n底栏会恢复为通话 / 短信 / 浏览器 / 相机，图标图片和装修颜色不受影响。', '恢复').then(function (ok) {
+          if (!ok) return;
+          D.layout = defaultLayout();
+          save();
+          applyLayout(true);
+          paintPane();
+          H.toast('已恢复默认排列');
+        });
+        return;
+      }
+
       if (e.target.closest('[data-dc-reset]')) {
         resetDecor(false);
       }
@@ -1296,6 +1486,326 @@
     run();
   }
 
+  /* ---------------- 布局拖拽：排序 / 跨页 / 进出底栏 ---------------- */
+  let layoutDrag = null;
+  let layoutClickBlockUntil = 0;
+  let currentPage = 0;
+
+  window.addEventListener('yanio:home-page', function (e) {
+    currentPage = Number(e && e.detail && e.detail.page) || 0;
+  });
+
+  function locateLayoutKey(L, key) {
+    for (let i = 0; i < 2; i++) {
+      const c = i === 0 ? 'p1' : 'p2';
+      const idx = L[c].indexOf(key);
+      if (idx >= 0) return { kind: 'page', container: c, idx: idx };
+    }
+    const di = L.dock.indexOf(key);
+    if (di >= 0) return { kind: 'dock', container: 'dock', idx: di };
+    return null;
+  }
+  function appContainerOf(el) {
+    if (!el) return '';
+    if (el.closest('#dock')) return 'dock';
+    if (el.closest('.p1-apps')) return 'p1';
+    if (el.closest('.p2-apps')) return 'p2';
+    return '';
+  }
+  function nearestLayoutApp(containerEl, x, y, skipKey) {
+    if (!containerEl) return null;
+    let best = null, bd = 1e9;
+    containerEl.querySelectorAll('[data-app]').forEach(function (b) {
+      if (b.dataset.app === skipKey) return;
+      const r = b.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const dx = x - (r.left + r.width / 2);
+      const dy = y - (r.top + r.height / 2);
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = b; }
+    });
+    return (best && bd <= 130 * 130) ? best : null;
+  }
+  /* 根据指针位置算投放目标：某个图标前 / 后，或宫格空白追加，或分页圆点 */
+  function computeLayoutTarget(x, y, dragKey) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    const dot = el.closest && el.closest('.home-dots [data-home-page]');
+    if (dot) return { container: 'dot', page: Number(dot.dataset.homePage) || 0 };
+    const appEl = el.closest && el.closest('[data-app]');
+    if (appEl && !appEl.closest('.panel,.dc-layer,.dc-mini-layer')) {
+      const c = appContainerOf(appEl);
+      if (c) {
+        if (appEl.dataset.app === dragKey) return null;
+        const r = appEl.getBoundingClientRect();
+        return {
+          container: c,
+          key: appEl.dataset.app,
+          place: x > r.left + r.width / 2 ? 'after' : 'before'
+        };
+      }
+    }
+    const grid = el.closest && el.closest('.p1-apps,.p2-apps,#dock');
+    if (grid) {
+      const c = grid.id === 'dock' ? 'dock' : (grid.classList.contains('p1-apps') ? 'p1' : 'p2');
+      const near = nearestLayoutApp(grid, x, y, dragKey);
+      if (near) {
+        const r = near.getBoundingClientRect();
+        return {
+          container: c,
+          key: near.dataset.app,
+          place: x > r.left + r.width / 2 ? 'after' : 'before'
+        };
+      }
+      return { container: c, place: 'append' };
+    }
+    return null;
+  }
+
+  /* 在预览模型上应用一次投放：同栏 / 跨页按位置插入，宫格 ↔ 底栏按两枚对调 */
+  function modelForLayoutTarget(L0, dragKey, target) {
+    const L = cloneLayout(L0);
+    const src = locateLayoutKey(L, dragKey);
+    if (!src || !target) return L;
+    if (target.key === dragKey) return L;
+    const removeSrc = function () {
+      const arr = L[src.container];
+      const i = arr.indexOf(dragKey);
+      if (i >= 0) arr.splice(i, 1);
+    };
+    if (target.container === 'dot') {
+      const pageKey = 'p' + ((target.page || 0) + 1);
+      if (src.kind === 'dock') {
+        const partner = L[pageKey][L[pageKey].length - 1] || '';
+        if (partner) {
+          const pSrc = locateLayoutKey(L, partner);
+          if (pSrc) {
+            L[src.container][src.idx] = partner;
+            L[pSrc.container][pSrc.idx] = dragKey;
+            return L;
+          }
+        }
+      }
+      removeSrc();
+      L[pageKey].push(dragKey);
+      return L;
+    }
+    const c = target.container;
+    if (!L[c]) return L;
+    /* 宫格 ↔ 底栏：底栏始终保留四格，直接对调两枚的位置 */
+    if ((src.kind === 'dock') !== (c === 'dock')) {
+      let partnerKey = target.key && target.key !== dragKey ? target.key : '';
+      if (c === 'dock') {
+        if (!partnerKey || L.dock.indexOf(partnerKey) < 0) partnerKey = L.dock[L.dock.length - 1] || '';
+      } else if (!partnerKey || L[c].indexOf(partnerKey) < 0) {
+        partnerKey = L[c][L[c].length - 1] || '';
+      }
+      if (!partnerKey || partnerKey === dragKey) {
+        removeSrc();
+        L[c].push(dragKey);
+        return L;
+      }
+      const pSrc = locateLayoutKey(L, partnerKey);
+      if (!pSrc) return L;
+      L[src.container][src.idx] = partnerKey;
+      L[pSrc.container][pSrc.idx] = dragKey;
+      return L;
+    }
+    /* 同一栏排序，或宫格两页之间移动 */
+    removeSrc();
+    const list = L[c];
+    const append = target.place === 'append' || !target.key;
+    let idx = append ? list.length : list.indexOf(target.key);
+    if (idx < 0) idx = list.length;
+    else if (target.place === 'after') idx += 1;
+    list.splice(idx, 0, dragKey);
+    return L;
+  }
+
+  function clearLayoutEdge(s) {
+    if (s && s.edgeTimer) { clearTimeout(s.edgeTimer); s.edgeTimer = null; }
+    if (s) s.edgeDir = 0;
+  }
+  /* 拖到左右边缘停一下翻页，方便把图标拖到另一页 */
+  function edgeFlipLayout(x, y) {
+    const s = layoutDrag;
+    const pagerEl = document.getElementById('home-apps');
+    if (!s || !s.started || !pagerEl) return;
+    const r = pagerEl.getBoundingClientRect();
+    let dir = 0;
+    if (y >= r.top && y <= r.bottom) {
+      if (x <= r.left + 26 && currentPage > 0) dir = -1;
+      else if (x >= r.right - 26 && currentPage < 1) dir = 1;
+    }
+    if (!dir) { clearLayoutEdge(s); return; }
+    const want = currentPage + dir;
+    if (s.edgeDir === want && s.edgeTimer) return;
+    clearLayoutEdge(s);
+    s.edgeDir = want;
+    s.edgeTimer = setTimeout(function () {
+      s.edgeTimer = null;
+      if (layoutDrag !== s) return;
+      const targetPage = s.edgeDir;
+      s.edgeDir = 0;
+      if (H.homePage) H.homePage(targetPage);
+      currentPage = Math.max(0, Math.min(1, targetPage));
+    }, 420);
+  }
+
+  function moveLayoutGhost(x, y) {
+    const s = layoutDrag;
+    if (!s || !s.ghost) return;
+    s.ghost.style.transform =
+      'translate3d(' + (x - s.offX).toFixed(1) + 'px,' + (y - s.offY).toFixed(1) + 'px,0) scale(1.06)';
+  }
+
+  function beginLayoutDrag(e) {
+    const s = layoutDrag;
+    if (!s || s.started) return;
+    const btn = findLayoutBtn(s.key) || s.el;
+    if (!btn) return;
+    s.started = true;
+    s.el = btn;
+    layoutDragging = true;
+    layoutSrcKey = s.key;
+    s.startModel = normalizeLayout(D.layout);
+    s.model = cloneLayout(s.startModel);
+    s.previewSig = layoutSigOf(s.startModel);
+    btn.classList.add('layout-src');
+    home.classList.add('layout-dragging');
+    const r = btn.getBoundingClientRect();
+    s.offX = s.x - r.left;
+    s.offY = s.y - r.top;
+    const ghost = btn.cloneNode(true);
+    ghost.classList.add('layout-ghost');
+    ghost.classList.remove('layout-src');
+    ghost.removeAttribute('data-app');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
+    ghost.querySelectorAll('.app-badge').forEach(function (n) { n.remove(); });
+    ghost.style.width = r.width + 'px';
+    ghost.style.height = r.height + 'px';
+    if (btn.classList.contains('dock-app')) {
+      const cs = getComputedStyle(btn);
+      ['--dock-scale', '--dock-tile', '--dock-ico', '--dock-pad'].forEach(function (v) {
+        const val = cs.getPropertyValue(v);
+        if (val) ghost.style.setProperty(v, val);
+      });
+    }
+    home.appendChild(ghost);
+    s.ghost = ghost;
+    moveLayoutGhost(e.clientX, e.clientY);
+  }
+
+  function updateLayoutDrag(e) {
+    const s = layoutDrag;
+    if (!s || !s.started) return;
+    const x = e.clientX, y = e.clientY;
+    moveLayoutGhost(x, y);
+    edgeFlipLayout(x, y);
+    /* 指针还在拖拽图标的占位格上：保持当前预览，别因为占位格让出了点击区域
+       而把附近图标误判成新目标（会导致指针一抖就换错位置） */
+    const curBtn = findLayoutBtn(s.key);
+    if (curBtn) {
+      const cr = curBtn.getBoundingClientRect();
+      if (x >= cr.left - 4 && x <= cr.right + 4 && y >= cr.top - 4 && y <= cr.bottom + 4) return;
+    }
+    const target = computeLayoutTarget(x, y, s.key);
+    const tsig = target
+      ? [target.container, target.page == null ? '' : target.page, target.key || '', target.place || ''].join(':')
+      : '';
+    if (tsig === s.targetSig) return;
+    s.targetSig = tsig;
+    /* 每一次都从拖动开始时的排列重新算预览：跨宫格 / 底栏的「对调」不会因为
+       指针扫过沿途图标而把别的图标一路换乱，指针挪开也能回到原位 */
+    const next = target ? modelForLayoutTarget(s.startModel, s.key, target) : cloneLayout(s.startModel);
+    const nsig = layoutSigOf(next);
+    if (nsig === s.previewSig) return;
+    s.model = next;
+    s.previewSig = nsig;
+    renderLayout(s.model);
+    const cur = findLayoutBtn(s.key);
+    if (cur) {
+      cur.classList.add('layout-src');
+      s.el = cur;
+    }
+  }
+
+  function endLayoutDrag(cancelled) {
+    const s = layoutDrag;
+    if (!s) return;
+    clearLayoutEdge(s);
+    if (!s.started) { layoutDrag = null; return; }
+    layoutDrag = null;
+    layoutDragging = false;
+    layoutSrcKey = '';
+    home.classList.remove('layout-dragging');
+    if (s.ghost && s.ghost.parentNode) s.ghost.parentNode.removeChild(s.ghost);
+    document.querySelectorAll('.layout-src').forEach(function (n) { n.classList.remove('layout-src'); });
+    layoutClickBlockUntil = Date.now() + 320;
+    if (cancelled) {
+      D.layout = normalizeLayout(s.startModel);
+      save();
+      applyLayout(true);
+      H.toast && H.toast('已取消调整');
+    } else {
+      D.layout = normalizeLayout(s.model || s.startModel);
+      save();
+      applyLayout(true);
+      H.toast && H.toast('桌面排列已更新');
+    }
+  }
+
+  /* 装修模式下按住图标拖动；没拖动就松手仍走原来的点击换图菜单 */
+  home.addEventListener('pointerdown', function (e) {
+    if (!decorOn || layoutDrag) return;
+    if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.target.closest && e.target.closest('.decor-bar,.dc-layer,.dc-mini-layer,.dc-color-sheet,.w-sheet')) return;
+    const btn = e.target.closest && e.target.closest('.p1-apps [data-app],.p2-apps [data-app],#dock [data-app]');
+    if (!btn) return;
+    layoutDrag = {
+      pointerId: e.pointerId,
+      key: btn.dataset.app,
+      el: btn,
+      x: e.clientX,
+      y: e.clientY,
+      started: false,
+      targetSig: '',
+      previewSig: '',
+      model: null,
+      startModel: null,
+      edgeTimer: null,
+      edgeDir: 0,
+      ghost: null
+    };
+  });
+  window.addEventListener('pointermove', function (e) {
+    const s = layoutDrag;
+    if (!s || e.pointerId !== s.pointerId) return;
+    if (!s.started) {
+      if (Math.abs(e.clientX - s.x) < 7 && Math.abs(e.clientY - s.y) < 7) return;
+      beginLayoutDrag(e);
+      return;
+    }
+    updateLayoutDrag(e);
+  }, true);
+  window.addEventListener('pointerup', function (e) {
+    const s = layoutDrag;
+    if (!s || e.pointerId !== s.pointerId) return;
+    endLayoutDrag(false);
+  }, true);
+  window.addEventListener('pointercancel', function (e) {
+    const s = layoutDrag;
+    if (!s || e.pointerId !== s.pointerId) return;
+    endLayoutDrag(true);
+  }, true);
+  window.addEventListener('blur', function () {
+    if (layoutDrag) endLayoutDrag(true);
+  });
+  home.addEventListener('dragstart', function (e) {
+    if (decorOn && e.target && e.target.closest && e.target.closest('[data-app]')) e.preventDefault();
+  });
+
   /* ---------------- 长按 / 右键 ---------------- */
   function skipTarget(t) {
     return !!(t && t.closest && t.closest('.panel,.view-frame,.w-sheet,.dc-layer,.dc-mini-layer,.decor-bar,.call-layer,.toast,input,textarea,select,.post-note'));
@@ -1345,6 +1855,13 @@
 
   /* 装修模式里点击：图标开换图菜单，卡片开背景菜单；壁纸/照片沿用原弹层 */
   home.addEventListener('click', function (e) {
+    /* 拖完图标松手后浏览器会补发一下 click：吞掉它，别误开换图菜单 */
+    if (Date.now() <= layoutClickBlockUntil) {
+      layoutClickBlockUntil = 0;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (suppressEl && Date.now() <= suppressUntil && (suppressEl === e.target || suppressEl.contains(e.target))) {
       suppressEl = null;
       e.preventDefault();
@@ -1381,6 +1898,14 @@
   });
   document.addEventListener('keydown', function (e) {
     if (!decorOn) return;
+    if (layoutDrag) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        endLayoutDrag(true);
+      }
+      return;
+    }
     /* 键盘操作时第二页主页卡是 div[role=button]，别让它的 Enter/Space 直接跳动态页 */
     if (e.key === 'Enter' || e.key === ' ') {
       const card = e.target && e.target.closest ? e.target.closest('#w-weather,#w-cal,#home-wall,#p2-xprof,#p2-sun,#p2-favs') : null;
@@ -1415,7 +1940,11 @@
   });
 
   H.decor = {
-    open: function (tabKey) { enterDecor(); openSheet(tabKey === 'widgets' ? 'widgets' : 'wall', ''); },
+    open: function (tabKey) {
+      const ok = TABS.some(function (t) { return t[0] === tabKey; });
+      enterDecor();
+      openSheet(ok ? tabKey : 'wall', '');
+    },
     close: exitDecor,
     reset: resetDecor,
     apply: applyAll
